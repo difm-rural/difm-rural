@@ -20,7 +20,7 @@ import { statusLabel, jobBoardStatusLabel } from '@/lib/work'
 import { SCHEDULES, MATERIALS, ACCESS, jobOwnerActions } from '@/lib/job-input'
 import { formatOfferAmount, formatOfferAvailability, OFFER_MATERIALS_LABELS } from '@shared/offers'
 import { OfferForm } from './offer-form'
-import { saveWatchedJob } from '../../discovery-actions'
+import { SaveJobButton } from '@/components/save-job-button'
 import { ShareJob } from './share-job'
 import { loadConversation } from '@/lib/messaging-data'
 import { Conversation } from '@/components/conversation/conversation'
@@ -28,6 +28,7 @@ import { ManageActions } from '@/components/work/manage-actions'
 import { ReviewsSection } from '@/components/work/reviews-section'
 import { PropertyNetworkSuggestion } from '@/components/work/property-network-suggestion'
 import { PostFeedback } from '@/components/post-feedback'
+import { SHOW_POST_FEEDBACK } from '@/lib/feature-flags'
 import { ConfirmJob } from './confirm-job'
 import { PaymentSorted } from './payment-requester'
 import { agreedPaymentMethodLabels, paymentAcknowledgementActor, paymentAcknowledgementAvailable } from '@shared/paymentAcknowledgement'
@@ -87,6 +88,10 @@ export default async function JobPage({params,searchParams}:{params:Promise<{id:
  if(reviewResult){reviewError=!!reviewResult.error;reviews=reviewResult.data}
  const ownReview=reviews?.find(x=>x.reviewer_id===user.id&&x.reviewer_role===manageRole)
  const received=reviews?.find(x=>x.reviewer_id===otherId&&x.reviewer_role!==manageRole)
+ // "Not reviewing" chosen for this job (Home or below the form)?
+ const {data:reviewDismissal}=job.status==='completed'&&manageRole&&!ownReview
+  ?await supabase.from('review_prompt_dismissals').select('job_id').eq('user_id',user.id).eq('job_id',id).eq('reviewer_role',manageRole).maybeSingle()
+  :{data:null}
 
  const showPayment=!!manageRole&&!!acceptedOffer&&['accepted','in_progress','awaiting_completion','completed'].includes(job.status)
  const payMethod=acceptedOffer?.payment_method || null
@@ -191,7 +196,7 @@ export default async function JobPage({params,searchParams}:{params:Promise<{id:
 
  const mainColumn=<>
   {propertyLinkFailed==='1'&&own&&<p role="alert">Your job was posted, but could not be linked to the maintenance area. <Link href={'/property-network?area='+encodeURIComponent(propertyArea||'')}>Open My Network to link this existing job</Link>; do not post it again.</p>}
-  {posted==='1'&&own&&<><p className="status-banner" role="status">Job posted.</p><PostFeedback jobId={id}/></>}
+  {posted==='1'&&own&&<><p className="status-banner" role="status">Job posted.</p>{SHOW_POST_FEEDBACK&&<PostFeedback jobId={id}/>}</>}
   {accepted==='1'&&own&&job.status==='accepted'&&acceptedOffer&&<p className="status-banner job-success" role="status">Offer accepted.</p>}
   {edited==='1'&&own&&<p className="status-banner" role="status">Job changes saved.</p>}
   {next&&<div className={'work-nextstep'+(next.needsAction?' needs-action':'')}>{nextMoveHeading(next)&&<strong>{nextMoveHeading(next)}</strong>}<span>{next.detail}</span></div>}
@@ -201,14 +206,14 @@ export default async function JobPage({params,searchParams}:{params:Promise<{id:
   {actions.includes('complete')&&<ManageActions kind="job" id={id} actions={actions} otherFirst={otherFirst}/>}
   {paymentCard}
   {job.visibility==='invite_only'&&<p className="account-current">Private invited job — visible to the requester and invited providers.</p>}
-  {job.status==='open'&&!own&&(watchError?<p role="alert">Could not check saved-job status. Refresh before saving.</p>:<ActionForm action={saveWatchedJob} label={watched?'Remove saved job':'Save job'}><input name="job_id" type="hidden" value={id}/><input name="intent" type="hidden" value={watched?'remove':'save'}/></ActionForm>)}
+  {job.status==='open'&&!own&&(watchError?<p role="alert">Could not check saved-job status. Refresh before saving.</p>:<SaveJobButton jobId={id} saved={!!watched} inline/>)}
   {own&&job.status==='open'&&<Link href="/connections" className="card-link">Invite a previous provider from Connections →</Link>}
   {detailsCard}
   {!!timeline.length&&<p className="work-timeline muted">{timeline.join(' · ')}</p>}
   {((own&&(ownerActions.edit||ownerActions.repeat))||canAskQuestion||job.status==='open')&&<div className="lform-actions">{own&&ownerActions.edit&&<Link className="lform-cancel" href={'/jobs/'+id+'/edit'}>Edit job</Link>}{own&&ownerActions.repeat&&<Link className="lform-cancel" href={'/jobs/new?repeat='+id}>Repeat this job</Link>}{canAskQuestion&&<a className="lform-cancel" href="#questions">Ask a question</a>}{job.status==='open'&&<ShareJob title={job.title} publicJob={job.visibility==='public'&&job.status==='open'}/>}</div>}
   {job.status==='open'?<>{receivedSection}{qaSection}{offersSection}{invitedSection}</>:<details className="card work-earlier"><summary>Earlier questions &amp; offers</summary>{qaSection}{offersSection}{invitedSection}</details>}
   {!actions.includes('complete')&&<ManageActions kind="job" id={id} actions={actions} otherFirst={otherFirst}/>}
-  {job.status==='completed'&&manageRole&&<ReviewsSection kind="job" id={id} actions={actions} personName={(otherId?names.get(otherId):null) || null} personId={otherId} received={received} ownReview={ownReview} reviewError={reviewError} justReviewed={reviewed==='1'&&!!ownReview} otherReviewRole={manageRole==='requester'?'Provider':'Requester'}/>}
+  {job.status==='completed'&&manageRole&&<ReviewsSection kind="job" id={id} actions={actions} personName={(otherId?names.get(otherId):null) || null} personId={otherId} received={received} ownReview={ownReview} reviewError={reviewError} justReviewed={reviewed==='1'&&!!ownReview} otherReviewRole={manageRole==='requester'?'Provider':'Requester'} viewerRole={manageRole} dismissed={!!reviewDismissal}/>}
   {job.status==='completed'&&manageRole==='requester'&&ownReview&&otherId&&<PropertyNetworkSuggestion owner={user.id} providerId={otherId} providerName={names.get(otherId)||null} category={job.category} title={job.title}/>}
   {own&&ownerActions.delete&&<details className="card activity-action"><summary>Delete job</summary><ActionForm action={removeJob} label="Permanently delete job"><input type="hidden" name="job_id" value={id}/><p>This permanently deletes the job and its offers, messages, questions and associated records. It cannot be undone.</p><label className="account-setting"><input type="checkbox" name="confirmed" required/>I want to permanently delete this job.</label></ActionForm></details>}
  </>
