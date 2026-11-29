@@ -43,12 +43,19 @@ export type PaymentForm = { method: PaymentMethod; accountName?: string; account
 
 const clean = (v: unknown, max = 200) => String(v ?? '').replace(/\s+/g, ' ').trim().slice(0, max)
 
-// The text that goes into the chat (after "Payment details for this booking:").
+// The provider's note to the customer (after "Payment details for this
+// booking:"): the listing is paid in advance, how to pay, and that a delivery
+// day follows once payment is in. Empty fields are left out.
+export const PAYMENT_INTRO = 'Thanks for your booking. This is paid in advance, so please pay using:'
+export const PAYMENT_OUTRO = "Once I've received your payment I'll confirm the booking and a delivery day."
+
 export function paymentDetailsText(f: PaymentForm): string {
   const note = String(f.note ?? '').trim().slice(0, 500)
-  const lines: string[] = []
+  const lines: string[] = [PAYMENT_INTRO]
   if (f.method === 'bank_transfer') {
-    lines.push('Bank transfer', `Account name: ${clean(f.accountName) || '—'}`, `Account number: ${clean(f.accountNumber, 40)}`)
+    lines.push('Bank transfer')
+    if (clean(f.accountName)) lines.push(`Account name: ${clean(f.accountName)}`)
+    lines.push(`Account number: ${clean(f.accountNumber, 40)}`)
     if (clean(f.reference)) lines.push(`Reference: ${clean(f.reference)}`)
   } else if (f.method === 'cash') {
     lines.push('Cash')
@@ -56,6 +63,7 @@ export function paymentDetailsText(f: PaymentForm): string {
     lines.push('Other')
   }
   if (note) lines.push(note)
+  lines.push(PAYMENT_OUTRO)
   return lines.join('\n')
 }
 
@@ -99,11 +107,11 @@ export function deliveryLabel(date: string | null | undefined, window: string | 
 export function upfrontStatusText(stage: UpfrontStage | null, viewerRole: 'provider' | 'requester', otherFirst: string): string {
   if (!stage) return ''
   if (viewerRole === 'provider') {
-    if (stage === 'send_details') return `${otherFirst} has asked to pay in advance. Accept by sending how you'd like to be paid.`
+    if (stage === 'send_details') return `Your listing is paid in advance. Accept ${otherFirst}'s request by sending how to pay you; you'll confirm a delivery day once you've been paid.`
     if (stage === 'awaiting_payment') return `Payment details sent. Confirm the booking when you've been paid (or now, if you know ${otherFirst}).`
     return `${otherFirst} says they've paid. Check your account, then confirm the booking with a delivery day.`
   }
-  if (stage === 'send_details') return `${otherFirst} will send payment details. This listing is paid in advance.`
+  if (stage === 'send_details') return `This listing is paid in advance. ${otherFirst} will send you how to pay, then confirm a delivery day once paid.`
   if (stage === 'awaiting_payment') return `${otherFirst} sent payment details in the chat. Pay them, then tap I've paid.`
   return `You said you've paid. ${otherFirst} will confirm the booking and a delivery day.`
 }
