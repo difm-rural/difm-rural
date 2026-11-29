@@ -1,7 +1,12 @@
 'use client'
 
 import {useEffect,useState,type ReactNode} from 'react'
+import {BriefcaseBusiness,House} from 'lucide-react'
 import {HOME_MODES,homeMode,homeModeKey,type HomeMode} from '@shared/homeMode'
+
+// Each mode is a tile with an icon and a one-line description, so the choice
+// reads as two options rather than a label beside a button.
+const MODE_DETAIL={property:{Icon:House,hint:'Jobs you need done'},work:{Icon:BriefcaseBusiness,hint:'Work you do for others'}} as const
 
 // `attention` = items needing action in each mode. Home remembers the last mode,
 // so the other mode's count is the only hint that something is waiting there.
@@ -17,7 +22,10 @@ export function HomeModes({owner,property,work,refresh,attention}:{owner:string;
  return <>
   <div className="home-mode-row">
    <div className="home-mode-toggle" role="group" aria-label="Home mode">
-    {HOME_MODES.map(item=>{const count=attention?.[item.id]||0;return <button key={item.id} type="button" aria-pressed={mode===item.id} onClick={()=>choose(item.id)} aria-label={count?item.label+', '+count+(count===1?' item needs':' items need')+' your attention':undefined}>{item.label}{count>0&&<span className="home-mode-count" aria-hidden="true">{count}</span>}</button>})}
+    {HOME_MODES.map(item=>{const count=attention?.[item.id]||0;const {Icon,hint}=MODE_DETAIL[item.id];return <button key={item.id} type="button" aria-pressed={mode===item.id} onClick={()=>choose(item.id)} aria-label={item.label+' – '+hint+(count?', '+count+(count===1?' item needs':' items need')+' your attention':'')}>
+     <Icon size={20} aria-hidden="true" className="home-mode-icon"/>
+     <span className="home-mode-text"><span className="home-mode-label">{item.label}{count>0&&<span className="home-mode-count" aria-hidden="true">{count}</span>}</span><span className="home-mode-hint">{hint}</span></span>
+    </button>})}
    </div>
    {refresh}
   </div>

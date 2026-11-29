@@ -49,6 +49,7 @@ test('web changes both panels immediately and remembers the selected mode for th
   'react/jsx-runtime':{jsx:node,jsxs:node,Fragment:'fragment'},
   react:{useEffect:fn=>{effect=fn},useState:initial=>[mode??initial,value=>{mode=value}]},
   '@shared/homeMode':{HOME_MODES,homeMode,homeModeKey},
+  'lucide-react':{House:'House',BriefcaseBusiness:'BriefcaseBusiness'},
  }
  runInNewContext(script,{exports,require:name=>imports[name],localStorage:{getItem:key=>storage.get(key),setItem:(key,value)=>storage.set(key,value)}})
  const render=owner=>exports.HomeModes({owner,property:'property panel',work:'work panel'})
@@ -76,4 +77,14 @@ test('native Home keeps modes role-independent and the requester relationship ro
  const network=read('provider-web/src/app/property-network/property-network.tsx')
  assert.match(network,/href="\/connections\?view=locals">My People/)
  assert.match(network,/href="\/property-network\/map"/)
+})
+
+test('web mode switch shows two clear tiles: icon, label and a one-line description each',()=>{
+ const source=readFileSync(new URL('../provider-web/src/components/home-modes.tsx',import.meta.url),'utf8')
+ const css=readFileSync(new URL('../provider-web/src/app/globals.css',import.meta.url),'utf8')
+ assert.match(source,/property:\{Icon:House,hint:'Jobs you need done'\}/)
+ assert.match(source,/work:\{Icon:BriefcaseBusiness,hint:'Work you do for others'\}/)
+ // Unselected tile is outlined on paper; selected is solid dark green.
+ assert.match(css,/\.home-mode-toggle button \{[^}]*border: 1\.5px solid var\(--line\)[^}]*background: var\(--paper\)/)
+ assert.match(css,/\.home-mode-toggle button\[aria-pressed=true\] \{ color: #fff; background: var\(--forest-deep\)/)
 })
