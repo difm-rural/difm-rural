@@ -36,7 +36,7 @@ export function BookingDetails({booking:b,userId,participant,privateLocation,inc
  {!!extras.length&&<section><h3>Extra charges — outside the base estimate</h3>{extras.map((a,i)=><p key={i}>{addOnDisplay(a)}</p>)}</section>}
  {terms&&<section><h3>Requested pricing terms</h3><p className="work-description">{terms}</p></section>}
  <p>{paymentCopy({kind:s?.kind,unit_label:rate?.unit_label,payment_timing:snapshot?.payment_timing??b.payment_timing,materials:snapshot?.materials})}</p>
- <p className="muted">Requested {nzDate(new Date(b.created_at))} · Reference {b.id}</p>
+ <p className="muted">Requested {nzDate(new Date(b.created_at))}</p>
  {s&&(role==='provider'||(s.is_active&&!s.closed_at))?<Link href={'/browse/'+b.service_id} className="card-link">View current listing →</Link>:<p className="muted">This listing is no longer available in discovery. Your booking record remains here.</p>}
  </section>
  <section className="card work-detail"><h2>{s?.kind==='grazing'?'Grazing arrangements':s?.kind==='hire'?'Collection / delivery':'Booking arrangements'}</h2>
