@@ -6,6 +6,7 @@ import { ActionForm } from '@/components/action-form'
 import { reviewArrangement } from '@/app/activity/actions'
 import { StarRatingInput } from '@/components/star-rating-input'
 import type { WorkAction } from '@/lib/activity-policy'
+import { DismissReview } from '@/components/dismiss-review'
 
 export type WorkReview={id:string;reviewer_id:string;reviewer_role:string;rating:number;comment:string|null;created_at:string}
 
@@ -14,9 +15,9 @@ function stars(n:number){return '★'.repeat(n)+'☆'.repeat(5-n)}
 // The reviews block for a completed job or booking: the review you received, your
 // own review shown read-only (edit behind a toggle), and — before you've reviewed
 // — the form to leave one. Shared by the job and booking workspaces.
-export function ReviewsSection({kind,id,actions,personName,personId,received,ownReview,reviewError,justReviewed,otherReviewRole,embedded=false}:{
+export function ReviewsSection({kind,id,actions,personName,personId,received,ownReview,reviewError,justReviewed,otherReviewRole,viewerRole,dismissed=false,embedded=false}:{
   kind:'job'|'booking';id:string;actions:WorkAction[];personName:string|null;personId?:string|null;
-  received?:WorkReview;ownReview?:WorkReview;reviewError:boolean;justReviewed?:boolean;otherReviewRole?:string;embedded?:boolean}){
+  received?:WorkReview;ownReview?:WorkReview;reviewError:boolean;justReviewed?:boolean;otherReviewRole?:string;viewerRole?:'requester'|'provider'|null;dismissed?:boolean;embedded?:boolean}){
   const firstName=personName?personName.trim().split(/\s+/)[0]:'the other person'
   const reviewForm=kind==='job'
     ? <JobReviewForm key={ownReview?.id || 'new'} id={id} rating={ownReview?.rating} comment={ownReview?.comment} editing={!!ownReview}/>
@@ -43,7 +44,11 @@ export function ReviewsSection({kind,id,actions,personName,personId,received,own
             {personId && <Link href={'/people/'+personId+'/reviews'} className="card-link">View on their profile →</Link>}
             <details className="activity-action"><summary>Edit your review</summary>{reviewForm}</details>
           </article>
-        : actions.includes('review') && <><h3>Review {personName || 'the other person'}</h3>{reviewForm}</>}
+        : actions.includes('review') && (dismissed
+          // Chose "Not reviewing": keep the form out of the way, still reachable.
+          ? <><p className="muted">You chose not to review {firstName}.</p><details className="activity-action"><summary>Leave a review anyway</summary>{reviewForm}</details></>
+          : <><h3>Review {personName || 'the other person'}</h3>{reviewForm}
+              {viewerRole && <DismissReview kind={kind} id={id} role={viewerRole} title={personName || firstName} path={(kind==='job'?'/jobs/':'/bookings/')+id}/>}</>)}
     </>}
   </section>
 }

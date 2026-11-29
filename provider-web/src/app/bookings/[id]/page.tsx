@@ -39,6 +39,9 @@ export default async function BookingWorkspace({params,searchParams}:{params:Pro
   if(work.status==='completed'){const r=await supabase.from('reviews').select('id,reviewer_id,reviewer_role,rating,comment,created_at').eq('booking_id',id);reviewError=!!r.error;reviews=r.data}
   const ownReview=reviews?.find(x=>x.reviewer_id===user.id&&x.reviewer_role===role)
   const received=reviews?.find(x=>x.reviewer_id===other&&x.reviewer_role!==role)
+  const {data:reviewDismissal}=work.status==='completed'&&!ownReview
+    ?await supabase.from('review_prompt_dismissals').select('booking_id').eq('user_id',user.id).eq('booking_id',id).eq('reviewer_role',role).maybeSingle()
+    :{data:null}
 
   let conversation=null
   if(other){try{conversation=await loadConversation(supabase,user.id,{kind:'booking',id,person:other})}catch{}}
@@ -67,7 +70,7 @@ export default async function BookingWorkspace({params,searchParams}:{params:Pro
     <section className="card"><h2>Reviews and booking management</h2>
     <BookingResponses booking={b} userId={user.id} embedded/>
     <ManageActions kind="booking" id={id} actions={actions} otherFirst={otherFirst} embedded/>
-    {work.status==='completed'&&<ReviewsSection kind="booking" id={id} actions={actions} personName={person?.full_name || null} personId={other} received={received} ownReview={ownReview} reviewError={reviewError} justReviewed={reviewed==='1'} embedded/>}
+    {work.status==='completed'&&<ReviewsSection kind="booking" id={id} actions={actions} personName={person?.full_name || null} personId={other} received={received} ownReview={ownReview} reviewError={reviewError} justReviewed={reviewed==='1'} viewerRole={role} dismissed={!!reviewDismissal} embedded/>}
     </section>
     {work.status==='completed'&&role==='requester'&&ownReview&&other&&<PropertyNetworkSuggestion owner={user.id} providerId={other} providerName={person?.full_name||null} category={(b.service as {category?:string|null}|null)?.category} kind={work.listingKind} title={work.title}/>}
   </>

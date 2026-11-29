@@ -1,6 +1,6 @@
 'use client'
 import { useEffect, useState } from 'react'
-import { useRouter } from 'next/navigation'
+import { usePathname, useRouter } from 'next/navigation'
 import { createClient, refreshRealtimeAuth } from '@/lib/supabase/client'
 import { isLiveThreadRow, liveChannel } from '@/lib/realtime'
 
@@ -11,14 +11,26 @@ type Change = { table?: string; new?: Record<string, unknown> | null }
 
 export function useWebAlerts(enabled=true,refreshPage=true){
   const router=useRouter()
+  const pathname=usePathname()
   const [counts,setCounts]=useState<{messages:number;notifications:number}|null>(null)
+  // Each job / booking page marks its notifications read while it renders, and
+  // the shell isn't remounted on client navigation: recount once it has.
+  useEffect(()=>{
+    if(!enabled)return
+    const t=setTimeout(()=>window.dispatchEvent(new Event('rural-read-change')),1200)
+    return ()=>clearTimeout(t)
+  },[pathname,enabled])
   useEffect(()=>{
     if(!enabled)return
     const client=createClient();let alive=true;let stopChannel:(()=>void)|undefined
-    let timer:ReturnType<typeof setTimeout>|undefined;let busy=false;let pageRefresh=false
-    async function refreshCounts(){
-      if(busy || document.visibilityState!=='visible')return
-      busy=true
+    let timer:ReturnType<typeof setTimeout>|undefined;let recount:ReturnType<typeof setTimeout>|undefined
+    let busy=false;let again=false;let pageRefresh=false
+    async function refreshCounts():Promise<void>{
+      if(document.visibilityState!=='visible')return
+      // A change during a count in flight must not be dropped (that left the bell
+      // one or two ahead until the next page load): count again afterwards.
+      if(busy){again=true;return}
+      busy=true;again=false
       try{
         // The local session is enough to scope the counts (RLS enforces access);
         // getUser() would call the Auth server on every poll and 403s once the
@@ -36,6 +48,7 @@ export function useWebAlerts(enabled=true,refreshPage=true){
           try{sessionStorage.setItem(CACHE_KEY,JSON.stringify({user:user.id,...next}))}catch{/* optional */}
         }
       }finally{busy=false}
+      if(again&&alive){again=false;return refreshCounts()}
     }
     // Debounced: badge counts always; a page refresh only when something on the
     // page may have changed. A message for a conversation shown live (it adds the
@@ -48,7 +61,12 @@ export function useWebAlerts(enabled=true,refreshPage=true){
         if(!alive)return
         const page=pageRefresh;pageRefresh=false
         void refreshCounts().catch(()=>{})
-        if(page&&refreshPage)router.refresh()
+        if(page&&refreshPage){
+          router.refresh()
+          // The refreshed page may mark notifications read as it renders.
+          clearTimeout(recount)
+          recount=setTimeout(()=>{if(alive)void refreshCounts().catch(()=>{})},1500)
+        }
       },250)
     }
     const changed=()=>schedule(true)
@@ -80,7 +98,7 @@ export function useWebAlerts(enabled=true,refreshPage=true){
     // Backup if realtime is unavailable.
     const fallback=setInterval(changed,15000)
     window.addEventListener('focus',changed);window.addEventListener('rural-read-change',readChanged);document.addEventListener('visibilitychange',changed)
-    return ()=>{alive=false;clearTimeout(timer);clearInterval(fallback);window.removeEventListener('focus',changed);window.removeEventListener('rural-read-change',readChanged);document.removeEventListener('visibilitychange',changed);stopChannel?.()}
+    return ()=>{alive=false;clearTimeout(timer);clearTimeout(recount);clearInterval(fallback);window.removeEventListener('focus',changed);window.removeEventListener('rural-read-change',readChanged);document.removeEventListener('visibilitychange',changed);stopChannel?.()}
   },[router,enabled,refreshPage])
   return counts
 }

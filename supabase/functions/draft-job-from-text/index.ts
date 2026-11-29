@@ -4,11 +4,16 @@ const corsHeaders = {
   'Access-Control-Allow-Headers': 'authorization, x-client-info, apikey, content-type',
 }
 
+// The current taxonomy (src/lib/categories.js / shared/categories.ts). Both
+// apps still accept the legacy names via jobDraftCategory, so older clients
+// keep working.
 const categories = [
-  'Fencing', 'Maintenance', 'Property Check', 'Landscaping',
-  'Animal Care', 'Machinery', 'Labour', 'Spraying',
-  'Water', 'General Labour', 'Other',
+  'Fencing & Gates', 'Animals & Farm Sitting', 'Water & Drainage',
+  'Spraying & Pest Control', 'Land & Vegetation', 'Cropping, Hay & Feed',
+  'Earthworks & Driveways', 'Machinery & Repairs', 'Buildings & Maintenance',
+  'Transport & Delivery', 'Property & House Sitting', 'General Rural Help',
 ]
+const FALLBACK_CATEGORY = 'General Rural Help'
 
 const systemPrompt = `
 You turn a spoken/typed description from a rural New Zealander into a job posting
@@ -37,7 +42,11 @@ Return JSON only, with this exact shape:
 
 Rules:
 - New Zealand rural context. Prices in NZD. Be realistic, not generous.
-- Pick the single best category from the list. If nothing fits, use "Other".
+- Pick the single best category from the list. If nothing fits, use "General Rural Help".
+  Water & Drainage covers septic tanks (pump-outs, servicing), troughs, pumps, bores, tanks,
+  pipes, drains and culverts. Buildings & Maintenance is sheds, yards, roofs and repairs to buildings.
+- If the request contains a bracketed tag or label (e.g. "(TEST - QA)"), keep it word for word
+  at the end of the title.
 - Do NOT invent specifics that weren't implied (exact addresses, names, prices stated as facts).
 - Interpret relative dates against "today" given in the request (e.g. "tomorrow morning" ->
   tomorrow's date, schedule_type "specific"). "as soon as possible" -> "asap". Vague timing -> "flexible".
@@ -65,10 +74,23 @@ function num(v: unknown): number | null {
   return typeof v === 'number' && isFinite(v) ? Math.round(v) : null
 }
 
+// Bracketed tags the person typed, e.g. "(TEST - Grokbot QA)". The model is told
+// to keep them in the title; this makes sure it did.
+function keepTags(title: string, text: string) {
+  const tags = (text.match(/[(\[][^()\[\]]{1,40}[)\]]/g) || []).filter(t => /test/i.test(t))
+  let out = title
+  for (const tag of tags) {
+    if (out.toLowerCase().includes(tag.toLowerCase())) continue
+    // Stay within the 80-character title: shorten the wording, never the tag.
+    out = (out.slice(0, Math.max(0, 79 - tag.length)).trim() + ' ' + tag).trim()
+  }
+  return out
+}
+
 function normalizeDraft(raw: Record<string, unknown>) {
   const category = typeof raw.category === 'string' && categories.includes(raw.category)
     ? raw.category
-    : 'Other'
+    : FALLBACK_CATEGORY
   const priceType = raw.price_type === 'fixed' ? 'fixed' : 'open'
   const scheduleType = ['asap', 'specific', 'flexible'].includes(raw.schedule_type as string)
     ? (raw.schedule_type as string)
@@ -157,6 +179,7 @@ Deno.serve(async (req) => {
     if (!outputText) return jsonResponse({ error: 'AI response did not include text output.' }, 502)
 
     const draft = normalizeDraft(safeParseJson(outputText))
+    draft.title = keepTags(draft.title, text)
     return jsonResponse({ draft })
   } catch (error) {
     console.error('draft-job-from-text: failed', error instanceof Error ? error.message : error)

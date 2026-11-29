@@ -337,6 +337,12 @@ a.row:hover { background: var(--sage); }
 .job-bookmark.saved { color: var(--forest); background: var(--sage); }
 .job-bookmark:disabled { opacity: .6; cursor: default; }
 .job-bookmark:focus-visible { outline: 2px solid var(--forest); outline-offset: 2px; }
+.job-save-inline { margin: 0; }
+.job-save-inline-btn { display: inline-flex; align-items: center; gap: 6px; min-height: 40px; padding: 8px 14px; border-radius: 10px; border: 1.5px solid var(--line); background: white; color: var(--forest-deep); font: inherit; font-size: 14px; font-weight: 700; cursor: pointer; }
+.job-save-inline-btn:hover { background: var(--sage); }
+.job-save-inline-btn.saved { background: var(--sage); color: var(--forest); }
+.job-save-inline-btn:disabled { opacity: .6; cursor: default; }
+.job-save-inline-btn:focus-visible { outline: 2px solid var(--forest); outline-offset: 2px; }
 /* Recently-filled activity strip (non-interactive, coarse signals only). */
 .filled-strip { margin-top: 10px; padding-top: 16px; border-top: 1px solid var(--line); }
 .filled-strip h3 { margin: 0 0 10px; font-size: 15px; color: var(--forest-deep); }
@@ -926,6 +932,7 @@ a.row:hover { background: var(--sage); }
 
 /* Home: "Not reviewing" beside a Leave-a-review row */
 .dismiss-review { margin: -6px 0 8px 52px; }
+#reviews .dismiss-review { margin: 8px 0 0; }
 .dismiss-review button { background: none; border: 0; padding: 4px 0; font: inherit; font-size: 13px; color: var(--muted); text-decoration: underline; cursor: pointer; }
 
 /* Completed job: prominent banner (matches the mobile app) */
