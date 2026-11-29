@@ -10,15 +10,16 @@ import {formatRate,variantDisplay,addOnDisplay,materialsLabel} from '@shared/lis
 import {publicClient} from '@/lib/public-client'
 import {publicListingsQuery,UUID} from '@/lib/marketplace'
 import {consoleLink} from '@/lib/console-link'
+import {OwnerHandoff} from '@/components/owner-handoff'
 import {MarketplaceShell} from './marketplace-shell'
-export async function PublicListingDetail({id}:{id:string}){
+export async function PublicListingDetail({id,fromEmail=false}:{id:string;fromEmail?:boolean}){
  if(!UUID.test(id))notFound()
  const client=publicClient(),{data:s,error}=await publicListingsQuery(client).eq('id',id).maybeSingle()
  if(error)throw new Error('Could not load listing.');if(!s)notFound()
  const availability=listingAvailability(s)
  const {data:provider,error:profileError}=await client.from('profiles_public').select('full_name,bio,region,created_at').eq('id',s.provider_id).maybeSingle()
  const {data:reviews,error:reviewsError}=await client.from('reviews').select('id,rating,comment,created_at').eq('reviewee_id',s.provider_id).eq('reviewee_role','provider').order('created_at',{ascending:false}).limit(20)
- return <MarketplaceShell><Link href="/listings" className="public-link">← Back to listings</Link><p className="eyebrow">{s.category} · {s.kind?.replace('_',' ')}</p><h1>{s.title}</h1><p>{s.location_name || 'Arrange location with the provider'}</p><div className="public-photos">{s.photos?.map((url:string,i:number)=><a key={i} href={url} target="_blank" rel="noopener noreferrer"><img src={url} alt={s.title+' — photo '+(i+1)}/></a>)}</div>
+ return <MarketplaceShell><Link href="/listings" className="public-link">← Back to listings</Link>{fromEmail&&<OwnerHandoff kind="listing" id={id}/>}<p className="eyebrow">{s.category} · {s.kind?.replace('_',' ')}</p><h1>{s.title}</h1><p>{s.location_name || 'Arrange location with the provider'}</p><div className="public-photos">{s.photos?.map((url:string,i:number)=><a key={i} href={url} target="_blank" rel="noopener noreferrer"><img src={url} alt={s.title+' — photo '+(i+1)}/></a>)}</div>
  <ListingAvailabilityPanel listing={s} />
  <article className="public-panel"><h2>Listing details</h2>{['grazing','hire','for_sale','lease'].includes(s.kind)&&<p>{bookingLocationPolicy(s.kind).help}</p>}<p className="public-description">{s.description}</p><h3>Pricing</h3><strong>{formatRate(s.pricing_type,s.rate,s.unit_label,s.min_charge)}</strong>{s.min_charge!=null&&<p>Minimum charge: {nzMoney(s.min_charge)}</p>}{s.minimum_units>1&&<p>Minimum quantity: {s.minimum_units}</p>}{s.kind==='grazing'&&s.max_units&&<p>Grazing capacity: {s.max_units} head</p>}
  {!!s.pricing_variants?.length&&<><h3>Rate options</h3>{s.pricing_variants.map((v:Parameters<typeof variantDisplay>[0],i:number)=><p key={i}>{variantDisplay(v)}{Number(v.min_charge)>0?" · Minimum charge: "+nzMoney(v.min_charge)+'':''}</p>)}</>}

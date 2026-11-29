@@ -231,6 +231,7 @@ export default function AccountTabScreen({ navigation, route }) {
   const [dailyDigest,        setDailyDigest]        = useState(true)
   const [emailTransactional, setEmailTransactional] = useState(true)
   const [emailMessages,      setEmailMessages]      = useState(true)
+  const [emailPostTips,      setEmailPostTips]      = useState(true)
   const [emailSeasonal,      setEmailSeasonal]      = useState(false)
   const [seasonalCards,      setSeasonalCards]      = useState(true)
   const [opportunityMode,    setOpportunityMode]    = useState('instant')
@@ -324,6 +325,7 @@ export default function AccountTabScreen({ navigation, route }) {
     setDailyDigest(prefs?.daily_digest !== false)
     setEmailTransactional(prefs?.email_transactional !== false)
     setEmailMessages(prefs?.email_messages !== false)
+    setEmailPostTips(prefs?.email_post_tips !== false)
     setEmailSeasonal(!!prefs?.email_seasonal)
     setSeasonalCards(prefs?.seasonal_cards !== false)
     setOpportunityMode(prefs?.opportunity_alert_mode || 'instant')
@@ -351,6 +353,12 @@ export default function AccountTabScreen({ navigation, route }) {
     const next = !emailMessages
     setEmailMessages(next)
     await updateUserPreferences({ email_messages: next })
+  }
+
+  async function handleEmailPostTipsToggle() {
+    const next = !emailPostTips
+    setEmailPostTips(next)
+    await updateUserPreferences({ email_post_tips: next })
   }
 
   async function handleSeasonalCardsToggle() {
@@ -995,6 +1003,13 @@ export default function AccountTabScreen({ navigation, route }) {
           sub="Email me when a message is still unread after 20 minutes"
           value={emailMessages ? 'On' : 'Off'}
           onPress={handleEmailMessagesToggle}
+        />
+        <MenuRow
+          icon="bulb-outline"
+          label="Tips on my posts"
+          sub="The morning after you post a job or listing: how it's going and ideas to improve it"
+          value={emailPostTips ? 'On' : 'Off'}
+          onPress={handleEmailPostTipsToggle}
         />
         <MenuRow
           icon="leaf-outline"

@@ -3,6 +3,7 @@ import assert from 'node:assert/strict'
 import {readFileSync} from 'node:fs'
 import {createRequire} from 'node:module'
 import * as servicePerformance from '../shared/servicePerformance.ts'
+import * as postFeedback from '../shared/postFeedback.ts'
 import * as formatting from '../shared/formatting.js'
 
 const require = createRequire(import.meta.url)
@@ -17,6 +18,7 @@ function lib(rpc) {
   new Function('exports', 'require', babel(read('src/lib/listingPerformance.js')))(exports, name => {
     if (name === './supabase') return {supabase}
     if (name === '../../shared/servicePerformance') return servicePerformance
+    if (name === '../../shared/postFeedback') return postFeedback
     throw Error('Missing ' + name)
   })
   return {...exports, calls}

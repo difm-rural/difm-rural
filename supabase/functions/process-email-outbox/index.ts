@@ -8,6 +8,7 @@
 
 import { createClient } from 'https://esm.sh/@supabase/supabase-js@2'
 import { emailHtml } from '../../../shared/emailHtml.js'
+import { postFollowupEmail } from './post-followup.ts'
 
 const RESEND_ENDPOINT = 'https://api.resend.com/emails'
 const FROM = 'Rural Connections <notifications@updates.ruralconnections.nz>'
@@ -48,6 +49,7 @@ type OutboxRow = {
   campaign_id: string | null
   email_type: string
   attempts: number
+  payload: { items?: { type: 'job' | 'service'; id: string }[] } | null
   notification: {
     id: string
     read: boolean
@@ -82,6 +84,12 @@ function json(body: unknown, status = 200) {
 // Falls back to the wordmark alone when unset.
 const BRAND_LOGO_URL = Deno.env.get('BRAND_LOGO_URL') ?? ''
 
+// Links in the post follow-up email: the public website (PUBLIC_WEB_URL secret,
+// e.g. https://ruralconnections.nz) for public items, and the member console
+// for private ones or when PUBLIC_WEB_URL isn't set.
+const PUBLIC_WEB_URL = Deno.env.get('PUBLIC_WEB_URL') || null
+const CONSOLE_WEB_URL = Deno.env.get('PROVIDER_WEB_URL') || 'https://dev.ruralconnections.nz'
+
 function retryDelayMinutes(attempts: number) {
   return Math.min(5 * (2 ** attempts), 360)
 }
@@ -114,7 +122,7 @@ Deno.serve(async (req) => {
 
   const { data, error: loadError } = await supabase
     .from('email_outbox')
-    .select('id, user_id, notification_id, campaign_id, email_type, attempts, notification:notification_id(id, read, body, type, metadata), campaign:campaign_id(id, title, body, category, is_active, email_enabled, starts_on, ends_on, audience, regions)')
+    .select('id, user_id, notification_id, campaign_id, email_type, attempts, payload, notification:notification_id(id, read, body, type, metadata), campaign:campaign_id(id, title, body, category, is_active, email_enabled, starts_on, ends_on, audience, regions)')
     .eq('status', 'pending')
     .lte('scheduled_for', new Date().toISOString())
     .order('scheduled_for', { ascending: true })
@@ -127,6 +135,57 @@ Deno.serve(async (req) => {
 
   const stats = { due: data?.length ?? 0, sent: 0, cancelled: 0, retried: 0, failed: 0 }
 
+  async function recipientFor(candidate: OutboxRow) {
+    const { data: userResult, error: userError } = await supabase.auth.admin.getUserById(candidate.user_id)
+    const recipient = userResult?.user?.email
+    if (userError || !recipient) {
+      await supabase.from('email_outbox').update({ status: 'failed', last_error: 'Recipient email is unavailable' }).eq('id', candidate.id)
+      stats.failed++
+      return null
+    }
+    return recipient
+  }
+
+  async function send(candidate: OutboxRow, recipient: string, message: { subject: string; text: string; html: string }) {
+    const attempts = candidate.attempts + 1
+    try {
+      const response = await fetch(RESEND_ENDPOINT, {
+        method: 'POST',
+        headers: {
+          Authorization: `Bearer ${apiKey}`,
+          'Content-Type': 'application/json',
+          'Idempotency-Key': `email-outbox-${candidate.id}`,
+        },
+        body: JSON.stringify({ from: FROM, to: [recipient], subject: message.subject, text: message.text, html: message.html, reply_to: REPLY_TO }),
+      })
+      const result = await response.json().catch(() => null)
+
+      if (!response.ok) throw new Error(result?.message || `Resend returned ${response.status}`)
+
+      await supabase.from('email_outbox').update({
+        status: 'sent', attempts, sent_at: new Date().toISOString(),
+        provider_message_id: result?.id ?? null, last_error: null,
+        updated_at: new Date().toISOString(),
+      }).eq('id', candidate.id)
+      stats.sent++
+      return true
+    } catch (error) {
+      const message = error instanceof Error ? error.message : String(error)
+      const terminal = attempts >= MAX_ATTEMPTS
+      await supabase.from('email_outbox').update({
+        status: terminal ? 'failed' : 'pending',
+        attempts,
+        scheduled_for: new Date(Date.now() + retryDelayMinutes(attempts) * 60_000).toISOString(),
+        last_error: message.slice(0, 1000),
+        updated_at: new Date().toISOString(),
+      }).eq('id', candidate.id)
+      if (terminal) stats.failed++
+      else stats.retried++
+      console.error('process-email-outbox: delivery failed', candidate.id, message)
+      return false
+    }
+  }
+
   for (const candidate of (data ?? []) as unknown as OutboxRow[]) {
     const { data: claimed } = await supabase
       .from('email_outbox')
@@ -137,6 +196,31 @@ Deno.serve(async (req) => {
       .maybeSingle()
 
     if (!claimed) continue // another worker claimed it
+
+    // "Morning-after" thank-you + tips for yesterday's posts (no notification
+    // or campaign; the items are in payload). Cancelled if tips are switched
+    // off or every item has since closed.
+    if (candidate.email_type === 'post_followup') {
+      let message = null
+      try {
+        message = await postFollowupEmail(supabase, candidate, { publicBase: PUBLIC_WEB_URL, consoleBase: CONSOLE_WEB_URL, logoUrl: BRAND_LOGO_URL })
+      } catch (error) {
+        // Treat a read failure like a delivery failure so it is retried.
+        await supabase.from('email_outbox').update({ status: 'pending', attempts: candidate.attempts + 1,
+          scheduled_for: new Date(Date.now() + retryDelayMinutes(candidate.attempts + 1) * 60_000).toISOString(),
+          last_error: String(error instanceof Error ? error.message : error).slice(0, 1000), updated_at: new Date().toISOString() }).eq('id', candidate.id)
+        stats.retried++
+        continue
+      }
+      if (!message) {
+        await supabase.from('email_outbox').update({ status: 'cancelled', last_error: null }).eq('id', candidate.id)
+        stats.cancelled++
+        continue
+      }
+      const recipient = await recipientFor(candidate)
+      if (recipient) await send(candidate, recipient, message)
+      continue
+    }
 
     const notification = candidate.notification
     const campaign = candidate.campaign
@@ -220,13 +304,8 @@ Deno.serve(async (req) => {
       continue
     }
 
-    const { data: userResult, error: userError } = await supabase.auth.admin.getUserById(candidate.user_id)
-    const recipient = userResult?.user?.email
-    if (userError || !recipient) {
-      await supabase.from('email_outbox').update({ status: 'failed', last_error: 'Recipient email is unavailable' }).eq('id', candidate.id)
-      stats.failed++
-      continue
-    }
+    const recipient = await recipientFor(candidate)
+    if (!recipient) continue
 
     const subject = isSeasonal && campaign
       ? campaign.title
@@ -234,56 +313,19 @@ Deno.serve(async (req) => {
     const body = isSeasonal && campaign
       ? campaign.body.trim()
       : notification?.body?.trim() || 'There is an update waiting for you in Rural Connections.'
-    const attempts = candidate.attempts + 1
 
-    try {
-      const response = await fetch(RESEND_ENDPOINT, {
-        method: 'POST',
-        headers: {
-          Authorization: `Bearer ${apiKey}`,
-          'Content-Type': 'application/json',
-          'Idempotency-Key': `email-outbox-${candidate.id}`,
-        },
-        body: JSON.stringify({
-          from: FROM,
-          to: [recipient],
-          subject,
-          text: `${body}\n\n${isSeasonal ? 'Open Rural Connections to get started.' : 'Open Rural Connections to view the details and respond.'}`,
-          html: emailHtml(body, isSeasonal, BRAND_LOGO_URL),
-          reply_to: REPLY_TO,
-        }),
-      })
-      const result = await response.json().catch(() => null)
-
-      if (!response.ok) throw new Error(result?.message || `Resend returned ${response.status}`)
-
-      await supabase.from('email_outbox').update({
-        status: 'sent', attempts, sent_at: new Date().toISOString(),
-        provider_message_id: result?.id ?? null, last_error: null,
+    const sent = await send(candidate, recipient, {
+      subject,
+      text: `${body}\n\n${isSeasonal ? 'Open Rural Connections to get started.' : 'Open Rural Connections to view the details and respond.'}`,
+      html: emailHtml(body, isSeasonal, BRAND_LOGO_URL),
+    })
+    if (sent && isSeasonal && candidate.campaign_id) {
+      await supabase.from('seasonal_campaign_deliveries').upsert({
+        campaign_id: candidate.campaign_id,
+        user_id: candidate.user_id,
+        email_sent_at: new Date().toISOString(),
         updated_at: new Date().toISOString(),
-      }).eq('id', candidate.id)
-      if (isSeasonal && candidate.campaign_id) {
-        await supabase.from('seasonal_campaign_deliveries').upsert({
-          campaign_id: candidate.campaign_id,
-          user_id: candidate.user_id,
-          email_sent_at: new Date().toISOString(),
-          updated_at: new Date().toISOString(),
-        }, { onConflict: 'campaign_id,user_id' })
-      }
-      stats.sent++
-    } catch (error) {
-      const message = error instanceof Error ? error.message : String(error)
-      const terminal = attempts >= MAX_ATTEMPTS
-      await supabase.from('email_outbox').update({
-        status: terminal ? 'failed' : 'pending',
-        attempts,
-        scheduled_for: new Date(Date.now() + retryDelayMinutes(attempts) * 60_000).toISOString(),
-        last_error: message.slice(0, 1000),
-        updated_at: new Date().toISOString(),
-      }).eq('id', candidate.id)
-      if (terminal) stats.failed++
-      else stats.retried++
-      console.error('process-email-outbox: delivery failed', candidate.id, message)
+      }, { onConflict: 'campaign_id,user_id' })
     }
   }
 

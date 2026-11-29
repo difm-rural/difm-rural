@@ -22,8 +22,10 @@ export function escapeHtml(value) {
 // The real fix is Universal Links / App Links, which needs web hosting on
 // ruralconnections.nz plus a native rebuild. The app-side handler and the
 // `open` function are already written and waiting for that.
-export function emailHtml(body, seasonal = false, logoUrl = '') {
-  const safeBody = escapeHtml(body)
+// The branded card every email uses. `inner` must already be safe HTML built
+// from escaped parts (emailHtml and the post follow-up email do this);
+// `footer` is plain text and is escaped here.
+export function emailShell({ inner, footer, logoUrl = '' }) {
   const logo = logoUrl
     ? `<img src="${escapeHtml(logoUrl)}" width="48" height="48" alt="Rural Connections"
            style="display:block;width:48px;height:48px;border:0;border-radius:12px;margin:0 0 14px" />`
@@ -35,13 +37,22 @@ export function emailHtml(body, seasonal = false, logoUrl = '') {
       <div style="background:#fff;border:1px solid #e1e5e2;border-radius:14px;padding:28px">
         ${logo}
         <div style="font-size:13px;font-weight:700;letter-spacing:1.4px;color:#2d6a4f;margin-bottom:22px">RURAL CONNECTIONS</div>
-        <p style="font-size:17px;line-height:1.55;margin:0 0 22px">${safeBody}</p>
-        <p style="font-size:14px;line-height:1.5;color:#66736b;margin:0">${seasonal ? 'Open Rural Connections to get started.' : 'Open Rural Connections to view the details and respond.'}</p>
+        ${inner}
       </div>
-      <p style="font-size:12px;line-height:1.5;color:#7a847e;text-align:center;margin:18px 0 0">You can manage ${seasonal ? 'seasonal reminders' : 'email updates'} in Account settings.</p>
+      <p style="font-size:12px;line-height:1.5;color:#7a847e;text-align:center;margin:18px 0 0">${escapeHtml(footer)}</p>
     </div>
   </body>
 </html>`
+}
+
+export function emailHtml(body, seasonal = false, logoUrl = '') {
+  const safeBody = escapeHtml(body)
+  return emailShell({
+    logoUrl,
+    inner: `<p style="font-size:17px;line-height:1.55;margin:0 0 22px">${safeBody}</p>
+        <p style="font-size:14px;line-height:1.5;color:#66736b;margin:0">${seasonal ? 'Open Rural Connections to get started.' : 'Open Rural Connections to view the details and respond.'}</p>`,
+    footer: `You can manage ${seasonal ? 'seasonal reminders' : 'email updates'} in Account settings.`,
+  })
 }
 
 // Prefer the plain-text message. An HTML-only caller is kept working by
