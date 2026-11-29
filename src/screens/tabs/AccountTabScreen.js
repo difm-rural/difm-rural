@@ -38,7 +38,7 @@ import { canProvide } from '../../lib/roles'
 import { loadUserPreferences, updateUserPreferences } from '../../lib/preferences'
 import { availabilityDisplay, PROVIDER_AVAILABILITY_OPTIONS } from '../../lib/providerAvailability'
 import AddressAutocomplete from '../../components/AddressAutocomplete'
-import CapabilityPicker from '../../components/CapabilityPicker'
+import CapabilityPicker, { CapabilitySummary } from '../../components/CapabilityPicker'
 import {
   authenticate,
   clearSession,
@@ -69,7 +69,11 @@ const SECTION_TITLES = {
   availability:  'Availability',
   notifications: 'Notifications',
   about:         'About',
+  skills:        'Skills',
 }
+
+// Where Back goes from each section (Skills sits under Profile details).
+const PARENT_SECTION = { skills: 'profile' }
 
 // Town only, never the street or postcode (shared/locality, the same rule as
 // the database's public locality); the profile region when no town is safe.
@@ -139,6 +143,8 @@ export default function AccountTabScreen({ navigation, route }) {
   const { refreshProfile } = useUser()
 
   const [section, setSection]               = useState('hub')
+  const [skillQuery, setSkillQuery]         = useState('')
+  const parentSection = PARENT_SECTION[section] || 'hub'
   const [openingFeedback, setOpeningFeedback] = useState(false)
   const [testingPhoneAlert, setTestingPhoneAlert] = useState(false)
 
@@ -263,7 +269,7 @@ export default function AccountTabScreen({ navigation, route }) {
   // Hardware back returns to the hub before leaving the tab.
   useEffect(() => {
     const onBack = () => {
-      if (section !== 'hub') { setSection('hub'); return true }
+      if (section !== 'hub') { setSection(PARENT_SECTION[section] || 'hub'); return true }
       return false
     }
     const sub = BackHandler.addEventListener('hardwareBackPress', onBack)
@@ -742,22 +748,57 @@ export default function AccountTabScreen({ navigation, route }) {
   // ─── Profile section ────────────────────────────────────────────────────────
   const profileContent = (
     <View style={styles.body}>
+      {/* A preview of the profile, as it reads to other members. */}
+      <View style={styles.previewCard}>
+        <View style={styles.previewTop}>
+          {avatarEl}
+          <View style={styles.previewText}>
+            <Text style={styles.previewName} numberOfLines={1}>{profile.full_name || profile.display_name || 'Your name'}</Text>
+            <Text style={styles.previewMeta} numberOfLines={1}>{locationDisplay}</Text>
+            <Text style={styles.previewMeta} numberOfLines={1}>
+              {ratingSummary.count > 0 ? `${ratingNumber} · ${ratingLabel}` : 'No reviews yet'}
+            </Text>
+          </View>
+        </View>
+        {profile.bio ? (
+          <Text style={styles.previewBio}>{profile.bio}</Text>
+        ) : (
+          <TouchableOpacity onPress={() => openEdit('bio', 'Short bio', profile.bio)} style={styles.previewBioPrompt}
+            accessibilityRole="button" accessibilityLabel="Add a short bio">
+            <Icon name="create-outline" size={16} color={colors.primary} />
+            <Text style={styles.previewBioPromptText}>Add a short bio – members trust profiles with one</Text>
+          </TouchableOpacity>
+        )}
+        {isProvider && !!userId && (
+          <TouchableOpacity onPress={() => navigation.navigate('ProviderProfile', { providerId: userId })} style={styles.previewLink}
+            accessibilityRole="button" accessibilityLabel="See how others see you">
+            <Icon name="eye-outline" size={16} color={colors.primary} />
+            <Text style={styles.previewLinkText}>See how others see you</Text>
+            <Icon name="chevron-forward" size={14} color={colors.primary} />
+          </TouchableOpacity>
+        )}
+      </View>
+
       <Text style={styles.sectionLabel}>About you</Text>
       <View style={styles.card}>
         <MenuRow
           icon="person-outline" label="Full name" value={profile.full_name || '—'}
+          sub="Shown on your profile; the app shortens it to first name and initial"
           onPress={() => openEdit('full_name', 'Full name', profile.full_name)}
         />
         <MenuRow
           icon="pricetag-outline" label="Display name" value={profile.display_name || '—'}
+          sub="Used if your full name is missing. Saving your full name updates it too"
           onPress={() => openEdit('display_name', 'Display name', profile.display_name)}
         />
         <MenuRow
           icon="location-outline" label="Location" value={locationDisplay}
+          sub="Members see your town only"
           onPress={openLocationModal}
         />
         <MenuRow
-          icon="document-text-outline" label="Bio" value={profile.bio ? profile.bio.slice(0, 30) + (profile.bio.length > 30 ? '…' : '') : '—'} last
+          icon="document-text-outline" label="Bio" value={profile.bio ? '' : 'Add'}
+          sub={profile.bio || 'A sentence or two about you and your work'} last
           onPress={() => openEdit('bio', 'Short bio', profile.bio)}
         />
       </View>
@@ -765,9 +806,14 @@ export default function AccountTabScreen({ navigation, route }) {
       {isProvider && (
         <>
           <Text style={styles.sectionLabel}>Skills</Text>
-          <View style={[styles.card, { padding: 14 }]}>
-            {savingSkills && <Text style={styles.savingText}>Saving…</Text>}
-            <CapabilityPicker selected={skills} onToggle={toggleSkill} />
+          <View style={styles.card}>
+            <View style={styles.skillsSummary}>
+              {skills.length
+                ? <CapabilitySummary selected={skills} />
+                : <Text style={styles.skillsEmpty}>Add skills so people nearby can find you</Text>}
+            </View>
+            <MenuRow icon="construct-outline" label={skills.length ? `Edit skills (${skills.length})` : 'Add skills'} last
+              onPress={() => { setSkillQuery(''); setSection('skills') }} />
           </View>
 
           <Text style={styles.sectionLabel}>Qualifications</Text>
@@ -821,20 +867,40 @@ export default function AccountTabScreen({ navigation, route }) {
                 </TouchableOpacity>
               </View>
             )}
-            <TouchableOpacity
-              style={styles.row}
-              onPress={() => setShowQualInput(true)}
-              accessibilityRole="button"
-              accessibilityLabel="Add a qualification">
-              <View style={styles.rowLeft}>
-                <Icon name="add" size={18} color={colors.primary} style={styles.rowIcon} />
-                <Text style={[styles.rowLabel, { color: colors.primary }]}>Add a qualification</Text>
-              </View>
-            </TouchableOpacity>
+            <MenuRow icon="add" label="Add a qualification" last onPress={() => setShowQualInput(true)} />
           </View>
 
         </>
       )}
+    </View>
+  )
+
+  // ─── Skills section (from Profile details) ──────────────────────────────────
+  const skillsContent = (
+    <View style={styles.body}>
+      <View style={styles.skillSearch}>
+        <Icon name="search-outline" size={18} color={colors.textMuted} />
+        <TextInput
+          style={styles.skillSearchInput}
+          value={skillQuery}
+          onChangeText={setSkillQuery}
+          placeholder="Search skills, e.g. fencing or drone"
+          placeholderTextColor={colors.textMuted}
+          returnKeyType="search"
+          autoCorrect={false}
+          accessibilityLabel="Search skills"
+        />
+        {!!skillQuery && (
+          <TouchableOpacity onPress={() => setSkillQuery('')} hitSlop={{ top: 10, bottom: 10, left: 10, right: 10 }}
+            accessibilityRole="button" accessibilityLabel="Clear search">
+            <Icon name="close-circle" size={18} color={colors.textMuted} />
+          </TouchableOpacity>
+        )}
+      </View>
+      <Text style={styles.skillsCount}>{savingSkills ? 'Saving…' : `${skills.length} selected · changes save as you tap`}</Text>
+      <View style={[styles.card, { padding: 14 }]}>
+        <CapabilityPicker selected={skills} onToggle={toggleSkill} collapsible query={skillQuery} />
+      </View>
     </View>
   )
 
@@ -1125,11 +1191,11 @@ export default function AccountTabScreen({ navigation, route }) {
           <Text style={styles.brandLabel}>Rural Connections</Text>
         ) : (
           <TouchableOpacity
-            onPress={() => setSection('hub')}
+            onPress={() => setSection(parentSection)}
             style={{ minHeight: 44, justifyContent: 'center', alignSelf: 'flex-start' }}
             accessibilityRole="button"
-            accessibilityLabel="Back to account">
-            <Text style={styles.headerBack}><Icon name="chevron-back" size={14} color={colors.primary} /> Back to Account</Text>
+            accessibilityLabel={parentSection === 'profile' ? 'Back to profile details' : 'Back to account'}>
+            <Text style={styles.headerBack}><Icon name="chevron-back" size={14} color={colors.primary} /> {parentSection === 'profile' ? 'Back to Profile details' : 'Back to Account'}</Text>
           </TouchableOpacity>
         )}
         <Text style={styles.headerLabel} accessibilityRole="header">{SECTION_TITLES[section]}</Text>
@@ -1147,6 +1213,7 @@ export default function AccountTabScreen({ navigation, route }) {
         {section === 'availability'  && isProvider && availabilityContent}
         {section === 'notifications' && notificationsContent}
         {section === 'about'         && aboutContent}
+        {section === 'skills'        && isProvider && skillsContent}
       </ScrollView>
 
       <Modal
@@ -1317,6 +1384,23 @@ const styles = StyleSheet.create({
   stat:      {},
   statNum:   { fontSize: 22, fontWeight: '700', color: colors.textPrimary },
   statLabel: { fontSize: 12, color: colors.textMuted, marginTop: 1 },
+
+  // ─── Profile details preview / skills ───────────────────────────────────────
+  previewCard:          { backgroundColor: colors.white, borderRadius: 12, borderWidth: 1, borderColor: '#ececec', padding: 16, marginBottom: 22 },
+  previewTop:           { flexDirection: 'row', alignItems: 'center', gap: 14 },
+  previewText:          { flex: 1 },
+  previewName:          { fontSize: 18, fontWeight: '700', color: colors.textPrimary },
+  previewMeta:          { fontSize: 13, color: colors.textMuted, marginTop: 2 },
+  previewBio:           { fontSize: 14, lineHeight: 20, color: colors.textPrimary, marginTop: 14 },
+  previewBioPrompt:     { flexDirection: 'row', alignItems: 'center', gap: 8, minHeight: 44, marginTop: 10 },
+  previewBioPromptText: { flex: 1, fontSize: 14, color: colors.primary, fontWeight: '600' },
+  previewLink:          { flexDirection: 'row', alignItems: 'center', gap: 6, minHeight: 44, marginTop: 6, borderTopWidth: 1, borderTopColor: '#f2f2f2', paddingTop: 8 },
+  previewLinkText:      { flex: 1, fontSize: 14, fontWeight: '600', color: colors.primary },
+  skillsSummary:        { padding: 14, borderBottomWidth: 1, borderBottomColor: '#f2f2f2' },
+  skillsEmpty:          { fontSize: 14, color: colors.textMuted },
+  skillSearch:          { flexDirection: 'row', alignItems: 'center', gap: 8, backgroundColor: colors.white, borderRadius: 10, borderWidth: 1, borderColor: colors.border, paddingHorizontal: 12, minHeight: 46 },
+  skillSearchInput:     { flex: 1, fontSize: 15, color: colors.textPrimary, paddingVertical: 10 },
+  skillsCount:          { fontSize: 12, color: colors.textMuted, marginTop: 8, marginBottom: 10, marginLeft: 4 },
 
   // ─── Hub groups / log out ──────────────────────────────────────────────────
   hubGroups:     { paddingHorizontal: 16, marginTop: 20 },
