@@ -985,9 +985,12 @@ Accepting also shares your exact address with ${provName.split(' ')[0]}.` : ''}`
         </View>}
 
         {job.status === 'open' && !loadingBids && bids.length === 0 && !listingPerformance && <Text style={styles.waitBody}>No offers yet. Offers from providers will appear here.</Text>}
-        {job.status === 'open' && bids.length === 0 ? (
+        {/* Open job: the full card (with listing tips) until offers arrive, then
+            one line of counts so views stay visible without the tips. */}
+        {job.status === 'open' ? (
           <ListingPerformanceCard
-            compact
+            compact={bids.length === 0}
+            oneLine={bids.length > 0}
             offerCount={bids.length}
             job={job}
             performance={listingPerformance}

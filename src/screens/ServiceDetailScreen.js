@@ -2,7 +2,7 @@ import {saveGuestIntent, GUEST_INTENT_KEY} from '../lib/guestIntent'
 import {listingAvailability, PAUSED_REQUEST_MESSAGE} from '../../shared/listingAvailability'
 import ListingAvailabilityCard from '../components/ListingAvailabilityCard'
 import {formatMoney as nzMoney} from '../../shared/formatting.js'
-import React, { useCallback, useEffect, useState } from 'react'
+import React, { useCallback, useEffect, useRef, useState } from 'react'
 import { useFocusEffect } from '@react-navigation/native'
 import {
   Alert,
@@ -23,6 +23,8 @@ import { cancelBookingByRequester } from '../lib/bookingActions'
 import {bookingLocationPolicy} from '../../shared/bookingLocation'
 import {readableRate,quantityUnit} from '../../shared/findLocalHelp'
 import Icon from '../components/Icon'
+import ServicePerformanceCard from '../components/ServicePerformanceCard'
+import { fetchServiceListingPerformance, recordServiceView } from '../lib/listingPerformance'
 import SideHeader from '../components/SideHeader'
 import Button from '../components/Button'
 import { KIND_ENQUIRY, KIND_ENQUIRY_ONLY } from '../../shared/listingPricing'
@@ -131,6 +133,27 @@ export default function ServiceDetailScreen({ route, navigation }) {
     if (!profile) fetchProfile()
     fetchProviderExtras()
   }, [])
+
+  // Views: a signed-in member other than the owner opening this listing counts
+  // once per mount (the database counts each member once). The owner gets the
+  // aggregate counts instead.
+  const viewRecorded = useRef(false)
+  const [ownerPerformance, setOwnerPerformance] = useState(null)
+  useEffect(() => {
+    if (!service?.id) return undefined
+    let active = true
+    supabase.auth.getUser().then(({ data }) => {
+      const uid = data?.user?.id
+      if (!active || !uid) return
+      if (uid === service.provider_id) {
+        fetchServiceListingPerformance(service.id).then(p => { if (active) setOwnerPerformance(p) })
+      } else if (!viewRecorded.current) {
+        viewRecorded.current = true
+        recordServiceView(service.id)
+      }
+    }, () => {})
+    return () => { active = false }
+  }, [service?.id, service?.provider_id])
 
   // Returning from booking detail may follow a confirmation, completion or
   // cancellation. Refresh the active record instead of retaining its old state.
@@ -343,6 +366,7 @@ export default function ServiceDetailScreen({ route, navigation }) {
             </Text>
           </View>
         )}
+        {isOwnService && <ServicePerformanceCard performance={ownerPerformance} />}
 
         {photos.length > 0 && (
           <>

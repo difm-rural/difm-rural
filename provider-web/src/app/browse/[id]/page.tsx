@@ -16,12 +16,19 @@ import {statusLabel} from '@/lib/work'
 import {ListingRequestPanel} from './request-panel'
 import {loadConversation,loadInbox,unreadNotices} from '@/lib/messaging-data'
 import {Conversation} from '@/components/conversation/conversation'
+import {normaliseServicePerformance,servicePerformanceLine,SERVICE_VIEWS_NOTE} from '@shared/servicePerformance'
 export default async function ListingPage({params,searchParams}:{params:Promise<{id:string}>;searchParams:Promise<{thread?:string|string[]}>}){
  const {id}=await params,{supabase,user,profile}=await requireProvider('/browse/'+id)
  const {thread}=await searchParams;const threadParam=Array.isArray(thread)?thread[0]:thread
  const {data:s,error}=await supabase.from('services_public').select('*').eq('id',id).maybeSingle()
  if(error)throw new Error('Could not load this listing.');if(!s||((!s.is_active||s.closed_at)&&s.provider_id!==user.id))notFound()
  const own=s.provider_id===user.id
+ // Views: the owner sees aggregate counts; anyone else opening a live listing
+ // counts once (record_service_view skips owners and non-live listings).
+ // Best-effort: a failure here never stops the page.
+ let performance:ReturnType<typeof normaliseServicePerformance>=null
+ if(own){try{const {data}=await supabase.rpc('get_service_listing_performance',{p_service_id:id});performance=normaliseServicePerformance(Array.isArray(data)?data[0]:data)}catch{}}
+ else{try{await supabase.rpc('record_service_view',{p_service_id:id})}catch{}}
  const availability=listingAvailability(s)
  const [{data:owner,error:ownerError},bookings]=await Promise.all([supabase.from('profiles_public').select('full_name,created_at').eq('id',s.provider_id).maybeSingle(),supabase.from('bookings').select('id,status,created_at').eq('service_id',id).eq(own?'provider_id':'requester_id',user.id).order('created_at',{ascending:false})])
  const ownerFirst=owner?.full_name?.trim().split(/\s+/)[0]
@@ -41,6 +48,7 @@ export default async function ListingPage({params,searchParams}:{params:Promise<
  }
  return <AppShell providerName={profile?.full_name || 'Member'}><section className="page work-page"><Link href={own?'/listings':'/browse'} className="card-link">{own?'Back to My listings':'Back to listings'}</Link><header className="work-head listing-head"><SideKicker side="listing" label="Listings · offered"/><p className="eyebrow">{({service:'Service',grazing:'Grazing',hire:'Gear for hire',lease:'Space to lease',for_sale:'For sale'} as Record<string,string>)[s.kind] || 'Listing'}{own?' · Your listing':''}</p><h1>{s.title}</h1><p><strong>{readableRate(s.pricing_type,s.rate,s.unit_label,s.min_charge)}</strong></p></header>
  {s.photos?.length?<PhotoGallery photos={s.photos} title={s.title}/>:<div className="card"><p className="muted">No photos provided.</p></div>}
+ {own&&performance&&<section className="card listing-performance" aria-label="Listing performance"><p className="eyebrow">Listing performance</p><p className="listing-performance-line">{servicePerformanceLine(performance)}</p><p className="muted">{SERVICE_VIEWS_NOTE}</p></section>}
  {own&&<p className="account-current">{s.closed_at?'Closed listing — visible only to you here':s.is_active?'Live listing':'Paused listing — visible only to you here'} · Manage your listing from My listings.</p>}
  <article className="card listing-provider-summary"><h2>{ownerError?'Provider profile unavailable':<Link href={'/people/'+s.provider_id}>{owner?.full_name || 'Listing provider'}</Link>}</h2>{owner?.created_at&&<p className="muted">Member since {new Date(owner.created_at).toLocaleDateString('en-NZ',{month:'long',year:'numeric'})}</p>}<Link href={'/people/'+s.provider_id+'/reviews?role=provider'} className="card-link">{reviewError?'Read reviews and comments':reviews.length?'★ '+average.toFixed(1)+' · '+reviews.length+' completed-work reviews — read comments':'No reviews yet — view profile'}</Link></article>
  <ListingAvailabilityPanel listing={s} />

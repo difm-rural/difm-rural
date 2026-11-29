@@ -2,7 +2,7 @@ import React from 'react'
 import { StyleSheet, Text, TouchableOpacity, View } from 'react-native'
 import Icon from './Icon'
 import { colors, spacing, touchTarget } from '../theme/tokens'
-import { listingFeedback } from '../lib/listingPerformance'
+import { jobPerformanceLine, listingFeedback } from '../lib/listingPerformance'
 
 function Metric({ value, label }) {
   return (
@@ -15,6 +15,7 @@ function Metric({ value, label }) {
 
 export default function ListingPerformanceCard({
   compact = false,
+  oneLine = false,
   offerCount = 0,
   job,
   performance,
@@ -23,6 +24,15 @@ export default function ListingPerformanceCard({
   style,
 }) {
   if (!performance) return null
+  // Offers have arrived: just the counts, no listing tips.
+  if (oneLine) {
+    return (
+      <View style={[styles.line, style]} accessibilityLabel={jobPerformanceLine(performance, offerCount)}>
+        <Icon name="analytics-outline" size={16} color={colors.primary} />
+        <Text style={styles.lineText}>{jobPerformanceLine(performance, offerCount)}</Text>
+      </View>
+    )
+  }
   const feedback = listingFeedback(job, performance)
 
   return (
@@ -84,6 +94,8 @@ export default function ListingPerformanceCard({
 }
 
 const styles = StyleSheet.create({
+  line: { flexDirection: 'row', alignItems: 'center', gap: 8, backgroundColor: colors.primaryLight, borderRadius: 10, paddingHorizontal: 14, paddingVertical: 10, marginBottom: 16 },
+  lineText: { flex: 1, color: colors.primaryDark, fontSize: 14, fontWeight: '600' },
   compactFeedback: { minHeight: touchTarget.minHeight, paddingVertical: spacing.sm },
   card: {
     backgroundColor: colors.white,

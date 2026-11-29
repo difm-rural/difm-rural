@@ -9,6 +9,7 @@ import { createClient } from '@/lib/supabase/client'
 import { ListingCard, type CardStyle } from './listing-card'
 import { ManageAvailability } from './manage-availability'
 import {listingAvailabilityEnabled, type ListingAvailability} from '@shared/listingAvailability'
+import {servicePerformanceLine, type ServicePerformance} from '@shared/servicePerformance'
 
 export type Listing = ListingAvailability & {
   id: string
@@ -44,7 +45,7 @@ function priceSummary(s: Listing): string {
   return formatRate(s.pricing_type||'',s.rate,s.unit_label,s.min_charge)
 }
 
-export function ManageCard({ s }: { s: Listing }) {
+export function ManageCard({ s, performance = null }: { s: Listing; performance?: ServicePerformance | null }) {
   const [supabase] = useState(() => createClient())
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
@@ -104,6 +105,7 @@ export function ManageCard({ s }: { s: Listing }) {
       footer={
         <div className={closed ? 'manage-actions closed' : 'manage-actions'}>
           {error && <span className="row-err">{error}</span>}
+          {performance && <p className="manage-performance" title="Views count signed-in members who opened this listing, once each.">{servicePerformanceLine(performance)}</p>}
           {listingAvailabilityEnabled(s) && <ManageAvailability listing={s} />}
           <div className="manage-actions-row">
             <Link href={`/listings/${s.id}`} className="manage-view" aria-label={'View listing: '+(s.title||'Untitled listing')}><Eye size={15} aria-hidden="true"/> View listing</Link>

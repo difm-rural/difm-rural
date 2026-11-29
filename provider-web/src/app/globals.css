@@ -959,3 +959,8 @@ a.row:hover { background: var(--sage); }
 .compact-row .dismiss-review { margin: 0; flex: none; }
 .home-network-row { display: flex; align-items: center; gap: 12px; margin: 12px 0; padding: 14px 16px; border-radius: 12px; background: var(--sage); color: var(--forest-deep); font-weight: 700; text-decoration: none; }
 .home-network-row span { flex: 1; min-width: 0; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+
+/* Listing performance (views · enquiries · bookings) */
+.manage-performance { margin: 0 0 8px; font-size: 13px; font-weight: 600; color: var(--forest-deep); }
+.listing-performance .eyebrow { margin: 0 0 4px; }
+.listing-performance-line { margin: 0 0 4px; font-size: 16px; font-weight: 700; color: var(--forest-deep); }

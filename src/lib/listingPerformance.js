@@ -1,4 +1,8 @@
 import { supabase } from './supabase'
+import { normaliseServicePerformance } from '../../shared/servicePerformance'
+
+// Wording lives in shared/ so the website says the same.
+export { normaliseServicePerformance, servicePerformanceLine, jobPerformanceLine, SERVICE_VIEWS_NOTE } from '../../shared/servicePerformance'
 
 export async function recordJobProviderView(jobId) {
   if (!jobId) return false
@@ -78,4 +82,42 @@ export function listingFeedback(job, performance) {
   }
 
   return items
+}
+
+// ─── Service listings ─────────────────────────────────────────────────────────
+// A view = a signed-in member (not the owner) opened a live listing, counted
+// once per member (supabase/migrations/20261129120000_service_listing_views.sql).
+// All three swallow errors: counts are a nice-to-have and must never break a
+// screen (e.g. before the migration is applied).
+
+export async function recordServiceView(serviceId) {
+  if (!serviceId) return false
+  try {
+    const { data, error } = await supabase.rpc('record_service_view', { p_service_id: serviceId })
+    return !error && data === true
+  } catch {
+    return false
+  }
+}
+
+export async function fetchServiceListingPerformance(serviceId) {
+  if (!serviceId) return null
+  try {
+    const { data, error } = await supabase.rpc('get_service_listing_performance', { p_service_id: serviceId })
+    if (error) return null
+    return normaliseServicePerformance(Array.isArray(data) ? data[0] : data)
+  } catch {
+    return null
+  }
+}
+
+// { [serviceId]: performance } for every listing you own, or null on failure.
+export async function fetchMyServicesPerformance() {
+  try {
+    const { data, error } = await supabase.rpc('get_my_services_performance')
+    if (error || !Array.isArray(data)) return null
+    return Object.fromEntries(data.map(row => [row.service_id, normaliseServicePerformance(row)]))
+  } catch {
+    return null
+  }
 }

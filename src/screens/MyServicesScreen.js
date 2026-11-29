@@ -2,6 +2,7 @@ import {withPrivateListingLocations} from '../../shared/privateListingLocation'
 import {formatMoney as nzMoney} from '../../shared/formatting.js'
 import ThumbImage from '../components/ThumbImage'
 import React, { useCallback, useEffect, useState } from 'react'
+import { fetchMyServicesPerformance, servicePerformanceLine } from '../lib/listingPerformance'
 import {
   Alert,
   FlatList,
@@ -107,7 +108,11 @@ function ServiceRow({ service, onToggleActive, onEdit, onDelete, onView, onAvail
         {service.category}  ·  <Icon name="location-outline" size={11} color={colors.textMuted} /> {service.location_name || '—'}
       </Text>
       <Text style={styles.rowDate}>{listedAgo(service.created_at)}</Text>
-      {service.bookingCount > 0 && (
+      {service.performance ? (
+        <View style={styles.bookingCountWrap}>
+          <Text style={styles.bookingCountText}>{servicePerformanceLine(service.performance)}</Text>
+        </View>
+      ) : service.bookingCount > 0 && (
         <View style={styles.bookingCountWrap}>
           <Text style={styles.bookingCountText}>{service.bookingCount} booking record{service.bookingCount !== 1 ? 's' : ''}</Text>
         </View>
@@ -187,15 +192,17 @@ export default function MyServicesScreen({ navigation, route }) {
     }
 
     const serviceIds = raw.map(s => s.id)
-    const { data: bookingsData } = await supabase
-      .from('bookings')
-      .select('service_id')
-      .in('service_id', serviceIds)
+    // Views, enquiries and bookings in one call; the booking count query stays
+    // as the fallback if counts can't be loaded.
+    const [{ data: bookingsData }, performance] = await Promise.all([
+      supabase.from('bookings').select('service_id').in('service_id', serviceIds),
+      fetchMyServicesPerformance(),
+    ])
 
     const countMap = {}
     bookingsData?.forEach(b => { countMap[b.service_id] = (countMap[b.service_id] || 0) + 1 })
 
-    setServices(raw.map(s => ({ ...s, bookingCount: countMap[s.id] || 0 })))
+    setServices(raw.map(s => ({ ...s, bookingCount: countMap[s.id] || 0, performance: performance?.[s.id] || null })))
     setLoading(false)
     setRefreshing(false)
   }

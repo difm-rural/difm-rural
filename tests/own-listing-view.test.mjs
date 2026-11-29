@@ -1,3 +1,4 @@
+import * as servicePerformance from '../shared/servicePerformance.ts'
 import * as listingAvailability from '../shared/listingAvailability.ts'
 import * as cardCopy from '../shared/listingCardCopy.ts'
 import * as formatting from '../shared/formatting.js'
@@ -19,6 +20,7 @@ async function load(file,extra={}){
  vm.runInNewContext(compiled,{exports:module.exports,require(name){
   if(name==='@shared/listingAvailability')return listingAvailability
   if(name==='@shared/formatting')return formatting
+  if(name==='@shared/servicePerformance')return servicePerformance
  if(name==='@shared/listingCardCopy')return cardCopy
  if(name==='react')return React;if(name==='react/jsx-runtime')return jsx
   if(name==='@/components/navigation-link')return {default:Link}

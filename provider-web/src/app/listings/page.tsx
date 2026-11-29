@@ -4,6 +4,7 @@ import { requireProvider } from '@/lib/auth'
 import { AppShell } from '@/components/app-shell'
 import { ManageCard, type Listing } from './manage-card'
 import { LISTING_AVAILABILITY_COLUMNS } from '@shared/listingAvailability'
+import { normaliseServicePerformance } from '@shared/servicePerformance'
 
 export const dynamic = 'force-dynamic'
 
@@ -17,6 +18,14 @@ export default async function ListingsPage({ searchParams }: { searchParams: Pro
     .select(`id, title, kind, pricing_type, rate, unit_label, is_active, closed_at, close_reason, photos, card_headline, card_supporting_text, card_style, category, location_name, availability,${LISTING_AVAILABILITY_COLUMNS}`)
     .eq('provider_id', user.id)
   const rows = (data ?? []) as Listing[]
+
+  // Views · enquiries · bookings for every listing, in one call. Best-effort:
+  // cards simply show no counts if this fails.
+  const performance: Record<string, ReturnType<typeof normaliseServicePerformance>> = {}
+  try {
+    const { data: perf } = await supabase.rpc('get_my_services_performance')
+    for (const row of (perf ?? []) as { service_id: string }[]) performance[row.service_id] = normaliseServicePerformance(row)
+  } catch { /* counts are optional */ }
 
   // Sort: live first, then paused, then closed (closed at the bottom).
   const rank = (s: Listing) => (s.closed_at ? 2 : s.is_active ? 0 : 1)
@@ -46,7 +55,7 @@ export default async function ListingsPage({ searchParams }: { searchParams: Pro
           </div>
         ) : (
           <div className="manage-grid">
-            {rows.map(s => <ManageCard key={s.id} s={s} />)}
+            {rows.map(s => <ManageCard key={s.id} s={s} performance={performance[s.id] ?? null} />)}
           </div>
         )}
       </section>
