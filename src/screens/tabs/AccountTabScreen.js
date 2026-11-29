@@ -29,6 +29,7 @@ import { pickAndUploadAvatar, removeAvatar as removeAvatarRecord } from '../../l
 import { useUser } from '../../context/UserContext'
 import { supabase } from '../../lib/supabase'
 import { showConnectedAssistants } from '../../../shared/connectedAssistants'
+import { localityFromAddress } from '../../../shared/locality'
 import { colors } from '../../theme/tokens'
 import Icon from '../../components/Icon'
 import Loading from '../../components/Loading'
@@ -61,17 +62,19 @@ function localDay(date) {
 }
 
 const SECTION_TITLES = {
-  hub:     'Account',
-  profile: 'Profile',
-  account: 'Account settings',
-  privacy: 'Privacy',
-  help: 'Help & feedback',
+  hub:           'Account',
+  profile:       'Profile details',
+  account:       'Contact & login',
+  privacy:       'Privacy & security',
+  availability:  'Availability',
+  notifications: 'Notifications',
+  about:         'About',
 }
 
-function getDisplayLocation(addr) {
-  if (!addr) return ''
-  const parts = addr.split(',').map(s => s.trim()).filter(Boolean)
-  return parts.slice(-3, -1).join(', ').trim() || addr
+// Town only, never the street or postcode (shared/locality, the same rule as
+// the database's public locality); the profile region when no town is safe.
+function getDisplayLocation(addr, region) {
+  return localityFromAddress(addr) || String(region || '').trim()
 }
 
 function MenuRow({ icon, label, sub, value, onPress, last, danger }) {
@@ -96,24 +99,6 @@ function MenuRow({ icon, label, sub, value, onPress, last, danger }) {
         )}
         <Icon name="chevron-forward" size={16} color={danger ? colors.danger : colors.textMuted} style={styles.rowChevron} />
       </View>
-    </TouchableOpacity>
-  )
-}
-
-function HubButton({ icon, label, sub, onPress }) {
-  return (
-    <TouchableOpacity
-      style={styles.hubButton}
-      onPress={onPress}
-      activeOpacity={0.7}
-      accessibilityRole="button"
-      accessibilityLabel={label}>
-      <Icon name={icon} size={22} color={colors.primary} style={styles.hubIcon} />
-      <View style={{ flex: 1 }}>
-        <Text style={styles.hubLabel}>{label}</Text>
-        <Text style={styles.hubSub}>{sub}</Text>
-      </View>
-      <Icon name="chevron-forward" size={18} color={colors.textMuted} />
     </TouchableOpacity>
   )
 }
@@ -185,7 +170,7 @@ export default function AccountTabScreen({ navigation, route }) {
       await Linking.openURL(`mailto:${feedbackAddress}?subject=${encodeURIComponent(subject)}&body=${encodeURIComponent(body)}`)
     } catch {
       Alert.alert('Email app unavailable',
-        `Send feedback to ${feedbackAddress} using your preferred email service. Press and hold the address and version details on this screen to copy them.`)
+        `Send feedback to ${feedbackAddress} using your preferred email service. The address and version details are under Account → About, where you can press and hold to copy them.`)
     } finally {
       setOpeningFeedback(false)
     }
@@ -271,7 +256,7 @@ export default function AccountTabScreen({ navigation, route }) {
 
   useEffect(() => {
     if (!route?.params?.openAvailability) return
-    setSection('account')
+    setSection('availability')
     navigation.setParams({ openAvailability: undefined })
   }, [route?.params?.openAvailability])
 
@@ -636,8 +621,10 @@ export default function AccountTabScreen({ navigation, route }) {
   const initials   = (profile.full_name || 'U')
     .split(' ').map(w => w[0]).filter(Boolean).slice(0, 2).join('').toUpperCase()
   const hasPhoto   = !!avatarUrl
-  const ratingText = ratingSummary.count > 0
-    ? `${Number(ratingSummary.average || 0).toFixed(1)} / 5 · ${ratingSummary.count} review${ratingSummary.count === 1 ? '' : 's'}`
+  // Header rating stat (average and review count).
+  const ratingNumber = ratingSummary.count > 0 ? `${Number(ratingSummary.average || 0).toFixed(1)} ★` : '—'
+  const ratingLabel  = ratingSummary.count > 0
+    ? `${ratingSummary.count} review${ratingSummary.count === 1 ? '' : 's'}`
     : 'No reviews yet'
   const isProvider = canProvide(profile)
   const availability = availabilityDisplay(
@@ -645,13 +632,13 @@ export default function AccountTabScreen({ navigation, route }) {
     availabilityUntil,
     availabilityUpdatedAt,
   )
-  const locationDisplay = getDisplayLocation(profile.address) || profile.address || '—'
+  const locationDisplay = getDisplayLocation(profile.address, profile.region) || '—'
 
   const onboardYears = Math.floor(monthsOnboard / 12)
   const onboardValue = onboardYears >= 1 ? onboardYears : monthsOnboard
   const onboardLabel = onboardYears >= 1
     ? (onboardYears === 1 ? 'Year onboard' : 'Years onboard')
-    : 'Months onboard'
+    : (monthsOnboard === 1 ? 'Month onboard' : 'Months onboard')
 
   // ─── Avatar element (shared by hub) ─────────────────────────────────────────
   const avatarEl = (
@@ -671,7 +658,7 @@ export default function AccountTabScreen({ navigation, route }) {
         )}
       </View>
       <View style={styles.cameraBtn}>
-        <Icon name="camera" size={14} color="#fff" />
+        <Icon name="camera" size={14} color={colors.white} />
       </View>
     </TouchableOpacity>
   )
@@ -682,60 +669,72 @@ export default function AccountTabScreen({ navigation, route }) {
       <View style={styles.summaryCard}>
         <View style={styles.summaryLeft}>
           {avatarEl}
-          <Text style={styles.summaryName} numberOfLines={1}>{profile.full_name || 'User'}</Text>
-          <Text style={styles.summaryLocation} numberOfLines={1}>{locationDisplay}</Text>
+          <TouchableOpacity onPress={() => setSection('profile')} style={styles.summaryTap}
+            accessibilityRole="button" accessibilityLabel={`${profile.full_name || 'User'}, ${locationDisplay}. Edit profile details`}>
+            <Text style={styles.summaryName} numberOfLines={1}>{profile.full_name || 'User'}</Text>
+            <Text style={styles.summaryLocation} numberOfLines={1}>{locationDisplay}</Text>
+          </TouchableOpacity>
+          {isProvider && (
+            <TouchableOpacity onPress={() => setSection('availability')} style={styles.summaryAvailability}
+              accessibilityRole="button" accessibilityLabel={`${availability.label}. Change availability`}>
+              <Text style={[styles.summaryAvailabilityText, availability.tone === 'positive' && styles.summaryAvailabilityPositive]} numberOfLines={2}>
+                {availability.label} · <Text style={styles.summaryChange}>Change</Text>
+              </Text>
+            </TouchableOpacity>
+          )}
         </View>
         <View style={styles.summaryDivider} />
         <View style={styles.summaryRight}>
           <Stat number={jobsAndServices} label="Jobs and Listings" />
-          <Stat number={ratingSummary.count} label="Reviews" />
+          <Stat number={ratingNumber} label={ratingLabel} />
           <Stat number={onboardValue} label={onboardLabel} />
         </View>
       </View>
 
-      <View style={styles.hubButtons}>
-        {canCheckUpdates && (
-          <HubButton
-            icon="cloud-download-outline" label="Check for updates"
-            sub={checkingUpdate ? 'Checking for updates…' : 'Get the latest version of Rural Connections'}
-            onPress={handleCheckForUpdates}
-          />
-        )}
-        <HubButton
-          icon="bookmark-outline" label="Saved searches & alerts" sub="Searches, follows and alert frequency"
-          onPress={() => navigation.navigate('SavedInterests')}
-        />
-        {showAssistants && (
-          <HubButton
-            icon="sparkles-outline" label="Connected assistants" sub="AI assistants that can search and read your activity"
-            onPress={() => navigation.navigate('ConnectedAssistants')}
-          />
-        )}
-        <HubButton
-          icon="person-outline" label="Profile" sub="Photo, name, bio, skills"
-          onPress={() => setSection('profile')}
-        />
-        <HubButton
-          icon="settings-outline" label="Account settings" sub="Contact details, mode, notifications"
-          onPress={() => setSection('account')}
-        />
-        <HubButton
-          icon="help-circle-outline" label="Help & feedback" sub="How it works, send feedback, app version"
-          onPress={() => setSection('help')}
-        />
-        <HubButton
-          icon="lock-closed-outline" label="Privacy" sub="Security, terms and privacy"
-          onPress={() => setSection('privacy')}
-        />
+      <View style={styles.hubGroups}>
+        <Text style={styles.sectionLabel}>Your marketplace</Text>
+        <View style={styles.card}>
+          {isProvider && <MenuRow icon="construct-outline" label="My listings" sub="Services you advertise"
+            onPress={() => navigation.navigate('MyServices')} />}
+          {isProvider && <MenuRow icon="time-outline" label="Availability" value={availability.label}
+            onPress={() => setSection('availability')} />}
+          <MenuRow icon="bookmark-outline" label="Saved searches & alerts" sub="Searches, follows and alert frequency" last
+            onPress={() => navigation.navigate('SavedInterests')} />
+        </View>
+
+        <Text style={styles.sectionLabel}>Notifications</Text>
+        <View style={styles.card}>
+          <MenuRow icon="notifications-outline" label="Notifications" sub={isProvider ? 'Emails, Home cards, job alerts and phone test' : 'Emails, Home cards and phone test'} last
+            onPress={() => setSection('notifications')} />
+        </View>
+
+        <Text style={styles.sectionLabel}>Account</Text>
+        <View style={styles.card}>
+          <MenuRow icon="person-outline" label="Profile details" sub="Photo, name, bio, skills"
+            onPress={() => setSection('profile')} />
+          <MenuRow icon="call-outline" label="Contact & login" sub="Email and phone"
+            onPress={() => setSection('account')} />
+          <MenuRow icon="lock-closed-outline" label="Privacy & security" sub="Biometric login, terms and privacy" last={!showAssistants}
+            onPress={() => setSection('privacy')} />
+          {showAssistants && <MenuRow icon="sparkles-outline" label="Connected assistants" sub="AI assistants that can search and read your activity" last
+            onPress={() => navigation.navigate('ConnectedAssistants')} />}
+        </View>
+
+        <Text style={styles.sectionLabel}>Support</Text>
+        <View style={styles.card}>
+          <MenuRow icon="help-circle-outline" label="How it works"
+            onPress={() => navigation.navigate('HowItWorks')} />
+          <MenuRow icon="mail-outline" label="Send feedback" sub={openingFeedback ? 'Opening your email…' : 'Tell us what worked and what didn’t'}
+            onPress={sendFeedback} />
+          <MenuRow icon="information-circle-outline" label="About" sub="App version, terms, check for updates" last
+            onPress={() => setSection('about')} />
+        </View>
       </View>
 
-      <Button
-        variant="destructive"
-        title="Log out"
-        onPress={handleSignOut}
-        style={{ marginHorizontal: 16, marginTop: 20 }}
-        accessibilityLabel="Log out"
-      />
+      <TouchableOpacity onPress={handleSignOut} style={styles.logout} accessibilityRole="button" accessibilityLabel="Log out">
+        <Text style={styles.logoutText}>Log out</Text>
+      </TouchableOpacity>
+      <Text style={styles.logoutVersion}>Version {appVersion}</Text>
     </>
   )
 
@@ -833,23 +832,12 @@ export default function AccountTabScreen({ navigation, route }) {
             </TouchableOpacity>
           </View>
 
-          <Text style={styles.sectionLabel}>Provider tools</Text>
-          <View style={styles.card}>
-            <MenuRow
-              icon="construct-outline" label="My listings"
-              onPress={() => navigation.navigate('MyServices')}
-            />
-            <MenuRow
-              icon="star-outline" label="My ratings" value={ratingText} last
-              onPress={() => Alert.alert('My ratings', ratingText)}
-            />
-          </View>
         </>
       )}
     </View>
   )
 
-  // ─── Account settings section ───────────────────────────────────────────────
+  // ─── Contact & login section ───────────────────────────────────────────────
   const accountContent = (
     <View style={styles.body}>
       <Text style={styles.sectionLabel}>Contact</Text>
@@ -863,8 +851,69 @@ export default function AccountTabScreen({ navigation, route }) {
           onPress={() => openEdit('phone', 'Phone number', profile.phone, 'phone-pad')}
         />
       </View>
+      <Text style={styles.rowSubPadded}>You sign in with a code sent to your email. Biometric login is under Privacy & security.</Text>
+    </View>
+  )
 
-      <Text style={styles.sectionLabel}>App</Text>
+  // ─── Availability section (providers) ───────────────────────────────────────
+  const availabilityContent = (
+    <View style={styles.body}>
+      <Text style={styles.sectionLabel}>Availability</Text>
+      <View style={[styles.card, styles.availabilityCard]}>
+        <View style={styles.availabilityHeading}>
+          <View style={[
+            styles.availabilityCurrentIcon,
+            availability.tone === 'positive' && styles.availabilityCurrentIconPositive,
+            availability.tone === 'limited' && styles.availabilityCurrentIconLimited,
+          ]}>
+            <Icon
+              name={availability.active ? 'checkmark-circle-outline' : 'time-outline'}
+              size={20}
+              color={availability.tone === 'positive' ? colors.primary : availability.tone === 'limited' ? colors.warning : colors.textMuted}
+            />
+          </View>
+          <View style={{ flex: 1 }}>
+            <Text style={styles.availabilityTitle}>Your work availability</Text>
+            <Text style={styles.availabilityCurrent}>{availability.label}</Text>
+          </View>
+        </View>
+        <Text style={styles.availabilityIntro}>
+          This is shown to requesters and used to avoid sending you unsuitable leads.
+        </Text>
+        <View style={styles.availabilityOptions}>
+          {PROVIDER_AVAILABILITY_OPTIONS.map(option => {
+            const selected = availabilityStatus === option.value && !availability.stale
+            return (
+              <TouchableOpacity
+                key={option.value}
+                style={[styles.availabilityOption, selected && styles.availabilityOptionSelected]}
+                onPress={() => chooseAvailability(option.value)}
+                accessibilityRole="radio"
+                accessibilityState={{ selected }}>
+                <Icon name={option.icon} size={19} color={selected ? colors.primary : colors.textSecondary} />
+                <View style={{ flex: 1 }}>
+                  <Text style={[styles.availabilityOptionLabel, selected && styles.availabilityOptionLabelSelected]}>
+                    {option.label}
+                  </Text>
+                  <Text style={styles.availabilityOptionSub}>{option.description}</Text>
+                </View>
+                {selected && <Icon name="checkmark-circle" size={20} color={colors.primary} />}
+              </TouchableOpacity>
+            )
+          })}
+        </View>
+        <Text style={styles.availabilityFreshness}>
+          Short-term availability expires automatically. We’ll ask you to confirm it each week.
+        </Text>
+      </View>
+
+    </View>
+  )
+
+  // ─── Notifications section ──────────────────────────────────────────────────
+  const notificationsContent = (
+    <View style={styles.body}>
+      <Text style={styles.sectionLabel}>Email and Home</Text>
       <View style={styles.card}>
         <MenuRow
           icon="mail-outline"
@@ -906,55 +955,6 @@ export default function AccountTabScreen({ navigation, route }) {
 
       {isProvider && (
         <>
-          <Text style={styles.sectionLabel}>Availability</Text>
-          <View style={[styles.card, styles.availabilityCard]}>
-            <View style={styles.availabilityHeading}>
-              <View style={[
-                styles.availabilityCurrentIcon,
-                availability.tone === 'positive' && styles.availabilityCurrentIconPositive,
-                availability.tone === 'limited' && styles.availabilityCurrentIconLimited,
-              ]}>
-                <Icon
-                  name={availability.active ? 'checkmark-circle-outline' : 'time-outline'}
-                  size={20}
-                  color={availability.tone === 'positive' ? colors.primary : availability.tone === 'limited' ? colors.warning : colors.textMuted}
-                />
-              </View>
-              <View style={{ flex: 1 }}>
-                <Text style={styles.availabilityTitle}>Your work availability</Text>
-                <Text style={styles.availabilityCurrent}>{availability.label}</Text>
-              </View>
-            </View>
-            <Text style={styles.availabilityIntro}>
-              This is shown to requesters and used to avoid sending you unsuitable leads.
-            </Text>
-            <View style={styles.availabilityOptions}>
-              {PROVIDER_AVAILABILITY_OPTIONS.map(option => {
-                const selected = availabilityStatus === option.value && !availability.stale
-                return (
-                  <TouchableOpacity
-                    key={option.value}
-                    style={[styles.availabilityOption, selected && styles.availabilityOptionSelected]}
-                    onPress={() => chooseAvailability(option.value)}
-                    accessibilityRole="radio"
-                    accessibilityState={{ selected }}>
-                    <Icon name={option.icon} size={19} color={selected ? colors.primary : colors.textSecondary} />
-                    <View style={{ flex: 1 }}>
-                      <Text style={[styles.availabilityOptionLabel, selected && styles.availabilityOptionLabelSelected]}>
-                        {option.label}
-                      </Text>
-                      <Text style={styles.availabilityOptionSub}>{option.description}</Text>
-                    </View>
-                    {selected && <Icon name="checkmark-circle" size={20} color={colors.primary} />}
-                  </TouchableOpacity>
-                )
-              })}
-            </View>
-            <Text style={styles.availabilityFreshness}>
-              Short-term availability expires automatically. We’ll ask you to confirm it each week.
-            </Text>
-          </View>
-
           <Text style={styles.sectionLabel}>Job opportunities</Text>
           <View style={[styles.card, styles.opportunityCard]}>
             <Text style={styles.opportunityTitle}>Personalised opportunity alerts</Text>
@@ -1029,12 +1029,13 @@ export default function AccountTabScreen({ navigation, route }) {
                 )}
 
                 {!availability.active && (
-                  <View style={styles.locationWarning}>
+                  <TouchableOpacity style={styles.locationWarning} onPress={() => setSection('availability')}>
                     <Icon name="time-outline" size={17} color="#9a6700" />
                     <Text style={styles.locationWarningText}>
-                      Update your availability above before matching can begin.
+                      Update your availability before matching can begin.
                     </Text>
-                  </View>
+                    <Icon name="chevron-forward" size={15} color="#9a6700" />
+                  </TouchableOpacity>
                 )}
 
                 <View style={styles.opportunitySwitches}>
@@ -1057,6 +1058,12 @@ export default function AccountTabScreen({ navigation, route }) {
           </View>
         </>
       )}
+
+      <Text style={styles.sectionLabel}>Phone notifications</Text>
+      <View style={[styles.card, { padding: 16 }]}>
+        <Text style={[styles.rowSub, { marginBottom: 12 }]}>Check whether this phone can show and sound an alert. This local test works without receiving a message.</Text>
+        <Button title="Test phone alert" icon="notifications-outline" onPress={handleTestPhoneAlert} loading={testingPhoneAlert} />
+      </View>
     </View>
   )
 
@@ -1082,31 +1089,28 @@ export default function AccountTabScreen({ navigation, route }) {
     </View>
   )
 
-  const helpContent = (
+  // ─── About section ──────────────────────────────────────────────────────────
+  const aboutContent = (
     <View style={styles.body}>
-      <Text style={styles.sectionLabel}>Phone notifications</Text>
-      <View style={[styles.card, { padding: 16 }]}>
-        <Text style={[styles.rowSub, { marginBottom: 12 }]}>Check whether this phone can show and sound an alert. This local test works without receiving a message.</Text>
-        <Button title="Test phone alert" icon="notifications-outline" onPress={handleTestPhoneAlert} loading={testingPhoneAlert} />
-      </View>
-      <Text style={styles.sectionLabel}>Help</Text>
-      <View style={styles.card}>
-        <MenuRow
-          icon="help-circle-outline" label="How it works" last
-          onPress={() => navigation.navigate('HowItWorks')}
-        />
-      </View>
-      <Text style={styles.sectionLabel}>Feedback</Text>
-      <View style={[styles.card, { padding: 16 }]}>
-        <Text style={[styles.rowSub, { marginBottom: 12 }]}>Tell us which screen you were on, what you expected and what happened. Your email draft includes the version details below.</Text>
-        <Button title="Send feedback" icon="mail-outline" onPress={sendFeedback} loading={openingFeedback} />
-        <Text style={[styles.rowSub, { marginTop: 16 }]}>No email app? Press and hold this address to copy it, then use your preferred email service.</Text>
-        <Text selectable style={[styles.rowLabel, { marginTop: 8 }]}>{feedbackAddress}</Text>
-      </View>
       <Text style={styles.sectionLabel}>App version</Text>
       <View style={[styles.card, { padding: 16 }]}>
         <Text selectable style={styles.rowLabel}>{versionDetails}</Text>
-        <Text style={[styles.rowSub, { marginTop: 8 }]}>Press and hold to copy these details into your report.</Text>
+        <Text style={[styles.rowSub, { marginTop: 8 }]}>Press and hold to copy these details into a feedback email.</Text>
+        {canCheckUpdates && (
+          <Button title="Check for updates" icon="cloud-download-outline" variant="secondary"
+            onPress={handleCheckForUpdates} loading={checkingUpdate} style={{ marginTop: 14 }} />
+        )}
+      </View>
+      <Text style={styles.sectionLabel}>Feedback</Text>
+      <View style={[styles.card, { padding: 16 }]}>
+        <Text style={styles.rowSub}>No email app? Press and hold this address to copy it, then use your preferred email service.</Text>
+        <Text selectable style={[styles.rowLabel, { marginTop: 8 }]}>{feedbackAddress}</Text>
+      </View>
+      <View style={styles.card}>
+        <MenuRow
+          icon="document-text-outline" label="Terms & privacy" last
+          onPress={() => Linking.openURL('https://ruralconnections.nz/privacy')}
+        />
       </View>
     </View>
   )
@@ -1115,17 +1119,18 @@ export default function AccountTabScreen({ navigation, route }) {
     <View style={styles.screen}>
       {/* ── Fixed header ────────────────────────────────────────────────────── */}
       <View style={[styles.header, { paddingTop: insets.top + 12 }]}>
-        <TouchableOpacity
-          onPress={() => {
-            if (section !== 'hub') { setSection('hub'); return }
-            if (navigation.canGoBack()) navigation.goBack()
-            else navigation.getParent()?.navigate('Home', { screen: 'Dashboard' })
-          }}
-          style={{ minHeight: 44, justifyContent: 'center', alignSelf: 'flex-start' }}
-          accessibilityRole="button"
-          accessibilityLabel={section === 'hub' ? 'Back' : 'Back to account'}>
-          <Text style={styles.headerBack}><Icon name="chevron-back" size={14} color={colors.primary} /> {section === 'hub' ? 'Back' : 'Back to Account'}</Text>
-        </TouchableOpacity>
+        {/* The hub is the tab's root: no Back there, only in its sections. */}
+        {section === 'hub' ? (
+          <Text style={styles.brandLabel}>Rural Connections</Text>
+        ) : (
+          <TouchableOpacity
+            onPress={() => setSection('hub')}
+            style={{ minHeight: 44, justifyContent: 'center', alignSelf: 'flex-start' }}
+            accessibilityRole="button"
+            accessibilityLabel="Back to account">
+            <Text style={styles.headerBack}><Icon name="chevron-back" size={14} color={colors.primary} /> Back to Account</Text>
+          </TouchableOpacity>
+        )}
         <Text style={styles.headerLabel} accessibilityRole="header">{SECTION_TITLES[section]}</Text>
       </View>
 
@@ -1134,11 +1139,13 @@ export default function AccountTabScreen({ navigation, route }) {
         contentContainerStyle={{ paddingTop: 16, paddingBottom: insets.bottom + 80 }}
         showsVerticalScrollIndicator={false}
         keyboardShouldPersistTaps="handled">
-        {section === 'hub'     && hubContent}
-        {section === 'profile' && profileContent}
-        {section === 'account' && accountContent}
-        {section === 'privacy' && privacyContent}
-        {section === 'help'    && helpContent}
+        {section === 'hub'           && hubContent}
+        {section === 'profile'       && profileContent}
+        {section === 'account'       && accountContent}
+        {section === 'privacy'       && privacyContent}
+        {section === 'availability'  && isProvider && availabilityContent}
+        {section === 'notifications' && notificationsContent}
+        {section === 'about'         && aboutContent}
       </ScrollView>
 
       <Modal
@@ -1301,26 +1308,21 @@ const styles = StyleSheet.create({
   summaryRight:   { flex: 1, paddingLeft: 18, gap: 14 },
   summaryName:     { fontSize: 18, fontWeight: '700', color: colors.textPrimary, marginTop: 10, textAlign: 'center' },
   summaryLocation: { fontSize: 12, color: colors.textMuted, marginTop: 2, textAlign: 'center' },
+  summaryTap:      { alignItems: 'center', alignSelf: 'stretch', minHeight: 44, justifyContent: 'center' },
+  summaryAvailability:         { marginTop: 6, minHeight: 32, justifyContent: 'center' },
+  summaryAvailabilityText:     { fontSize: 12, color: colors.textMuted, textAlign: 'center' },
+  summaryAvailabilityPositive: { color: colors.primary, fontWeight: '600' },
+  summaryChange:               { color: colors.primary, fontWeight: '700', textDecorationLine: 'underline' },
   stat:      {},
   statNum:   { fontSize: 22, fontWeight: '700', color: colors.textPrimary },
   statLabel: { fontSize: 12, color: colors.textMuted, marginTop: 1 },
 
-  // ─── Hub buttons ───────────────────────────────────────────────────────────
-  hubButtons: { paddingHorizontal: 16, gap: 12, marginTop: 20 },
-  hubButton: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    backgroundColor: colors.white,
-    borderRadius: 12,
-    borderWidth: 1,
-    borderColor: '#ececec',
-    paddingVertical: 16,
-    paddingHorizontal: 16,
-  },
-  hubIcon:    { fontSize: 22, width: 36 },
-  hubLabel:   { fontSize: 16, fontWeight: '700', color: colors.textPrimary },
-  hubSub:     { fontSize: 12, color: colors.textMuted, marginTop: 2 },
-  hubChevron: { fontSize: 24, color: colors.textMuted, fontWeight: '300' },
+  // ─── Hub groups / log out ──────────────────────────────────────────────────
+  hubGroups:     { paddingHorizontal: 16, marginTop: 20 },
+  logout:        { alignSelf: 'center', minHeight: 44, justifyContent: 'center', paddingHorizontal: 24, marginTop: 4 },
+  logoutText:    { fontSize: 15, fontWeight: '600', color: colors.danger },
+  logoutVersion: { textAlign: 'center', fontSize: 12, color: colors.textMuted, marginTop: 2 },
+  rowSubPadded:  { fontSize: 12, color: colors.textMuted, marginTop: -12, marginHorizontal: 4 },
 
   // ─── Avatar ────────────────────────────────────────────────────────────────
   avatarWrap: { position: 'relative' },
@@ -1344,7 +1346,10 @@ const styles = StyleSheet.create({
     width: 28,
     height: 28,
     borderRadius: 14,
-    backgroundColor: colors.white,
+    // Brand green with a white ring so the white camera icon shows.
+    backgroundColor: colors.primary,
+    borderWidth: 2,
+    borderColor: colors.white,
     alignItems: 'center',
     justifyContent: 'center',
     shadowColor: '#000',

@@ -18,16 +18,16 @@ import Icon from '../components/Icon'
 import Loading from '../components/Loading'
 import EmptyState from '../components/EmptyState'
 import { availabilityDisplay } from '../lib/providerAvailability'
+import { localityFromAddress } from '../../shared/locality'
 
 const MONTHS = ['Jan','Feb','Mar','Apr','May','Jun','Jul','Aug','Sep','Oct','Nov','Dec']
 const ALL_DAYS = ['Mon','Tue','Wed','Thu','Fri','Sat','Sun']
 
 // ─── Helpers ──────────────────────────────────────────────────────────────────
 
+// Town only, never the street (shared/locality); see AccountTabScreen.
 function getDisplayLocation(addr) {
-  if (!addr) return null
-  const parts = addr.split(',').map(s => s.trim()).filter(Boolean)
-  return parts.slice(-3, -1).join(', ').trim() || addr
+  return localityFromAddress(addr) || null
 }
 
 function getInitials(name) {
@@ -230,7 +230,7 @@ export default function ProviderProfileScreen({ route, navigation }) {
   // Coverage
   const travelRanges = services.map(s => Number(s.travel_range_km)).filter(n => n > 0)
   const maxTravel    = travelRanges.length > 0 ? Math.max(...travelRanges) : 0
-  const region       = getDisplayLocation(profile?.address) || profile?.region || services[0]?.location_name || null
+  const region       = getDisplayLocation(profile?.address) || profile?.region || getDisplayLocation(services[0]?.location_name) || null
 
   // Weekdays a listing is available. Listings now store an available-from date
   // (e.g. "2026-11-18") here instead, which is not a weekday, so it's left out.
