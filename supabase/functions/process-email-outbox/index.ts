@@ -40,6 +40,8 @@ const SUBJECTS: Record<string, string> = {
   opportunity_digest:              'Jobs matching your capabilities',
   saved_interest_match:            'A new job matches your saved search',
   saved_interest_digest:           'New jobs match your saved search',
+  booking_payment_requested:       'Payment details for your booking',
+  booking_payment_sent:            'Your customer says they have paid',
 }
 
 type OutboxRow = {

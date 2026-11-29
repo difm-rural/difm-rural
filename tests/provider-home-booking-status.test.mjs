@@ -1,3 +1,4 @@
+import * as bookingPayment from '../shared/bookingPayment.ts'
 import * as homeCompact from '../shared/homeCompact.ts'
 import * as lifecycleUx from '../shared/bookingLifecycleUx.ts'
 import * as bookingDuration from '../shared/bookingDuration.ts'
@@ -121,7 +122,7 @@ function nativeDetail(role,privateLocation=false,status='pending',overrides={}){
  const imports={'../../shared/bookingLifecycleUx':lifecycleUx,'../../shared/bookingDuration':bookingDuration,react:{...react,__esModule:true},'react/jsx-runtime':{jsx,jsxs:jsx,Fragment:'Fragment'},
   'react-native':{Platform:{OS:'android'},StyleSheet:{create:v=>v},...Object.fromEntries(['View','Text','TouchableOpacity','ScrollView','KeyboardAvoidingView','TextInput'].map(n=>[n,n]))},
   'react-native-safe-area-context':{useSafeAreaInsets:()=>({top:0,bottom:0})},'../lib/lifecycle':lifecycle,
-  '../lib/listingEstimate':estimate,'../lib/nextMove':{bookingNextMove},'../../shared/bookingLocation':location,
+  '../lib/listingEstimate':estimate,'../lib/nextMove':{bookingNextMove},'../../shared/bookingLocation':location,'../../shared/bookingPayment':bookingPayment,
   '../../shared/formatting.js':formatting,'../../shared/formatting':formatting,'../../shared/findLocalHelp':help,'../theme/tokens':{colors:{}},
  }
  const code=require('@babel/core').transformSync(source('src/screens/ServiceBookingDetailScreen.js'),{configFile:false,babelrc:false,presets:[['@babel/preset-react',{runtime:'automatic'}]],plugins:['@babel/plugin-transform-modules-commonjs']}).code
@@ -148,7 +149,7 @@ for(const role of ['requester','provider'])test(`native grazing details show ${r
 })
 for(const role of ['requester','provider'])test(`web grazing details use ${role} wording and keep authorized private data secondary`,()=>{
  const webRequire=createRequire(new URL('../provider-web/package.json',import.meta.url)),jsx=webRequire('react/jsx-runtime'),{renderToStaticMarkup}=webRequire('react-dom/server'),ts=require('typescript')
- const imports={'@shared/bookingLifecycleUx':lifecycleUx,'@shared/nextMove':{bookingNextMove},'@/lib/work':{statusLabel:lifecycle.bookingStatusLabel},'@shared/bookingDuration':bookingDuration,'react/jsx-runtime':jsx,'@shared/bookingLocation':location,'@shared/formatting':formatting,'@shared/listingPricing':pricing,
+ const imports={'@shared/bookingPayment':bookingPayment,'@shared/bookingLifecycleUx':lifecycleUx,'@shared/nextMove':{bookingNextMove},'@/lib/work':{statusLabel:lifecycle.bookingStatusLabel},'@shared/bookingDuration':bookingDuration,'react/jsx-runtime':jsx,'@shared/bookingLocation':location,'@shared/formatting':formatting,'@shared/listingPricing':pricing,
   '@/lib/booking-detail':detail,'@/components/navigation-link':{default:'a'},'@/components/action-form':{ActionForm:({children})=>jsx.jsx('div',{children})},'./quote-form':{QuoteForm:()=>null},'../work-actions':{respondBooking(){throw Error('No writes')}}}
  const code=ts.transpileModule(source('provider-web/src/app/activity/booking-details.tsx'),{compilerOptions:{jsx:ts.JsxEmit.ReactJSX,module:ts.ModuleKind.CommonJS}}).outputText,exports={}
  new Function('exports','require',code)(exports,name=>{assert.ok(name in imports,name);return imports[name]})

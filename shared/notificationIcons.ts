@@ -39,6 +39,8 @@ export const NOTIFICATION_ICON_KEYS: Record<string, NotificationIconKey> = {
   booking_completed:               'done',
   booking_cancellation_requested:  'alert',
   payment_details_sent:            'card',
+  booking_payment_requested:       'card',
+  booking_payment_sent:            'done-all',
   payment_marked_sent:             'done-all',
   payment_sorted:                  'done-all',
   payment_unsorted:                'card',

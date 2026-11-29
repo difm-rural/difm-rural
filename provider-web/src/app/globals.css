@@ -964,3 +964,13 @@ a.row:hover { background: var(--sage); }
 .manage-performance { margin: 0 0 8px; font-size: 13px; font-weight: 600; color: var(--forest-deep); }
 .listing-performance .eyebrow { margin: 0 0 4px; }
 .listing-performance-line { margin: 0 0 4px; font-size: 16px; font-weight: 700; color: var(--forest-deep); }
+
+/* Paid-in-advance booking steps (activity/upfront-booking.tsx) */
+.upfront-booking { border-color: #e3c58f; background: #fffaf0; }
+.upfront-booking h2 { margin-top: 0; }
+.upfront-methods { display: flex; flex-wrap: wrap; gap: 8px; border: 0; padding: 0; margin: 4px 0 10px; }
+.upfront-methods legend { font-size: 12px; font-weight: 800; color: var(--ink); margin-bottom: 6px; padding: 0; }
+.upfront-methods label { display: inline-flex; align-items: center; gap: 6px; min-height: 40px; padding: 6px 14px; border: 1.5px solid var(--line); border-radius: 999px; background: #fff; font-weight: 700; cursor: pointer; }
+.upfront-methods label:has(input:checked) { border-color: var(--forest); background: var(--sage); color: var(--forest-deep); }
+.upfront-preview { background: var(--sage); border-radius: 10px; padding: 10px 12px; margin: 6px 0 10px; }
+.upfront-preview pre { margin: 6px 0 0; white-space: pre-wrap; font: inherit; font-size: 14px; }

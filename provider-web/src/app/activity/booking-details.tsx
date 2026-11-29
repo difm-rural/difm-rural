@@ -11,6 +11,7 @@ import {statusLabel} from '@/lib/work'
 import {addOnDisplay} from '@shared/listingPricing'
 import {QuoteForm} from './quote-form'
 import {respondBooking} from '../work-actions'
+import {deliveryLabel,upfrontStage} from '@shared/bookingPayment'
 export type BookingPrivateLocation={location_name:string|null;latitude:number|null;longitude:number|null}
 export function BookingDetails({booking:b,userId,participant,privateLocation,includeResponses=true}:{booking:BookingRecord;userId:string;participant?:ReactNode;privateLocation?:BookingPrivateLocation|null;includeResponses?:boolean}){
  const s=b.service,snapshot=readPricingSnapshot(b.pricing_snapshot),rate=snapshot,role=b.provider_id===userId?'provider':'requester',quote=(snapshot?.pricing_type||s?.pricing_type)==='quote_required'
@@ -44,14 +45,16 @@ export function BookingDetails({booking:b,userId,participant,privateLocation,inc
  {s?.kind==='grazing'&&b.location_name&&<p className="muted">Private booking location: {b.location_name}</p>}
  {privateLocation&&<div><p className="muted">Private listing location · authorised booking participants only</p><p>{privateLocation.location_name}</p>{privateLocation.latitude!=null&&privateLocation.longitude!=null&&<a href={'https://www.google.com/maps/search/?api=1&query='+encodeURIComponent(privateLocation.latitude+','+privateLocation.longitude)} target="_blank" rel="noopener noreferrer">{s?.kind==='grazing'?'View grazing location':'View listing location'}</a>}</div>}
  {b.location_note&&<p className="work-description">Arrival directions: {b.location_note}</p>}{b.latitude!=null&&b.longitude!=null&&<a className="card-link" href={'https://www.google.com/maps/search/?api=1&query='+encodeURIComponent(b.latitude+','+b.longitude)} target="_blank" rel="noopener noreferrer">View booking location</a>}
- <p>Preferred timing: {timing}</p>{b.notes&&<section><h3>Requester notes</h3><p className="work-description">{b.notes}</p></section>}
+ {b.delivery_date&&<p><strong>Delivery: {deliveryLabel(b.delivery_date,b.delivery_window)}</strong></p>}<p>Preferred timing: {timing}</p>{b.notes&&<section><h3>Requester notes</h3><p className="work-description">{b.notes}</p></section>}
  </section>
  {b.quote_amount!=null&&<section className="card work-detail"><h2>{b.quote_accepted_at?'Accepted quote':b.status==='quote_sent'?'Quote to review':'Quote'}</h2><strong>{money(b.quote_amount)}</strong><p className="work-description">{b.quote_notes||'No quote notes supplied.'}</p>{b.quote_sent_at&&<p>Sent {nzDateTime(new Date(b.quote_sent_at))}</p>}{b.quote_accepted_at&&<p>Accepted {nzDateTime(new Date(b.quote_accepted_at))}</p>}</section>}
  {includeResponses&&<BookingResponses booking={b} userId={userId}/>}
  </>
 }
 export function BookingResponses({booking:b,userId,embedded=false}:{booking:BookingRecord;userId:string;embedded?:boolean}){
- const role=b.provider_id===userId?'provider':'requester',s=b.service,responses=bookingResponseActions(b,userId,s?.pricing_type||''),money=nzMoney
+ const role=b.provider_id===userId?'provider':'requester',s=b.service,money=nzMoney
+ // Paid in advance: accepting happens through the payment-details panel instead.
+ const responses=bookingResponseActions(b,userId,s?.pricing_type||'').filter(intent=>!(intent==='confirm'&&upfrontStage(b)))
  return <>
  {!!responses.length&&<section className={embedded?undefined:'card'}><h3>{role==='provider'?'Respond to this request':'Review this quote'}</h3>{responses.map(intent=><details className="activity-action" key={intent} open={intent!=='decline'}><summary>{intent==='quote'?(b.status==='quote_sent'?'Update quote':'Send quote'):intent==='confirm'?'Accept booking request':intent==='decline'?'Decline request':'Accept quote'}</summary>
  {intent==='quote'?<QuoteForm bookingId={b.id} amount={b.quote_amount} notes={b.quote_notes || null} sentAt={b.quote_sent_at} updating={b.status==='quote_sent'}/>:<ActionForm action={respondBooking} label={intent==='confirm'?'Accept booking request':intent==='decline'?'Decline request':'Accept quote'}>

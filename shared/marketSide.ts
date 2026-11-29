@@ -30,6 +30,7 @@ const EVENT_LABELS:Record<string,string>={
  work_completion_due:'COMPLETION',opportunity_match:'OPPORTUNITY',opportunity_digest:'OPPORTUNITIES',
  saved_interest_match:'SAVED SEARCH',saved_interest_digest:'SAVED SEARCH',availability_check:'AVAILABILITY',
  payment_details_sent:'PAYMENT',payment_marked_sent:'PAYMENT',payment_sorted:'PAYMENT',payment_unsorted:'PAYMENT',
+ booking_payment_requested:'PAYMENT',booking_payment_sent:'PAYMENT',
 }
 export function sideTag(_side:MarketSide|null,n?:Notice):string|null {
  const type=n&&typeof n.type==='string'?n.type:''

@@ -43,6 +43,8 @@ import {
   saveBookingReview,
 } from '../lib/bookingActions'
 import WorkScheduleCard from '../components/WorkScheduleCard'
+import { BookingPaymentSheet, DeliveryConfirmSheet } from '../components/UpfrontBookingSheets'
+import { deliveryLabel, upfrontStage, upfrontStatusText } from '../../shared/bookingPayment'
 import ArrivalWindowModal from '../components/ArrivalWindowModal'
 import {
   addWorkToPhoneCalendar,
@@ -100,6 +102,10 @@ export default function ServiceBookingDetailScreen({ route, navigation }) {
   const reviewBusy=useRef(false)
   const [workSchedule, setWorkSchedule] = useState(null)
   const [arrivalModalVisible, setArrivalModalVisible] = useState(false)
+  // Paid-in-advance bookings: payment details, "I've paid", confirm with delivery.
+  const [paymentSheetVisible, setPaymentSheetVisible] = useState(false)
+  const [deliverySheetVisible, setDeliverySheetVisible] = useState(false)
+  const [markingPaid, setMarkingPaid] = useState(false)
   const [savingArrival, setSavingArrival] = useState(false)
 
   useEffect(() => {
@@ -206,6 +212,8 @@ export default function ServiceBookingDetailScreen({ route, navigation }) {
   const hideBaseEstimate=grazingPrice&&(!hasExpectedDuration||durationSummary.total!==null)
   const periodCost=durationSummary.periodAmount??(grazingPrice&&!hasExpectedDuration?booking.total_amount:null)
   const nextMove = bookingNextMove(booking, viewerRole, { otherName: otherUser?.full_name })
+  const upfront = upfrontStage({ ...booking, service })
+  const otherFirst = otherUser?.full_name?.trim().split(/\s+/)[0] || (viewerRole === 'provider' ? 'The requester' : 'The provider')
 
   function openMap() {
     if (!booking.latitude || !booking.longitude) return
@@ -326,6 +334,20 @@ export default function ServiceBookingDetailScreen({ route, navigation }) {
         {text:'Not now',style:'cancel'},
         {text:'Accept booking request',onPress:()=>updateStatus('confirmed', [BOOKING_STATUS.PENDING], BOOKING_ACCEPTED.message,BOOKING_ACCEPTED.title)},
       ])
+  }
+
+  // Requester: tell the provider they've paid (posts "I've paid ✓" in the chat).
+  function markPaid() {
+    Alert.alert("Tell " + otherFirst + " you've paid?", "They'll check their account, then confirm the booking and a delivery day.", [
+      { text: 'Not yet', style: 'cancel' },
+      { text: "I've paid", onPress: async () => {
+        setMarkingPaid(true)
+        const { error } = await supabase.rpc('mark_booking_paid', { p_booking: booking.id })
+        setMarkingPaid(false)
+        if (error) { Alert.alert('Could not update', error.message); fetchBooking(); return }
+        setBooking(prev => ({ ...prev, requester_paid_at: new Date().toISOString() }))
+      } },
+    ])
   }
 
   function markReady() {
@@ -497,6 +519,12 @@ Complete & Close Listing: ${GRAZING_COMPLETION.close}`, [
         </View>}
         {listingLocation&&<View style={styles.card}><Text style={styles.cardLabel}>Private listing location · booking participants only</Text><Text>{listingLocation.location_name}</Text>{listingLocation.latitude!=null&&listingLocation.longitude!=null&&<Button variant="secondary" title={service.kind==='grazing'?'View grazing location':'View listing location'} onPress={()=>Linking.openURL('https://www.google.com/maps/search/?api=1&query='+encodeURIComponent(listingLocation.latitude+','+listingLocation.longitude))}/>}</View>}
         <NextMoveBanner nextMove={nextMove} style={{ marginBottom: 14 }} />
+        {!!upfront && viewerRole && (
+          <View style={styles.noticeCard} accessibilityLabel={upfrontStatusText(upfront, viewerRole, otherFirst)}>
+            <Text style={styles.noticeTitle}>Paid in advance</Text>
+            <Text style={styles.noticeText}>{upfrontStatusText(upfront, viewerRole, otherFirst)}</Text>
+          </View>
+        )}
 
         {service.kind !== 'grazing' && ['confirmed', 'in_progress'].includes(booking.status) ? (
           <WorkScheduleCard
@@ -570,7 +598,9 @@ Complete & Close Listing: ${GRAZING_COMPLETION.close}`, [
           <DetailRow label="Category" value={service.category} />
           <DetailRow label="Selected rate" value={booking.pricing_snapshot?.option_label} />
           <DetailRow label="Unit price" value={durationSummary.unitRate} />
-          <DetailRow label="Timing" value={formatDateLabel(booking.scheduled_date)} />
+          {booking.delivery_date
+            ? <DetailRow label="Delivery" value={deliveryLabel(booking.delivery_date, booking.delivery_window)} />
+            : <DetailRow label="Timing" value={formatDateLabel(booking.scheduled_date)} />}
           <DetailRow label="Quantity" value={durationSummary.quantityLabel} />
           {showDuration&&<><DetailRow label="Expected duration" value={durationSummary.duration}/>
             {(durationSummary.period||(grazingPrice&&!hasExpectedDuration))&&<DetailRow label={durationSummary.period?durationSummary.periodLabel:'Estimated weekly cost'} value={periodCost==null?'Not recorded':nzMoney(periodCost)}/>}
@@ -620,7 +650,10 @@ Complete & Close Listing: ${GRAZING_COMPLETION.close}`, [
       </ScrollView>
 
       <View style={[styles.footer, (providerCanConfirm||completedGrazing)&&{flexWrap:'wrap'}, activeGrazing&&styles.stackedFooter, { paddingBottom: insets.bottom + 12 }]}>
-        {providerCanConfirm&&<Button title="Accept booking request" onPress={confirmBooking} style={styles.acceptBookingBtn}/>}
+        {providerCanConfirm&&!upfront&&<Button title="Accept booking request" onPress={confirmBooking} style={styles.acceptBookingBtn}/>}
+        {viewerRole==='provider'&&upfront==='send_details'&&<Button title="Send payment details" onPress={()=>setPaymentSheetVisible(true)} style={styles.acceptBookingBtn}/>}
+        {viewerRole==='provider'&&(upfront==='awaiting_payment'||upfront==='paid')&&<Button title="Confirm booking" onPress={()=>setDeliverySheetVisible(true)} style={styles.acceptBookingBtn}/>}
+        {viewerRole==='requester'&&upfront==='awaiting_payment'&&<Button title="I've paid" onPress={markPaid} loading={markingPaid} style={styles.acceptBookingBtn}/>}
         <Button variant={activeGrazing?'primary':'secondary'} title={canReview?'View messages':'Chat'} onPress={openChat} style={activeGrazing?styles.stackedFooterBtn:completedGrazing?styles.acceptBookingBtn:styles.footerBtn} />
         {viewerRole==='requester'&&['pending','quote_sent','confirmed','in_progress'].includes(booking.status)&&<Button variant="secondary" title={isBookingWithdrawable(booking.status)?'Withdraw request':'Request cancellation'} onPress={()=>setCancelVisible(true)} style={activeGrazing?styles.stackedFooterBtn:styles.footerBtn}/>}
         {providerCanQuote && (
@@ -673,6 +706,23 @@ Complete & Close Listing: ${GRAZING_COMPLETION.close}`, [
         saving={savingReview}
         onClose={() => setReviewVisible(false)}
         onSubmit={submitReview}
+      />
+      <BookingPaymentSheet
+        visible={paymentSheetVisible}
+        bookingId={booking.id}
+        providerId={booking.provider_id}
+        title={service.title}
+        requesterFirst={otherFirst}
+        onClose={() => setPaymentSheetVisible(false)}
+        onSent={fields => { setPaymentSheetVisible(false); setBooking(prev => ({ ...prev, ...fields })); Alert.alert('Payment details sent', otherFirst + " can see them in the chat. Confirm the booking once you've been paid.") }}
+      />
+      <DeliveryConfirmSheet
+        visible={deliverySheetVisible}
+        bookingId={booking.id}
+        requesterFirst={otherFirst}
+        paidSaid={upfront === 'paid'}
+        onClose={() => setDeliverySheetVisible(false)}
+        onConfirmed={fields => { setDeliverySheetVisible(false); setBooking(prev => ({ ...prev, ...fields })); Alert.alert('Booking confirmed', otherFirst + ' has been told the delivery day.') }}
       />
       <ArrivalWindowModal
         visible={arrivalModalVisible}

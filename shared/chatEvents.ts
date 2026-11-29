@@ -11,7 +11,17 @@ const PAYMENT_EVENTS: Record<string, {mine: string; theirs: (name: string) => st
     mine: 'You marked payment as not sorted yet',
     theirs: name => name + ' marked payment as not sorted yet',
   },
+  // Paid-in-advance bookings: the requester's "I've paid" (mark_booking_paid).
+  "I've paid ✓": {
+    mine: "You said you've paid ✓",
+    theirs: name => name + " said they've paid ✓",
+  },
 }
+
+// Paid-in-advance bookings (send_booking_payment_details / confirm_upfront_booking).
+const PAYMENT_DETAILS_PREFIX = 'Payment details for this booking:'
+const BOOKING_CONFIRMED_PREFIX = 'Booking confirmed: delivery '
+const DETAIL_BREAK = String.fromCharCode(10)
 
 // confirm_job: "Confirmed: I'll be there around <when>.\n<payment line>…\n\n<provider's own note>"
 const CONFIRMED_PREFIX = "Confirmed: I'll be there around "
@@ -25,6 +35,7 @@ function personName(name?: string | null) {
 export function isChatEvent(content: unknown): boolean {
   if (typeof content !== 'string') return false
   return Object.prototype.hasOwnProperty.call(PAYMENT_EVENTS, content.trim()) || content.startsWith(CONFIRMED_PREFIX)
+    || content.startsWith(PAYMENT_DETAILS_PREFIX) || content.startsWith(BOOKING_CONFIRMED_PREFIX)
 }
 
 // The status text for an automatic note (may span lines), or null for an
@@ -37,6 +48,13 @@ export function chatEventText(content: unknown, mine: boolean, otherName?: strin
     const [first, ...rest] = text.split('\n')
     const when = first.slice(CONFIRMED_PREFIX.length).replace(/\.$/, '')
     return [who + ' confirmed the job: arriving around ' + when + '.', ...rest].join('\n')
+  }
+  if (text.startsWith(PAYMENT_DETAILS_PREFIX)) {
+    // Keep the details themselves visible (account number etc.).
+    return [who + ' sent payment details:', ...text.slice(PAYMENT_DETAILS_PREFIX.length).split(DETAIL_BREAK).filter(Boolean)].join(DETAIL_BREAK)
+  }
+  if (text.startsWith(BOOKING_CONFIRMED_PREFIX)) {
+    return who + ' confirmed the booking: delivery ' + text.slice(BOOKING_CONFIRMED_PREFIX.length)
   }
   const event = PAYMENT_EVENTS[text.trim()]
   return mine ? event.mine : event.theirs(who)

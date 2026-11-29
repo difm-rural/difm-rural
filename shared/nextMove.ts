@@ -7,6 +7,7 @@
 // jobNextMove from '@shared/nextMove'.
 import { bookingPricingType } from './listingEstimate.ts'
 import { nzCalendarDay, nzToday } from './postingDates.ts'
+import { deliveryLabel, upfrontStage } from './bookingPayment.ts'
 
 export type NextMove = {
   label: string
@@ -35,6 +36,11 @@ type JobLike = Scheduleable & {
 
 type BookingLike = Scheduleable & {
   status?: string
+  payment_timing?: string | null
+  payment_details_sent_at?: string | null
+  requester_paid_at?: string | null
+  delivery_date?: string | null
+  delivery_window?: string | null
   pricing_snapshot?: unknown
   service?: { kind?: string | null; pricing_type?: string | null } | null
   services?: { pricing_type?: string | null } | null
@@ -166,6 +172,25 @@ export function bookingNextMove(
   const other = firstName(otherName, viewerRole === 'requester' ? 'the provider' : 'the requester')
   const quoteRequired = bookingPricingType(booking) === 'quote_required'
 
+  // Paid in advance: send payment details, then confirm once paid.
+  const upfront = upfrontStage(booking as never)
+  if (upfront) {
+    if (viewerRole === 'provider') {
+      if (upfront === 'send_details') return move('Waiting on you to respond', 'Waiting on you', 'Send your payment details or decline', {
+        needsAction: true, tone: 'attention', icon: 'card-outline', actionLabel: 'Respond',
+      })
+      if (upfront === 'paid') return move('Waiting on you to confirm', 'Waiting on you', `${other} says they've paid. Check, then confirm a delivery day`, {
+        needsAction: true, tone: 'attention', icon: 'calendar-outline', actionLabel: 'Confirm',
+      })
+      return move(`Waiting for ${other} to pay`, `Waiting for ${other}`, "Payment details sent. Confirm when you've been paid")
+    }
+    if (upfront === 'awaiting_payment') return move('Waiting on you to pay', 'Waiting on you', `Pay ${other} using the details in the chat, then tap I've paid`, {
+      needsAction: true, tone: 'attention', icon: 'card-outline', actionLabel: 'View booking',
+    })
+    if (upfront === 'paid') return move(`Waiting for ${other} to confirm`, `Waiting for ${other}`, `You said you've paid. ${other} will confirm a delivery day`)
+    return move(`Waiting for ${other} to accept`, `Waiting for ${other}`, `Your request has been sent. ${other} will send payment details; this listing is paid in advance.`)
+  }
+
   if (booking.status === 'pending') {
     if (viewerRole === 'provider') {
       return quoteRequired
@@ -194,7 +219,7 @@ export function bookingNextMove(
         tone: 'active', icon: 'chatbubble-outline', actionLabel: 'View booking',
       })
     }
-    const schedule = scheduledLabel(booking)
+    const schedule = booking.delivery_date ? `Delivery ${deliveryLabel(booking.delivery_date, booking.delivery_window)}` : scheduledLabel(booking)
     if (schedule) {
       return move(viewerRole === 'provider' ? 'Waiting on you to complete' : `Waiting on ${other} to complete`,
         schedule, viewerRole === 'provider' ? 'You are booked for this service' : `${other} is booked`, {
