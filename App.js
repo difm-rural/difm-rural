@@ -4,6 +4,7 @@ import { SafeAreaProvider } from 'react-native-safe-area-context'
 import AppNavigator from './src/navigation/AppNavigator'
 import { UserProvider } from './src/context/UserContext'
 import ErrorBoundary from './src/components/ErrorBoundary'
+import UpdateReadyBanner from './src/components/UpdateReadyBanner'
 
 export default function App() {
   // Bumping the key remounts the navigator after "Go back" on the crash screen.
@@ -18,6 +19,8 @@ export default function App() {
           <AppNavigator />
         </UserProvider>
       </ErrorBoundary>
+      {/* App updates download in the background; this offers the restart. */}
+      <UpdateReadyBanner />
     </SafeAreaProvider>
   )
 }
