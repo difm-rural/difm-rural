@@ -51,3 +51,10 @@ test('websites: public link out, member link records the click, form saves both 
   assert.match(form, /payment_methods: cleanPaymentMethods\(paymentMethods\),/)
   assert.match(read('provider-web/src/app/listings/[id]/edit/page.tsx'), /payment_methods, website_url/)
 })
+
+test('listing count functions: signed-out callers have no access (Supabase grants anon by default)', () => {
+  const fix = read('supabase/migrations/20261201100000_listing_counts_signed_in_only.sql')
+  for (const fn of ['record_service_view(uuid)', 'record_service_website_click(uuid)', 'get_service_listing_performance(uuid)', 'get_my_services_performance()']) {
+    assert.ok(fix.includes(`revoke execute on function public.${fn} from anon;`), fn)
+  }
+})
