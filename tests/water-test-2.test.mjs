@@ -63,3 +63,8 @@ test('listing form: no doubled option label, options take the listing unit, unsa
   assert.match(form, /const unsaved = mode !== 'edit' && !!\(kind \|\| title\.trim\(\) \|\| description\.trim\(\) \|\| photos\.length\)/)
   assert.match(form, /if \(!unsaved \|\| window\.confirm\('Leave without saving\?/)
 })
+
+test('booking footer wraps for the full-width paid-in-advance buttons, so Chat stays on screen', () => {
+  // Screenshot 1 Dec: "I've paid" filled the row and pushed Chat off the edge.
+  assert.match(read('src/screens/ServiceBookingDetailScreen.js'), /\(providerCanConfirm\|\|completedGrazing\|\|!!upfront\)&&\{flexWrap:'wrap'\}/)
+})

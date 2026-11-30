@@ -658,7 +658,7 @@ Complete & Close Listing: ${GRAZING_COMPLETION.close}`, [
 
       </ScrollView>
 
-      <View style={[styles.footer, (providerCanConfirm||completedGrazing)&&{flexWrap:'wrap'}, activeGrazing&&styles.stackedFooter, { paddingBottom: insets.bottom + 12 }]}>
+      <View style={[styles.footer, (providerCanConfirm||completedGrazing||!!upfront)&&{flexWrap:'wrap'}, activeGrazing&&styles.stackedFooter, { paddingBottom: insets.bottom + 12 }]}>
         {providerCanConfirm&&!upfront&&<Button title="Accept booking request" onPress={confirmBooking} style={styles.acceptBookingBtn}/>}
         {viewerRole==='provider'&&upfront==='send_details'&&<Button title="Send payment details" onPress={()=>setPaymentSheetVisible(true)} style={styles.acceptBookingBtn}/>}
         {viewerRole==='provider'&&(upfront==='awaiting_payment'||upfront==='paid')&&<Button title="Confirm booking" onPress={()=>setDeliverySheetVisible(true)} style={styles.acceptBookingBtn}/>}
