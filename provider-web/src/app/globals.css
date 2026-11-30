@@ -688,7 +688,8 @@ a.row:hover { background: var(--sage); }
 .job-photo-grid img { display: block; width: 100%; aspect-ratio: 4 / 3; object-fit: cover; border-radius: 10px; }
 .listing-gallery { display: grid; gap: 12px; }
 .listing-photo-main { position: relative; padding: 0; border: 0; border-radius: 14px; background: var(--sage); overflow: hidden; cursor: zoom-in; }
-.listing-photo-main img { display: block; width: 100%; max-height: 460px; object-fit: contain; }
+/* Fill the frame (no empty bands for square photos); the full photo opens on click. */
+.listing-photo-main img { display: block; width: 100%; aspect-ratio: 3 / 2; max-height: 460px; object-fit: cover; object-position: center; }
 .listing-photo-main span { position: absolute; bottom: 12px; right: 12px; padding: 7px 12px; border-radius: 8px; background: var(--paper); color: var(--forest-deep); }
 .listing-thumbnails { display: flex; gap: 10px; overflow-x: auto; padding: 3px; }
 .listing-thumbnails button { flex: 0 0 86px; padding: 0; border: 2px solid transparent; border-radius: 8px; overflow: hidden; background: var(--paper); cursor: pointer; }

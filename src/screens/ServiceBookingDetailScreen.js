@@ -1,7 +1,7 @@
 import {BOOKING_PRICING_EXPLANATION,BOOKING_ACCEPTED,GRAZING_COMPLETION,grazingCompletionFeedback,bookingAcceptanceMessage,savedBookingSummary} from '../../shared/bookingLifecycleUx'
 import {durationPolicy} from '../../shared/bookingDuration'
 import {bookingLocationHelp,bookingPublicArea} from '../../shared/bookingLocation'
-import {formatDateLabel} from '../../shared/formatting.js'
+import {formatDateLabel,formatWorkDateTime} from '../../shared/formatting.js'
 import {formatMoney as nzMoney} from '../../shared/formatting.js'
 import React, { useEffect, useState, useRef } from 'react'
 import {
@@ -211,7 +211,7 @@ export default function ServiceBookingDetailScreen({ route, navigation }) {
   const hasExpectedDuration=booking.expected_duration!=null
   const hideBaseEstimate=grazingPrice&&(!hasExpectedDuration||durationSummary.total!==null)
   const periodCost=durationSummary.periodAmount??(grazingPrice&&!hasExpectedDuration?booking.total_amount:null)
-  const nextMove = bookingNextMove(booking, viewerRole, { otherName: otherUser?.full_name })
+  const nextMove = bookingNextMove(booking, viewerRole, { otherName: otherUser?.full_name, arrivalAt: workSchedule?.arrival_start_at })
   const upfront = upfrontStage({ ...booking, service })
   const otherFirst = otherUser?.full_name?.trim().split(/\s+/)[0] || (viewerRole === 'provider' ? 'The requester' : 'The provider')
 
@@ -351,9 +351,13 @@ export default function ServiceBookingDetailScreen({ route, navigation }) {
   }
 
   function markReady() {
+    // Before the agreed arrival time: allowed, but say so first.
+    const arrival = workSchedule?.arrival_start_at
+    const early = arrival && new Date(arrival).getTime() > Date.now()
+      ? `The arrival was set for ${formatWorkDateTime(arrival)}, which hasn't come yet. Only complete it if the work is already done.` + '\n\n' : ''
     Alert.alert(
       'Mark this booking complete?',
-      `Marking complete closes this booking and invites ${otherUser?.full_name?.trim().split(/\s+/)[0] || 'the requester'} to leave a review. Sort payment with them as agreed — cash, bank transfer or invoice.`,
+      `${early}Marking complete closes this booking and invites ${otherUser?.full_name?.trim().split(/\s+/)[0] || 'the requester'} to leave a review. Sort payment with them as agreed — cash, bank transfer or invoice.`,
       [
         { text: 'Not yet', style: 'cancel' },
         {

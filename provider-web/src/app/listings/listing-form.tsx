@@ -27,6 +27,7 @@ import {
   type ListingKind,
 } from '@shared/listingPricing'
 import { LISTING_CATEGORIES } from '@shared/categories'
+import { suggestServiceCategory } from '@shared/categorySuggestion'
 import { createClient } from '@/lib/supabase/client'
 import { CardImage } from './listing-card'
 import {ListingAvailabilityFields} from './manage-availability'
@@ -133,6 +134,7 @@ export function ListingForm({
     if(index===0){
       if(!kind)issues.kind='Choose a listing type.'
       if(!title.trim())issues.title='Enter a listing title.'
+      if(kind&&!category)issues.category='Choose a category.'
       else if(postingTextError(title,'title'))issues.title=postingTextError(title,'title')
       if(postingTextError(description,'description'))issues.desc=postingTextError(description,'description')
     }
@@ -171,7 +173,13 @@ export function ListingForm({
     mode === 'edit' ? ((listing?.kind as ListingKind) ?? '') : '',
   )
   const [title, setTitle] = useState(listing?.title ?? '')
-  const category = listing?.category || (kind === 'service' ? 'General Rural Help' : kind ? LISTING_CATEGORIES[kind][0] : '')
+  // Category: chosen by the provider (it used to be fixed at General Rural Help
+  // for every web service listing). Suggested from the title until they pick one.
+  const [chosenCategory, setChosenCategory] = useState(listing?.category ?? '')
+  const kindCategories = kind ? LISTING_CATEGORIES[kind] : []
+  const suggested = kind === 'service' ? suggestServiceCategory(title) : null
+  const category = kindCategories.includes(chosenCategory) ? chosenCategory
+    : (suggested || (kind && kind !== 'service' ? kindCategories[0] : ''))
   const [description, setDescription] = useState(listing?.description ?? '')
   const [locationName, setLocationName] = useState(listing?.location_name ?? '')
   const [travelRange, setTravelRange] = useState(
@@ -613,6 +621,16 @@ export function ListingForm({
           placeholder="e.g. Tractor topping with operator"
         />{issue('title')}<small className="muted">{title.length} / {POSTING_TITLE_MAX} characters</small>
       </div>
+
+      {/* Category */}
+      {!!kind && <div className="lform-field">
+        <label htmlFor="lf-category">Category <span className="req">*</span></label>
+        <select {...field('category')} value={category} onChange={e => setChosenCategory(e.target.value)}>
+          {!category && <option value="" disabled>Choose a category</option>}
+          {kindCategories.map(c => <option key={c} value={c}>{c}</option>)}
+        </select>{issue('category')}
+        {!chosenCategory && !!suggested && <small className="muted">Suggested from your title. Change it if it doesn&apos;t fit.</small>}
+      </div>}
 
       {/* Description */}
       <div className="lform-field">
@@ -1145,7 +1163,7 @@ export function ListingForm({
       {step === 4 && <section className="lform-review">
         <section className="lform-pricing">
           <div className="lform-review-heading"><h3>Listing details</h3><button type="button" className="lform-review-edit" onClick={() => goToStep(0)}>Edit details</button></div>
-          <dl><dt>Type</dt><dd>{KIND_LABEL[kind]}</dd><dt>Title</dt><dd>{title}</dd><dt>Description</dt><dd className="lform-review-description">{description || 'No description added'}</dd></dl>
+          <dl><dt>Type</dt><dd>{KIND_LABEL[kind]}</dd><dt>Title</dt><dd>{title}</dd><dt>Category</dt><dd>{category}</dd><dt>Description</dt><dd className="lform-review-description">{description || 'No description added'}</dd></dl>
         </section>
         <section className="lform-pricing">
           <div className="lform-review-heading"><h3>Pricing</h3><button type="button" className="lform-review-edit" onClick={() => goToStep(1)}>Edit pricing</button></div>

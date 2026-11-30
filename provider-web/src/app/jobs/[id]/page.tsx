@@ -203,7 +203,7 @@ export default async function JobPage({params,searchParams}:{params:Promise<{id:
   {arrangements}
   {confirmationCard}
   {/* Mark complete is the next step once work is underway — keep it near the top, not under earlier offers. */}
-  {actions.includes('complete')&&<ManageActions kind="job" id={id} actions={actions} otherFirst={otherFirst}/>}
+  {actions.includes('complete')&&<ManageActions kind="job" id={id} actions={actions} otherFirst={otherFirst} arrivalStart={workSchedule?.arrival_start_at||null}/>}
   {paymentCard}
   {job.visibility==='invite_only'&&<p className="account-current">Private invited job — visible to the requester and invited providers.</p>}
   {job.status==='open'&&!own&&(watchError?<p role="alert">Could not check saved-job status. Refresh before saving.</p>:<SaveJobButton jobId={id} saved={!!watched} inline/>)}

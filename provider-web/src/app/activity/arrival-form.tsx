@@ -28,8 +28,20 @@ function toLocal(d: Date) {
   return `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())}T${p(d.getHours())}:${p(d.getMinutes())}`
 }
 
-export function ArrivalForm({bookingId}:{bookingId:string}){
- const [arrival, setArrival] = useState(() => toLocal(defaultArrival()))
+// Start from what's already agreed: the current arrival if one is set, else the
+// day the requester asked for (9:00 am), else the next half hour.
+export function initialArrival(current?: string | null, requested?: string | null, now = new Date()) {
+  if (current) { const d = new Date(current); if (!Number.isNaN(d.getTime()) && d > now) return d }
+  if (requested && /^\d{4}-\d{2}-\d{2}$/.test(requested)) {
+    const [y, m, day] = requested.split('-').map(Number)
+    const d = new Date(y, m - 1, day, 9, 0, 0, 0)
+    if (d > now) return d
+  }
+  return defaultArrival()
+}
+
+export function ArrivalForm({bookingId,current=null,requested=null}:{bookingId:string;current?:string|null;requested?:string|null}){
+ const [arrival, setArrival] = useState(() => toLocal(initialArrival(current, requested)))
  const arrivalDate = new Date(arrival)
  const iso = (d: Date) => Number.isNaN(d.getTime()) ? '' : d.toISOString()
  const endIso = Number.isNaN(arrivalDate.getTime()) ? '' : new Date(arrivalDate.getTime() + GRACE_MS).toISOString()

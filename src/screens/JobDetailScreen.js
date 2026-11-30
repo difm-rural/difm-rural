@@ -1084,6 +1084,7 @@ Accepting also shares your exact address with ${(bid.profiles?.full_name || 'the
         <MarkCompleteSheet
           visible={completeVisible}
           otherFirstName={requesterFirstName}
+          arrivalAt={workSchedule?.arrival_start_at}
           busy={completing}
           error={completeError}
           onClose={() => { if (!completing) setCompleteVisible(false) }}

@@ -165,7 +165,8 @@ export function jobNextMove(
 export function bookingNextMove(
   booking: BookingLike | null | undefined,
   viewerRole: string,
-  { otherName }: { otherName?: string | null } = {},
+  // arrivalAt: the provider's arrival window (work_schedules), when the caller has it.
+  { otherName, arrivalAt = null }: { otherName?: string | null; arrivalAt?: string | null } = {},
 ): NextMove | null {
   if (!booking) return null
   const service = booking.service || booking.services || {}
@@ -219,7 +220,10 @@ export function bookingNextMove(
         tone: 'active', icon: 'chatbubble-outline', actionLabel: 'View booking',
       })
     }
-    const schedule = booking.delivery_date ? `Delivery ${deliveryLabel(booking.delivery_date, booking.delivery_window)}` : scheduledLabel(booking)
+    // Delivery day (paid in advance) or the arrival the provider set, like jobs;
+    // else the requester's preferred day while it's still ahead.
+    const schedule = booking.delivery_date ? `Delivery ${deliveryLabel(booking.delivery_date, booking.delivery_window)}`
+      : scheduledLabel(arrivalAt ? { scheduled_date: arrivalAt } : booking)
     if (schedule) {
       return move(viewerRole === 'provider' ? 'Waiting on you to complete' : `Waiting on ${other} to complete`,
         schedule, viewerRole === 'provider' ? 'You are booked for this service' : `${other} is booked`, {

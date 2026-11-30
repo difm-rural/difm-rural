@@ -23,9 +23,9 @@ import { parsePaymentDetails, upfrontStage, type PaymentForm } from '@shared/boo
 // The booking workspace — the single home for a service booking: details,
 // schedule, management, reviews and the conversation (sticky side panel). Mirrors
 // the job workspace; bookings always have both participants so it's two-column.
-export default async function BookingWorkspace({params,searchParams}:{params:Promise<{id:string}>;searchParams:Promise<{reviewed?:string;sent?:string}>}){
+export default async function BookingWorkspace({params,searchParams}:{params:Promise<{id:string}>;searchParams:Promise<{reviewed?:string;sent?:string;accepted?:string}>}){
   const {id}=await params
-  const {reviewed,sent}=await searchParams
+  const {reviewed,sent,accepted}=await searchParams
   const {supabase,user,profile}=await requireProvider('/bookings/'+id)
   const [work]=await Promise.all([loadActivityWork(supabase,'booking',id),markNotificationsReadFor(supabase,user.id,{bookingId:id})])
   if(!work)notFound()
@@ -35,7 +35,6 @@ export default async function BookingWorkspace({params,searchParams}:{params:Pro
   const {data:person}=other?await supabase.from('profiles_public').select('full_name,created_at').eq('id',other).maybeSingle():{data:null}
   const otherFirst=person?.full_name?.trim().split(/\s+/)[0] || 'the other person'
   const actions=workActions(work,user.id)
-  const next=bookingNextMove(work.booking,role,{otherName:person?.full_name})
 
   let reviews:{id:string;reviewer_id:string;reviewer_role:string;rating:number;comment:string|null;created_at:string}[]|null=null,reviewError=false
   if(work.status==='completed'){const r=await supabase.from('reviews').select('id,reviewer_id,reviewer_role,rating,comment,created_at').eq('booking_id',id);reviewError=!!r.error;reviews=r.data}
@@ -53,6 +52,9 @@ export default async function BookingWorkspace({params,searchParams}:{params:Pro
 
   const {data:listingLocation}=role==='requester'&&['confirmed','in_progress','completed','cancellation_requested'].includes(work.status)?await supabase.from('service_private_locations').select('location_name,latitude,longitude').eq('service_id',work.booking!.service_id).maybeSingle():{data:null}
   const b=work.booking!
+  // The agreed arrival, for the "before arrival" check on Mark complete.
+  const {data:arrival}=['confirmed','in_progress'].includes(work.status)?await supabase.from('work_schedules').select('arrival_start_at').eq('booking_id',id).maybeSingle():{data:null}
+  const next=bookingNextMove(work.booking,role,{otherName:person?.full_name,arrivalAt:arrival?.arrival_start_at})
   // Paid in advance: payment details / "I've paid" / confirm with a delivery day.
   const upfront=upfrontStage(b)
   let previousPayment:Partial<PaymentForm>={}
@@ -75,14 +77,15 @@ export default async function BookingWorkspace({params,searchParams}:{params:Pro
 
   const mainColumn=<>
     {sent==='1'&&role==='requester'&&work.status==='pending'&&<BookingSentNotice id={id} provider={person?.full_name||'the provider'}/>}
+    {accepted==='1'&&role==='provider'&&['confirmed','in_progress'].includes(work.status)&&<p className="status-banner job-success" role="status">Booking accepted. {otherFirst==='the other person'?'The requester':otherFirst} has been notified. Set your arrival time below.</p>}
     {work.listingKind==='grazing'&&work.status==='completed'&&<section className="card" role="status"><h2>Grazing booking completed</h2><p>{role==='requester'?'The provider has marked this arrangement complete.':grazingCompletionFeedback(!!b.service?.is_active&&!b.service?.closed_at).message}</p>{reviewError?<p>Refresh to load your review.</p>:ownReview?<p>Your review has been submitted. <a href="#reviews" className="card-link">View your review →</a></p>:actions.includes('review')&&<a className="lform-save" href="#reviews">{role==='requester'?'Leave a review':'Review requester'}</a>}</section>}
     {next&&work.listingKind!=='grazing'&&<div className={'work-nextstep'+(next.needsAction?' needs-action':'')}>{nextMoveHeading(next)&&<strong>{nextMoveHeading(next)}</strong>}<span>{next.detail}</span></div>}
     {upfront&&<UpfrontBookingPanel bookingId={id} stage={upfront} role={role} otherFirst={otherFirst==='the other person'?(role==='provider'?'The requester':'The provider'):otherFirst} title={work.title} previous={previousPayment}/>}
     <BookingDetails booking={work.booking!} userId={user.id} participant={headerCard} privateLocation={listingLocation} includeResponses={false}/>
-    {work.listingKind!=='grazing' && ['confirmed','in_progress','completed'].includes(work.status) && <BookingSchedule bookingId={id} userId={user.id} providerId={work.providerId!} status={work.status}/>}
+    {work.listingKind!=='grazing' && ['confirmed','in_progress','completed'].includes(work.status) && <BookingSchedule bookingId={id} userId={user.id} providerId={work.providerId!} status={work.status} requested={b.delivery_date||b.scheduled_date}/>}
     <section className="card"><h2>Reviews and booking management</h2>
     <BookingResponses booking={b} userId={user.id} embedded/>
-    <ManageActions kind="booking" id={id} actions={actions} otherFirst={otherFirst} embedded/>
+    <ManageActions kind="booking" id={id} actions={actions} otherFirst={otherFirst} embedded arrivalStart={arrival?.arrival_start_at||null}/>
     {work.status==='completed'&&<ReviewsSection kind="booking" id={id} actions={actions} personName={person?.full_name || null} personId={other} received={received} ownReview={ownReview} reviewError={reviewError} justReviewed={reviewed==='1'} viewerRole={role} dismissed={!!reviewDismissal} embedded/>}
     </section>
     {work.status==='completed'&&role==='requester'&&ownReview&&other&&<PropertyNetworkSuggestion owner={user.id} providerId={other} providerName={person?.full_name||null} category={(b.service as {category?:string|null}|null)?.category} kind={work.listingKind} title={work.title}/>}
