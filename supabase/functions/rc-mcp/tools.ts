@@ -65,7 +65,7 @@ export function registerTools(server: McpServer, { supabase, userId }: ToolConte
 
   server.registerTool('get_listing', {
     title: 'Get a listing',
-    description: 'Read one provider listing by id: description, pricing, availability, travel range and town.',
+    description: 'Read one provider listing by id: description, pricing, availability, travel range, town and how they take payment. When it has a website, that provider takes bookings and payment on their own site: point the member there or to messaging on Rural Connections, never to a Rural Connections booking.',
     inputSchema: z.object({ listing_id: z.string().uuid().describe('The listing id from search_listings.') }),
     annotations: READ_ONLY,
   }, (args) => gated('get_listing', () => getListing(supabase, args)))

@@ -14,6 +14,7 @@
 import { jobNextMove, bookingNextMove, type NextMove } from './nextMove.ts'
 import { localityFromAddress } from './locality.ts'
 import { CATEGORIES } from './categories.ts'
+import { cleanPaymentMethods, websiteLinkWithUtm } from './listingWebsite.ts'
 
 export const MAX_RESULTS = 25
 export const DEFAULT_RESULTS = 10
@@ -148,7 +149,7 @@ type JobRow = Record<string, unknown> & {
 type ListingRow = Record<string, unknown> & { id: string; provider_id?: string }
 
 const JOB_COLUMNS = 'id,requester_id,title,description,category,price_type,price,status,visibility,location_area,location_name,schedule_type,scheduled_date,date_from,date_to,created_at'
-const LISTING_COLUMNS = 'id,provider_id,title,description,category,kind,pricing_type,rate,unit_label,min_charge,minimum_units,travel_range_km,location_name,includes_equipment,availability,payment_timing,is_active,closed_at,created_at'
+const LISTING_COLUMNS = 'id,provider_id,title,description,category,kind,pricing_type,rate,unit_label,min_charge,minimum_units,travel_range_km,location_name,includes_equipment,availability,payment_timing,website_url,payment_methods,is_active,closed_at,created_at'
 
 export function jobSummary(row: JobRow) {
   return {
@@ -178,8 +179,14 @@ export function listingSummary(row: ListingRow, providerName?: string | null) {
     travel_range_km: money(row.travel_range_km),
     provider: providerName === undefined ? undefined : firstName(providerName),
     listed_at: row.created_at ?? null,
+    has_website: !!row.website_url,
   }
 }
+
+// Listings that book and take payment on the provider's own website
+// (20261201090000_listing_website_handoff.sql). Assistants point people to that
+// website or to messaging; they never create Rural Connections bookings for them.
+export const WEBSITE_BOOKING_NOTE = 'Books and takes payment on their own website; you can also message them on Rural Connections'
 
 function check<T>(result: { data: T | null; error: unknown }): T {
   if (result.error) throw result.error
@@ -495,6 +502,9 @@ export async function getListing(client: SupabaseLike, args: { listing_id?: stri
       minimum_units: money(row.minimum_units),
       availability: Array.isArray(row.availability) ? row.availability.slice(0, 14) : null,
       payment_timing: row.payment_timing ?? null,
+      payment_methods: cleanPaymentMethods(row.payment_methods),
+      website: row.website_url ? websiteLinkWithUtm(row.website_url, id, 'assistant') : null,
+      ...(row.website_url ? { booking_note: WEBSITE_BOOKING_NOTE } : {}),
       active: row.is_active === true && !row.closed_at,
     },
   }

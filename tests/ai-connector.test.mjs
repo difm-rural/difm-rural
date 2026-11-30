@@ -423,3 +423,16 @@ test('descriptions are redacted too', async () => {
   const out = await getListing(client, { listing_id: LISTING })
   assert.equal(out.listing.description, 'Text [phone removed] or email [email removed]. From $1,250.')
 })
+
+test('get_listing: website listings link out with UTM tags and say how they book', async () => {
+  const client = fakeClient({ services_public: [{ id: LISTING, provider_id: OTHER, title: 'Water delivery', is_active: true, website_url: 'https://smithwater.co.nz/book', payment_methods: ['card', 'cash', 'bogus'] }], profiles_public: [] })
+  const out = await getListing(client, { listing_id: LISTING })
+  assert.equal(out.listing.website, `https://smithwater.co.nz/book?utm_source=ruralconnections&utm_medium=assistant&utm_campaign=listing_${LISTING}`)
+  assert.deepEqual(out.listing.payment_methods, ['cash', 'card'])
+  assert.equal(out.listing.has_website, true)
+  assert.equal(out.listing.booking_note, 'Books and takes payment on their own website; you can also message them on Rural Connections')
+  const plain = await getListing(fakeClient({ services_public: [{ id: LISTING, provider_id: OTHER, title: 'Fencing' }], profiles_public: [] }), { listing_id: LISTING })
+  assert.equal(plain.listing.website, null)
+  assert.equal(plain.listing.has_website, false)
+  assert.equal('booking_note' in plain.listing, false)
+})

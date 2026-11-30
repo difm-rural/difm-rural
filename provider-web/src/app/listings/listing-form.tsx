@@ -9,6 +9,7 @@ import {runSubmission} from '@shared/submission'
 import {travelRangeError,travelRangeValue} from '@shared/travelRange'
 import {listingMoneyError} from '@shared/postingMoney'
 import {listingDateError,nzToday} from '@shared/postingDates'
+import {cleanPaymentMethods, normaliseListingWebsite, paymentMethodsLabel, PAYMENT_METHOD_OPTIONS, websiteDomain, WEBSITE_STILL_MESSAGE} from '@shared/listingWebsite'
 import {availabilityDraft, AVAILABILITY_OPT_IN_HELP, DISABLE_PAUSED_AVAILABILITY_MESSAGE, listingAvailabilityEditPatch, listingAvailabilityEnabled, listingBookingsPaused, type ListingAvailability} from '@shared/listingAvailability'
 import {createPublicAreaCache,lookupPublicArea} from '@shared/publicJobArea'
 import {PHOTO_MAX,resizePhoto} from '@/lib/resize-photo'
@@ -66,6 +67,8 @@ export type EditListing = ListingAvailability & {
   minimum_units: number | null
   max_units: number | null
   payment_timing: string | null
+  payment_methods?: string[] | null
+  website_url?: string | null
   materials: string | null
   pricing_add_ons: StoredAddOn[] | null
   pricing_variants: StoredVariant[] | null
@@ -142,6 +145,7 @@ export function ListingForm({
       if(!pricingType)issues.pricing='Choose a pricing type.'
       if(pricingType!=='quote_required'){const message=listingAmountError(rate,'Rate',true);if(message)issues.rate=message}
       const minimum=listingAmountError(minCharge,'Minimum charge',true,true);if(minimum)issues.mincharge=minimum
+      if(kind&&KIND_PRICING[kind].showPayment&&websiteHandoff){const site=normaliseListingWebsite(listingWebsite);if(!site.url)issues.website=site.error||'Enter your website address, such as smithwater.co.nz.'}
       pricingAddOns.forEach((row,i)=>{if(row.label.trim()||row.amount.trim()){const message=listingAmountError(row.amount,`Extra charge ${i+1}`,true);if(message)issues['extra-'+i]=message}})
       pricingVariants.forEach((row,i)=>{if(row.label.trim()||row.rate.trim()||row.min_charge.trim()){
         const rateIssue=listingAmountError(row.rate,`Alternate rate ${i+1}`),minIssue=listingAmountError(row.min_charge,`Alternate minimum charge ${i+1}`,true,true)
@@ -199,6 +203,11 @@ export function ListingForm({
   )
   const [maxUnits, setMaxUnits] = useState(listing?.max_units != null ? String(listing.max_units) : '')
   const [paymentTiming, setPaymentTiming] = useState(listing?.payment_timing ?? 'on_completion')
+  // How the provider takes payment, and an optional handoff to their own website
+  // to book and pay (shared/listingWebsite.ts). Messaging stays available.
+  const [paymentMethods, setPaymentMethods] = useState<string[]>(() => cleanPaymentMethods(listing?.payment_methods))
+  const [websiteHandoff, setWebsiteHandoff] = useState(!!listing?.website_url)
+  const [listingWebsite, setListingWebsite] = useState(listing?.website_url ?? '')
   const [materials, setMaterials] = useState(listing?.materials ?? 'included')
 
   // Advanced levers (B2b) — populated from the row on EDIT, mirroring RN.
@@ -475,7 +484,11 @@ export function ListingForm({
       // field keeps its existing value. B2b fields, closed_at, close_reason, kind and
       // direction are never included. Photos are handled separately below.
       const fields: Record<string, unknown> = { ...base }
-      if (cfg.showPayment) fields.payment_timing = paymentTiming
+      if (cfg.showPayment) {
+        fields.payment_timing = paymentTiming
+        fields.payment_methods = cleanPaymentMethods(paymentMethods)
+        fields.website_url = websiteHandoff ? normaliseListingWebsite(listingWebsite).url : null
+      }
       if (cfg.showMaterials) fields.materials = materials
 
       const { error: e } = await supabase
@@ -497,6 +510,10 @@ export function ListingForm({
         is_active: true,
         ...base,
         payment_timing: cfg.showPayment ? paymentTiming : 'on_completion',
+        ...(cfg.showPayment ? {
+          payment_methods: cleanPaymentMethods(paymentMethods),
+          website_url: websiteHandoff ? normaliseListingWebsite(listingWebsite).url : null,
+        } : {}),
         materials: cfg.showMaterials ? materials : 'included',
       })
       if (e) {
@@ -795,6 +812,42 @@ export function ListingForm({
                   </button>
                 ))}
               </div>
+            </div>
+          )}
+          {cfg.showPayment && (
+            <fieldset className="lform-field">
+              <legend>How do you take payment? <span className="muted">(optional)</span></legend>
+              <div className="lseg">
+                {PAYMENT_METHOD_OPTIONS.map(o => {
+                  const on = paymentMethods.includes(o.id)
+                  return (
+                    <button
+                      type="button"
+                      key={o.id}
+                      aria-pressed={on}
+                      className={on ? 'lseg-btn active' : 'lseg-btn'}
+                      onClick={() => setPaymentMethods(prev => cleanPaymentMethods(on ? prev.filter(m => m !== o.id) : [...prev, o.id]))}
+                    >
+                      {o.label}
+                    </button>
+                  )
+                })}
+              </div>
+            </fieldset>
+          )}
+          {cfg.showPayment && (
+            <div className="lform-field">
+              <label className="listing-availability-toggle">
+                <input type="checkbox" checked={websiteHandoff} onChange={event => setWebsiteHandoff(event.target.checked)} />
+                Send customers to your website to book and pay
+              </label>
+              {websiteHandoff && <>
+                <label htmlFor="lf-website">Your website</label>
+                <input {...field('website')} type="text" inputMode="url" autoCapitalize="none" spellCheck={false}
+                  placeholder="smithwater.co.nz" maxLength={300} value={listingWebsite} onChange={e => setListingWebsite(e.target.value)} />
+                {issue('website')}
+                <small className="muted">{WEBSITE_STILL_MESSAGE}</small>
+              </>}
             </div>
           )}
 
@@ -1182,6 +1235,8 @@ export function ListingForm({
           {maxUnits && <><dt>Capacity</dt><dd>{maxUnits} head</dd></>}
           {minCharge && <><dt>Minimum charge</dt><dd>{""+nzMoney(minCharge)}</dd></>}
           {cfg?.showPayment && <><dt>Payment</dt><dd>{paymentTiming === 'upfront' ? 'Upfront' : 'On completion'}</dd></>}
+          {cfg?.showPayment && paymentMethods.length > 0 && <><dt>Takes</dt><dd>{paymentMethodsLabel(paymentMethods)}</dd></>}
+          {cfg?.showPayment && websiteHandoff && normaliseListingWebsite(listingWebsite).url && <><dt>Booking</dt><dd>Book and pay on {websiteDomain(normaliseListingWebsite(listingWebsite).url)}</dd></>}
           {cfg?.showMaterials && <><dt>Materials</dt><dd>{MATERIALS_OPTIONS.find(option => option.id === materials)?.label || materials}</dd></>}
           {pricingAddOns.some(a => a.label.trim() && a.amount.trim()) && <><dt>Extra charges</dt><dd>{pricingAddOns.filter(a => a.label.trim() && a.amount.trim()).map((a,i) => <p key={i}>{a.label}: {addOnDisplay(a)}</p>)}</dd></>}
           {pricingVariants.some(isValidVariant) && <><dt>Rate options</dt><dd>{pricingVariants.filter(isValidVariant).map((v,i) => <p key={i}>{variantDisplay({ ...v, unit_label: v.unit_label || unitLabel })}</p>)}</dd></>}

@@ -7,6 +7,7 @@ import {listingAmountError,listingMoneyError} from '../../shared/postingMoney'
 import {listingDateError,nzCalendarDay} from '../../shared/postingDates'
 import {availabilityDraft, AVAILABILITY_OPT_IN_HELP, DISABLE_PAUSED_AVAILABILITY_MESSAGE, listingAvailabilityEditPatch, listingAvailabilityEnabled, listingBookingsPaused} from '../../shared/listingAvailability'
 import {ListingAvailabilityFields} from '../components/ManageListingAvailability'
+import {cleanPaymentMethods,normaliseListingWebsite,PAYMENT_METHOD_OPTIONS,WEBSITE_ERROR,WEBSITE_STILL_MESSAGE} from '../../shared/listingWebsite'
 import {confirmPublishingLocation} from '../lib/publishingLocation'
 import React, { useEffect, useRef, useState } from 'react'
 import {
@@ -268,6 +269,11 @@ export default function CreateServiceScreen({ navigation, route }) {
       : []
   )
   const [paymentTiming, setPaymentTiming] = useState(editingService?.payment_timing || 'on_completion')
+  // How the provider takes payment (display only) and an optional handoff to
+  // their own website to book and pay (shared/listingWebsite.ts).
+  const [paymentMethods, setPaymentMethods] = useState(() => cleanPaymentMethods(editingService?.payment_methods))
+  const [websiteHandoff, setWebsiteHandoff] = useState(!!editingService?.website_url)
+  const [listingWebsite, setListingWebsite] = useState(editingService?.website_url || '')
   const [materials, setMaterials] = useState(editingService?.materials || 'included')
   const [locationName, setLocationName] = useState(editingService?.location_name || '')
   const [locationPin, setLocationPin] = useState(() => existingListingPin(editingService))
@@ -298,6 +304,16 @@ export default function CreateServiceScreen({ navigation, route }) {
       return
     }
     setAvailabilityEnabled(enabled)
+  }
+
+  function websiteIssue() {
+    const showPayment = (KIND_PRICING[kind] || KIND_PRICING.service).showPayment
+    if (!showPayment || !websiteHandoff) return ''
+    return normaliseListingWebsite(listingWebsite).url ? '' : WEBSITE_ERROR
+  }
+
+  function togglePaymentMethod(id) {
+    setPaymentMethods(prev => cleanPaymentMethods(prev.includes(id) ? prev.filter(m => m !== id) : [...prev, id]))
   }
 
   function availabilityIssue() {
@@ -385,9 +401,9 @@ export default function CreateServiceScreen({ navigation, route }) {
     if (locationSelecting) return false
     if (step === 1) return !postingTextError(title,'title') && !!(title.trim() && category)
     if (step === 2) return !postingTextError(description,'description')
-    if (step === 3) return !moneyError && !!(pricingType && (pricingType === 'quote_required' || rate.trim()))
+    if (step === 3) return !moneyError && !websiteIssue() && !!(pricingType && (pricingType === 'quote_required' || rate.trim()))
     if (step === 4) return !travelRangeError(travelRange) && !availabilityIssue() && !publicAreaError(locationName)
-    if (step === 5) return !travelRangeError(travelRange) && !moneyError && !!(title.trim() && category && pricingType && (pricingType === 'quote_required' || rate.trim()) && !publicAreaError(locationName))
+    if (step === 5) return !travelRangeError(travelRange) && !moneyError && !websiteIssue() && !!(title.trim() && category && pricingType && (pricingType === 'quote_required' || rate.trim()) && !publicAreaError(locationName))
     return true
   }
 
@@ -536,6 +552,8 @@ export default function CreateServiceScreen({ navigation, route }) {
       card_supporting_text: selectedOption?.supporting_text || '',
       card_style: selectedOption?.style || null,
     }, 'website')
+    // Ready for "Send customers to your website" if they turn it on.
+    if (!listingWebsite.trim()) setListingWebsite(normaliseListingWebsite(websiteInput).url || websiteInput.trim())
     setWebsiteDraftPreview(null)
   }
 
@@ -902,6 +920,8 @@ export default function CreateServiceScreen({ navigation, route }) {
     if(rangeError){Alert.alert('Check travel range',rangeError);setStep(4);return}
     const pricingError=listingMoneyError({pricingType,rate,minCharge,addOns:pricingAddOns,variants:pricingVariants})
     if(pricingError){Alert.alert('Check pricing',pricingError);setStep(3);return}
+    const siteError=websiteIssue()
+    if(siteError){Alert.alert('Check your website',siteError);setStep(3);return}
     const dateError=availabilityIssue()
     if(dateError){Alert.alert('Check availability',dateError);setStep(4);return}
     const { data: { user } } = await supabase.auth.getUser()
@@ -980,6 +1000,8 @@ export default function CreateServiceScreen({ navigation, route }) {
       card_supporting_text: cardSupportingText.trim() || null,
       card_style: cardStyle || null,
       payment_timing: paymentTiming,
+      payment_methods: (KIND_PRICING[kind] || KIND_PRICING.service).showPayment ? cleanPaymentMethods(paymentMethods) : [],
+      website_url: (KIND_PRICING[kind] || KIND_PRICING.service).showPayment && websiteHandoff ? normaliseListingWebsite(listingWebsite).url : null,
       materials,
       ...(!isEditing || (!availabilityEnabled &&
         nzCalendarDay(availableFrom) !== nzCalendarDay(toDateValue(editingService?.availability)))
@@ -1527,6 +1549,46 @@ export default function CreateServiceScreen({ navigation, route }) {
                 </TouchableOpacity>
               ))}
             </View>
+
+            <Text style={styles.fieldLabel}>How do you take payment? <Text style={styles.optional}>(optional)</Text></Text>
+            <View style={styles.chipWrap}>
+              {PAYMENT_METHOD_OPTIONS.map(o => {
+                const on = paymentMethods.includes(o.id)
+                return (
+                  <TouchableOpacity
+                    key={o.id}
+                    style={[styles.chip, on && styles.chipActive]}
+                    onPress={() => togglePaymentMethod(o.id)}
+                    accessibilityRole="checkbox"
+                    accessibilityState={{ checked: on }}>
+                    <Text style={[styles.chipText, on && styles.chipTextActive]}>{o.label}</Text>
+                  </TouchableOpacity>
+                )
+              })}
+            </View>
+
+            <View style={styles.availabilityToggle}>
+              <Text style={styles.availabilityToggleLabel}>Send customers to your website to book and pay</Text>
+              <Switch accessibilityLabel="Send customers to your website to book and pay" value={websiteHandoff}
+                onValueChange={setWebsiteHandoff} disabled={submitting} />
+            </View>
+            {websiteHandoff && (
+              <>
+                <TextInput
+                  style={[styles.input, attempted && !!websiteIssue() && { borderColor: colors.danger, borderWidth: 2 }]}
+                  placeholder="smithwater.co.nz"
+                  placeholderTextColor={colors.textMuted}
+                  value={listingWebsite}
+                  onChangeText={setListingWebsite}
+                  autoCapitalize="none"
+                  autoCorrect={false}
+                  keyboardType="url"
+                  accessibilityLabel="Your website address"
+                />
+                {attempted && !!websiteIssue() && <Text accessibilityRole="alert" style={{ color: colors.danger }}>{websiteIssue()}</Text>}
+                <Text style={styles.locationHelp}>{WEBSITE_STILL_MESSAGE}</Text>
+              </>
+            )}
           </>
         )}
 

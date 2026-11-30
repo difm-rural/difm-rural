@@ -7,6 +7,7 @@ import { useFocusEffect } from '@react-navigation/native'
 import {
   Alert,
   Image,
+  Linking,
   ScrollView,
   StyleSheet,
   Text,
@@ -24,7 +25,8 @@ import {bookingLocationPolicy} from '../../shared/bookingLocation'
 import {readableRate,quantityUnit} from '../../shared/findLocalHelp'
 import Icon from '../components/Icon'
 import ServicePerformanceCard from '../components/ServicePerformanceCard'
-import { fetchServiceListingPerformance, recordServiceView } from '../lib/listingPerformance'
+import { fetchServiceListingPerformance, recordServiceView, recordServiceWebsiteClick } from '../lib/listingPerformance'
+import { paymentMethodsLabel, websiteDomain, websiteLinkWithUtm } from '../../shared/listingWebsite'
 import SideHeader from '../components/SideHeader'
 import Button from '../components/Button'
 import { KIND_ENQUIRY, KIND_ENQUIRY_ONLY } from '../../shared/listingPricing'
@@ -327,6 +329,30 @@ export default function ServiceDetailScreen({ route, navigation }) {
     ? ({ weekly: 'Paid weekly', monthly: 'Paid monthly' }[cadenceFromUnit(service.unit_label)] || null)
     : null
 
+  // The provider takes bookings and payment on their own website (optional).
+  const websiteUrl = service.website_url || null
+  const takesValue = paymentMethodsLabel(service.payment_methods)
+
+  // Linking, not expo-web-browser (not a dependency; adding it needs a new build).
+  function openProviderWebsite() {
+    if (!websiteUrl) return
+    Alert.alert(
+      'Leaving Rural Connections',
+      `You're going to ${websiteDomain(websiteUrl)} to book and pay. Rural Connections isn't part of that payment.`,
+      [
+        { text: 'Cancel', style: 'cancel' },
+        {
+          text: 'Continue',
+          onPress: () => {
+            recordServiceWebsiteClick(service.id) // not awaited; errors swallowed
+            Linking.openURL(websiteLinkWithUtm(websiteUrl, service.id, 'app'))
+              .catch(() => Alert.alert('Could not open the website', `Try ${websiteDomain(websiteUrl)} in your browser.`))
+          },
+        },
+      ]
+    )
+  }
+
   function goToManageServices() {
     const routeNames = navigation.getState()?.routeNames || []
     if (routeNames.includes('MyServices')) {
@@ -366,7 +392,7 @@ export default function ServiceDetailScreen({ route, navigation }) {
             </Text>
           </View>
         )}
-        {isOwnService && <ServicePerformanceCard performance={ownerPerformance} />}
+        {isOwnService && <ServicePerformanceCard performance={ownerPerformance} hasWebsite={!!websiteUrl} />}
 
         {photos.length > 0 && (
           <>
@@ -481,10 +507,12 @@ export default function ServiceDetailScreen({ route, navigation }) {
           {service.travel_range_km ? (
             <DetailRow label="Travel range" value={`${service.travel_range_km} km`} />
           ) : null}
-          {!!availability.legacy && <DetailRow label="Available from" value={availability.legacy} last={!paymentValue} />}
+          {!!availability.legacy && <DetailRow label="Available from" value={availability.legacy} last={!paymentValue && !takesValue && !websiteUrl} />}
           {paymentValue && (
-            <DetailRow label="Payment" value={paymentValue} last />
+            <DetailRow label="Payment" value={paymentValue} last={!takesValue && !websiteUrl} />
           )}
+          {!!takesValue && <DetailRow label="Takes" value={takesValue} last={!websiteUrl} />}
+          {!!websiteUrl && <DetailRow label="Booking" value={`Book and pay on ${websiteDomain(websiteUrl)}`} last />}
         </View>
 
         {/* Extra charges (display-only) */}
@@ -599,13 +627,28 @@ export default function ServiceDetailScreen({ route, navigation }) {
               <Text style={styles.descText}>This estimate covers one {effectiveUnitLabel.endsWith('/week') ? 'week' : 'month'}. Agree the grazing duration and payment schedule with the provider.</Text>
             )}
             <Text style={styles.descText}>You arrange payment directly with the provider — Rural Connections doesn't handle payments.</Text>
+            {!!websiteUrl && <Text style={styles.descText}>Book and pay on {websiteDomain(websiteUrl)}.</Text>}
           </View>
         )}
       </ScrollView>
 
       {/* Book button */}
       <View style={[styles.bookFooter, { paddingBottom: insets.bottom + 12 }]}>
-        {!isOwnService && !isBooked && availability.paused && !isEnquiryKind ? (
+        {websiteUrl && !isOwnService && !isBooked && !isEnquiryKind ? (
+          // Books and takes payment on their own website (even while paused here:
+          // the provider manages their own site). Messaging stays available.
+          <>
+            <Button
+              variant="primary"
+              title="Book on website"
+              onPress={openProviderWebsite}
+              accessibilityLabel={`Book on ${websiteDomain(websiteUrl)}`}
+            />
+            <Button variant="secondary" title="Enquire" onPress={handleEnquiry}
+              loading={openingEnquiry} style={{ marginTop: 10 }}
+              accessibilityLabel="Enquire about this listing" />
+          </>
+        ) : !isOwnService && !isBooked && availability.paused && !isEnquiryKind ? (
           <>
             <Text accessibilityRole="alert" style={styles.providerMeta}>{PAUSED_REQUEST_MESSAGE}</Text>
             <Button title="Enquire" onPress={handleEnquiry} loading={openingEnquiry} />

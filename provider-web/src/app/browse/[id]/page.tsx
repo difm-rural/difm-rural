@@ -17,6 +17,8 @@ import {ListingRequestPanel} from './request-panel'
 import {loadConversation,loadInbox,unreadNotices} from '@/lib/messaging-data'
 import {Conversation} from '@/components/conversation/conversation'
 import {normaliseServicePerformance,servicePerformanceLine,SERVICE_VIEWS_NOTE} from '@shared/servicePerformance'
+import {paymentMethodsLabel,websiteDomain} from '@shared/listingWebsite'
+import {WebsiteHandoff} from './website-handoff'
 export default async function ListingPage({params,searchParams}:{params:Promise<{id:string}>;searchParams:Promise<{thread?:string|string[]}>}){
  const {id}=await params,{supabase,user,profile}=await requireProvider('/browse/'+id)
  const {thread}=await searchParams;const threadParam=Array.isArray(thread)?thread[0]:thread
@@ -30,6 +32,7 @@ export default async function ListingPage({params,searchParams}:{params:Promise<
  if(own){try{const {data}=await supabase.rpc('get_service_listing_performance',{p_service_id:id});performance=normaliseServicePerformance(Array.isArray(data)?data[0]:data)}catch{}}
  else{try{await supabase.rpc('record_service_view',{p_service_id:id})}catch{}}
  const availability=listingAvailability(s)
+ const websiteUrl:string|null=s.website_url||null,takes=paymentMethodsLabel(s.payment_methods)
  const [{data:owner,error:ownerError},bookings]=await Promise.all([supabase.from('profiles_public').select('full_name,created_at').eq('id',s.provider_id).maybeSingle(),supabase.from('bookings').select('id,status,created_at').eq('service_id',id).eq(own?'provider_id':'requester_id',user.id).order('created_at',{ascending:false})])
  const ownerFirst=owner?.full_name?.trim().split(/\s+/)[0]
  let reviews:{rating:number;reviewee_role:string}[]=[],reviewError=false
@@ -58,10 +61,10 @@ export default async function ListingPage({params,searchParams}:{params:Promise<
  {s.min_charge!=null&&<p>Minimum charge: {nzMoney(s.min_charge)}</p>}{s.minimum_units>1&&<p>Minimum quantity: {s.minimum_units}</p>}{s.kind==='grazing'&&s.max_units&&<p>Grazing capacity: {s.max_units} head</p>}
  {!!s.pricing_variants?.length&&<section><h3>Rate options</h3>{s.pricing_variants.map((v:Parameters<typeof variantDisplay>[0],i:number)=><p key={i}>{variantDisplay(v)}{Number(v.min_charge)>0?" · Minimum charge: "+nzMoney(v.min_charge)+'':''}</p>)}</section>}
  {!!s.pricing_add_ons?.length&&<section><h3>Extra charges</h3>{s.pricing_add_ons.map((a:Parameters<typeof addOnDisplay>[0],i:number)=><p key={i}>{addOnDisplay(a)}</p>)}<p className="muted">These charges are not included in the base estimate. Agree which apply with the provider.</p></section>}
- {s.pricing_terms&&<section><h3>Pricing terms</h3><p className="work-description">{s.pricing_terms}</p></section>}<p>{paymentCopy(s)}</p></article>
+ {s.pricing_terms&&<section><h3>Pricing terms</h3><p className="work-description">{s.pricing_terms}</p></section>}{takes&&<p>Takes: {takes}</p>}{websiteUrl&&<p>Book and pay on {websiteDomain(websiteUrl)}</p>}<p>{paymentCopy(s)}</p></article>
 
  {bookings.error?<p role="alert" className="card">Could not check your existing requests. Refresh before sending another request.</p>:bookings.data?.length? <section className="card"><h2>{own?'Bookings for this listing':'Your requests for this listing'}</h2>{bookings.data.map(b=><p key={b.id}><Link href={'/bookings/'+b.id} className="card-link">{statusLabel(b.status)} · {nzDate(new Date(b.created_at))} — View details</Link></p>)}</section>:null}
- {own?<div className="lform-actions"><Link className="lform-save" href={'/listings/'+id+'/edit'}>Edit listing</Link><Link className="lform-cancel" href="/listings">Manage My listings</Link></div>:!['for_sale','lease'].includes(s.kind)&&!active.length&&!bookings.error?(availability.paused?<p role="status">{PAUSED_REQUEST_MESSAGE}</p>:<ListingRequestPanel listing={s}/>):null}
+ {own?<div className="lform-actions"><Link className="lform-save" href={'/listings/'+id+'/edit'}>Edit listing</Link><Link className="lform-cancel" href="/listings">Manage My listings</Link></div>:!['for_sale','lease'].includes(s.kind)&&!active.length&&!bookings.error?(websiteUrl?<WebsiteHandoff serviceId={id} url={websiteUrl} ownerFirst={ownerFirst}/>:availability.paused?<p role="status">{PAUSED_REQUEST_MESSAGE}</p>:<ListingRequestPanel listing={s}/>):null}
  {own
    ? <section className="card" id="enquiries"><h2>Enquiries</h2>{!listingThreads.length?<p className="muted">No enquiries yet.</p>:listingThreads.map(t=><div key={t.person} id={'enquiry-'+t.person} style={{scrollMarginTop:96,marginBottom:12}}><Link className="card-link" href={'?thread='+t.person+'#enquiry-'+t.person}><strong>{t.name}</strong> · {t.preview} · {nzDate(new Date(t.updatedAt))}{t.unread>0&&<span className="web-badge" aria-label={t.unread+' unread'}> {t.unread}</span>}</Link>{threadParam===t.person&&enquiry&&<div className="work-inline-chat"><Conversation compact context={enquiry} heading={t.name&&t.name!=='Community member'?'Messages with '+t.name.trim().split(/\s+/)[0]:'Messages'}/></div>}</div>)}</section>
    : <section id="enquiry" style={{scrollMarginTop:96}}>{enquiry?<Conversation compact context={enquiry} heading={ownerFirst?'Ask '+ownerFirst+' about this listing':'Messages'}/>:<p className="card muted">Messaging isn’t available for this listing right now.</p>}</section>}

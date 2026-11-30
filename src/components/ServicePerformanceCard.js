@@ -14,9 +14,13 @@ function Metric({ value, label }) {
   )
 }
 
-export default function ServicePerformanceCard({ performance, style }) {
+// A 4th metric (website clicks) shows once there are any, or when the listing
+// sends customers to the provider's own website (hasWebsite).
+export default function ServicePerformanceCard({ performance, hasWebsite = false, style }) {
   if (!performance) return null
   const { views, viewsThisWeek, enquiries, bookings } = performance
+  const websiteClicks = performance.websiteClicks || 0
+  const showWebsite = websiteClicks > 0 || hasWebsite
   return (
     <View style={[styles.card, style]} accessibilityLabel={`Listing performance: ${views} views, ${enquiries} enquiries, ${bookings} bookings`}>
       <View style={styles.headingRow}>
@@ -32,6 +36,8 @@ export default function ServicePerformanceCard({ performance, style }) {
         <Metric value={enquiries} label={enquiries === 1 ? 'enquiry' : 'enquiries'} />
         <View style={styles.metricDivider} />
         <Metric value={bookings} label={`booking${bookings === 1 ? '' : 's'}`} />
+        {showWebsite && <View style={styles.metricDivider} />}
+        {showWebsite && <Metric value={websiteClicks} label={`website click${websiteClicks === 1 ? '' : 's'}`} />}
       </View>
       <Text style={styles.note}>Views count signed-in members who opened this listing, once each.</Text>
     </View>

@@ -39,12 +39,12 @@ test('recordServiceView: one RPC per call, true only when it counted, errors swa
 })
 
 test('fetchServiceListingPerformance / fetchMyServicesPerformance normalise rows and swallow errors', async () => {
-  const row = {service_id: 's1', views_total: 12, views_7d: 4, enquiries: 3, bookings: '1'}
+  const row = {service_id: 's1', views_total: 12, views_7d: 4, enquiries: 3, bookings: '1', website_clicks: 2}
   let l = lib(async name => ({data: name === 'get_service_listing_performance' ? [row] : [row, {service_id: 's2'}], error: null}))
-  assert.deepEqual(await l.fetchServiceListingPerformance('s1'), {serviceId: 's1', views: 12, viewsThisWeek: 4, enquiries: 3, bookings: 1})
+  assert.deepEqual(await l.fetchServiceListingPerformance('s1'), {serviceId: 's1', views: 12, viewsThisWeek: 4, enquiries: 3, bookings: 1, websiteClicks: 2})
   assert.deepEqual(await l.fetchMyServicesPerformance(), {
-    s1: {serviceId: 's1', views: 12, viewsThisWeek: 4, enquiries: 3, bookings: 1},
-    s2: {serviceId: 's2', views: 0, viewsThisWeek: 0, enquiries: 0, bookings: 0},
+    s1: {serviceId: 's1', views: 12, viewsThisWeek: 4, enquiries: 3, bookings: 1, websiteClicks: 2},
+    s2: {serviceId: 's2', views: 0, viewsThisWeek: 0, enquiries: 0, bookings: 0, websiteClicks: 0},
   })
   l = lib(async () => ({data: null, error: {message: 'Not authorised'}}))
   assert.equal(await l.fetchServiceListingPerformance('s1'), null)
@@ -58,6 +58,8 @@ test('count wording: plurals, and "this week" only when there are new views', ()
   const {servicePerformanceLine, jobPerformanceLine} = servicePerformance
   assert.equal(servicePerformanceLine({views: 12, viewsThisWeek: 4, enquiries: 3, bookings: 1}), '12 views · 3 enquiries · 1 booking · 4 this week')
   assert.equal(servicePerformanceLine({views: 1, viewsThisWeek: 0, enquiries: 1, bookings: 0}), '1 view · 1 enquiry · 0 bookings')
+  assert.equal(servicePerformanceLine({views: 1, viewsThisWeek: 0, enquiries: 1, bookings: 0, websiteClicks: 0}), '1 view · 1 enquiry · 0 bookings')
+  assert.equal(servicePerformanceLine({views: 9, viewsThisWeek: 2, enquiries: 0, bookings: 0, websiteClicks: 1}), '9 views · 0 enquiries · 0 bookings · 2 this week · 1 website click')
   assert.equal(servicePerformanceLine(null), '')
   assert.equal(jobPerformanceLine({providerViews: 12}, 3), '12 provider views · 3 offers')
   assert.equal(jobPerformanceLine({providerViews: 1}, 1), '1 provider view · 1 offer')
@@ -105,7 +107,7 @@ test('wiring: views recorded once per mount for non-owners, owner card, job coun
   const detail = read('src/screens/ServiceDetailScreen.js')
   assert.match(detail, /if \(uid === service\.provider_id\) \{\s+fetchServiceListingPerformance/)
   assert.match(detail, /else if \(!viewRecorded\.current\) \{\s+viewRecorded\.current = true\s+recordServiceView\(service\.id\)/)
-  assert.match(detail, /\{isOwnService && <ServicePerformanceCard performance=\{ownerPerformance\} \/>\}/)
+  assert.match(detail, /\{isOwnService && <ServicePerformanceCard performance=\{ownerPerformance\} hasWebsite=\{!!websiteUrl\} \/>\}/)
   assert.match(read('src/components/ServicePerformanceCard.js'), /Views count signed-in members who opened this listing, once each\./)
   const manage = read('src/screens/ManageTaskScreen.js')
   assert.match(manage, /\{job\.status === 'open' \? \(\s+<ListingPerformanceCard\s+compact=\{bids\.length === 0\}\s+oneLine=\{bids\.length > 0\}/)

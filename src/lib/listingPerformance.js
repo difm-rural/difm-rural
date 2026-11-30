@@ -53,6 +53,18 @@ export async function recordServiceView(serviceId) {
   }
 }
 
+// A signed-in member left for the provider's own website to book and pay
+// (supabase/migrations/20261201090000_listing_website_handoff.sql).
+export async function recordServiceWebsiteClick(serviceId) {
+  if (!serviceId) return false
+  try {
+    const { data, error } = await supabase.rpc('record_service_website_click', { p_service_id: serviceId })
+    return !error && data === true
+  } catch {
+    return false
+  }
+}
+
 export async function fetchServiceListingPerformance(serviceId) {
   if (!serviceId) return null
   try {
