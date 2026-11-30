@@ -1,5 +1,6 @@
 'use server'
 import {revalidatePath} from 'next/cache'
+import {redirect} from 'next/navigation'
 import {requireProvider} from '@/lib/auth'
 import {validId} from '@/lib/job-input'
 import type {ActionState} from '@/components/action-form'
@@ -18,7 +19,7 @@ export async function sendBookingPaymentDetails(_:ActionState,data:FormData):Pro
  const {error}=await supabase.rpc('send_booking_payment_details',{p_booking:id,p_method:method,p_details:paymentDetailsText(form)})
  if(error)return {error:error.message||'Could not send your payment details. Refresh and try again.'}
  refreshed(id)
- return {error:'',success:"Payment details sent to the chat. Confirm the booking once you've been paid."}
+ redirect('/bookings/'+id+'?step=details')
 }
 
 export async function markBookingPaid(_:ActionState,data:FormData):Promise<ActionState>{
@@ -27,7 +28,7 @@ export async function markBookingPaid(_:ActionState,data:FormData):Promise<Actio
  const {error}=await supabase.rpc('mark_booking_paid',{p_booking:id})
  if(error)return {error:error.message||'Could not update. Refresh and try again.'}
  refreshed(id)
- return {error:'',success:"Thanks. We've let them know you've paid."}
+ redirect('/bookings/'+id+'?step=paid')
 }
 
 export async function confirmUpfrontBooking(_:ActionState,data:FormData):Promise<ActionState>{
@@ -38,5 +39,5 @@ export async function confirmUpfrontBooking(_:ActionState,data:FormData):Promise
  const {error}=await supabase.rpc('confirm_upfront_booking',{p_booking:id,p_date:date,p_window:window})
  if(error)return {error:error.message||'Could not confirm. Refresh and try again.'}
  refreshed(id)
- return {error:'',success:'Booking confirmed. The delivery day is in the chat.'}
+ redirect('/bookings/'+id+'?step=confirmed')
 }

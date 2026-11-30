@@ -93,6 +93,38 @@ export const DELIVERY_WINDOWS = [
 ] as const
 export type DeliveryWindow = typeof DELIVERY_WINDOWS[number]['id']
 
+// When each rough time of day starts, in New Zealand time.
+export const DELIVERY_WINDOW_START_HOUR: Record<string, number> = { morning: 8, lunch: 11, afternoon: 13 }
+
+// The instant a delivery slot starts (e.g. Tue 1 Dec, Morning -> 8:00 am NZ),
+// as an ISO string, or null. Used to warn before completing early.
+export function deliveryStartAt(date: string | null | undefined, window: string | null | undefined): string | null {
+  const m = /^(\d{4})-(\d{2})-(\d{2})/.exec(String(date ?? ''))
+  if (!m) return null
+  const hour = DELIVERY_WINDOW_START_HOUR[String(window)] ?? 0
+  const guess = Date.UTC(Number(m[1]), Number(m[2]) - 1, Number(m[3]), hour)
+  // Offset of Pacific/Auckland at that moment (NZST +12 / NZDT +13).
+  const parts = Object.fromEntries(new Intl.DateTimeFormat('en-NZ', {
+    timeZone: 'Pacific/Auckland', hourCycle: 'h23', year: 'numeric', month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit',
+  }).formatToParts(new Date(guess)).map(p => [p.type, p.value]))
+  const asLocal = Date.UTC(Number(parts.year), Number(parts.month) - 1, Number(parts.day), Number(parts.hour), Number(parts.minute))
+  return new Date(guess - (asLocal - guess)).toISOString()
+}
+
+// The earlier of an arrival time and a delivery slot start (either may be missing).
+export function agreedStartAt(arrivalAt: string | null | undefined, b: { delivery_date?: string | null; delivery_window?: string | null } | null | undefined): string | null {
+  const times = [arrivalAt || null, deliveryStartAt(b?.delivery_date, b?.delivery_window)].filter(Boolean) as string[]
+  return times.length ? times.sort()[0] : null
+}
+
+// The day the confirm form starts on: the requester's date if it's still
+// ahead (or today), today for "As soon as possible", otherwise none.
+export function initialDeliveryDay(requested: string | null | undefined, today: string): string | null {
+  const value = String(requested ?? '')
+  if (value === 'asap') return today
+  return /^\d{4}-\d{2}-\d{2}$/.test(value) && value >= today ? value : null
+}
+
 // "Tue 2 Dec · Morning (estimate)"
 export function deliveryLabel(date: string | null | undefined, window: string | null | undefined): string {
   if (!date) return ''

@@ -280,6 +280,14 @@ export function ListingForm({
   // Revoke what's left when the form goes away (read in cleanup, not render).
   const photosRef = useRef(photos)
   useEffect(() => { photosRef.current = photos }, [photos])
+  // A new listing with anything entered: ask before leaving (Cancel, or closing the tab).
+  const unsaved = mode !== 'edit' && !!(kind || title.trim() || description.trim() || photos.length)
+  useEffect(() => {
+    if (!unsaved) return
+    const warn = (e: BeforeUnloadEvent) => { e.preventDefault(); e.returnValue = '' }
+    window.addEventListener('beforeunload', warn)
+    return () => window.removeEventListener('beforeunload', warn)
+  }, [unsaved])
   useEffect(() => () => revokePreviews(photosRef.current), [])
 
   function addPhotoFiles(files: FileList | null) {
@@ -334,8 +342,10 @@ export function ListingForm({
     setPricingAddOns(rows => rows.filter((_, idx) => idx !== i))
 
   // Variant row handlers
+  // A new rate option starts with the listing's own pricing and unit (e.g. per
+  // "load (10,000 L)"), so it doesn't read "/unit" until a unit is typed.
   const addVariant = () =>
-    setPricingVariants(rows => [...rows, { label: '', pricing_type: 'fixed', rate: '', unit_label: '', min_units: '', min_charge: '' }])
+    setPricingVariants(rows => [...rows, { label: '', pricing_type: pricingType && pricingType !== 'quote_required' ? pricingType : 'fixed', rate: '', unit_label: unitLabel, min_units: '', min_charge: '' }])
   const updateVariant = (i: number, patch: Partial<VariantRow>) =>
     setPricingVariants(rows => rows.map((r, idx) => (idx === i ? { ...r, ...patch } : r)))
   const removeVariant = (i: number) =>
@@ -954,7 +964,7 @@ export function ListingForm({
                         />{issue('variant-min-'+i)}
                       </div>
                       <div className="lform-repeat-foot">
-                        <span className="lform-repeat-preview">{variantDisplay(v)}</span>
+                        <span className="lform-repeat-preview">{variantDisplay({ ...v, unit_label: v.unit_label || unitLabel })}</span>
                         <button type="button" className="lform-repeat-remove" onClick={() => removeVariant(i)}>Remove</button>
                       </div>
                     </div>
@@ -1174,7 +1184,7 @@ export function ListingForm({
           {cfg?.showPayment && <><dt>Payment</dt><dd>{paymentTiming === 'upfront' ? 'Upfront' : 'On completion'}</dd></>}
           {cfg?.showMaterials && <><dt>Materials</dt><dd>{MATERIALS_OPTIONS.find(option => option.id === materials)?.label || materials}</dd></>}
           {pricingAddOns.some(a => a.label.trim() && a.amount.trim()) && <><dt>Extra charges</dt><dd>{pricingAddOns.filter(a => a.label.trim() && a.amount.trim()).map((a,i) => <p key={i}>{a.label}: {addOnDisplay(a)}</p>)}</dd></>}
-          {pricingVariants.some(isValidVariant) && <><dt>Rate options</dt><dd>{pricingVariants.filter(isValidVariant).map((v,i) => <p key={i}>{v.label}: {variantDisplay(v)}</p>)}</dd></>}
+          {pricingVariants.some(isValidVariant) && <><dt>Rate options</dt><dd>{pricingVariants.filter(isValidVariant).map((v,i) => <p key={i}>{variantDisplay({ ...v, unit_label: v.unit_label || unitLabel })}</p>)}</dd></>}
           {pricingTerms.trim() && <><dt>Pricing terms</dt><dd className="lform-review-description">{pricingTerms}</dd></>}
           </dl><p className="muted">Customers arrange payment directly with you. Rural Connections does not handle payments.</p>
         </section>
@@ -1193,7 +1203,7 @@ export function ListingForm({
       {error && <p className="form-error" role="alert">{error}</p>}
 
       <div className="lform-actions lform-wizard-actions">
-        <button type="button" className="lform-cancel" onClick={() => router.push('/listings')} disabled={busy}>Cancel</button>
+        <button type="button" className="lform-cancel" onClick={() => { if (!unsaved || window.confirm('Leave without saving? This listing hasn’t been published.')) router.push('/listings') }} disabled={busy}>Cancel</button>
         {step > 0 && <button type="button" className="lform-cancel" onClick={() => goToStep(step - 1)} disabled={busy}>Back</button>}
         {step < 4 ? <button type="button" className="lform-save" onClick={nextStep} disabled={busy}>{step === 3 ? 'Review listing' : 'Next'}</button>
         : <button type="button" className="lform-save" onClick={onSave} disabled={busy}>

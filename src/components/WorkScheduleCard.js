@@ -28,6 +28,7 @@ export default function WorkScheduleCard({
   onSetWindow,
   onAddCalendar,
   onRunningLate,
+  deliveryLabel = '',
 }) {
   return (
     <View style={styles.card}>
@@ -37,7 +38,7 @@ export default function WorkScheduleCard({
         <View style={styles.headerText}>
           <Text style={styles.eyebrow}>WORK SCHEDULE</Text>
           <Text style={styles.title}>
-            {schedule ? formatArrivalWindow(schedule) : 'Arrival time not confirmed'}
+            {schedule ? formatArrivalWindow(schedule) : deliveryLabel ? `Delivery ${deliveryLabel}` : 'Arrival time not confirmed'}
           </Text>
         </View>
         <Icon name="calendar-outline" size={23} color={colors.primary} />
@@ -46,14 +47,14 @@ export default function WorkScheduleCard({
         canSetWindow ? (
           <Row
             icon="time-outline"
-            title="Confirm arrival window"
-            detail="Set the shared time before adding calendar reminders."
+            title={deliveryLabel ? 'Set an exact arrival time (optional)' : 'Confirm arrival window'}
+            detail={deliveryLabel ? 'The delivery day is agreed. Add a time if you want calendar reminders.' : 'Set the shared time before adding calendar reminders.'}
             onPress={onSetWindow}
             last
           />
         ) : (
           <View style={styles.waiting}>
-            <Text style={styles.waitingText}>Waiting for the provider to confirm an arrival window.</Text>
+            <Text style={styles.waitingText}>{deliveryLabel ? 'The delivery day is agreed. The provider may add an exact arrival time.' : 'Waiting for the provider to confirm an arrival window.'}</Text>
           </View>
         )
       ) : (

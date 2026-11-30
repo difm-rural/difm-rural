@@ -7,7 +7,7 @@ import NativeDateTimePicker, { openDateTimePicker } from './NativeDateTimePicker
 import { colors } from '../theme/tokens'
 import { supabase } from '../lib/supabase'
 import {
-  DELIVERY_WINDOWS, PAYMENT_METHODS, parsePaymentDetails, paymentDetailsText, paymentFormError,
+  DELIVERY_WINDOWS, PAYMENT_METHODS, initialDeliveryDay, parsePaymentDetails, paymentDetailsText, paymentFormError,
 } from '../../shared/bookingPayment'
 
 // Paid-in-advance bookings (shared/bookingPayment.ts):
@@ -120,7 +120,9 @@ function localIso(date) {
   return `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, '0')}-${String(date.getDate()).padStart(2, '0')}`
 }
 
-export function DeliveryConfirmSheet({ visible, bookingId, requesterFirst, paidSaid, onClose, onConfirmed }) {
+// requestedDate: the booking's scheduled_date. The form starts on that day, or
+// today when they asked for "As soon as possible".
+export function DeliveryConfirmSheet({ visible, bookingId, requesterFirst, paidSaid, requestedDate, onClose, onConfirmed }) {
   const [date, setDate] = useState(() => new Date())
   const [daySelected, setDaySelected] = useState(false)
   const [window, setWindow] = useState(null)
@@ -131,7 +133,14 @@ export function DeliveryConfirmSheet({ visible, bookingId, requesterFirst, paidS
 
   useEffect(() => {
     if (!visible) return
-    setDate(new Date()); setDaySelected(false); setWindow(null); setError('')
+    const start = initialDeliveryDay(requestedDate, localIso(new Date()))
+    if (start) {
+      const [y, m, d] = start.split('-').map(Number)
+      setDate(new Date(y, m - 1, d)); setDaySelected(true)
+    } else {
+      setDate(new Date()); setDaySelected(false)
+    }
+    setWindow(null); setError('')
   }, [visible])
 
   const today = new Date(); today.setHours(0, 0, 0, 0)

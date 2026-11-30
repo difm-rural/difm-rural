@@ -20,7 +20,7 @@ const ACTIONS: Record<Exclude<WorkAction,'review'>,{label:string;detail:string}>
   relist:{label:'Relist grazing',detail:'Make this grazing listing available again. The completed arrangement and its reviews remain in History.'},
 }
 
-export function ManageActions({kind,id,actions,otherFirst,embedded=false,arrivalStart=null}:{kind:'job'|'booking';id:string;actions:WorkAction[];otherFirst:string;embedded?:boolean;arrivalStart?:string|null}){
+export function ManageActions({kind,id,actions,otherFirst,embedded=false,arrivalStart=null,paidUpfront=false}:{kind:'job'|'booking';id:string;actions:WorkAction[];otherFirst:string;embedded?:boolean;arrivalStart?:string|null;paidUpfront?:boolean}){
   // Completing before the agreed arrival time is allowed (plans change) but needs an extra tick.
   const early=!!arrivalStart&&new Date(arrivalStart).getTime()>Date.now()
   const list=actions.filter((a):a is Exclude<WorkAction,'review'>=>a!=='review')
@@ -34,12 +34,12 @@ export function ManageActions({kind,id,actions,otherFirst,embedded=false,arrival
         <p>{intent==='complete'&&kind==='job'
           ? `Marking complete closes this job and invites ${otherFirst} to leave a review.`
           : intent==='complete'
-          ? `Marking complete closes this booking and invites ${otherFirst} to leave a review. Sort payment with them as agreed — cash, bank transfer or invoice.`
+          ? `Marking complete closes this booking and invites ${otherFirst} to leave a review. ${paidUpfront?'This booking was paid in advance.':'Sort payment with them as agreed — cash, bank transfer or invoice.'}`
           : (intent==='close_grazing'||intent==='relist_grazing')
           ? `Complete grazing arrangement? Confirm that the grazing arrangement has finished. Payment is arranged directly between requester and provider. Completing the booking does not collect or record payment. ${ACTIONS[intent].detail}`
           : ACTIONS[intent].detail}</p>
         {['cancel','withdraw','request_cancel'].includes(intent) && <><label className="lform-field">Reason *<select name="reason" required defaultValue=""><option value="" disabled>Choose a reason</option>{['No longer needed','Found someone else','Budget has changed','Posted by mistake','Provider not responding','Other'].map(r=><option key={r}>{r}</option>)}</select></label><label className="lform-field">Additional details (optional)<textarea name="note" rows={3}/></label></>}
-        {intent==='complete'&&early&&<><p className="home-load-error" role="note">The arrival was set for {formatWorkDateTime(arrivalStart)}, which hasn&apos;t come yet.</p><label className="activity-confirm"><input type="checkbox" required/> The work is finished, even though that time hasn&apos;t come yet.</label></>}
+        {intent==='complete'&&early&&<><p className="home-load-error" role="note">This was booked for {formatWorkDateTime(arrivalStart)}, which hasn&apos;t come yet.</p><label className="activity-confirm"><input type="checkbox" required/> The work is finished, even though that time hasn&apos;t come yet.</label></>}
         {intent!=='complete'&&<label className="activity-confirm"><input type="checkbox" required/> {(intent==='close_grazing'||intent==='relist_grazing')?'I confirm the selected grazing arrangement has finished.':`I confirm I want to ${ACTIONS[intent].label.toLowerCase()}.`}</label>}
         {['close_grazing','relist_grazing'].includes(intent)&&<button type="reset" className="lform-cancel">Cancel</button>}
       </ActionForm>

@@ -44,7 +44,7 @@ import {
 } from '../lib/bookingActions'
 import WorkScheduleCard from '../components/WorkScheduleCard'
 import { BookingPaymentSheet, DeliveryConfirmSheet } from '../components/UpfrontBookingSheets'
-import { deliveryLabel, upfrontStage, upfrontStatusText } from '../../shared/bookingPayment'
+import { agreedStartAt, deliveryLabel, upfrontStage, upfrontStatusText } from '../../shared/bookingPayment'
 import ArrivalWindowModal from '../components/ArrivalWindowModal'
 import {
   addWorkToPhoneCalendar,
@@ -352,12 +352,13 @@ export default function ServiceBookingDetailScreen({ route, navigation }) {
 
   function markReady() {
     // Before the agreed arrival time: allowed, but say so first.
-    const arrival = workSchedule?.arrival_start_at
+    // The arrival time, or the start of a paid-in-advance delivery slot.
+    const arrival = agreedStartAt(workSchedule?.arrival_start_at, booking)
     const early = arrival && new Date(arrival).getTime() > Date.now()
-      ? `The arrival was set for ${formatWorkDateTime(arrival)}, which hasn't come yet. Only complete it if the work is already done.` + '\n\n' : ''
+      ? `This was booked for ${formatWorkDateTime(arrival)}, which hasn't come yet. Only complete it if the work is already done.` + '\n\n' : ''
     Alert.alert(
       'Mark this booking complete?',
-      `${early}Marking complete closes this booking and invites ${otherUser?.full_name?.trim().split(/\s+/)[0] || 'the requester'} to leave a review. Sort payment with them as agreed — cash, bank transfer or invoice.`,
+      `${early}Marking complete closes this booking and invites ${otherUser?.full_name?.trim().split(/\s+/)[0] || 'the requester'} to leave a review. ${booking.payment_details_sent_at ? 'This booking was paid in advance.' : 'Sort payment with them as agreed — cash, bank transfer or invoice.'}`,
       [
         { text: 'Not yet', style: 'cancel' },
         {
@@ -533,6 +534,7 @@ Complete & Close Listing: ${GRAZING_COMPLETION.close}`, [
         {service.kind !== 'grazing' && ['confirmed', 'in_progress'].includes(booking.status) ? (
           <WorkScheduleCard
             schedule={workSchedule}
+            deliveryLabel={booking.delivery_date ? deliveryLabel(booking.delivery_date, booking.delivery_window) : ''}
             canSetWindow={viewerRole === 'provider'}
             onSetWindow={() => setArrivalModalVisible(true)}
             onAddCalendar={() => addWorkToPhoneCalendar({
@@ -602,6 +604,9 @@ Complete & Close Listing: ${GRAZING_COMPLETION.close}`, [
           <DetailRow label="Category" value={service.category} />
           <DetailRow label="Selected rate" value={booking.pricing_snapshot?.option_label} />
           <DetailRow label="Unit price" value={durationSummary.unitRate} />
+          {!!booking.payment_details_sent_at && <DetailRow label="Payment" value={booking.requester_paid_at
+            ? `Paid in advance (${viewerRole === 'requester' ? 'you said you paid' : 'they said they paid'} ${formatDateLabel(booking.requester_paid_at.slice(0, 10))})`
+            : 'Paid in advance (details sent)'} />}
           {booking.delivery_date
             ? <DetailRow label="Delivery" value={deliveryLabel(booking.delivery_date, booking.delivery_window)} />
             : <DetailRow label="Timing" value={formatDateLabel(booking.scheduled_date)} />}
@@ -725,6 +730,7 @@ Complete & Close Listing: ${GRAZING_COMPLETION.close}`, [
         bookingId={booking.id}
         requesterFirst={otherFirst}
         paidSaid={upfront === 'paid'}
+        requestedDate={booking.scheduled_date}
         onClose={() => setDeliverySheetVisible(false)}
         onConfirmed={fields => { setDeliverySheetVisible(false); setBooking(prev => ({ ...prev, ...fields })); Alert.alert('Booking confirmed', otherFirst + ' has been told the delivery day.') }}
       />

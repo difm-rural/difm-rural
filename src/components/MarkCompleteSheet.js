@@ -13,7 +13,7 @@ export default function MarkCompleteSheet({ visible, otherFirstName, busy, error
       <View style={styles.backdrop}>
         <View style={styles.sheet} accessibilityViewIsModal>
           <Text accessibilityRole="header" style={styles.title}>Mark job as complete?</Text>
-          {early && <Text style={styles.warning}>The arrival was set for {formatWorkDateTime(arrivalAt)}, which hasn't come yet. Only complete it if the work is already done.</Text>}
+          {early && <Text style={styles.warning}>This was booked for {formatWorkDateTime(arrivalAt)}, which hasn't come yet. Only complete it if the work is already done.</Text>}
           <Text style={styles.body}>Confirm that you've finished the work. The requester will be notified and can leave a review.</Text>
           {!!error && <Text accessibilityRole="alert" style={styles.error}>{error}</Text>}
           <View style={styles.actions}>
