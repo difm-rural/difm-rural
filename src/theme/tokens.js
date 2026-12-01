@@ -101,3 +101,6 @@ export const touchTarget = {
   minHeight: 44,
   minWidth:  44,
 }
+
+// Full-height image strip on the left of Job / Listing cards.
+export const cardMedia = { width: 116, minHeight: 132 }

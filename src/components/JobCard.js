@@ -1,7 +1,7 @@
 import {formatMoney as nzMoney,formatDistance} from '../../shared/formatting.js'
 import React from 'react'
 import { Image, StyleSheet, Text, TouchableOpacity, View } from 'react-native'
-import { colors } from '../theme/tokens'
+import { cardMedia, colors, touchTarget } from '../theme/tokens'
 import { jobBoardStatusLabel } from '../lib/lifecycle'
 import { stripPlusCode, coarseSuburb } from '../lib/location'
 import { categoryImage } from '../lib/categoryImages'
@@ -55,16 +55,16 @@ export default function JobCard({ job, onPress, style, isWatched, onWatchToggle,
       accessibilityLabel={`${job.title}, ${job.category}${offered ? ', offer sent' : ''}`}>
 
       {photoUrl ? (
-        <ThumbImage uri={photoUrl} style={styles.thumb} />
+        <ThumbImage uri={photoUrl} style={styles.thumb} resizeMode="cover" accessible={false} />
       ) : catImg ? (
-        <Image source={catImg} style={styles.thumb} resizeMode="cover" />
+        <Image source={catImg} style={styles.thumb} resizeMode="cover" accessible={false} />
       ) : (
-        <View style={[styles.thumb, styles.thumbPlaceholder, { backgroundColor: cat.bg }]}>
-          <Icon name={cat.icon} size={24} color={cat.fg} />
+        <View style={[styles.thumb, styles.thumbPlaceholder, { backgroundColor: cat.bg }]} accessible={false}>
+          <Icon name={cat.icon} size={34} color={cat.fg} />
         </View>
       )}
 
-      <View style={styles.content}>
+      <View style={[styles.content, onWatchToggle && styles.contentWithWatch]}>
         <View style={styles.tagRow}>
           <View style={styles.sideTag}><Text style={styles.sideTagText}>Job</Text></View>
           {!!job.category && <Text style={styles.tagCategory} numberOfLines={1}>{job.category}</Text>}
@@ -89,7 +89,6 @@ export default function JobCard({ job, onPress, style, isWatched, onWatchToggle,
         <TouchableOpacity
           style={styles.watchBtn}
           onPress={() => onWatchToggle(job.id, isWatched)}
-          hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
           accessibilityRole="button"
           accessibilityLabel={isWatched ? 'Remove saved job' : 'Save job'}>
           <Icon name={isWatched ? 'bookmark' : 'bookmark-outline'} size={18} color={isWatched ? colors.primary : colors.textMuted} />
@@ -102,25 +101,28 @@ export default function JobCard({ job, onPress, style, isWatched, onWatchToggle,
 const styles = StyleSheet.create({
   card: {
     flexDirection: 'row',
-    alignItems: 'flex-start',
-    gap: 12,
+    alignItems: 'stretch',
+    gap: 0,
     backgroundColor: colors.white,
     borderWidth: 1,
     borderColor: colors.border,
     borderRadius: 14,
-    padding: 12,
+    padding: 0,
+    overflow: 'hidden',
+    minHeight: cardMedia.minHeight,
     marginBottom: 10,
   },
   thumb: {
-    width: 60,
-    height: 60,
-    borderRadius: 10,
+    width: cardMedia.width,
+    alignSelf: 'stretch',
+    borderRadius: 0,
     backgroundColor: colors.background,
     flexShrink: 0,
   },
   thumbPlaceholder: { alignItems: 'center', justifyContent: 'center' },
 
-  content: { flex: 1, minWidth: 0 },
+  content: { flex: 1, minWidth: 0, padding: 12 },
+  contentWithWatch: { paddingRight: 40 },
   tagRow:  { flexDirection: 'row', alignItems: 'center', gap: 6, marginBottom: 4 },
   sideTag: { backgroundColor: colors.jobFill, borderRadius: 6, paddingHorizontal: 7, paddingVertical: 2 },
   sideTagText: { fontSize: 11, fontWeight: '700', color: colors.jobInk },
@@ -136,5 +138,13 @@ const styles = StyleSheet.create({
   statusPill:     { backgroundColor: colors.background, borderRadius: 999, paddingHorizontal: 8, paddingVertical: 2 },
   statusPillText: { fontSize: 11, fontWeight: '700', color: colors.textSecondary },
 
-  watchBtn: { padding: 2 },
+  watchBtn: {
+    position: 'absolute',
+    top: 4,
+    right: 4,
+    width: touchTarget.minWidth,
+    height: touchTarget.minHeight,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
 })

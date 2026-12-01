@@ -5,7 +5,7 @@ import {formatMoney as nzMoney,formatDistance} from '../../shared/formatting.js'
 import ThumbImage from './ThumbImage'
 import React from 'react'
 import { Image, StyleSheet, Text, TouchableOpacity, View } from 'react-native'
-import { colors } from '../theme/tokens'
+import { cardMedia, colors } from '../theme/tokens'
 import { categoryImage } from '../lib/categoryImages'
 import { categoryVisual, applyVariantHeadline } from './JobServiceCard'
 import Icon from './Icon'
@@ -56,12 +56,12 @@ export default function ServiceListCard({ item, onPress }) {
       accessibilityLabel={[`${item.title} by ${providerName}`, ...listingTiming].join(', ')}>
 
       {photoUrl ? (
-        <ThumbImage uri={photoUrl} style={styles.thumb} resizeMode="cover" />
+        <ThumbImage uri={photoUrl} style={styles.thumb} resizeMode="cover" accessible={false} />
       ) : catImg ? (
-        <Image source={catImg} style={styles.thumb} resizeMode="cover" />
+        <Image source={catImg} style={styles.thumb} resizeMode="cover" accessible={false} />
       ) : (
-        <View style={[styles.thumb, styles.thumbPlaceholder, { backgroundColor: cat.bg }]}>
-          <Icon name={cat.icon} size={24} color={cat.fg} />
+        <View style={[styles.thumb, styles.thumbPlaceholder, { backgroundColor: cat.bg }]} accessible={false}>
+          <Icon name={cat.icon} size={34} color={cat.fg} />
         </View>
       )}
 
@@ -113,24 +113,26 @@ export default function ServiceListCard({ item, onPress }) {
 const styles = StyleSheet.create({
   card: {
     flexDirection: 'row',
-    alignItems: 'flex-start',
-    gap: 12,
+    alignItems: 'stretch',
+    gap: 0,
     backgroundColor: colors.white,
     borderWidth: 1,
     borderColor: colors.border,
     borderRadius: 14,
-    padding: 12,
+    padding: 0,
+    overflow: 'hidden',
+    minHeight: cardMedia.minHeight,
   },
   thumb: {
-    width: 60,
-    height: 60,
-    borderRadius: 10,
+    width: cardMedia.width,
+    alignSelf: 'stretch',
+    borderRadius: 0,
     backgroundColor: colors.background,
     flexShrink: 0,
   },
   thumbPlaceholder: { alignItems: 'center', justifyContent: 'center' },
 
-  content:  { flex: 1, minWidth: 0 },
+  content:  { flex: 1, minWidth: 0, padding: 12 },
   listingTiming: {color: colors.listingInk, fontWeight: '700', marginBottom: 3},
   tagRow:   { flexDirection: 'row', alignItems: 'center', gap: 6, marginBottom: 4 },
   sideTag:  { backgroundColor: colors.listingFill, borderRadius: 6, paddingHorizontal: 7, paddingVertical: 2 },
