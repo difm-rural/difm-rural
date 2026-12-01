@@ -56,12 +56,12 @@ export default function ServiceListCard({ item, onPress }) {
       accessibilityLabel={[`${item.title} by ${providerName}`, ...listingTiming].join(', ')}>
 
       {/* Fixed-width frame: the image fills it absolutely, so a bundled image's
-          built-in size (960×720) can't set the card's height. */}
+          built-in size (960x720) can't set the card's height. */}
       <View style={styles.media} accessible={false}>
         {photoUrl ? (
-          <ThumbImage uri={photoUrl} style={StyleSheet.absoluteFill} resizeMode="cover" />
+          <ThumbImage uri={photoUrl} style={styles.mediaFill} resizeMode="cover" />
         ) : catImg ? (
-          <Image source={catImg} style={StyleSheet.absoluteFill} resizeMode="cover" />
+          <Image source={catImg} style={styles.mediaFill} resizeMode="cover" />
         ) : (
           <View style={[StyleSheet.absoluteFill, styles.thumbPlaceholder, { backgroundColor: cat.bg }]}>
             <Icon name={cat.icon} size={34} color={cat.fg} />
@@ -134,6 +134,9 @@ const styles = StyleSheet.create({
     backgroundColor: colors.background,
     overflow: 'hidden',
   },
+  // Explicit width/height: a bundled image otherwise keeps its built-in
+  // 960x720 size, which overrides absoluteFill's right/bottom.
+  mediaFill: { position: 'absolute', top: 0, left: 0, width: '100%', height: '100%' },
   thumbPlaceholder: { alignItems: 'center', justifyContent: 'center' },
 
   content:  { flex: 1, minWidth: 0, padding: 12 },
