@@ -1,5 +1,5 @@
 import {formatMoney as nzMoney} from '../../../shared/formatting.js'
-import { resolvePublicJobLocations } from '../../lib/jobDiscovery'
+import { postedAgo, resolvePublicJobLocations } from '../../lib/jobDiscovery'
 import React, { useCallback, useEffect, useRef, useState } from 'react'
 import {
   Alert,
@@ -27,7 +27,7 @@ import { coarseSuburb, reverseGeocode } from '../../lib/location'
 import { fetchWatchlistIds, addToWatchlist, removeFromWatchlist } from '../../lib/watchlist'
 import { saveJobSearch, SAVED_INTEREST_FREQUENCIES } from '../../lib/savedInterests'
 import JobCard from '../../components/JobCard'
-import JobServiceCard, { CARD_GAP, SNAP_INTERVAL } from '../../components/JobServiceCard'
+import MyWorkRow from '../../components/MyWorkRow'
 import SkeletonCard from '../../components/SkeletonCard'
 import SideHeader from '../../components/SideHeader'
 import EmptyState from '../../components/EmptyState'
@@ -48,6 +48,13 @@ function jobMatchesSearch(job, query) {
   return [job.title, job.description, job.category, job.location_area, job.location_name].some(
     v => String(v || '').toLowerCase().includes(q)
   )
+}
+
+// Rows shown per "Your open jobs" / "Your offers" section; the rest are in Activity.
+const MY_WORK_ROWS = 3
+
+function firstName(fullName) {
+  return String(fullName || '').trim().split(/\s+/)[0] || 'the poster'
 }
 
 function filledAgo(iso) {
@@ -224,7 +231,19 @@ export default function JobsTabScreen({ navigation }) {
     const { data: jobsData } = await supabase.from('jobs_public').select('*').in('id', jobIds)
     const jobMap = {}
     ;(jobsData || []).forEach(j => { jobMap[j.id] = j })
-    setMyBidJobs(bids.map(b => ({ ...b, jobs: jobMap[b.job_id] || null })).filter(b => b.jobs?.status === 'open'))
+    // Posters' first names for "Waiting on <name>"; a failed read falls back to "the poster".
+    const requesterIds = [...new Set((jobsData || []).map(j => j.requester_id).filter(Boolean))]
+    const names = {}
+    if (requesterIds.length) {
+      const { data: profiles, error } = await supabase.from('profiles_public').select('id, full_name').in('id', requesterIds)
+      if (!error) (profiles || []).forEach(p => { names[p.id] = p.full_name })
+    }
+    setMyBidJobs(bids
+      .map(b => {
+        const job = jobMap[b.job_id] || null
+        return { ...b, jobs: job, ownerName: (job && names[job.requester_id]) || 'the poster' }
+      })
+      .filter(b => b.jobs?.status === 'open'))
   }
 
   async function handleWatchToggle(jobId, currentlyWatched) {
@@ -314,6 +333,21 @@ export default function JobsTabScreen({ navigation }) {
     else navigation.navigate('ManageTask', { job: item.item, bidCount: 0 })
   }
 
+  // Section title, plus "See all N" (to Activity) when there are more rows than shown.
+  function myWorkHeader(title, total) {
+    return (
+      <View style={styles.goHeader}>
+        <Text style={[styles.railTitle, { paddingHorizontal: 0, marginBottom: 0 }]}>{title}</Text>
+        {total > MY_WORK_ROWS && (
+          <TouchableOpacity onPress={() => navigation.getParent()?.navigate('Activity')}
+            accessibilityRole="button" accessibilityLabel={`See all ${total} in Activity`}>
+            <Text style={styles.goSeeAll}>See all {total}</Text>
+          </TouchableOpacity>
+        )}
+      </View>
+    )
+  }
+
   // Any personal section above the board? If so, draw a divider before it so the
   // switch from "your stuff" to the open board reads clearly.
   const hasPersonalSection =
@@ -342,53 +376,51 @@ export default function JobsTabScreen({ navigation }) {
 
       {isRequester && myOpenJobs.length > 0 && (
         <View style={styles.railSection}>
-          <Text style={styles.railTitle}>Your open jobs</Text>
-          <FlatList
-            horizontal
-            data={myOpenJobs}
-            keyExtractor={job => `mine-${job.id}`}
-            renderItem={({ item: job }) => (
-              <JobServiceCard
-                item={job}
-                showStatusBadge
-                status="open"
-                onPress={() => navigation.navigate('ManageTask', { job, bidCount: job.bidCount || 0 })}
-              />
-            )}
-            showsHorizontalScrollIndicator={false}
-            contentContainerStyle={styles.railContent}
-            ItemSeparatorComponent={() => <View style={{ width: CARD_GAP }} />}
-            ListFooterComponent={<View style={{ width: 40 }} />}
-            snapToInterval={SNAP_INTERVAL}
-            decelerationRate="fast"
-          />
+          {myWorkHeader('Your open jobs', myOpenJobs.length)}
+          <View style={[styles.goCard, styles.myWorkCard]}>
+            {myOpenJobs.slice(0, MY_WORK_ROWS).map((job, i, shown) => {
+              const bidCount = job.bidCount || 0
+              return (
+                <MyWorkRow
+                  key={`mine-${job.id}`}
+                  title={job.title}
+                  photoUrl={Array.isArray(job.photos) ? job.photos[0] : null}
+                  category={job.category}
+                  jobId={job.id}
+                  line={`Posted ${postedAgo(job.created_at)}`}
+                  pill={bidCount > 0
+                    ? { label: `${bidCount} offer${bidCount === 1 ? '' : 's'}`, tone: 'action' }
+                    : { label: 'No offers yet', tone: 'muted' }}
+                  needsAction={bidCount > 0}
+                  isLast={i === shown.length - 1}
+                  onPress={() => navigation.navigate('ManageTask', { job, bidCount })}
+                />
+              )
+            })}
+          </View>
         </View>
       )}
 
       {/* Offers you've placed, awaiting an answer */}
       {myBidJobs.length > 0 && (
         <View style={styles.railSection}>
-          <Text style={styles.railTitle}>Your offers</Text>
-          <FlatList
-            horizontal
-            data={myBidJobs}
-            keyExtractor={bid => `bid-${bid.id}`}
-            renderItem={({ item: bid }) => (
-              <View>
-                <JobServiceCard
-                  item={bid.jobs}
-                  onPress={() => navigation.navigate('JobDetail', { job: bid.jobs })}
-                />
-                <Text style={styles.bidLabel}>Offer sent: {nzMoney(bid.amount)}</Text>
-              </View>
-            )}
-            showsHorizontalScrollIndicator={false}
-            contentContainerStyle={styles.railContent}
-            ItemSeparatorComponent={() => <View style={{ width: CARD_GAP }} />}
-            ListFooterComponent={<View style={{ width: 40 }} />}
-            snapToInterval={SNAP_INTERVAL}
-            decelerationRate="fast"
-          />
+          {myWorkHeader('Your offers', myBidJobs.length)}
+          <View style={[styles.goCard, styles.myWorkCard]}>
+            {myBidJobs.slice(0, MY_WORK_ROWS).map((bid, i, shown) => (
+              <MyWorkRow
+                key={`bid-${bid.id}`}
+                title={bid.jobs.title}
+                photoUrl={Array.isArray(bid.jobs.photos) ? bid.jobs.photos[0] : null}
+                category={bid.jobs.category}
+                jobId={bid.jobs.id}
+                line={coarseSuburb(bid.jobs.location_area || bid.jobs.location_name) || bid.jobs.location_area || 'Area only'}
+                pill={{ label: `Your offer ${nzMoney(bid.amount)}`, tone: 'offer' }}
+                subline={`Waiting on ${firstName(bid.ownerName)}`}
+                isLast={i === shown.length - 1}
+                onPress={() => navigation.navigate('JobDetail', { job: bid.jobs })}
+              />
+            ))}
+          </View>
         </View>
       )}
 
@@ -688,14 +720,7 @@ const styles = StyleSheet.create({
     paddingHorizontal: 16,
     marginBottom: 8,
   },
-  railContent: { paddingHorizontal: 16 },
-  bidLabel: {
-    fontSize: 12,
-    fontWeight: '600',
-    color: colors.primary,
-    marginTop: 6,
-    paddingHorizontal: 4,
-  },
+  myWorkCard:  { paddingHorizontal: 0, overflow: 'hidden' },
 
   sectionDivider: {
     height: 2,

@@ -5,21 +5,10 @@ import { cardMedia, colors, touchTarget } from '../theme/tokens'
 import { jobBoardStatusLabel } from '../lib/lifecycle'
 import { stripPlusCode, coarseSuburb } from '../lib/location'
 import { categoryImage } from '../lib/categoryImages'
+import { postedAgo } from '../lib/jobDiscovery'
 import { categoryVisual } from './JobServiceCard'
 import Icon from './Icon'
 import ThumbImage from './ThumbImage'
-
-function postedAgo(createdAt) {
-  if (!createdAt) return 'recently'
-  const created = new Date(createdAt)
-  if (Number.isNaN(created.getTime())) return 'recently'
-  const diffDays = Math.floor((Date.now() - created.getTime()) / (1000 * 60 * 60 * 24))
-  if (diffDays <= 0) return 'today'
-  if (diffDays === 1) return '1d ago'
-  if (diffDays < 30) return `${diffDays}d ago`
-  const diffMonths = Math.floor(diffDays / 30)
-  return diffMonths === 1 ? '1mo ago' : `${diffMonths}mo ago`
-}
 
 // Compact horizontal board card: category thumbnail + title + a single meta line
 // + budget, with the watchlist bookmark tucked top-right.
