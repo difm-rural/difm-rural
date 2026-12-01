@@ -1,4 +1,4 @@
-import {bookingQuantityLimits, validateBookingQuantity, type QuantityOption} from './bookingQuantity'
+import {bookingQuantityLimits, validateBookingQuantity, type QuantityOption} from './bookingQuantity.ts'
 import {formatMoney as nzMoney} from './formatting.js'
 export const BASE_ESTIMATE_EXPLANATION = 'Extra charges may apply — agree the final price with the provider.'
 export const EXTRA_CHARGES_EXPLANATION = 'These charges are not included in the base estimate. Agree which apply with the provider.'
@@ -38,7 +38,7 @@ export function listingEstimate(service:EstimateListing|null|undefined, selected
   return { pricingType, quantity: effectiveQuantity, minimumUnits, minimumCharge, baseAmount }
 }
 
-export { bookingQuantityLimits, validateBookingQuantity, clampBookingQuantity, canIncreaseBookingQuantity, bookingCapacityMessage, bookingWholeHeadMessage } from './bookingQuantity'
+export { bookingQuantityLimits, validateBookingQuantity, clampBookingQuantity, canIncreaseBookingQuantity, bookingCapacityMessage, bookingWholeHeadMessage } from './bookingQuantity.ts'
 
 // Price only a quantity that passed validation. Fixed prices and quotes apply
 // once, so they stay valid. An over-capacity or empty per-unit entry has no
