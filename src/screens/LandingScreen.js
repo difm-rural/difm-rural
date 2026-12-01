@@ -5,7 +5,6 @@ import { resolvePublicJobLocations } from '../lib/jobDiscovery'
 import React, { useEffect, useRef, useState } from 'react'
 import {
   Alert,
-  FlatList,
   RefreshControl,
   ScrollView,
   StyleSheet,
@@ -23,32 +22,22 @@ import NearbyControls from '../components/NearbyControls'
 import { filterNearby } from '../lib/nearbyBrowsing'
 import EmptyState from '../components/EmptyState'
 import { SkeletonList } from '../components/SkeletonCard'
-import JobServiceCard, { CARD_GAP, SNAP_INTERVAL } from '../components/JobServiceCard'
+import JobCard from '../components/JobCard'
+import ServiceListCard from '../components/ServiceListCard'
 
-function HorizontalSection({ title, items, onPressItem, onGuestAction, onSeeAll }) {
+// Browse cards (layout A), first 3 of each, then "See all →" (docs/UI_PATTERNS.md).
+const PREVIEW_COUNT = 3
+
+function BrowseSection({ title, items, onPressItem, onSeeAll }) {
   if (!items.length) return null
   return (
     <View style={styles.section}>
       <View style={styles.sectionHeading}><Text style={styles.sectionTitle}>{title}</Text><TouchableOpacity onPress={onSeeAll} accessibilityRole="button" accessibilityLabel={`See all ${title.toLowerCase()}`}><Text style={styles.seeAll}>See all →</Text></TouchableOpacity></View>
-      <FlatList
-        horizontal
-        data={items}
-        keyExtractor={item => `${item._type}-${item.id}`}
-        renderItem={({ item }) => (
-          <JobServiceCard
-            item={item}
-            isGuest
-            onGuestAction={onGuestAction}
-            onPress={() => onPressItem(item)}
-          />
-        )}
-        showsHorizontalScrollIndicator={false}
-        contentContainerStyle={styles.hListContent}
-        ItemSeparatorComponent={() => <View style={{ width: CARD_GAP }} />}
-        ListFooterComponent={<View style={{ width: 40 }} />}
-        snapToInterval={SNAP_INTERVAL}
-        decelerationRate="fast"
-      />
+      <View style={styles.browseList}>
+        {items.slice(0, PREVIEW_COUNT).map(item => (item._type === 'service' || item.itemType === 'service')
+          ? <ServiceListCard key={`service-${item.id}`} item={item} onPress={() => onPressItem(item)} />
+          : <JobCard key={`job-${item.id}`} job={item} distanceKm={item._distanceKm} style={styles.browseJobCard} onPress={() => onPressItem(item)} />)}
+      </View>
     </View>
   )
 }
@@ -139,16 +128,6 @@ export default function LandingScreen({ navigation }) {
     ])
   }
 
-  function handleGuestAction(_action, item) {
-    Alert.alert(
-      'Sign in required',
-      'Sign in to save this item.',
-      [
-        { text: 'Cancel', style: 'cancel' },
-        { text: 'Sign in', onPress: async () => {try{if(item?.id)await saveGuestIntent(AsyncStorage,item._type==='job'?'job':'listing',item.id);navigation.navigate('Login')}catch{Alert.alert('Could not continue','Please try again.')}} },
-      ]
-    )
-  }
 
   const q = search.trim().toLowerCase()
   const searchedJobs = q
@@ -226,20 +205,18 @@ export default function LandingScreen({ navigation }) {
       ) : (
         <>
           {showJobs && (
-            <HorizontalSection
+            <BrowseSection
               title="Open jobs"
               onSeeAll={()=>navigation.navigate('GuestJobFeed')}
               items={filteredJobs}
               onPressItem={item => navigation.navigate('GuestJobDetail', { job: item })}
-              onGuestAction={handleGuestAction}
             />
           )}
-          <HorizontalSection
+          <BrowseSection
             title="Available listings"
             onSeeAll={()=>navigation.navigate('ServicesList')}
             items={filteredServices}
             onPressItem={item => navigation.navigate('ServiceDetail', { service: item })}
-            onGuestAction={handleGuestAction}
           />
         </>
       )}
@@ -329,7 +306,8 @@ const styles = StyleSheet.create({
     paddingHorizontal: 14,
     marginBottom: 10,
   },
-  hListContent: { paddingLeft: 14 },
+  browseList: { paddingHorizontal: 16, gap: 10 },
+  browseJobCard: { marginBottom: 0 },
 
 
   tabBar: {

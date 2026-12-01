@@ -145,6 +145,10 @@ session pooler host in `supabase/.temp/pooler-url`.
 
 All design tokens in `src/theme/tokens.js`: `colors`, `spacing`, `radius`, `typography`, `elevation`, `touchTarget`. Import from there — never inline raw hex/numbers. Brand colour is forest green `#2d6a4f`.
 
+### UI patterns
+
+Read `docs/UI_PATTERNS.md` before building or changing any screen. Use one of its three cards and its scroll rule; flag and ask before adding a new card style.
+
 ### Locale
 
 Dates `en-NZ`; prices NZD.

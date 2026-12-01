@@ -1,10 +1,6 @@
-import {saveGuestIntent} from '../lib/guestIntent'
-import AsyncStorage from '@react-native-async-storage/async-storage'
 import { resolvePublicJobLocations } from '../lib/jobDiscovery'
 import React, { useEffect, useRef, useState } from 'react'
 import {
-  Alert,
-  FlatList,
   Keyboard,
   RefreshControl,
   ScrollView,
@@ -23,35 +19,23 @@ import { colors } from '../theme/tokens'
 import Icon from '../components/Icon'
 import EmptyState from '../components/EmptyState'
 import { SkeletonList } from '../components/SkeletonCard'
-import JobServiceCard, { CARD_GAP, SNAP_INTERVAL } from '../components/JobServiceCard'
+import JobCard from '../components/JobCard'
 import { CATEGORY_FILTERS } from '../lib/categories'
 
 const FILTERS = CATEGORY_FILTERS
 
-function HorizontalSection({ title, items, onPressItem, onGuestHeartPress }) {
+// Browse cards (layout A), all of them: this is the full guest job feed
+// (docs/UI_PATTERNS.md).
+function BrowseSection({ title, items, onPressItem }) {
   if (!items.length) return null
   return (
     <View style={styles.section}>
       <Text style={styles.sectionTitle}>{title}</Text>
-      <FlatList
-        horizontal
-        data={items}
-        keyExtractor={item => item.id}
-        renderItem={({ item }) => (
-          <JobServiceCard
-            item={item}
-            isGuest
-            onGuestAction={onGuestHeartPress}
-            onPress={() => onPressItem(item)}
-          />
-        )}
-        showsHorizontalScrollIndicator={false}
-        contentContainerStyle={styles.hListContent}
-        ItemSeparatorComponent={() => <View style={{ width: CARD_GAP }} />}
-        ListFooterComponent={<View style={{ width: 40 }} />}
-        snapToInterval={SNAP_INTERVAL}
-        decelerationRate="fast"
-      />
+      <View style={styles.browseList}>
+        {items.map(item => (
+          <JobCard key={item.id} job={item} distanceKm={item._distanceKm} style={styles.browseJobCard} onPress={() => onPressItem(item)} />
+        ))}
+      </View>
     </View>
   )
 }
@@ -107,17 +91,6 @@ export default function GuestJobFeedScreen({ navigation }) {
   function onRefresh() {
     setRefreshing(true)
     init()
-  }
-
-  function handleGuestAction(_action, item) {
-    Alert.alert(
-      'Sign in required',
-      'Sign in to save this item.',
-      [
-        { text: 'Cancel', style: 'cancel' },
-        { text: 'Sign in', onPress: async () => {try{if(item?.id)await saveGuestIntent(AsyncStorage,item._type==='job'?'job':'listing',item.id);navigation.navigate('Login')}catch{Alert.alert('Could not continue','Please try again.')}} },
-      ]
-    )
   }
 
   const filtered = (() => {
@@ -192,8 +165,8 @@ export default function GuestJobFeedScreen({ navigation }) {
           : bothEmpty ? <EmptyState icon="search-outline" title={result.active ? `No matching jobs within ${nearby.radius} km` : filter !== 'All' || search.trim() ? 'No jobs match' : 'No open jobs yet'}
             body={result.active ? 'Try a wider distance or browse All New Zealand.' : 'Try another search, or pull down to refresh.'}
             actionLabel={result.active ? 'All New Zealand' : 'Clear search'} onAction={result.active ? () => nearby.setRadius(null) : () => { setSearch(''); setFilter('All') }} />
-          : <HorizontalSection title={result.active ? 'Near you' : 'Open jobs'} items={result.items}
-              onPressItem={item => navigation.navigate('GuestJobDetail', { job: item })} onGuestHeartPress={handleGuestAction} />}
+          : <BrowseSection title={result.active ? 'Near you' : 'Open jobs'} items={result.items}
+              onPressItem={item => navigation.navigate('GuestJobDetail', { job: item })} />}
       </ScrollView>
     </View>
   )
@@ -261,7 +234,8 @@ const styles = StyleSheet.create({
     paddingHorizontal: 14,
     marginBottom: 10,
   },
-  hListContent: { paddingLeft: 14 },
+  browseList: { paddingHorizontal: 16, gap: 10 },
+  browseJobCard: { marginBottom: 0 },
 
   noMore:     { paddingVertical: 20, alignItems: 'center' },
   noMoreText: { fontSize: 13, color: colors.textMuted },

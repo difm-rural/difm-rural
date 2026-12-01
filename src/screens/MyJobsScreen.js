@@ -1,7 +1,6 @@
 import React, { useCallback, useState } from 'react'
 import { useFocusEffect } from '@react-navigation/native'
 import {
-  FlatList,
   RefreshControl,
   ScrollView,
   StyleSheet,
@@ -16,7 +15,7 @@ import { colors } from '../theme/tokens'
 import Icon from '../components/Icon'
 import EmptyState from '../components/EmptyState'
 import Loading from '../components/Loading'
-import JobServiceCard, { CARD_GAP, SNAP_INTERVAL } from '../components/JobServiceCard'
+import JobServiceCard from '../components/JobServiceCard'
 import { jobNextMove } from '../lib/nextMove'
 
 export default function MyJobsScreen({ navigation, route }) {
@@ -226,50 +225,38 @@ export default function MyJobsScreen({ navigation, route }) {
           {completedPosted.length > 0 && (
             <View style={styles.cardSection}>
               <Text style={[styles.sectionLabel, { paddingHorizontal: 16 }]}>Jobs I posted</Text>
-              <FlatList
-                horizontal
-                data={completedPosted}
-                keyExtractor={job => `comp-posted-${job.id}`}
-                renderItem={({ item: job }) => (
-                  <JobServiceCard
-                    item={job}
-                    showStatusBadge
-                    status="completed"
-                    onPress={() => navigation.navigate('ManageTask', { job, bidCount: 0 })}
-                  />
-                )}
-                showsHorizontalScrollIndicator={false}
-                contentContainerStyle={styles.hListContent}
-                ItemSeparatorComponent={() => <View style={{ width: CARD_GAP }} />}
-                ListFooterComponent={<View style={{ width: 40 }} />}
-                snapToInterval={SNAP_INTERVAL}
-                decelerationRate="fast"
-              />
+              <View style={styles.workList}>
+                {completedPosted.map(job => (
+                  <View key={`comp-posted-${job.id}`} style={{ width: '100%' }}>
+                    <JobServiceCard
+                      fullWidth
+                      item={job}
+                      showStatusBadge
+                      status="completed"
+                      onPress={() => navigation.navigate('ManageTask', { job, bidCount: 0 })}
+                    />
+                  </View>
+                ))}
+              </View>
             </View>
           )}
 
           {completedBids.length > 0 && (
             <View style={styles.cardSection}>
               <Text style={[styles.sectionLabel, { paddingHorizontal: 16 }]}>Jobs I completed</Text>
-              <FlatList
-                horizontal
-                data={completedBids}
-                keyExtractor={bid => `comp-bid-${bid.id}`}
-                renderItem={({ item: bid }) => (
-                  <JobServiceCard
-                    item={bid.jobs}
-                    showStatusBadge
-                    status="completed"
-                    onPress={() => navigation.navigate('JobDetail', { job: bid.jobs })}
-                  />
-                )}
-                showsHorizontalScrollIndicator={false}
-                contentContainerStyle={styles.hListContent}
-                ItemSeparatorComponent={() => <View style={{ width: CARD_GAP }} />}
-                ListFooterComponent={<View style={{ width: 40 }} />}
-                snapToInterval={SNAP_INTERVAL}
-                decelerationRate="fast"
-              />
+              <View style={styles.workList}>
+                {completedBids.map(bid => (
+                  <View key={`comp-bid-${bid.id}`} style={{ width: '100%' }}>
+                    <JobServiceCard
+                      fullWidth
+                      item={bid.jobs}
+                      showStatusBadge
+                      status="completed"
+                      onPress={() => navigation.navigate('JobDetail', { job: bid.jobs })}
+                    />
+                  </View>
+                ))}
+              </View>
             </View>
           )}
         </ScrollView>
@@ -295,32 +282,26 @@ export default function MyJobsScreen({ navigation, route }) {
               body="Post a job and it'll show up here while it's live."
             />
           ) : (
-            <FlatList
-              horizontal
-              data={activePosted}
-              keyExtractor={job => `active-${job.id}`}
-              renderItem={({ item: job }) => (
-                <JobServiceCard
-                  item={job}
-                  showStatusBadge
-                  status={job.status}
-                  nextMove={jobNextMove(job, 'requester', {
-                    otherName: job.providerName,
-                    bidCount: job.bidCount,
-                    unansweredQuestionCount: job.unansweredQuestionCount,
-                    paymentMethod: job._paymentMethod,
-                    paymentSortedAt: job._paymentSortedAt,
-                  })}
-                  onPress={() => navigation.navigate('ManageTask', { job, bidCount: job.bidCount || 0 })}
-                />
-              )}
-              showsHorizontalScrollIndicator={false}
-              contentContainerStyle={styles.hListContent}
-              ItemSeparatorComponent={() => <View style={{ width: CARD_GAP }} />}
-              ListFooterComponent={<View style={{ width: 40 }} />}
-              snapToInterval={SNAP_INTERVAL}
-              decelerationRate="fast"
-            />
+            <View style={styles.workList}>
+              {activePosted.map(job => (
+                <View key={`active-${job.id}`} style={{ width: '100%' }}>
+                  <JobServiceCard
+                    fullWidth
+                    item={job}
+                    showStatusBadge
+                    status={job.status}
+                    nextMove={jobNextMove(job, 'requester', {
+                      otherName: job.providerName,
+                      bidCount: job.bidCount,
+                      unansweredQuestionCount: job.unansweredQuestionCount,
+                      paymentMethod: job._paymentMethod,
+                      paymentSortedAt: job._paymentSortedAt,
+                    })}
+                    onPress={() => navigation.navigate('ManageTask', { job, bidCount: job.bidCount || 0 })}
+                  />
+                </View>
+              ))}
+            </View>
           )}
         </View>
 
@@ -337,25 +318,19 @@ export default function MyJobsScreen({ navigation, route }) {
               <Text style={styles.pastChevron}><Icon name={pastTasksExpanded ? 'chevron-up' : 'chevron-down'} size={14} color={colors.textMuted} /></Text>
             </TouchableOpacity>
             {pastTasksExpanded && (
-              <FlatList
-                horizontal
-                data={pastPosted}
-                keyExtractor={job => `past-posted-${job.id}`}
-                renderItem={({ item: job }) => (
-                  <JobServiceCard
-                    item={job}
-                    showStatusBadge
-                    status={job.status}
-                    onPress={() => navigation.navigate('ManageTask', { job, bidCount: 0 })}
-                  />
-                )}
-                showsHorizontalScrollIndicator={false}
-                contentContainerStyle={styles.hListContent}
-                ItemSeparatorComponent={() => <View style={{ width: CARD_GAP }} />}
-                ListFooterComponent={<View style={{ width: 40 }} />}
-                snapToInterval={SNAP_INTERVAL}
-                decelerationRate="fast"
-              />
+              <View style={styles.workList}>
+                {pastPosted.map(job => (
+                  <View key={`past-posted-${job.id}`} style={{ width: '100%' }}>
+                    <JobServiceCard
+                      fullWidth
+                      item={job}
+                      showStatusBadge
+                      status={job.status}
+                      onPress={() => navigation.navigate('ManageTask', { job, bidCount: 0 })}
+                    />
+                  </View>
+                ))}
+              </View>
             )}
           </View>
         )}
@@ -373,31 +348,25 @@ export default function MyJobsScreen({ navigation, route }) {
               body="Browse the job board and make an offer to start working."
             />
           ) : (
-            <FlatList
-              horizontal
-              data={activeBids}
-              keyExtractor={bid => `active-bid-${bid.id}`}
-              renderItem={({ item: bid }) => (
-                <JobServiceCard
-                  item={bid.jobs}
-                  showStatusBadge
-                  status={bid.jobs?.status}
-                  nextMove={jobNextMove(bid.jobs, 'provider', {
-                    otherName: bid.jobs?.profiles?.full_name,
-                    hasPendingBid: bid.status === 'pending',
-                    paymentMethod: bid.payment_method,
-                    paymentSortedAt: bid.payment_sorted_at,
-                  })}
-                  onPress={() => navigation.navigate('JobDetail', { job: bid.jobs })}
-                />
-              )}
-              showsHorizontalScrollIndicator={false}
-              contentContainerStyle={styles.hListContent}
-              ItemSeparatorComponent={() => <View style={{ width: CARD_GAP }} />}
-              ListFooterComponent={<View style={{ width: 40 }} />}
-              snapToInterval={SNAP_INTERVAL}
-              decelerationRate="fast"
-            />
+            <View style={styles.workList}>
+              {activeBids.map(bid => (
+                <View key={`active-bid-${bid.id}`} style={{ width: '100%' }}>
+                  <JobServiceCard
+                    fullWidth
+                    item={bid.jobs}
+                    showStatusBadge
+                    status={bid.jobs?.status}
+                    nextMove={jobNextMove(bid.jobs, 'provider', {
+                      otherName: bid.jobs?.profiles?.full_name,
+                      hasPendingBid: bid.status === 'pending',
+                      paymentMethod: bid.payment_method,
+                      paymentSortedAt: bid.payment_sorted_at,
+                    })}
+                    onPress={() => navigation.navigate('JobDetail', { job: bid.jobs })}
+                  />
+                </View>
+              ))}
+            </View>
           )}
         </View>
 
@@ -414,25 +383,19 @@ export default function MyJobsScreen({ navigation, route }) {
               <Text style={styles.pastChevron}><Icon name={pastBidsExpanded ? 'chevron-up' : 'chevron-down'} size={14} color={colors.textMuted} /></Text>
             </TouchableOpacity>
             {pastBidsExpanded && (
-              <FlatList
-                horizontal
-                data={pastBids}
-                keyExtractor={bid => `past-bid-${bid.id}`}
-                renderItem={({ item: bid }) => (
-                  <JobServiceCard
-                    item={bid.jobs}
-                    showStatusBadge
-                    status={bid.jobs?.status}
-                    onPress={() => navigation.navigate('JobDetail', { job: bid.jobs })}
-                  />
-                )}
-                showsHorizontalScrollIndicator={false}
-                contentContainerStyle={styles.hListContent}
-                ItemSeparatorComponent={() => <View style={{ width: CARD_GAP }} />}
-                ListFooterComponent={<View style={{ width: 40 }} />}
-                snapToInterval={SNAP_INTERVAL}
-                decelerationRate="fast"
-              />
+              <View style={styles.workList}>
+                {pastBids.map(bid => (
+                  <View key={`past-bid-${bid.id}`} style={{ width: '100%' }}>
+                    <JobServiceCard
+                      fullWidth
+                      item={bid.jobs}
+                      showStatusBadge
+                      status={bid.jobs?.status}
+                      onPress={() => navigation.navigate('JobDetail', { job: bid.jobs })}
+                    />
+                  </View>
+                ))}
+              </View>
             )}
           </View>
         )}
@@ -444,7 +407,8 @@ export default function MyJobsScreen({ navigation, route }) {
 const styles = StyleSheet.create({
   screen: { flex: 1, backgroundColor: colors.background },
   cardSection: { marginBottom: 20 },
-  hListContent: { paddingLeft: 16 },
+  // Work cards: vertical full-width stack (docs/UI_PATTERNS.md).
+  workList: { paddingHorizontal: 16, gap: 12 },
   header: {
     backgroundColor: colors.background,
     paddingHorizontal: 20,

@@ -16,6 +16,7 @@ import Icon from './Icon'
 import ThumbImage from './ThumbImage'
 
 // ─── Constants ────────────────────────────────────────────────────────────────
+// Legacy narrow rail mode — don't use in new UI; see docs/UI_PATTERNS.md.
 export const CARD_WIDTH    = 155
 export const CARD_GAP      = 10
 export const SNAP_INTERVAL = CARD_WIDTH + CARD_GAP

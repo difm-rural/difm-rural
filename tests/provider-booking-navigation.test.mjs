@@ -61,15 +61,16 @@ test('Needs attention, On the go and focused Active work all lead to the same bo
  // The work-stage count row was removed from Home; On the go lists the work.
  assert.equal(home.all.find(n=>n.props?.accessibilityLabel==='1 Active work'),undefined)
  const activity=screen('tabs/ActivityTabScreen.js',{states:{0:{role:'provider'},5:[booking],11:false},route:{homeFocus:'work'}})
- const list=activity.all.find(n=>n.type==='FlatList'&&n.props.data.includes(booking));assert.ok(list);assert.equal(list.props.horizontal,false)
- const card=list.props.renderItem({item:booking});assert.equal(card.props.fullWidth,true);assert.equal(card.props.detailsOnly,true)
+ // Received bookings are a vertical stack of full-width work cards (docs/UI_PATTERNS.md), not a rail.
+ assert.equal(activity.all.some(n=>n.type==='FlatList'),false)
+ const card=activity.all.find(n=>typeof n.type==='function'&&n.props?.booking===booking);assert.ok(card);assert.equal(card.props.fullWidth,true);assert.equal(card.props.detailsOnly,true)
  const all=nodes(card.type(card.props)),controls=all.filter(n=>n.type==='TouchableOpacity')
  assert.deepEqual(controls.map(n=>n.props.accessibilityLabel),['View booking details'])
  controls[0].props.onPress();assert.deepEqual(activity.calls,[expected]);assert.deepEqual(activity.writes,[])
 })
 test('ordinary Activity Review request is navigation, with no quick acceptance API',()=>{
  const activity=screen('tabs/ActivityTabScreen.js',{states:{0:{role:'provider'},5:[booking],11:false}})
- const list=activity.all.find(n=>n.type==='FlatList'&&n.props.data.includes(booking)),card=list.props.renderItem({item:booking})
+ const card=activity.all.find(n=>typeof n.type==='function'&&n.props?.booking===booking);assert.equal(card.props.fullWidth,true)
  const review=nodes(card.type(card.props)).find(n=>n.props?.accessibilityLabel==='View booking details')
  assert.ok(review);review.props.onPress();assert.equal(activity.calls.at(-1)[0],'ServiceBookingDetail');assert.deepEqual(activity.writes,[])
  assert.doesNotMatch(source('src/screens/tabs/ActivityTabScreen.js'),/apiConfirmBooking\(|Confirm booking/)

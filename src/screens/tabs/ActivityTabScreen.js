@@ -2,7 +2,6 @@ import { bookingPricingType } from '../../lib/listingEstimate'
 import React, { useCallback, useState } from 'react'
 import {
   Alert,
-  FlatList,
   Image,
   RefreshControl,
   ScrollView,
@@ -25,7 +24,7 @@ import {
 } from '../../lib/bookingActions'
 import { colors } from '../../theme/tokens'
 import Icon from '../../components/Icon'
-import JobServiceCard, { CARD_GAP, CARD_WIDTH, SNAP_INTERVAL } from '../../components/JobServiceCard'
+import JobServiceCard, { CARD_WIDTH } from '../../components/JobServiceCard'
 import ReviewModal from '../../components/ReviewModal'
 import CancelModal from '../../components/CancelModal'
 import EmptyState from '../../components/EmptyState'
@@ -752,14 +751,10 @@ export default function ActivityTabScreen({ navigation,route }) {
         {isProvider && shownProviderBookings.length > 0 && (
           <View style={styles.cardSection}>
             <Text style={styles.sectionLabel}>Received requests and bookings</Text>
-            <FlatList
-              horizontal={!focus}
-              data={shownProviderBookings}
-              keyExtractor={b => `prov-booking-${b.id}`}
-              renderItem={({ item: b }) => (
+            <View style={{paddingHorizontal:16,gap:12}}>{shownProviderBookings.map(b=><View key={`prov-booking-${b.id}`} style={{width:'100%'}}>
                 <BookingWorkCard
                   booking={b}
-                  fullWidth={!!focus}
+                  fullWidth
                   detailsOnly={!!focus}
                   viewerRole="provider"
                   onPress={() => navigation.navigate('ServiceBookingDetail', { booking: b, viewerRole: 'provider' })}
@@ -767,15 +762,7 @@ export default function ActivityTabScreen({ navigation,route }) {
                   onReady={() => completeBooking(b.id, b.requesterName)}
                   onConfirmCancellation={() => confirmCancellation(b.id)}
                   onDismiss={() => dismissProviderBooking(b)}
-                />
-              )}
-              showsHorizontalScrollIndicator={false}
-              contentContainerStyle={focus?{paddingHorizontal:20}:styles.hListContent}
-              ItemSeparatorComponent={() => <View style={focus?{height:CARD_GAP}:{width:CARD_GAP}} />}
-              ListFooterComponent={focus?null:<View style={{width:40}}/>}
-              snapToInterval={focus?undefined:SNAP_INTERVAL}
-              decelerationRate="fast"
-            />
+                /></View>)}</View>
           </View>
         )}
 
@@ -893,7 +880,6 @@ const styles = StyleSheet.create({
     marginTop: 4,
   },
   cardSection: { marginBottom: 20 },
-  hListContent: { paddingLeft: 20 },
   bookingWorkWrap: { width: CARD_WIDTH, gap: 8 },
   miniActionRow: { flexDirection: 'row', gap: 6 },
   miniPrimaryBtn: {
