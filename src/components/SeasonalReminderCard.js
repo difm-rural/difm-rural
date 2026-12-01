@@ -73,7 +73,7 @@ export default function SeasonalReminderCard({ campaign, onAction, onDismiss }) 
 
 const styles = StyleSheet.create({
   card: {
-    width: 264,
+    alignSelf: 'stretch',
     backgroundColor: colors.white,
     borderWidth: 1,
     borderColor: colors.border,

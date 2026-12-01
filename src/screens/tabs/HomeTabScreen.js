@@ -400,12 +400,8 @@ export default function HomeTabScreen({ navigation }) {
                 </TouchableOpacity>
               )}
             </View>
-            <ScrollView
-              horizontal
-              showsHorizontalScrollIndicator={false}
-              snapToInterval={276}
-              decelerationRate="fast"
-              contentContainerStyle={styles.seasonalRow}>
+            {/* Vertical stack, not a rail (docs/UI_PATTERNS.md). */}
+            <View style={styles.seasonalList}>
               {(seasonalExpanded ? seasonalReminders : seasonalReminders.slice(0, 2)).map(campaign => (
                 <SeasonalReminderCard
                   key={campaign.id}
@@ -414,7 +410,7 @@ export default function HomeTabScreen({ navigation }) {
                   onDismiss={dismissSeasonalReminder}
                 />
               ))}
-            </ScrollView>
+            </View>
           </View>
         )}
 
@@ -530,7 +526,7 @@ const styles = StyleSheet.create({
 
   seasonalSection: { marginTop: 1 },
   seasonalHeader:  { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', marginBottom: 8 },
-  seasonalRow:     { gap: 12, paddingRight: 20 },
+  seasonalList:    { gap: 12 },
   activityHeading: {
     fontSize: 13,
     fontWeight: '700',

@@ -24,9 +24,10 @@ test('Home keeps My Property / My Work and its destinations; intro is one short 
  assert.equal(homeAttentionSummary([],0,1).text,'Nothing needs your action. 1 unread update in Notifications.')
 })
 
-test('seasonal cards are shorter but keep their swipe width, dismiss target and two-line body',()=>{
- assert.match(card,/width: 264,/)
- assert.match(home,/snapToInterval=\{276\}/) // 264 + 12 gap
+test('seasonal cards stack full-width, keep their dismiss target and two-line body',()=>{
+ // A vertical stack, not a swipe rail (docs/UI_PATTERNS.md).
+ assert.match(card,/card: \{\s*alignSelf: 'stretch',/);assert.doesNotMatch(card,/width: 264/)
+ assert.doesNotMatch(home,/snapToInterval=\{276\}/);assert.match(home,/seasonalList:\s*\{ gap: 12 \}/)
  assert.match(card,/visualWrap: \{ height: 84,/)
  assert.match(card,/width: 44, height: 44,/)
  assert.match(card,/numberOfLines=\{2\}>\{campaign\.body\}/)
