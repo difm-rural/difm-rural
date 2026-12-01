@@ -16,6 +16,11 @@ const PAYMENT_EVENTS: Record<string, {mine: string; theirs: (name: string) => st
     mine: "You said you've paid ✓",
     theirs: name => name + " said they've paid ✓",
   },
+  // Any booking: posted when it's completed (post_booking_completed_chat_line).
+  'Booking marked complete ✓': {
+    mine: 'You marked the booking complete ✓',
+    theirs: name => name + ' marked the booking complete ✓',
+  },
 }
 
 // Paid-in-advance bookings (send_booking_payment_details / confirm_upfront_booking).

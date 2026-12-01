@@ -23,6 +23,8 @@ export function BookingDetails({booking:b,userId,participant,privateLocation,inc
  const timing=b.scheduled_date==='asap'?'As soon as possible':b.scheduled_date==='flexible'?'Flexible':b.scheduled_date?formatDateLabel(b.scheduled_date):'To be arranged'
  const next=bookingNextMove(b,role)
  const hasPrivate=!!(privateLocation?.location_name||privateLocation?.latitude!=null||b.location_name||b.latitude!=null)
+ // The listing's private location often names the same place as the booking ("Waitoki" twice).
+ const sameLocation=!!privateLocation?.location_name&&String(privateLocation.location_name).trim().toLowerCase()===String(b.location_name||'').trim().toLowerCase()
  return <>
  <section className="card work-detail"><h2>Booking summary</h2>{participant}
  <p>Status: {s?.kind==='grazing'&&['confirmed','in_progress'].includes(b.status)?'Grazing booking confirmed':next?.label||statusLabel(b.status)}</p>
@@ -43,9 +45,9 @@ export function BookingDetails({booking:b,userId,participant,privateLocation,inc
  <p><strong>{s?.kind==='grazing'?bookingPublicArea(s?.location_name):b.location_name||'To be arranged'}</strong></p>
  {['grazing','hire'].includes(s?.kind||'')&&<p>{bookingLocationHelp(s?.kind,role,b.status,s?.location_name,hasPrivate)}</p>}
  {s?.kind==='grazing'&&b.location_name&&<p className="muted">Private booking location: {b.location_name}</p>}
- {privateLocation&&<div><p className="muted">Private listing location · authorised booking participants only</p><p>{privateLocation.location_name}</p>{privateLocation.latitude!=null&&privateLocation.longitude!=null&&<a href={'https://www.google.com/maps/search/?api=1&query='+encodeURIComponent(privateLocation.latitude+','+privateLocation.longitude)} target="_blank" rel="noopener noreferrer">{s?.kind==='grazing'?'View grazing location':'View listing location'}</a>}</div>}
+ {privateLocation&&<div><p className="muted">Private listing location · authorised booking participants only</p>{!sameLocation&&<p>{privateLocation.location_name}</p>}{privateLocation.latitude!=null&&privateLocation.longitude!=null&&<a href={'https://www.google.com/maps/search/?api=1&query='+encodeURIComponent(privateLocation.latitude+','+privateLocation.longitude)} target="_blank" rel="noopener noreferrer">{s?.kind==='grazing'?'View grazing location':'View listing location'}</a>}</div>}
  {b.location_note&&<p className="work-description">Arrival directions: {b.location_note}</p>}{b.latitude!=null&&b.longitude!=null&&<a className="card-link" href={'https://www.google.com/maps/search/?api=1&query='+encodeURIComponent(b.latitude+','+b.longitude)} target="_blank" rel="noopener noreferrer">View booking location</a>}
- {b.delivery_date&&<p><strong>Delivery: {deliveryLabel(b.delivery_date,b.delivery_window)}</strong></p>}{!!b.payment_details_sent_at&&<p>Paid in advance · {b.requester_paid_at?(role==='requester'?'you said you paid':'they said they paid')+' on '+nzDate(new Date(b.requester_paid_at)):'payment details sent '+nzDate(new Date(b.payment_details_sent_at))}</p>}<p>Preferred timing: {timing}</p>{b.notes&&<section><h3>Requester notes</h3><p className="work-description">{b.notes}</p></section>}
+ {b.delivery_date&&<p><strong>Delivery: {deliveryLabel(b.delivery_date,b.delivery_window)}</strong></p>}<p>Preferred timing: {timing}</p>{b.notes&&<section><h3>Requester notes</h3><p className="work-description">{b.notes}</p></section>}
  </section>
  {b.quote_amount!=null&&<section className="card work-detail"><h2>{b.quote_accepted_at?'Accepted quote':b.status==='quote_sent'?'Quote to review':'Quote'}</h2><strong>{money(b.quote_amount)}</strong><p className="work-description">{b.quote_notes||'No quote notes supplied.'}</p>{b.quote_sent_at&&<p>Sent {nzDateTime(new Date(b.quote_sent_at))}</p>}{b.quote_accepted_at&&<p>Accepted {nzDateTime(new Date(b.quote_accepted_at))}</p>}</section>}
  {includeResponses&&<BookingResponses booking={b} userId={userId}/>}

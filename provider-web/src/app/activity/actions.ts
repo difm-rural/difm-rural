@@ -14,6 +14,8 @@ export async function manageArrangement(_:ActionState,data:FormData):Promise<Act
   let checked=authenticated,written=authenticated
   const id=value(data,'id'),kind=value(data,'kind'),intent=value(data,'intent') as WorkAction
   if(!['job','booking'].includes(kind))return {error:'Please reopen this arrangement from Activity.'}
+  // Completing a booking goes back to the booking page with a banner (?step=completed).
+  let completedBooking=false
   try {
     const work=await loadActivityWork(supabase,kind as 'job'|'booking',id)
     checked=written=performance.now()
@@ -33,10 +35,12 @@ export async function manageArrangement(_:ActionState,data:FormData):Promise<Act
       const {data:rows,error}=await supabase.from(kind==='job'?'jobs':'bookings').update(patch).eq('id',id).eq('status',work.status).select('id')
       if(error)throw error
       if(!rows?.length)return {error:'The arrangement has already changed. Refresh to see its current state.'}
+      completedBooking=kind==='booking'&&intent==='complete'
     }
     written=performance.now()
     revalidatePath('/');revalidatePath('/activity');revalidatePath('/listings');revalidatePath('/browse')
     revalidatePath('/activity/'+kind+'/'+id+'/manage');revalidatePath(kind==='job'?'/jobs/'+id:'/bookings/'+id)
+    if(completedBooking)return {error:'',success:'Booking completed.'}
     return {error:'',success:kind==='job'&&intent==='complete'?'Job completed.':intent==='request_cancel'?'Cancellation requested. The provider needs to confirm.':intent==='relist'?'Your listing is live again.':intent==='relist_grazing'?'Grazing booking completed. The booking is complete and your listing is available for new requests. Both parties can leave reviews.':intent==='close_grazing'?'Grazing booking completed. The booking is complete and your listing is now closed. Both parties can leave reviews.':'Saved. The arrangement has been updated.'}
   }catch{return {error:'Could not save this change. Check your connection, refresh and try again.'}}
   finally{
@@ -44,6 +48,8 @@ export async function manageArrangement(_:ActionState,data:FormData):Promise<Act
     const end=performance.now()
     if(end-started>=3000)console.warn('Slow manage action',{kind,intent,authMs:Math.round(authenticated-started),
       lookupMs:Math.round(checked-authenticated),writeMs:Math.round(written-checked),remainingMs:Math.round(end-written)})
+    // redirect() throws, so it runs here, after the try/catch has returned its result.
+    if(completedBooking)redirect('/bookings/'+encodeURIComponent(id)+'?step=completed')
   }
 }
 

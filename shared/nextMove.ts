@@ -222,7 +222,7 @@ export function bookingNextMove(
     }
     // Delivery day (paid in advance) or the arrival the provider set, like jobs;
     // else the requester's preferred day while it's still ahead.
-    const schedule = booking.delivery_date ? `Delivery ${deliveryLabel(booking.delivery_date, booking.delivery_window)}`
+    const schedule = booking.delivery_date ? `Scheduled for ${deliveryLabel(booking.delivery_date, booking.delivery_window)}`
       : scheduledLabel(arrivalAt ? { scheduled_date: arrivalAt } : booking)
     if (schedule) {
       return move(viewerRole === 'provider' ? 'Waiting on you to complete' : `Waiting on ${other} to complete`,

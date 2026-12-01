@@ -39,8 +39,9 @@ test('payment details text, validation and prefill round trip', () => {
 })
 
 test('delivery label is a day plus an estimate of the time of day', () => {
-  assert.equal(deliveryLabel('2026-12-01', 'morning'), 'Tue 1 Dec · Morning (estimate)')
-  assert.equal(deliveryLabel('2026-12-01', 'lunch'), 'Tue 1 Dec · Around lunch (estimate)')
+  // Same wording as the confirm notification and chat line (water test 3).
+  assert.equal(deliveryLabel('2026-12-01', 'morning'), 'Tue 1 Dec, morning (estimate)')
+  assert.equal(deliveryLabel('2026-12-01', 'lunch'), 'Tue 1 Dec, around lunch (estimate)')
   assert.equal(deliveryLabel(null, 'morning'), '')
 })
 
@@ -75,7 +76,7 @@ test('next steps: provider sends details, requester pays, provider confirms; del
   assert.equal(paid?.needsAction, true)
   assert.match(paid!.detail, /Paul says they've paid/)
   const confirmed = bookingNextMove({ ...pending, status: 'confirmed', delivery_date: '2099-12-01', delivery_window: 'afternoon' }, 'requester', { otherName: 'Pat' })
-  assert.match(confirmed!.label, /^Delivery .* · Afternoon \(estimate\)$/)
+  assert.match(confirmed!.label, /^Scheduled for .*, afternoon \(estimate\)$/)
   // Ordinary bookings are unchanged.
   assert.equal(bookingNextMove({ ...pending, payment_timing: 'on_completion' }, 'provider')?.detail, 'Confirm or decline the booking')
 })

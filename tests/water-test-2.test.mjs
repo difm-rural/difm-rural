@@ -35,7 +35,8 @@ test('4/5. banners after each step; the schedule card shows the agreed delivery'
   const actions = read('provider-web/src/app/activity/upfront-actions.ts')
   for (const step of ['details', 'paid', 'confirmed']) assert.match(actions, new RegExp(`redirect\\('/bookings/'\\+id\\+'\\?step=${step}'\\)`))
   const page = read('provider-web/src/app/bookings/[id]/page.tsx')
-  assert.match(page, /step==='details'&&role==='provider'&&<p className="status-banner job-success" role="status">Payment details sent to /)
+  assert.match(page, /step==='details'&&role==='provider'\?<>Payment details sent to /)
+  assert.match(page, /\{stepBanner&&<p className="status-banner job-success" role="status">\{stepBanner\}<\/p>\}/)
   assert.match(page, /delivery=\{b\.delivery_date\?deliveryLabel\(b\.delivery_date,b\.delivery_window\):''\}/)
   const card = read('provider-web/src/app/activity/booking-schedule.tsx')
   assert.match(card, /:delivery\?<p><strong>Delivery: \{delivery\}<\/strong><\/p>:<p>Arrival time has not been confirmed\./)
@@ -48,7 +49,8 @@ test('smaller: confirm notification names the slot; I have paid asks first; paid
   assert.match(sql, /set body = format\('%s confirmed "%s" for delivery %s, %s \(estimate\)\.'/)
   assert.match(sql, /type = 'booking_confirmed'\s+and metadata->>'booking_id' = v_b\.id::text/)
   assert.match(read('provider-web/src/app/activity/upfront-booking.tsx'), /<input type="checkbox" required\/> I&apos;ve paid \{otherFirst\}\./)
-  assert.match(read('provider-web/src/app/activity/booking-details.tsx'), /Paid in advance · /)
+  // Water test 3: a Paid in advance card stays after confirming (was one line in arrangements).
+  assert.match(read('provider-web/src/app/activity/upfront-booking.tsx'), /export function PaidInAdvanceSummary/)
   assert.match(read('src/screens/ServiceBookingDetailScreen.js'), /label="Payment" value=\{booking\.requester_paid_at/)
   // Mark complete no longer says "sort payment" when it was paid upfront.
   assert.match(read('provider-web/src/components/work/manage-actions.tsx'), /paidUpfront\?'This booking was paid in advance\.':'Sort payment with them as agreed/)

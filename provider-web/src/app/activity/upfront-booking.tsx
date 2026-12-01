@@ -3,6 +3,7 @@ import {useState} from 'react'
 import {ActionForm} from '@/components/action-form'
 import {DELIVERY_WINDOWS,PAYMENT_METHODS,initialDeliveryDay,paymentDetailsText,upfrontStatusText,type PaymentForm,type PaymentMethod,type UpfrontStage} from '@shared/bookingPayment'
 import {nzToday} from '@shared/postingDates'
+import {formatDate as nzDate} from '@shared/formatting'
 import {confirmUpfrontBooking,markBookingPaid,sendBookingPaymentDetails} from './upfront-actions'
 
 // Paid-in-advance booking steps on the booking page (mirrors the app):
@@ -48,5 +49,16 @@ export function UpfrontBookingPanel({bookingId,stage,role,otherFirst,title,previ
    <p className="muted">Pay {otherFirst} using the details in the chat, then let them know here. They&apos;ll confirm a delivery day.</p>
    <label className="activity-confirm"><input type="checkbox" required/> I&apos;ve paid {otherFirst}.</label>
   </ActionForm>}
+ </section>
+}
+
+// After the booking is confirmed the steps above are done, but how it was paid
+// still matters (water test 3): keep a short "Paid in advance" record on the page.
+export function PaidInAdvanceSummary({role,otherFirst,detailsSentAt,paidAt}:{role:'provider'|'requester';otherFirst:string;detailsSentAt:string;paidAt:string|null}){
+ const day=(value:string)=>nzDate(new Date(value))
+ return <section className="card upfront-booking" aria-label="Paid in advance">
+  <h2>Paid in advance</h2>
+  <p>{role==='provider'?'You sent payment details':otherFirst+' sent payment details'} on {day(detailsSentAt)}.</p>
+  <p>{paidAt?(role==='requester'?'You said you paid':otherFirst+' said they paid')+' on '+day(paidAt)+'.':(role==='requester'?'You didn\'t mark it as paid here.':otherFirst+' didn\'t mark it as paid here.')}</p>
  </section>
 }

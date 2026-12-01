@@ -15,9 +15,11 @@ function stars(n:number){return '★'.repeat(n)+'☆'.repeat(5-n)}
 // The reviews block for a completed job or booking: the review you received, your
 // own review shown read-only (edit behind a toggle), and — before you've reviewed
 // — the form to leave one. Shared by the job and booking workspaces.
-export function ReviewsSection({kind,id,actions,personName,personId,received,ownReview,reviewError,justReviewed,otherReviewRole,viewerRole,dismissed=false,embedded=false}:{
+export function ReviewsSection({kind,id,actions,personName,personId,received,ownReview,reviewError,justReviewed,otherReviewRole,viewerRole,dismissed=false,embedded=false,forTitle=null}:{
   kind:'job'|'booking';id:string;actions:WorkAction[];personName:string|null;personId?:string|null;
-  received?:WorkReview;ownReview?:WorkReview;reviewError:boolean;justReviewed?:boolean;otherReviewRole?:string;viewerRole?:'requester'|'provider'|null;dismissed?:boolean;embedded?:boolean}){
+  received?:WorkReview;ownReview?:WorkReview;reviewError:boolean;justReviewed?:boolean;otherReviewRole?:string;viewerRole?:'requester'|'provider'|null;dismissed?:boolean;embedded?:boolean;forTitle?:string|null}){
+  // "For: <listing or job title>", as on the public reviews page.
+  const forLine=forTitle?<p className="review-job">For: {forTitle}</p>:null
   const firstName=personName?personName.trim().split(/\s+/)[0]:'the other person'
   const reviewForm=kind==='job'
     ? <JobReviewForm key={ownReview?.id || 'new'} id={id} rating={ownReview?.rating} comment={ownReview?.comment} editing={!!ownReview}/>
@@ -33,11 +35,11 @@ export function ReviewsSection({kind,id,actions,personName,personId,received,own
   return <section className={embedded?undefined:'card'} id="reviews"><Heading>Reviews</Heading>
     {justReviewed && <p className="status-banner job-success" role="status">Thanks — your review is posted.</p>}
     {reviewError?<p role="alert">Could not load reviews. Refresh before adding or editing your review.</p>:<>
-      {received && <article className="activity-received"><h3>{personName || 'Their'} review of you</h3><p><span aria-label={received.rating+' out of 5'}>{stars(received.rating)}</span> · {nzDate(new Date(received.created_at))}</p><p className="work-description">{received.comment || 'No written comment.'}</p></article>}
+      {received && <article className="activity-received"><h3>{personName || 'Their'} review of you</h3>{forLine}<p><span aria-label={received.rating+' out of 5'}>{stars(received.rating)}</span> · {nzDate(new Date(received.created_at))}</p><p className="work-description">{received.comment || 'No written comment.'}</p></article>}
       {kind==='job' && otherReviewRole && jobReviewStatus(!!ownReview,!!received,otherReviewRole).map(label=><p className="muted" key={label}>{label}</p>)}
       {kind!=='job' && !received && <p className="muted">The other person has not left a review yet.</p>}
       {ownReview
-        ? <article className="activity-received"><h3>Your review of {firstName}</h3>
+        ? <article className="activity-received"><h3>Your review of {firstName}</h3>{forLine}
             <p><span aria-label={ownReview.rating+' out of 5'}>{stars(ownReview.rating)}</span> · {nzDate(new Date(ownReview.created_at))}</p>
             <p className="work-description">{ownReview.comment || 'No written comment.'}</p>
             <p className="muted">This is how it appears on {firstName}&apos;s public profile.</p>
@@ -47,7 +49,7 @@ export function ReviewsSection({kind,id,actions,personName,personId,received,own
         : actions.includes('review') && (dismissed
           // Chose "Not reviewing": keep the form out of the way, still reachable.
           ? <><p className="muted">You chose not to review {firstName}.</p><details className="activity-action"><summary>Leave a review anyway</summary>{reviewForm}</details></>
-          : <><h3>Review {personName || 'the other person'}</h3>{reviewForm}
+          : <><h3>Review {personName || 'the other person'}</h3>{forLine}{reviewForm}
               {viewerRole && <DismissReview kind={kind} id={id} role={viewerRole} title={personName || firstName} path={(kind==='job'?'/jobs/':'/bookings/')+id}/>}</>)}
     </>}
   </section>

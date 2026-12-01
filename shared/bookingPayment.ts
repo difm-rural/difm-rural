@@ -125,14 +125,16 @@ export function initialDeliveryDay(requested: string | null | undefined, today: 
   return /^\d{4}-\d{2}-\d{2}$/.test(value) && value >= today ? value : null
 }
 
-// "Tue 2 Dec · Morning (estimate)"
+// "Tue 2 Dec, morning (estimate)": the same wording as the confirm
+// notification and chat line (confirm_upfront_booking). The slot is always a
+// rough time of day, so "(estimate)" is part of it.
 export function deliveryLabel(date: string | null | undefined, window: string | null | undefined): string {
   if (!date) return ''
   const day = new Date(String(date).slice(0, 10) + 'T00:00:00Z')
   if (Number.isNaN(day.getTime())) return ''
   const text = day.toLocaleDateString('en-NZ', { weekday: 'short', day: 'numeric', month: 'short', timeZone: 'UTC' }).replace(',', '')
   const part = DELIVERY_WINDOWS.find(w => w.id === window)?.label
-  return part ? `${text} · ${part} (estimate)` : text
+  return part ? `${text}, ${part.toLowerCase()} (estimate)` : text
 }
 
 // What each side sees while the booking waits on payment.
