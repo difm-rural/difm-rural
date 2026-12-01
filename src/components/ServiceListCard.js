@@ -55,15 +55,19 @@ export default function ServiceListCard({ item, onPress }) {
       accessibilityRole="button"
       accessibilityLabel={[`${item.title} by ${providerName}`, ...listingTiming].join(', ')}>
 
-      {photoUrl ? (
-        <ThumbImage uri={photoUrl} style={styles.thumb} resizeMode="cover" accessible={false} />
-      ) : catImg ? (
-        <Image source={catImg} style={styles.thumb} resizeMode="cover" accessible={false} />
-      ) : (
-        <View style={[styles.thumb, styles.thumbPlaceholder, { backgroundColor: cat.bg }]} accessible={false}>
-          <Icon name={cat.icon} size={34} color={cat.fg} />
-        </View>
-      )}
+      {/* Fixed-width frame: the image fills it absolutely, so a bundled image's
+          built-in size (960×720) can't set the card's height. */}
+      <View style={styles.media} accessible={false}>
+        {photoUrl ? (
+          <ThumbImage uri={photoUrl} style={StyleSheet.absoluteFill} resizeMode="cover" />
+        ) : catImg ? (
+          <Image source={catImg} style={StyleSheet.absoluteFill} resizeMode="cover" />
+        ) : (
+          <View style={[StyleSheet.absoluteFill, styles.thumbPlaceholder, { backgroundColor: cat.bg }]}>
+            <Icon name={cat.icon} size={34} color={cat.fg} />
+          </View>
+        )}
+      </View>
 
       <View style={styles.content}>
         <View style={styles.tagRow}>
@@ -123,12 +127,12 @@ const styles = StyleSheet.create({
     overflow: 'hidden',
     minHeight: cardMedia.minHeight,
   },
-  thumb: {
+  media: {
     width: cardMedia.width,
     alignSelf: 'stretch',
-    borderRadius: 0,
-    backgroundColor: colors.background,
     flexShrink: 0,
+    backgroundColor: colors.background,
+    overflow: 'hidden',
   },
   thumbPlaceholder: { alignItems: 'center', justifyContent: 'center' },
 
