@@ -81,6 +81,7 @@ async function home(initialMoves,{unreadCount=27,invites=[]}={}){
  const code=require('@babel/core').transformSync(source('src/screens/tabs/HomeTabScreen.js'),{configFile:false,babelrc:false,presets:[['@babel/preset-react',{runtime:'automatic'}]],plugins:['@babel/plugin-transform-modules-commonjs']}).code
  new Function('exports','require',code)(exports,name=>{
   if(name in mods)return mods[name]
+  if(name.endsWith('/useNearbyBrowsing'))return {__esModule:true,default:()=>({point:null,radius:null})}
   if(name.includes('/components/'))return {__esModule:true,default:name.split('/').at(-1)}
   throw Error('Missing '+name)
  })
@@ -128,6 +129,7 @@ function nativeDetail(role,privateLocation=false,status='pending',overrides={}){
  const code=require('@babel/core').transformSync(source('src/screens/ServiceBookingDetailScreen.js'),{configFile:false,babelrc:false,presets:[['@babel/preset-react',{runtime:'automatic'}]],plugins:['@babel/plugin-transform-modules-commonjs']}).code
  new Function('exports','require',code)(exports,name=>{
   if(name in imports)return imports[name]
+  if(name.endsWith('/useNearbyBrowsing'))return {__esModule:true,default:()=>({point:null,radius:null})}
   if(name.includes('/components/'))return {__esModule:true,default:name.split('/').at(-1)}
   if(name.includes('/lib/'))return {}
   throw Error('Missing '+name)

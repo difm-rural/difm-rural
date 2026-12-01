@@ -1,0 +1,35 @@
+// Home's "Recently filled" summary: per-category counts from a privacy-safe RPC,
+// moved off the Jobs tab.
+import assert from 'node:assert/strict'
+import test from 'node:test'
+import { readFileSync } from 'node:fs'
+
+const read = f => readFileSync(new URL('../' + f, import.meta.url), 'utf8')
+const sql = read('supabase/migrations/20261201120000_filled_jobs_by_category.sql')
+
+test('filled_jobs_by_category keeps recently_filled_jobs filters and grants', () => {
+  for (const part of [
+    "j.visibility = 'public'",
+    "j.status in ('accepted','in_progress','cancellation_requested','completed')",
+    'make_interval(days => least(greatest(coalesce(p_days, 30), 1), 90))',
+    "not in ('property & house sitting','animals & farm sitting')",
+    'public.filled_job_within(j.latitude, j.longitude, p_lat, p_lng, p_radius_km)',
+    'security definer set search_path = public',
+    'group by j.category',
+    'limit 8',
+    'revoke all on function public.filled_jobs_by_category(double precision, double precision, int, int) from public;',
+    'grant execute on function public.filled_jobs_by_category(double precision, double precision, int, int) to anon, authenticated;',
+  ]) assert.ok(sql.includes(part), part)
+  // Counts only: no area, address or coordinates leave the function.
+  assert.match(sql, /returns table\(category text, filled integer\)/)
+})
+
+test('Home shows the summary last; the Jobs tab no longer has the filled strip', () => {
+  const home = read('src/screens/tabs/HomeTabScreen.js'), jobs = read('src/screens/tabs/JobsTabScreen.js')
+  const summary = read('src/components/FilledNearbySummary.js')
+  assert.ok(home.indexOf('<FilledNearbySummary') > home.indexOf('seasonalReminders.length > 0'))
+  assert.ok(home.indexOf('<FilledNearbySummary') < home.lastIndexOf('</ScrollView>'))
+  assert.doesNotMatch(jobs, /recently_filled_jobs|filledTile|filledAgo/)
+  assert.match(summary, /rpc\('filled_jobs_by_category', geo\)/)
+  assert.match(summary, /if \(!rows\.length\) return null/)
+})

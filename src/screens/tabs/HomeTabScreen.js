@@ -27,6 +27,8 @@ import { onBadgeRefresh } from '../../lib/badgeEvents'
 import { fetchInvitedJobsForProvider } from '../../lib/invites'
 import { fetchSeasonalReminders, recordSeasonalEvent } from '../../lib/seasonalReminders'
 import SeasonalReminderCard from '../../components/SeasonalReminderCard'
+import FilledNearbySummary from '../../components/FilledNearbySummary'
+import useNearbyBrowsing from '../../hooks/useNearbyBrowsing'
 import { fetchActiveNextMoves } from '../../lib/nextMove'
 import { takeRestartingFlag } from '../../lib/restartFlag'
 import { dismissReviewPrompt } from '../../../shared/reviewPrompts'
@@ -52,6 +54,7 @@ function PrimaryAction({ title, subtitle, onPress, variant = 'primary' }) {
 
 export default function HomeTabScreen({ navigation }) {
   const insets = useSafeAreaInsets()
+  const nearby = useNearbyBrowsing()
   const [userId, setUserId]             = useState(null)
   const [mode,setMode]=useState('property')
   const [network,setNetwork]=useState(null)
@@ -413,6 +416,9 @@ export default function HomeTabScreen({ navigation }) {
             </View>
           </View>
         )}
+
+        {/* Last section: recently filled jobs, one chip per category. */}
+        <FilledNearbySummary point={nearby.point} radius={nearby.radius ?? 'any'} />
 
       </ScrollView>
     </View>
