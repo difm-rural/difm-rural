@@ -50,7 +50,8 @@ const styles = StyleSheet.create({
   chip:  {
     fontSize: 12,
     color: colors.textSecondary,
-    backgroundColor: colors.primaryLight,
+    // White, not green: these chips aren't tappable, and light green means "press me".
+    backgroundColor: colors.white,
     borderColor: colors.border,
     borderWidth: 1,
     borderRadius: 999,

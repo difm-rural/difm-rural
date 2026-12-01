@@ -52,3 +52,5 @@ Your open jobs, offers, bookings: where things stand, not browse info.
   rails in new UI. Horizontal scrolling is fine only for filter chips and
   photo strips.
 - Inline raw colours or sizes: use `src/theme/tokens.js`.
+- Use light green (`primaryLight`) on anything that can't be pressed: it means
+  "tap me". Display-only chips and tiles are white with a border.

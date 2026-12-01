@@ -36,4 +36,6 @@ test('Home shows the summary last; the Jobs tab no longer has the filled strip',
   assert.match(summary, /rows\.reduce\(\(sum, r\) => sum \+ Number\(r\.filled\), 0\)/)
   assert.match(summary, /in the last 30 days/)
   assert.doesNotMatch(summary, /filled_jobs_count|this month/)
+  // Not tappable, so not the light green used for pressable tiles.
+  assert.match(summary, /backgroundColor: colors\.white/);assert.doesNotMatch(summary, /primaryLight/)
 })
