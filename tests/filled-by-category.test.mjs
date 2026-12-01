@@ -30,6 +30,10 @@ test('Home shows the summary last; the Jobs tab no longer has the filled strip',
   assert.ok(home.indexOf('<FilledNearbySummary') > home.indexOf('seasonalReminders.length > 0'))
   assert.ok(home.indexOf('<FilledNearbySummary') < home.lastIndexOf('</ScrollView>'))
   assert.doesNotMatch(jobs, /recently_filled_jobs|filledTile|filledAgo/)
-  assert.match(summary, /rpc\('filled_jobs_by_category', geo\)/)
+  assert.match(summary, /rpc\('filled_jobs_by_category', \{ \.\.\.geo, p_days: 30 \}\)/)
   assert.match(summary, /if \(!rows\.length\) return null/)
+  // The total is the sum of the chips over the same 30 days, never a calendar-month count.
+  assert.match(summary, /rows\.reduce\(\(sum, r\) => sum \+ Number\(r\.filled\), 0\)/)
+  assert.match(summary, /in the last 30 days/)
+  assert.doesNotMatch(summary, /filled_jobs_count|this month/)
 })
