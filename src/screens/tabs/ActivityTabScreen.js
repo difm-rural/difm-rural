@@ -731,12 +731,8 @@ export default function ActivityTabScreen({ navigation,route }) {
         {isProvider && shownProviderJobs.length > 0 && (
           <View style={styles.cardSection}>
             <Text style={styles.sectionLabel}>Your jobs and offers</Text>
-            <FlatList
-              horizontal
-              data={shownProviderJobs}
-              keyExtractor={job => `bid-job-${job.id}`}
-              renderItem={({ item: job }) => (
-                <JobServiceCard
+            <View style={{paddingHorizontal:16,gap:12}}>{shownProviderJobs.map(job=><View key={`bid-job-${job.id}`} style={{width:'100%'}}>
+                <JobServiceCard fullWidth
                   item={job}
                   showStatusBadge
                   status={job.status}
@@ -748,15 +744,7 @@ export default function ActivityTabScreen({ navigation,route }) {
                     ...(focus==='upcoming'?{hasArrival:!!job._arrivalAt,arrivalAt:job._arrivalAt}:{}),
                   })}
                   onPress={() => navigation.navigate('JobDetail', { job })}
-                />
-              )}
-              showsHorizontalScrollIndicator={false}
-              contentContainerStyle={styles.hListContent}
-              ItemSeparatorComponent={() => <View style={{ width: CARD_GAP }} />}
-              ListFooterComponent={<View style={{ width: 40 }} />}
-              snapToInterval={SNAP_INTERVAL}
-              decelerationRate="fast"
-            />
+                /></View>)}</View>
           </View>
         )}
 

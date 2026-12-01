@@ -12,7 +12,7 @@ import {
   TouchableOpacity,
   View,
 } from 'react-native'
-import { useFocusEffect } from '@react-navigation/native'
+import { useFocusEffect, useScrollToTop } from '@react-navigation/native'
 import { useSafeAreaInsets } from 'react-native-safe-area-context'
 import { supabase } from '../../lib/supabase'
 import { colors } from '../../theme/tokens'
@@ -78,6 +78,9 @@ export default function BrowseTabScreen({ navigation, route }) {
   const [sort, setSort] = useState('default')
   const [filtersOpen, setFiltersOpen] = useState(false)
   const loadingRef = useRef(false)
+  // Tapping the active Services tab scrolls back up to the search.
+  const scrollRef = useRef(null)
+  useScrollToTop(scrollRef)
 
   useFocusEffect(useCallback(() => { load() }, []))
   const category=route?.params?.category
@@ -194,6 +197,16 @@ export default function BrowseTabScreen({ navigation, route }) {
           </TouchableOpacity>
         }
       />
+      <ScrollView
+        ref={scrollRef}
+        style={{ flex: 1 }}
+        alwaysBounceVertical
+        keyboardShouldPersistTaps="handled"
+        showsVerticalScrollIndicator={false}
+        contentContainerStyle={{ flexGrow: 1, paddingBottom: insets.bottom + 80 }}
+        refreshControl={<RefreshControl refreshing={refreshing} onRefresh={onRefresh} tintColor={colors.primary} />}>
+      {/* Title, search, chips and Manage scroll with the list; only the
+          LISTINGS label above stays fixed. */}
       <View style={[styles.header, { paddingTop: 0 }]}>
         <Text style={styles.title}>Find local help</Text>
         <Text style={styles.subtitle}>Services, grazing, equipment and rural goods</Text>
@@ -236,14 +249,6 @@ export default function BrowseTabScreen({ navigation, route }) {
 
         </TouchableOpacity>
       )}
-
-      <ScrollView
-        style={{ flex: 1 }}
-        alwaysBounceVertical
-        keyboardShouldPersistTaps="handled"
-        showsVerticalScrollIndicator={false}
-        contentContainerStyle={{ flexGrow: 1, paddingBottom: insets.bottom + 80 }}
-        refreshControl={<RefreshControl refreshing={refreshing} onRefresh={onRefresh} tintColor={colors.primary} />}>
       <NearbyControls nearby={nearby} unlocated={result.unlocated} />
       {loading ? (
         <SkeletonList count={3} style={{ paddingHorizontal: 16, paddingTop: 16 }} />

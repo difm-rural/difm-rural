@@ -1,5 +1,5 @@
 import {formatMoney as nzMoney} from '../../../shared/formatting.js'
-import { postedAgo, resolvePublicJobLocations } from '../../lib/jobDiscovery'
+import { resolvePublicJobLocations } from '../../lib/jobDiscovery'
 import React, { useCallback, useEffect, useRef, useState } from 'react'
 import {
   Alert,
@@ -15,19 +15,19 @@ import {
   TouchableOpacity,
   View,
 } from 'react-native'
-import { useFocusEffect } from '@react-navigation/native'
+import { useFocusEffect, useScrollToTop } from '@react-navigation/native'
 import { useSafeAreaInsets } from 'react-native-safe-area-context'
 import { supabase } from '../../lib/supabase'
 import { colors } from '../../theme/tokens'
 import { useUser } from '../../context/UserContext'
 import { canProvide } from '../../lib/roles'
-import { fetchActiveNextMoves } from '../../lib/nextMove'
+import { fetchActiveNextMoves, jobNextMove } from '../../lib/nextMove'
 import { jobsOnTheGo } from '../../../shared/homeCompact'
 import { coarseSuburb, reverseGeocode } from '../../lib/location'
 import { fetchWatchlistIds, addToWatchlist, removeFromWatchlist } from '../../lib/watchlist'
 import { saveJobSearch, SAVED_INTEREST_FREQUENCIES } from '../../lib/savedInterests'
 import JobCard from '../../components/JobCard'
-import MyWorkRow from '../../components/MyWorkRow'
+import JobServiceCard from '../../components/JobServiceCard'
 import SkeletonCard from '../../components/SkeletonCard'
 import SideHeader from '../../components/SideHeader'
 import EmptyState from '../../components/EmptyState'
@@ -50,12 +50,9 @@ function jobMatchesSearch(job, query) {
   )
 }
 
-// Rows shown per "Your open jobs" / "Your offers" section; the rest are in Activity.
-const MY_WORK_ROWS = 3
-
-function firstName(fullName) {
-  return String(fullName || '').trim().split(/\s+/)[0] || 'the poster'
-}
+// Cards shown per "Your open jobs" / "Your offers" section (they're tall);
+// the rest are in Activity.
+const MY_WORK_ROWS = 2
 
 function filledAgo(iso) {
   const days = Math.floor((Date.now() - new Date(iso).getTime()) / 86400000)
@@ -127,6 +124,9 @@ export default function JobsTabScreen({ navigation }) {
   const [saving, setSaving]           = useState(false)
   const userIdRef = useRef(null)
   const loadingRef = useRef(false)
+  // Tapping the active Jobs tab scrolls back up to the search.
+  const listRef = useRef(null)
+  useScrollToTop(listRef)
   const [filled, setFilled] = useState([])
   const [filledCount, setFilledCount] = useState(0)
 
@@ -231,7 +231,7 @@ export default function JobsTabScreen({ navigation }) {
     const { data: jobsData } = await supabase.from('jobs_public').select('*').in('id', jobIds)
     const jobMap = {}
     ;(jobsData || []).forEach(j => { jobMap[j.id] = j })
-    // Posters' first names for "Waiting on <name>"; a failed read falls back to "the poster".
+    // Posters' names for "Waiting on <name>"; if the read fails, jobNextMove says "the requester".
     const requesterIds = [...new Set((jobsData || []).map(j => j.requester_id).filter(Boolean))]
     const names = {}
     if (requesterIds.length) {
@@ -241,7 +241,7 @@ export default function JobsTabScreen({ navigation }) {
     setMyBidJobs(bids
       .map(b => {
         const job = jobMap[b.job_id] || null
-        return { ...b, jobs: job, ownerName: (job && names[job.requester_id]) || 'the poster' }
+        return { ...b, jobs: job, ownerName: (job && names[job.requester_id]) || null }
       })
       .filter(b => b.jobs?.status === 'open'))
   }
@@ -356,8 +356,37 @@ export default function JobsTabScreen({ navigation }) {
     myBidJobs.length > 0 ||
     onTheGo.total > 0
 
+  // A JSX element, not a component: the search TextInput must not remount
+  // on each render or the keyboard closes after every letter.
   const listHeader = (
     <View>
+      <View style={[styles.header, { paddingTop: 0 }]}>
+        <Text style={styles.headerTitle} accessibilityRole="header">Jobs</Text>
+        <Text style={styles.headerSub}>The community job board</Text>
+        <View style={styles.searchWrap}>
+          <Icon name="search-outline" size={18} color={colors.textMuted} />
+          <TextInput
+            style={styles.searchInput}
+            placeholder="Search fencing, water, animal care..."
+            placeholderTextColor={colors.textMuted}
+            value={search}
+            onChangeText={setSearch}
+            onSubmitEditing={Keyboard.dismiss}
+            returnKeyType="search"
+            accessibilityLabel="Search jobs"
+          />
+          {search.length > 0 && (
+            <TouchableOpacity
+              onPress={() => setSearch('')}
+              hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
+              accessibilityRole="button"
+              accessibilityLabel="Clear search">
+              <Icon name="close-circle" size={18} color={colors.textMuted} />
+            </TouchableOpacity>
+          )}
+        </View>
+      </View>
+
       {/* Post a job — compact intro + full-width button. Shown for everyone,
           since anyone can request (post jobs) now. */}
       {isRequester && (
@@ -377,26 +406,19 @@ export default function JobsTabScreen({ navigation }) {
       {isRequester && myOpenJobs.length > 0 && (
         <View style={styles.railSection}>
           {myWorkHeader('Your open jobs', myOpenJobs.length)}
-          <View style={[styles.goCard, styles.myWorkCard]}>
-            {myOpenJobs.slice(0, MY_WORK_ROWS).map((job, i, shown) => {
-              const bidCount = job.bidCount || 0
-              return (
-                <MyWorkRow
-                  key={`mine-${job.id}`}
-                  title={job.title}
-                  photoUrl={Array.isArray(job.photos) ? job.photos[0] : null}
-                  category={job.category}
-                  jobId={job.id}
-                  line={`Posted ${postedAgo(job.created_at)}`}
-                  pill={bidCount > 0
-                    ? { label: `${bidCount} offer${bidCount === 1 ? '' : 's'}`, tone: 'action' }
-                    : { label: 'No offers yet', tone: 'muted' }}
-                  needsAction={bidCount > 0}
-                  isLast={i === shown.length - 1}
-                  onPress={() => navigation.navigate('ManageTask', { job, bidCount })}
+          <View style={styles.myWorkList}>
+            {myOpenJobs.slice(0, MY_WORK_ROWS).map(job => (
+              <View key={`mine-${job.id}`} style={{ width: '100%' }}>
+                <JobServiceCard
+                  fullWidth
+                  item={job}
+                  showStatusBadge
+                  status="open"
+                  nextMove={jobNextMove(job, 'requester', { bidCount: job.bidCount })}
+                  onPress={() => navigation.navigate('ManageTask', { job, bidCount: job.bidCount || 0 })}
                 />
-              )
-            })}
+              </View>
+            ))}
           </View>
         </View>
       )}
@@ -405,20 +427,18 @@ export default function JobsTabScreen({ navigation }) {
       {myBidJobs.length > 0 && (
         <View style={styles.railSection}>
           {myWorkHeader('Your offers', myBidJobs.length)}
-          <View style={[styles.goCard, styles.myWorkCard]}>
-            {myBidJobs.slice(0, MY_WORK_ROWS).map((bid, i, shown) => (
-              <MyWorkRow
-                key={`bid-${bid.id}`}
-                title={bid.jobs.title}
-                photoUrl={Array.isArray(bid.jobs.photos) ? bid.jobs.photos[0] : null}
-                category={bid.jobs.category}
-                jobId={bid.jobs.id}
-                line={coarseSuburb(bid.jobs.location_area || bid.jobs.location_name) || bid.jobs.location_area || 'Area only'}
-                pill={{ label: `Your offer ${nzMoney(bid.amount)}`, tone: 'offer' }}
-                subline={`Waiting on ${firstName(bid.ownerName)}`}
-                isLast={i === shown.length - 1}
-                onPress={() => navigation.navigate('JobDetail', { job: bid.jobs })}
-              />
+          <View style={styles.myWorkList}>
+            {myBidJobs.slice(0, MY_WORK_ROWS).map(bid => (
+              <View key={`bid-${bid.id}`} style={{ width: '100%' }}>
+                <JobServiceCard
+                  fullWidth
+                  item={bid.jobs}
+                  showStatusBadge
+                  status="open"
+                  nextMove={jobNextMove(bid.jobs, 'provider', { otherName: bid.ownerName, hasPendingBid: true })}
+                  onPress={() => navigation.navigate('JobDetail', { job: bid.jobs })}
+                />
+              </View>
             ))}
           </View>
         </View>
@@ -594,34 +614,8 @@ export default function JobsTabScreen({ navigation }) {
           </TouchableOpacity>
         }
       />
-      <View style={[styles.header, { paddingTop: 0 }]}>
-        <Text style={styles.headerTitle} accessibilityRole="header">Jobs</Text>
-        <Text style={styles.headerSub}>The community job board</Text>
-        <View style={styles.searchWrap}>
-          <Icon name="search-outline" size={18} color={colors.textMuted} />
-          <TextInput
-            style={styles.searchInput}
-            placeholder="Search fencing, water, animal care..."
-            placeholderTextColor={colors.textMuted}
-            value={search}
-            onChangeText={setSearch}
-            onSubmitEditing={Keyboard.dismiss}
-            returnKeyType="search"
-            accessibilityLabel="Search jobs"
-          />
-          {search.length > 0 && (
-            <TouchableOpacity
-              onPress={() => setSearch('')}
-              hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
-              accessibilityRole="button"
-              accessibilityLabel="Clear search">
-              <Icon name="close-circle" size={18} color={colors.textMuted} />
-            </TouchableOpacity>
-          )}
-        </View>
-      </View>
-
       <FlatList
+        ref={listRef}
         data={boardError ? [] : visibleJobs}
         keyExtractor={job => job.id}
         ListHeaderComponent={listHeader}
@@ -720,7 +714,7 @@ const styles = StyleSheet.create({
     paddingHorizontal: 16,
     marginBottom: 8,
   },
-  myWorkCard:  { paddingHorizontal: 0, overflow: 'hidden' },
+  myWorkList:  { paddingHorizontal: 16, gap: 12 },
 
   sectionDivider: {
     height: 2,

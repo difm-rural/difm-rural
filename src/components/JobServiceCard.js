@@ -151,6 +151,11 @@ export default function JobServiceCard({
   const ratingCount = isService ? (item.ratingCount || 0) : 0
   const ratingAvg   = isService ? Number(item.ratingAverage || 0).toFixed(1) : null
   const ratingText  = ratingCount > 0 ? `★ ${ratingAvg} · ${ratingCount}` : '★ New'
+  // Your own job / offer (status badge shown): where it stands, not browse info.
+  const ownJobCard  = showStatusBadge && !isService
+  const locationText = item._distanceKm != null
+    ? `About ${formatDistance(item._distanceKm)}${item.discovery_location_approximate ? " · town area" : " away"}`
+    : (stripPlusCode(item.location_name) || item.location_area || '')
 
   // Top label: whose turn + what's next when a next move is passed in
   // ("Waiting on you to confirm"); otherwise the plain status word, which is
@@ -277,15 +282,14 @@ export default function JobServiceCard({
         <Text style={[styles.title,fullWidth&&{fontSize:18,lineHeight:24}]} numberOfLines={fullWidth?undefined:2} ellipsizeMode="tail">{item.title}</Text>
         {listingTiming.map(line => <Text key={line} style={{color: colors.listingInk, fontWeight: '700', fontSize: 12, marginBottom: 4}}>{line}</Text>)}
 
-        {/* Row 4: location + distance */}
-        <Text style={styles.location} numberOfLines={1}>
-          {item._distanceKm != null
-            ? `About ${formatDistance(item._distanceKm)}${item.discovery_location_approximate ? " · town area" : " away"}`
-            : (stripPlusCode(item.location_name) || item.location_area || 'Location TBC')}
-        </Text>
+        {/* Row 4: location + distance. On your own job cards, hidden when
+            there's no location rather than "Location TBC". */}
+        {!(ownJobCard && !locationText) && (
+          <Text style={styles.location} numberOfLines={1}>{locationText || 'Location TBC'}</Text>
+        )}
 
-        {/* Row 5: rating */}
-        <Text style={styles.rating}>{ratingText}</Text>
+        {/* Row 5: rating. Not on your own job cards, where it always read "New". */}
+        {!ownJobCard && <Text style={styles.rating}>{ratingText}</Text>}
 
         {nextMove && (
           <View style={[
