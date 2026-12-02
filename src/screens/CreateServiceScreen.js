@@ -8,6 +8,8 @@ import {listingDateError,nzCalendarDay} from '../../shared/postingDates'
 import {availabilityDraft, AVAILABILITY_OPT_IN_HELP, DISABLE_PAUSED_AVAILABILITY_MESSAGE, listingAvailabilityEditPatch, listingAvailabilityEnabled, listingBookingsPaused} from '../../shared/listingAvailability'
 import {ListingAvailabilityFields} from '../components/ManageListingAvailability'
 import {cleanPaymentMethods,normaliseListingWebsite,PAYMENT_METHOD_OPTIONS,WEBSITE_ERROR,WEBSITE_STILL_MESSAGE} from '../../shared/listingWebsite'
+// Card messages from a website draft: one copy shared with provider-web.
+import {buildWebsiteCardOptions} from '../../shared/websiteDraft'
 import {confirmPublishingLocation} from '../lib/publishingLocation'
 import React, { useEffect, useRef, useState } from 'react'
 import {
@@ -142,26 +144,6 @@ function base64ToArrayBuffer(base64) {
   }
 
   return new Uint8Array(bytes).buffer
-}
-
-function buildWebsiteCardOptions(draft) {
-  const supplied = Array.isArray(draft?.card_options) ? draft.card_options : []
-  const styles = ['bold', 'bottom', 'clean']
-  const labels = ['Bold headline', 'Practical', 'Warm & direct']
-  const fallbacks = [
-    { headline: draft?.short_description || draft?.title || 'Local rural service', supporting_text: draft?.full_description || '' },
-    { headline: draft?.title || 'Ready when you need a hand', supporting_text: draft?.short_description || draft?.full_description || '' },
-    { headline: `Need help with ${String(draft?.title || 'your property').toLowerCase()}?`, supporting_text: draft?.short_description || '' },
-  ]
-  return styles.map((style, index) => {
-    const option = supplied[index] || fallbacks[index]
-    return {
-      label: option?.label || labels[index],
-      headline: String(option?.headline || fallbacks[index].headline).slice(0, 55),
-      supporting_text: String(option?.supporting_text || fallbacks[index].supporting_text).slice(0, 125),
-      style,
-    }
-  })
 }
 
 async function edgeFunctionErrorMessage(error, fallback) {

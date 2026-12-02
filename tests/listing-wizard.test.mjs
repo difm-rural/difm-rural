@@ -15,6 +15,7 @@ import * as travel from '../shared/travelRange.ts'
 import * as submission from '../shared/submission.ts'
 import * as publicArea from '../shared/publicArea.ts'
 import * as availability from '../shared/listingAvailability.ts'
+import * as websiteDraft from '../shared/websiteDraft.ts'
 const require=createRequire(import.meta.url),ts=require('typescript')
 const source=await readFile(new URL('../provider-web/src/app/listings/listing-form.tsx',import.meta.url),'utf8')
 const compiled=ts.transpileModule(source,{compilerOptions:{jsx:ts.JsxEmit.ReactJSX,module:ts.ModuleKind.CommonJS,target:ts.ScriptTarget.ES2022}}).outputText
@@ -24,7 +25,7 @@ function harness(patch={},{defer=false,supabase,mode='edit',confirm=()=>true}={}
  const state=[],refs=[],calls=[],pending=[];let index=0,refIndex=0,tree
  const react={useState(initial){const i=index++;if(!(i in state))state[i]=typeof initial==='function'?initial():initial;const apply=value=>{state[i]=typeof value==='function'?value(state[i]):value};return [state[i],value=>defer?pending.push(()=>apply(value)):apply(value)]},useRef(initial){const i=refIndex++;return refs[i]??(refs[i]={current:initial})},useEffect(){},useMemo:fn=>fn()}
  const module={exports:{}}
- const modules={'@shared/listingPricing':pricing,'@shared/categories':categories,'@shared/categorySuggestion':categorySuggestion,'@shared/listingWebsite':listingWebsite,'@shared/postingDates':dates,'@shared/postingMoney':money,'@shared/travelRange':travel,'@shared/submission':submission,'@shared/publicArea':publicArea,'@shared/publicJobArea':{createPublicAreaCache:()=>async()=>null,lookupPublicArea:async()=>null},'@/lib/resize-photo':{resizePhoto:async file=>file},'@/lib/photo-thumbs':{uploadThumbnail:async()=>true,removeThumbnails:async()=>{}},'@shared/categoryArtwork':{categoryArtwork:()=>'/images/general.png'},'@shared/photos':{removedThumbPaths:()=>[],thumbUrl:url=>url,fallbackImageSrc:()=>null}}
+ const modules={'@shared/listingPricing':pricing,'@shared/categories':categories,'@shared/categorySuggestion':categorySuggestion,'@shared/listingWebsite':listingWebsite,'@shared/websiteDraft':websiteDraft,'@shared/postingDates':dates,'@shared/postingMoney':money,'@shared/travelRange':travel,'@shared/submission':submission,'@shared/publicArea':publicArea,'@shared/publicJobArea':{createPublicAreaCache:()=>async()=>null,lookupPublicArea:async()=>null},'@/lib/resize-photo':{resizePhoto:async file=>file},'@/lib/photo-thumbs':{uploadThumbnail:async()=>true,removeThumbnails:async()=>{}},'@shared/categoryArtwork':{categoryArtwork:()=>'/images/general.png'},'@shared/photos':{removedThumbPaths:()=>[],thumbUrl:url=>url,fallbackImageSrc:()=>null}}
  vm.runInNewContext(compiled,{exports:module.exports,require(name){
  if(name==='@shared/postingText')return postingText
  if(name==='@shared/listingAvailability')return availability
@@ -287,4 +288,50 @@ test('removing a photo drops its thumbnail and revokes only its URL',()=>{
   const shown=p.editThumbs().map(t=>t.props.children.find(c=>c?.type==='img').props.src)
   assert.deepEqual(shown,['blob:test/0','blob:test/2'])
  }finally{p.restore()}
+})
+
+// "Create from website", as in the app: Service → start choice → scan → pick a card → pre-filled form.
+test('a new Service can start from the provider website and publishes with the website image copied in',async()=>{
+ const invokes=[],stub=saveStub()
+ stub.client.functions={invoke:async(name,{body})=>{invokes.push([name,body]);return body.copy_website_image
+  ?{data:{photo_url:'https://store/service-photos/new-listing-id/website.jpg'},error:null}
+  :{data:{draft:{title:'Drone spraying',category:'spraying & pest control',full_description:'We spray gorse.',pricing_type:'hourly',price_amount:180,
+    service_area:'Waikato',travel_range_km:60,missing_fields:['availability'],website_image_url:'https://smithspray.co.nz/hero.jpg',
+    card_options:[{label:'From your site',headline:'Gorse gone, fast',supporting_text:'Drone spraying across the Waikato.'}]}},error:null}}}
+ const plain=(actual,expected)=>assert.deepEqual(JSON.parse(JSON.stringify(actual)),expected)
+ const h=harness({},{mode:'new',supabase:stub.client})
+ const label=n=>JSON.stringify(n.props?.children??'')
+ const press=async text=>{const b=h.nodes().find(n=>n.type==='button'&&label(n).includes(text));assert.ok(b,text);await b.props.onClick();await new Promise(r=>setTimeout(r,0));h.render()}
+ h.click('Service')
+ assert.equal(h.nodes().find(n=>n.props?.id==='lf-title'),undefined,'the start choice comes first')
+ assert.equal(h.nodes().find(n=>n.type==='button'&&label(n).includes('Next')),undefined)
+ await press('Create from website')
+ h.change('lf-website-scan','smithspray.co.nz')
+ await press('Scan website')
+ plain(invokes[0],['create-service-draft-from-photo',{website_url:'smithspray.co.nz',allow_website_scan:true,current_draft:{}}])
+ assert.equal(h.nodes().filter(n=>n.type==='button'&&n.props.className?.startsWith('lform-cardopt')).length,3)
+ await press('Continue with draft')
+ assert.equal(h.heading(),'Listing details')
+ assert.equal(h.nodes().find(n=>n.props?.id==='lf-title').props.value,'Drone spraying')
+ assert.match(JSON.stringify(h.nodes().find(n=>n.props?.role==='status')?.props.children),/Draft created from your website[\s\S]*Add availability/)
+ h.click('Next');assert.equal(h.nodes().find(n=>n.props?.id==='lf-rate').props.value,'180')
+ h.click('Next');h.click('Next')
+ assert.equal(h.nodes().find(n=>n.props?.id==='lf-location').props.value,'Waikato')
+ h.click('Review listing')
+ await press('Publish listing')
+ const insert=stub.calls.find(c=>c[0]==='insert')[1]
+ assert.equal(insert.category,'Spraying & Pest Control')
+ assert.equal(insert.card_headline,'Gorse gone, fast');assert.equal(insert.card_style,'bold')
+ plain(invokes[1],['create-service-draft-from-photo',{copy_website_image:true,service_id:'new-listing-id',website_image_url:'https://smithspray.co.nz/hero.jpg'}])
+ plain(stub.calls.find(c=>c[0]==='update')[1],{photos:['https://store/service-photos/new-listing-id/website.jpg']})
+ assert.ok(h.calls.includes('navigate:/listings?published=1'))
+})
+
+test('Create manually goes straight to the usual Service form',()=>{
+ const h=harness({},{mode:'new'})
+ h.click('Service')
+ const manual=h.nodes().find(n=>n.type==='button'&&JSON.stringify(n.props.children).includes('Create manually'))
+ manual.props.onClick();h.render()
+ assert.ok(h.nodes().find(n=>n.props?.id==='lf-title'))
+ assert.equal(h.nodes().find(n=>n.props?.id==='lf-website-scan'),undefined)
 })

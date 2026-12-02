@@ -16,10 +16,11 @@ import {PHOTO_MAX,resizePhoto} from '@/lib/resize-photo'
 import {removeThumbnails,uploadThumbnail} from '@/lib/photo-thumbs'
 import {removedThumbPaths} from '@shared/photos'
 import {usePublishingLocationWarning} from '@/components/publishing-location-warning'
+import {buildWebsiteCardOptions,functionErrorMessage,websiteDraftCategory,websiteDraftFields,WEBSITE_ADDRESS_ERROR,WEBSITE_DRAFT_FUNCTION,WEBSITE_READ_ERROR,type WebsiteCardOption,type WebsiteDraft} from '@shared/websiteDraft'
 
 import { useState, useEffect, useRef } from 'react'
 import { useRouter } from 'next/navigation'
-import { LoaderCircle, ImagePlus, X } from 'lucide-react'
+import { LoaderCircle, ImagePlus, X, Globe, Pencil, ChevronRight } from 'lucide-react'
 import {
   LISTING_KINDS, KIND_PRICING, KIND_PRICING_DEFAULTS,
   PAYMENT_OPTIONS, MATERIALS_OPTIONS,
@@ -85,11 +86,12 @@ const STEPS = ['Listing details', 'Pricing', 'Photos', 'Location & availability'
 const MAX_PHOTOS = 4
 
 // Extension for a picked File, mirroring RN's mime→ext map (uploadPhotos).
-// A listing photo: an uploaded URL, or a picked file with its preview URL.
-type PhotoItem = string | { file: File; url: string }
-const photoSrc = (p: PhotoItem) => (typeof p === 'string' ? p : p.url)
+// A listing photo: an uploaded URL, a picked file with its preview URL, or the
+// image found on the provider's website (copied into storage when saved).
+type PhotoItem = string | { file: File; url: string } | { website: string }
+const photoSrc = (p: PhotoItem) => (typeof p === 'string' ? p : 'website' in p ? p.website : p.url)
 function revokePreviews(items: PhotoItem[]) {
-  for (const p of items) if (typeof p !== 'string') URL.revokeObjectURL(p.url)
+  for (const p of items) if (typeof p !== 'string' && 'file' in p) URL.revokeObjectURL(p.url)
 }
 
 function fileExt(file: File): string {
@@ -284,6 +286,18 @@ export function ListingForm({
   // retry after a lost insert response finds the row it already created instead
   // of inserting a duplicate.
   const [draftId] = useState(() => crypto.randomUUID())
+  // A new Service starts as in the app: "Create manually" or "Create from website"
+  // (the website is read by the same edge function and pre-fills the form).
+  const [start, setStart] = useState<'choose' | 'manual' | 'website'>(mode === 'edit' ? 'manual' : 'choose')
+  const [websiteInput, setWebsiteInput] = useState('')
+  const [websiteError, setWebsiteError] = useState('')
+  const [scanning, setScanning] = useState(false)
+  const [websiteDraft, setWebsiteDraft] = useState<WebsiteDraft | null>(null)
+  const [websiteCards, setWebsiteCards] = useState<WebsiteCardOption[]>([])
+  const [websiteCard, setWebsiteCard] = useState(0)
+  const [useWebsiteImage, setUseWebsiteImage] = useState(false)
+  const [draftNotes, setDraftNotes] = useState<{ missing: string[]; notes: string[] } | null>(null)
+  const choosingStart = mode === 'new' && kind === 'service' && start !== 'manual'
 
   const photoPreviews = photos.map(photoSrc)
   // Revoke what's left when the form goes away (read in cleanup, not render).
@@ -340,6 +354,60 @@ export function ListingForm({
     setAvailMode('now')
     setAvailableFrom('')
     replacePhotos([])
+    setStart('choose')
+    setWebsiteDraft(null)
+    setDraftNotes(null)
+  }
+
+  async function scanWebsite() {
+    const address = websiteInput.trim()
+    if (!address || !address.includes('.')) { setWebsiteError(WEBSITE_ADDRESS_ERROR); return }
+    setScanning(true)
+    setWebsiteError('')
+    setWebsiteDraft(null)
+    try {
+      const { data, error: e } = await supabase.functions.invoke(WEBSITE_DRAFT_FUNCTION, {
+        body: { website_url: address, allow_website_scan: true, current_draft: {} },
+      })
+      if (e) { setWebsiteError(await functionErrorMessage(e, WEBSITE_READ_ERROR)); return }
+      const draft = (data?.draft || data) as WebsiteDraft
+      setWebsiteDraft(draft)
+      setWebsiteCards(buildWebsiteCardOptions(draft))
+      setWebsiteCard(0)
+      setUseWebsiteImage(!!draft?.website_image_url)
+    } catch {
+      setWebsiteError(WEBSITE_READ_ERROR)
+    } finally {
+      setScanning(false)
+    }
+  }
+
+  // "Continue with draft": fill the form, then carry on from Listing details.
+  function continueWithWebsiteDraft() {
+    if (!websiteDraft) return
+    const f = websiteDraftFields(websiteDraft, websiteCards[websiteCard], LISTING_CATEGORIES.service)
+    setTitle(f.title)
+    setChosenCategory(f.category)
+    setDescription(f.description)
+    if (KIND_PRICING.service.types.includes(f.pricingType)) {
+      setPricingType(f.pricingType)
+      setRate(f.rate)
+      setUnitLabel(f.unitLabel)
+    }
+    setLocationName(f.locationName)
+    setTravelRange(f.travelRange)
+    setCardHeadline(f.cardHeadline)
+    setCardSupportingText(f.cardSupportingText)
+    setCardStyle(f.cardStyle || 'bottom')
+    // Ready for "Send customers to your website" if they turn it on.
+    if (!listingWebsite.trim()) setListingWebsite(normaliseListingWebsite(websiteInput).url || websiteInput.trim())
+    const image = websiteDraft.website_image_url
+    if (useWebsiteImage && image && photos.length < MAX_PHOTOS && !photos.some(p => photoSrc(p) === image)) {
+      setPhotos(ps => [...ps, { website: image }])
+    }
+    setDraftNotes({ missing: f.missing, notes: f.notes })
+    setWebsiteDraft(null)
+    setStart('manual')
   }
 
   // Add-on row handlers
@@ -537,6 +605,15 @@ export function ListingForm({
     for (let i = 0; i < photos.length; i++) {
       const item = photos[i]
       if (typeof item === 'string') { finalUrls.push(item); continue }
+      if ('website' in item) {
+        // The function checks the listing is ours, downloads the image and stores it.
+        const { data, error: copyError } = await supabase.functions.invoke(WEBSITE_DRAFT_FUNCTION, {
+          body: { copy_website_image: true, service_id: serviceId, website_image_url: item.website },
+        })
+        if (copyError || !data?.photo_url) { failed += 1; continue }
+        finalUrls.push(data.photo_url)
+        continue
+      }
       const p = item.file
       // Scaled down first (longest side 1600px) — quicker to upload and to browse.
       const photo = await resizePhoto(p, PHOTO_MAX)
@@ -638,6 +715,68 @@ export function ListingForm({
       </div>
 
       {issue('kind')}
+      {choosingStart && start === 'choose' && <div className="lform-start" role="group" aria-label="How would you like to start?">
+        <p className="lform-start-q">How would you like to start?</p>
+        <button type="button" className="lform-start-option" onClick={() => setStart('manual')}>
+          <Pencil size={20} aria-hidden />
+          <span><strong>Create manually</strong><small>Add your details, photo and card message step by step.</small></span>
+          <ChevronRight size={18} aria-hidden />
+        </button>
+        <button type="button" className="lform-start-option" onClick={() => { setWebsiteError(''); setStart('website') }}>
+          <Globe size={20} aria-hidden />
+          <span><strong>Create from website</strong><small>Enter your public website and review the service details we find.</small></span>
+          <ChevronRight size={18} aria-hidden />
+        </button>
+      </div>}
+      {choosingStart && start === 'website' && <div className="lform-start">
+        <div className="lform-field">
+          <label htmlFor="lf-website-scan">Website address</label>
+          <input id="lf-website-scan" inputMode="url" autoCapitalize="none" autoCorrect="off" spellCheck={false}
+            value={websiteInput} placeholder="example.co.nz" disabled={scanning}
+            onChange={e => { setWebsiteInput(e.target.value); setWebsiteError(''); setWebsiteDraft(null) }}
+            onKeyDown={e => { if (e.key === 'Enter' && !websiteDraft) { e.preventDefault(); void scanWebsite() } }} />
+        </div>
+        <div className="lform-note">
+          <strong>You stay in control</strong>
+          <span>We read public service information only. Contact details and instructions to book outside Rural Connections are not added to the listing.</span>
+        </div>
+        {websiteError && <p className="form-error" role="alert"><strong>Website unavailable.</strong> {websiteError}</p>}
+        {scanning && <p className="muted lform-scanning" role="status"><LoaderCircle className="spin" size={15} /> Reading your website… finding service, pricing and coverage details.</p>}
+        {websiteDraft ? <>
+          <div className="lform-field">
+            <label>Choose your card message</label>
+            <p className="lform-help">We found three ways to present your service. Choose the one that suits you best.</p>
+            <div className="lform-cardchooser">
+              {websiteCards.map((option, index) => (
+                <button type="button" key={option.style} aria-pressed={websiteCard === index}
+                  className={`lform-cardopt${websiteCard === index ? ' active' : ''}`} onClick={() => setWebsiteCard(index)}>
+                  <CardImage photoUrl={websiteDraft.website_image_url || null}
+                    category={websiteDraftCategory(websiteDraft.category, LISTING_CATEGORIES.service)}
+                    headline={option.headline} supporting={option.supporting_text} cardStyle={option.style} />
+                  <span className="lform-cardopt-label">{option.label}</span>
+                </button>
+              ))}
+            </div>
+          </div>
+          {!!websiteDraft.website_image_url && <div className="lform-field">
+            <label className="lform-check"><input type="checkbox" checked={useWebsiteImage} onChange={e => setUseWebsiteImage(e.target.checked)} /> Include the website image</label>
+            <small className="muted">Leave this on only if you own the image or have permission to publish it. We copy it into Rural Connections.</small>
+          </div>}
+          <div className="lform-actions">
+            <button type="button" className="lform-cancel" onClick={() => setWebsiteDraft(null)}>Scan again</button>
+            <button type="button" className="lform-save" onClick={continueWithWebsiteDraft}>Continue with draft</button>
+          </div>
+        </> : <div className="lform-actions">
+          <button type="button" className="lform-cancel" onClick={() => setStart('choose')} disabled={scanning}>Back</button>
+          <button type="button" className="lform-save" onClick={() => void scanWebsite()} disabled={scanning || !websiteInput.trim()}>Scan website</button>
+        </div>}
+      </div>}
+      {!choosingStart && <>
+      {draftNotes && <div className="lform-note" role="status">
+        <strong>Draft created from your website</strong>
+        <span>Check each pre-filled step before publishing.{draftNotes.missing.length ? ' Still to do: ' + draftNotes.missing.join(', ') + '.' : ''}</span>
+        {draftNotes.notes.map(note => <span key={note}>{note}</span>)}
+      </div>}
       {/* Title */}
       <div className="lform-field">
         <label htmlFor="lf-title">Title <span className="req">*</span></label>
@@ -670,6 +809,7 @@ export function ListingForm({
           placeholder="What you’re offering, condition, terms, anything a buyer should know."
         />{issue('desc')}<small className="muted">{description.length} / {POSTING_DESCRIPTION_MAX} characters</small>
       </div>
+      </>}
 
       </div>
       <div className="lform-step" hidden={step !== 1}>
@@ -1260,7 +1400,7 @@ export function ListingForm({
       <div className="lform-actions lform-wizard-actions">
         <button type="button" className="lform-cancel" onClick={() => { if (!unsaved || window.confirm('Leave without saving? This listing hasn’t been published.')) router.push('/listings') }} disabled={busy}>Cancel</button>
         {step > 0 && <button type="button" className="lform-cancel" onClick={() => goToStep(step - 1)} disabled={busy}>Back</button>}
-        {step < 4 ? <button type="button" className="lform-save" onClick={nextStep} disabled={busy}>{step === 3 ? 'Review listing' : 'Next'}</button>
+        {step < 4 ? !choosingStart && <button type="button" className="lform-save" onClick={nextStep} disabled={busy}>{step === 3 ? 'Review listing' : 'Next'}</button>
         : <button type="button" className="lform-save" onClick={onSave} disabled={busy}>
           {busy && <LoaderCircle className="spin" size={15} />}{busy?saveStatus:mode === 'edit' || savedId ? 'Save changes' : 'Publish listing'}
         </button>}
