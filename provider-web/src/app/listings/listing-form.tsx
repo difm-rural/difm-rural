@@ -16,7 +16,7 @@ import {PHOTO_MAX,resizePhoto} from '@/lib/resize-photo'
 import {removeThumbnails,uploadThumbnail} from '@/lib/photo-thumbs'
 import {removedThumbPaths} from '@shared/photos'
 import {usePublishingLocationWarning} from '@/components/publishing-location-warning'
-import {buildWebsiteCardOptions,functionErrorMessage,websiteDraftCategory,websiteDraftFields,WEBSITE_ADDRESS_ERROR,WEBSITE_DRAFT_FUNCTION,WEBSITE_READ_ERROR,type WebsiteCardOption,type WebsiteDraft} from '@shared/websiteDraft'
+import {buildWebsiteCardOptions,functionErrorMessage,websiteDraftCategory,websiteDraftFields,websiteDraftImages,WEBSITE_ADDRESS_ERROR,WEBSITE_DRAFT_FUNCTION,WEBSITE_READ_ERROR,type WebsiteCardOption,type WebsiteDraft} from '@shared/websiteDraft'
 
 import { useState, useEffect, useRef } from 'react'
 import { useRouter } from 'next/navigation'
@@ -299,7 +299,8 @@ export function ListingForm({
   const [websiteDraft, setWebsiteDraft] = useState<WebsiteDraft | null>(null)
   const [websiteCards, setWebsiteCards] = useState<WebsiteCardOption[]>([])
   const [websiteCard, setWebsiteCard] = useState(0)
-  const [useWebsiteImage, setUseWebsiteImage] = useState(false)
+  // Photos found on the website that the provider keeps (all of them to start).
+  const [websiteImages, setWebsiteImages] = useState<string[]>([])
   const [draftNotes, setDraftNotes] = useState<{ missing: string[]; notes: string[] } | null>(null)
   const choosingStart = mode === 'new' && kind === 'service' && start !== 'manual'
 
@@ -378,7 +379,7 @@ export function ListingForm({
       setWebsiteDraft(draft)
       setWebsiteCards(buildWebsiteCardOptions(draft))
       setWebsiteCard(0)
-      setUseWebsiteImage(!!draft?.website_image_url)
+      setWebsiteImages(websiteDraftImages(draft))
     } catch {
       setWebsiteError(WEBSITE_READ_ERROR)
     } finally {
@@ -405,10 +406,10 @@ export function ListingForm({
     setCardStyle(f.cardStyle || 'bottom')
     // Ready for "Send customers to your website" if they turn it on.
     if (!listingWebsite.trim()) setListingWebsite(normaliseListingWebsite(websiteInput).url || websiteInput.trim())
-    const image = websiteDraft.website_image_url
-    if (useWebsiteImage && image && photos.length < MAX_PHOTOS && !photos.some(p => photoSrc(p) === image)) {
-      setPhotos(ps => [...ps, { website: image }])
-    }
+    // Kept website photos go into Photos, in the website's order, up to the limit.
+    const kept = websiteDraftImages(websiteDraft).filter(url => websiteImages.includes(url) && !photos.some(p => photoSrc(p) === url))
+    const room = Math.max(0, MAX_PHOTOS - photos.length)
+    if (kept.length && room) setPhotos(ps => [...ps, ...kept.slice(0, room).map(url => ({ website: url }))])
     setDraftNotes({ missing: f.missing, notes: f.notes })
     setWebsiteDraft(null)
     setStart('manual')
@@ -756,7 +757,7 @@ export function ListingForm({
               {websiteCards.map((option, index) => (
                 <button type="button" key={option.style} aria-pressed={websiteCard === index}
                   className={`lform-cardopt${websiteCard === index ? ' active' : ''}`} onClick={() => setWebsiteCard(index)}>
-                  <CardImage photoUrl={websiteDraft.website_image_url || null}
+                  <CardImage photoUrl={websiteImages[0] || null}
                     category={websiteDraftCategory(websiteDraft.category, LISTING_CATEGORIES.service)}
                     headline={option.headline} supporting={option.supporting_text} cardStyle={option.style} />
                   <span className="lform-cardopt-label">{option.label}</span>
@@ -764,9 +765,23 @@ export function ListingForm({
               ))}
             </div>
           </div>
-          {!!websiteDraft.website_image_url && <div className="lform-field">
-            <label className="lform-check"><input type="checkbox" checked={useWebsiteImage} onChange={e => setUseWebsiteImage(e.target.checked)} /> Include the website image</label>
-            <small className="muted">Leave this on only if you own the image or have permission to publish it. We copy it into Rural Connections.</small>
+          {websiteDraftImages(websiteDraft).length > 0 && <div className="lform-field">
+            <label>Photos from your website</label>
+            <p className="lform-help">Ticked photos go into your listing&apos;s Photos (up to {MAX_PHOTOS}); the first is your card image. Keep only photos you own or have permission to publish. We copy them into Rural Connections.</p>
+            <div className="lform-photos" role="group" aria-label="Photos from your website">
+              {websiteDraftImages(websiteDraft).map((url, index) => {
+                const kept = websiteImages.includes(url)
+                return (
+                  <button type="button" key={url} aria-pressed={kept} aria-label={`Website photo ${index + 1}${kept ? ', included' : ', left out'}`}
+                    className={`lform-photo lform-photo-pick${kept ? ' active' : ''}`}
+                    onClick={() => setWebsiteImages(list => kept ? list.filter(u => u !== url) : websiteDraftImages(websiteDraft).filter(u => u === url || list.includes(u)))}>
+                    {/* eslint-disable-next-line @next/next/no-img-element -- a photo on the provider's own website, before it is copied */}
+                    <img src={url} alt="" />
+                    <span className="lform-photo-tick" aria-hidden>{kept ? '✓' : ''}</span>
+                  </button>
+                )
+              })}
+            </div>
           </div>}
           <div className="lform-actions">
             <button type="button" className="lform-cancel" onClick={() => setWebsiteDraft(null)}>Scan again</button>

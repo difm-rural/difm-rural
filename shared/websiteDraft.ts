@@ -21,6 +21,7 @@ export type WebsiteDraft = Record<string, unknown> & {
   confidence_notes?: unknown
   card_options?: unknown
   website_image_url?: string | null
+  website_image_urls?: unknown
 }
 
 export type WebsiteCardOption = { label: string; headline: string; supporting_text: string; style: 'bold' | 'bottom' | 'clean' }
@@ -49,6 +50,14 @@ export function buildWebsiteCardOptions(draft: WebsiteDraft | null | undefined):
       style,
     }
   })
+}
+
+// The photos found on the website, best first: up to four from
+// website_image_urls, or the single website_image_url older functions send.
+export const MAX_WEBSITE_PHOTOS = 4
+export function websiteDraftImages(draft: WebsiteDraft | null | undefined): string[] {
+  const list = Array.isArray(draft?.website_image_urls) ? draft!.website_image_urls as unknown[] : [draft?.website_image_url]
+  return [...new Set(list.filter((url): url is string => typeof url === 'string' && /^https?:\/\//i.test(url)))].slice(0, MAX_WEBSITE_PHOTOS)
 }
 
 // A category this kind of listing allows; anything else falls back to the

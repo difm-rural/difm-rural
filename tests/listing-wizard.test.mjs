@@ -358,3 +358,26 @@ test('website hand-off comes first on Pricing and replaces the price, payment ti
  assert.equal(row.pricing_type,'quote_required');assert.equal(row.rate,0);assert.deepEqual(row.payment_methods,[])
  assert.deepEqual(row.pricing_variants,[]);assert.deepEqual(row.pricing_add_ons,[]);assert.equal(row.min_charge,null)
 })
+
+test('website photos: up to four go into Photos, minus any the provider unticks',async()=>{
+ const urls=[1,2,3,4,5].map(n=>`https://smithspray.co.nz/${n}.jpg`),invokes=[],stub=saveStub()
+ stub.client.functions={invoke:async(name,{body})=>{invokes.push(body);return body.copy_website_image
+  ?{data:{photo_url:'https://store/'+body.website_image_url.split('/').pop()},error:null}
+  :{data:{draft:{title:'Drone spraying',category:'Spraying & Pest Control',pricing_type:'hourly',price_amount:180,service_area:'Waikato',website_image_url:urls[0],website_image_urls:urls}},error:null}}}
+ const h=harness({},{mode:'new',supabase:stub.client})
+ const label=n=>JSON.stringify(n.props?.children??'')
+ const press=async text=>{const b=h.nodes().find(n=>n.type==='button'&&label(n).includes(text));assert.ok(b,text);await b.props.onClick();await new Promise(r=>setTimeout(r,0));h.render()}
+ h.click('Service');await press('Create from website');h.change('lf-website-scan','smithspray.co.nz');await press('Scan website')
+ const picks=()=>h.nodes().filter(n=>n.type==='button'&&n.props.className?.includes('lform-photo-pick'))
+ assert.equal(picks().length,4,'four of the five found are offered')
+ assert.ok(picks().every(n=>n.props['aria-pressed']===true),'all ticked to start')
+ picks()[1].props.onClick();h.render()
+ assert.equal(picks()[1].props['aria-pressed'],false)
+ await press('Continue with draft')
+ h.click('Next');h.click('Next')
+ assert.equal(h.heading(),'Photos')
+ h.click('Next');h.click('Review listing')
+ await press('Publish listing')
+ assert.deepEqual(invokes.filter(b=>b.copy_website_image).map(b=>b.website_image_url),[urls[0],urls[2],urls[3]])
+ assert.deepEqual(JSON.parse(JSON.stringify(stub.calls.find(c=>c[0]==='update')[1])),{photos:['https://store/1.jpg','https://store/3.jpg','https://store/4.jpg']})
+})

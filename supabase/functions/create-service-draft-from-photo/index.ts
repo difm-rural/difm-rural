@@ -327,16 +327,25 @@ function marketingCopyFromScript(script: string) {
   return [...new Set(copy)].slice(0, 80)
 }
 
-async function websiteEnhancementsFromHtml(html: string, pageUrl: URL) {
-  const directCandidates = websiteImageCandidates(html, pageUrl)
-  let imageUrl: string | null = null
-  for (const candidate of [...new Set(directCandidates)]) {
-    const valid = await validWebsiteImage(candidate, pageUrl).catch(() => null)
-    if (valid) {
-      imageUrl = valid
-      break
+// Up to four listing photos from the website: the page's declared images first,
+// skipping logos, icons and the like. Checked a few at a time so a slow site
+// can't hold the draft up for long.
+const MAX_WEBSITE_IMAGES = 4
+const NOT_A_PHOTO = /(logo|icon|favicon|avatar|portrait|sprite|badge|emoji|placeholder|spacer|pixel)/i
+
+async function collectWebsiteImages(candidates: string[], pageUrl: URL, found: string[]) {
+  const queue = [...new Set(candidates)].filter(candidate => !NOT_A_PHOTO.test(candidate) && !/\.svg(?:$|\?)/i.test(candidate))
+  for (let i = 0; i < queue.length && i < 16 && found.length < MAX_WEBSITE_IMAGES; i += 4) {
+    const checked = await Promise.all(queue.slice(i, i + 4).map(candidate => validWebsiteImage(candidate, pageUrl).catch(() => null)))
+    for (const valid of checked) {
+      if (valid && !found.includes(valid) && found.length < MAX_WEBSITE_IMAGES) found.push(valid)
     }
   }
+}
+
+async function websiteEnhancementsFromHtml(html: string, pageUrl: URL) {
+  const imageUrls: string[] = []
+  await collectWebsiteImages(websiteImageCandidates(html, pageUrl), pageUrl, imageUrls)
 
   // JavaScript-rendered sites often keep their hero image in the main module
   // rather than the initial HTML. Inspect same-site modules only, and favour
@@ -360,24 +369,19 @@ async function websiteEnhancementsFromHtml(html: string, pageUrl: URL) {
       if (!response.ok) continue
       const script = await readLimitedText(response, 500_000)
       marketingCopy.push(...marketingCopyFromScript(script))
-      if (imageUrl) continue
+      if (imageUrls.length >= MAX_WEBSITE_IMAGES) continue
       const assets = [...script.matchAll(/["']([^"']+\.(?:jpe?g|png|webp))["']/gi)]
         .map(match => match[1])
-        .filter(path => !/(logo|icon|avatar|portrait)/i.test(path))
         .sort((a, b) => Number(/(hero|banner|cover|service)/i.test(b)) - Number(/(hero|banner|cover|service)/i.test(a)))
-      for (const asset of [...new Set(assets)].slice(0, 10)) {
-        const candidate = new URL(asset, scriptUrl).toString()
-        const valid = await validWebsiteImage(candidate, pageUrl).catch(() => null)
-        if (valid) {
-          imageUrl = valid
-          break
-        }
-      }
+      const candidates = [...new Set(assets)].slice(0, 10).flatMap(asset => {
+        try { return [new URL(asset, scriptUrl).toString()] } catch { return [] }
+      })
+      await collectWebsiteImages(candidates, pageUrl, imageUrls)
     } catch {
       // A missing bundle image should not prevent the service draft itself.
     }
   }
-  return { imageUrl, marketingText: [...new Set(marketingCopy)].join('\n').slice(0, 12_000) }
+  return { imageUrls, marketingText: [...new Set(marketingCopy)].join('\n').slice(0, 12_000) }
 }
 
 async function readPublicWebsite(value: unknown) {
@@ -408,7 +412,7 @@ async function readPublicWebsite(value: unknown) {
       text: [text, enhancements.marketingText && `Marketing copy rendered by the website:\n${enhancements.marketingText}`]
         .filter(Boolean)
         .join('\n'),
-      imageUrl: enhancements.imageUrl,
+      imageUrls: enhancements.imageUrls,
     }
   }
   throw new Error('The website redirected too many times.')
@@ -578,7 +582,9 @@ ${website.text}`
           ...draft,
           website_url: website.url,
           website_scanned: true,
-          website_image_url: website.imageUrl,
+          // First image kept on its own for app builds that only know one.
+          website_image_url: website.imageUrls[0] || null,
+          website_image_urls: website.imageUrls,
         },
       })
     }

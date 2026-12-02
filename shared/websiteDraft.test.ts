@@ -43,3 +43,11 @@ test('websiteDraftFields: form values from the draft and the chosen card', () =>
   // A quote has no rate.
   assert.equal(websiteDraftFields({ pricing_type: 'unknown', price_amount: 90 }).rate, '')
 })
+
+test('websiteDraftImages: up to four, in order, falling back to the single image', async () => {
+  const { websiteDraftImages } = await import('./websiteDraft')
+  const urls = [1, 2, 3, 4, 5].map(n => `https://site.nz/${n}.jpg`)
+  assert.deepEqual(websiteDraftImages({ website_image_urls: [urls[0], urls[0], 'javascript:x', ...urls.slice(1)] }), urls.slice(0, 4))
+  assert.deepEqual(websiteDraftImages({ website_image_url: urls[2] }), [urls[2]])
+  assert.deepEqual(websiteDraftImages({}), [])
+})

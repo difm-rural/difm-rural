@@ -9,7 +9,7 @@ import {availabilityDraft, AVAILABILITY_OPT_IN_HELP, DISABLE_PAUSED_AVAILABILITY
 import {ListingAvailabilityFields} from '../components/ManageListingAvailability'
 import {cleanPaymentMethods,normaliseListingWebsite,PAYMENT_METHOD_OPTIONS,WEBSITE_ERROR,WEBSITE_STILL_MESSAGE} from '../../shared/listingWebsite'
 // Card messages from a website draft: one copy shared with provider-web.
-import {buildWebsiteCardOptions} from '../../shared/websiteDraft'
+import {buildWebsiteCardOptions, websiteDraftImages} from '../../shared/websiteDraft'
 import {websitePriceLabel, WEBSITE_LISTING_PRICING} from '../../shared/listingWebsite'
 import {confirmPublishingLocation} from '../lib/publishingLocation'
 import React, { useEffect, useRef, useState } from 'react'
@@ -185,8 +185,10 @@ export default function CreateServiceScreen({ navigation, route }) {
   const [websiteInput, setWebsiteInput] = useState('')
   const [websiteError, setWebsiteError] = useState('')
   const [websiteDraftPreview, setWebsiteDraftPreview] = useState(null)
-  const [useWebsiteImage, setUseWebsiteImage] = useState(false)
-  const [websiteImageError, setWebsiteImageError] = useState(false)
+  // Photos found on the website: the ones the provider keeps (all to start),
+  // and any that failed to load.
+  const [websiteImages, setWebsiteImages] = useState([])
+  const [brokenWebsiteImages, setBrokenWebsiteImages] = useState([])
   const [websiteCardOptions, setWebsiteCardOptions] = useState([])
   const [selectedWebsiteCard, setSelectedWebsiteCard] = useState(0)
   const [draftSource, setDraftSource] = useState(isEditing ? 'manual' : null)
@@ -346,8 +348,8 @@ export default function CreateServiceScreen({ navigation, route }) {
     setWebsiteInput('')
     setWebsiteError('')
     setWebsiteDraftPreview(null)
-    setUseWebsiteImage(false)
-    setWebsiteImageError(false)
+    setWebsiteImages([])
+    setBrokenWebsiteImages([])
     setWebsiteCardOptions([])
     setSelectedWebsiteCard(0)
     setDraftSource(null)
@@ -495,8 +497,8 @@ export default function CreateServiceScreen({ navigation, route }) {
     setCreatingDraft(true)
     setWebsiteError('')
     setWebsiteDraftPreview(null)
-    setUseWebsiteImage(false)
-    setWebsiteImageError(false)
+    setWebsiteImages([])
+    setBrokenWebsiteImages([])
     const { data, error } = await supabase.functions.invoke(AI_FUNCTION_NAME, {
       body: {
         website_url: websiteUrl,
@@ -515,21 +517,30 @@ export default function CreateServiceScreen({ navigation, route }) {
     setWebsiteDraftPreview(draft)
     setWebsiteCardOptions(buildWebsiteCardOptions(draft))
     setSelectedWebsiteCard(0)
-    setUseWebsiteImage(!!draft?.website_image_url)
+    setWebsiteImages(websiteDraftImages(draft))
+  }
+
+  // Keep the website's order when a photo is ticked again.
+  function toggleWebsiteImage(url) {
+    setWebsiteImages(list => list.includes(url)
+      ? list.filter(u => u !== url)
+      : websiteDraftImages(websiteDraftPreview).filter(u => u === url || list.includes(u)))
+  }
+  function dropBrokenWebsiteImage(url) {
+    setBrokenWebsiteImages(list => list.includes(url) ? list : [...list, url])
+    setWebsiteImages(list => list.filter(u => u !== url))
   }
 
   function continueWebsiteDraft() {
     if (!websiteDraftPreview) return
     const selectedOption = websiteCardOptions[selectedWebsiteCard]
-    if (useWebsiteImage && websiteDraftPreview.website_image_url) {
-      setPhotos(prev => prev.length >= 4 || prev.some(photo => getPhotoUri(photo) === websiteDraftPreview.website_image_url)
-        ? prev
-        : [...prev, {
-          uri: websiteDraftPreview.website_image_url,
-          mimeType: null,
-          fileName: `website-service-${Date.now()}.jpg`,
-          fromWebsite: true,
-        }])
+    // Kept website photos go into Photos, in the website's order, up to 4.
+    const kept = websiteDraftImages(websiteDraftPreview).filter(url => websiteImages.includes(url))
+    if (kept.length) {
+      setPhotos(prev => [...prev, ...kept
+        .filter(url => !prev.some(photo => getPhotoUri(photo) === url))
+        .slice(0, Math.max(0, 4 - prev.length))
+        .map((url, i) => ({ uri: url, mimeType: null, fileName: `website-service-${Date.now()}-${i}.jpg`, fromWebsite: true }))])
     }
     applyAiDraft({
       ...websiteDraftPreview,
@@ -655,8 +666,8 @@ export default function CreateServiceScreen({ navigation, route }) {
               style={styles.headerActionBtn}
               onPress={() => {
                 setWebsiteDraftPreview(null)
-                setUseWebsiteImage(false)
-                setWebsiteImageError(false)
+                setWebsiteImages([])
+                setBrokenWebsiteImages([])
                 setCreationMode('choose')
               }}
               hitSlop={{ top: 10, bottom: 10, left: 10, right: 10 }}
@@ -689,8 +700,8 @@ export default function CreateServiceScreen({ navigation, route }) {
               setWebsiteInput(value)
               setWebsiteError('')
               setWebsiteDraftPreview(null)
-              setUseWebsiteImage(false)
-              setWebsiteImageError(false)
+              setWebsiteImages([])
+              setBrokenWebsiteImages([])
             }}
             autoCapitalize="none"
             autoCorrect={false}
@@ -727,15 +738,12 @@ export default function CreateServiceScreen({ navigation, route }) {
                       accessibilityState={{ selected }}
                       accessibilityLabel={`${option.label}: ${option.headline}`}>
                       <View style={styles.creativeImageWrap}>
-                        {!!websiteDraftPreview.website_image_url && !websiteImageError ? (
+                        {!!websiteImages[0] ? (
                           <Image
-                            source={{ uri: websiteDraftPreview.website_image_url }}
+                            source={{ uri: websiteImages[0] }}
                             style={styles.creativeImage}
                             resizeMode="cover"
-                            onError={() => {
-                              setWebsiteImageError(true)
-                              setUseWebsiteImage(false)
-                            }}
+                            onError={() => dropBrokenWebsiteImage(websiteImages[0])}
                           />
                         ) : (
                           <View style={[styles.creativeImage, styles.creativeFallback]} />
@@ -761,24 +769,32 @@ export default function CreateServiceScreen({ navigation, route }) {
                 })}
               </ScrollView>
 
-              {websiteImageError ? (
-                <View style={[styles.warningBox, styles.websiteImageOption]}>
-                  <Text style={styles.warningTitle}>Image unavailable</Text>
-                  <Text style={styles.warningText}>The website image could not be loaded. You can continue without it and add a photo later.</Text>
+              {websiteDraftImages(websiteDraftPreview).some(url => !brokenWebsiteImages.includes(url)) && (
+                <View style={styles.websiteImageOption}>
+                  <Text style={styles.websiteImageTitle}>Photos from your website</Text>
+                  <Text style={styles.websiteChoiceIntro}>Ticked photos go into your listing's Photos (up to 4); the first is your card image. Keep only photos you own or have permission to publish. We will copy them into Rural Connections.</Text>
+                  <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.websitePhotoRow}>
+                    {websiteDraftImages(websiteDraftPreview).filter(url => !brokenWebsiteImages.includes(url)).map((url, index) => {
+                      const kept = websiteImages.includes(url)
+                      return (
+                        <TouchableOpacity
+                          key={url}
+                          style={[styles.websitePhoto, kept && styles.websitePhotoKept]}
+                          onPress={() => toggleWebsiteImage(url)}
+                          accessibilityRole="checkbox"
+                          accessibilityState={{ checked: kept }}
+                          accessibilityLabel={`Website photo ${index + 1}`}>
+                          <Image source={{ uri: url }} style={[styles.websitePhotoImage, !kept && styles.websitePhotoLeftOut]} resizeMode="cover"
+                            onError={() => dropBrokenWebsiteImage(url)} />
+                          <View style={[styles.websitePhotoTick, kept && styles.websitePhotoTickOn]}>
+                            {kept && <Icon name="checkmark" size={14} color={colors.white} />}
+                          </View>
+                        </TouchableOpacity>
+                      )
+                    })}
+                  </ScrollView>
                 </View>
-              ) : !!websiteDraftPreview.website_image_url ? (
-                <TouchableOpacity
-                  style={[styles.sourcePhotoOption, styles.websiteImageOption]}
-                  onPress={() => setUseWebsiteImage(value => !value)}
-                  accessibilityRole="checkbox"
-                  accessibilityState={{ checked: useWebsiteImage }}>
-                  <Icon name={useWebsiteImage ? 'checkbox' : 'square-outline'} size={22} color={colors.primary} />
-                  <View style={{ flex: 1 }}>
-                    <Text style={styles.sourcePhotoOptionTitle}>Include the website image</Text>
-                    <Text style={styles.sourcePhotoOptionBody}>Included with your selected card. Leave this on only if you own the image or have permission to publish it. We will copy it into Rural Connections.</Text>
-                  </View>
-                </TouchableOpacity>
-              ) : null}
+              )}
               <Button
                 title="Continue with draft"
                 onPress={continueWebsiteDraft}
@@ -2431,6 +2447,13 @@ const styles = StyleSheet.create({
     backgroundColor: colors.background,
   },
   websiteImageOption: { marginBottom: 0 },
+  websitePhotoRow: { gap: 10, paddingVertical: 10 },
+  websitePhoto: { width: 96, height: 72, borderRadius: 10, overflow: 'hidden', borderWidth: 2, borderColor: colors.border, backgroundColor: colors.background },
+  websitePhotoKept: { borderColor: colors.primary },
+  websitePhotoImage: { width: '100%', height: '100%' },
+  websitePhotoLeftOut: { opacity: 0.45 },
+  websitePhotoTick: { position: 'absolute', top: 4, right: 4, width: 22, height: 22, borderRadius: 11, alignItems: 'center', justifyContent: 'center', backgroundColor: colors.white, borderWidth: 1, borderColor: colors.border },
+  websitePhotoTickOn: { backgroundColor: colors.primary, borderColor: colors.primary },
   websiteChoiceIntro: { fontSize: 13, lineHeight: 19, color: colors.textSecondary },
   websiteOptionRow: { gap: 12, paddingVertical: 2 },
   creativeOption: {

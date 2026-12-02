@@ -575,6 +575,10 @@ a.row:hover { background: var(--sage); }
 .lform-photo-remove:hover { background: #c81920; }
 .lform-photo-add { display: inline-flex; align-items: center; gap: 8px; padding: 10px 16px; border: 1px dashed var(--line); border-radius: 9px; background: white; font-size: 13px; font-weight: 700; color: var(--forest-deep); cursor: pointer; }
 .lform-photo-add:hover { background: var(--sage); border-style: solid; }
+.lform-photo-pick { padding: 0; cursor: pointer; opacity: .55; }
+.lform-photo-pick.active { opacity: 1; border: 2px solid var(--forest); }
+.lform-photo-tick { position: absolute; top: 4px; right: 4px; width: 22px; height: 22px; display: grid; place-items: center; border-radius: 50%; background: white; border: 1px solid var(--line); color: var(--forest); font-size: 13px; font-weight: 800; }
+.lform-photo-pick.active .lform-photo-tick { background: var(--forest); border-color: var(--forest); color: white; }
 
 .manage-availability { display: grid; gap: 6px; margin-bottom: 8px; }
 .manage-availability > p { margin: 0; }

@@ -30,3 +30,12 @@ test('every price line uses the website label', () => {
   assert.match(read('public-web/src/components/guest-card.tsx'), /row\.website_url\?websitePriceLabel\(row\.website_url\)/)
   assert.match(read('public-web/src/components/public-listing-detail.tsx'), /s\.min_charge,site\.url\)/)
 })
+
+test('website scan returns up to four photos (and the first on its own for older app builds)', () => {
+  const fn = read('supabase/functions/create-service-draft-from-photo/index.ts')
+  assert.match(fn, /const MAX_WEBSITE_IMAGES = 4/)
+  assert.match(fn, /website_image_url: website\.imageUrls\[0\] \|\| null,\s*website_image_urls: website\.imageUrls,/)
+  const app = read('src/screens/CreateServiceScreen.js')
+  assert.match(app, /const kept = websiteDraftImages\(websiteDraftPreview\)\.filter\(url => websiteImages\.includes\(url\)\)/)
+  assert.doesNotMatch(app, /Include the website image/)
+})
