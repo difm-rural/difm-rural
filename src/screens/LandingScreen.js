@@ -4,7 +4,6 @@ import DevelopmentBadge from '../components/DevelopmentBadge'
 import { resolvePublicJobLocations } from '../lib/jobDiscovery'
 import React, { useEffect, useRef, useState } from 'react'
 import {
-  Alert,
   RefreshControl,
   ScrollView,
   StyleSheet,
@@ -26,6 +25,7 @@ import JobCard from '../components/JobCard'
 import ServiceListCard from '../components/ServiceListCard'
 import Button from '../components/Button'
 import { KindTag } from '../components/SideHeader'
+import SignInPrompt from '../components/SignInPrompt'
 
 // Browse cards (layout A), first 3 of each, then "See all →" (docs/UI_PATTERNS.md).
 const PREVIEW_COUNT = 3
@@ -51,7 +51,7 @@ export default function LandingScreen({ navigation }) {
   const [services, setServices] = useState([])
   const [loading, setLoading] = useState(true)
   const [refreshing, setRefreshing] = useState(false)
-  const [mode, setMode] = useState('home')
+  const [signIn, setSignIn] = useState(null)
   const [search, setSearch] = useState('')
   const [loadErrors, setLoadErrors] = useState({ jobs: false, listings: false })
   const loadingRef = useRef(false)
@@ -124,10 +124,8 @@ export default function LandingScreen({ navigation }) {
     load()
   }
 
-  function requireSignIn(action, id) {
-    Alert.alert('Sign in or join', 'Sign in to continue. Nothing will be submitted automatically.', [
-      {text:'Cancel',style:'cancel'}, {text:'Continue',onPress:async()=>{try{await saveGuestIntent(AsyncStorage,action,id);navigation.navigate('Login')}catch{Alert.alert('Could not continue','Please try again.')}}},
-    ])
+  function requireSignIn() {
+    setSignIn({ title: 'Sign in to post a job', message: 'Create a free account or sign in. Nothing is posted until you review and send it.', save: () => saveGuestIntent(AsyncStorage, 'post-job') })
   }
 
 
@@ -144,7 +142,8 @@ export default function LandingScreen({ navigation }) {
   const jobResult = filterNearby(searchedJobs, nearby)
   const listingResult = filterNearby(searchedServices, nearby)
   const filteredJobs = jobResult.items, filteredServices = listingResult.items
-  const showJobs = mode !== 'services'
+  // Guest Home always shows both sides; Jobs and Listings have their own screens now.
+  const showJobs = true
   const isEmpty = (showJobs ? filteredJobs.length === 0 : true) && filteredServices.length === 0
   const hasError = loadErrors.listings || (showJobs && loadErrors.jobs)
   const failedContent = loadErrors.listings && showJobs && loadErrors.jobs ? 'jobs and listings'
@@ -205,7 +204,7 @@ export default function LandingScreen({ navigation }) {
           body={jobResult.active ? 'Try a wider distance or browse All New Zealand.' : search.trim() ? `Nothing matches “${search.trim()}”. Try another word or clear your search.`
             : 'Be the first in your area — check back soon, or post a job to get started.'}
           actionLabel={jobResult.active ? 'All New Zealand' : search.trim() ? 'Clear search' : 'Post a job'}
-          onAction={jobResult.active ? () => nearby.setRadius(null) : search.trim() ? () => setSearch('') : () => requireSignIn('post-job')}
+          onAction={jobResult.active ? () => nearby.setRadius(null) : search.trim() ? () => setSearch('') : requireSignIn}
         />
       ) : (
         <>
@@ -229,28 +228,30 @@ export default function LandingScreen({ navigation }) {
       </ScrollView>
 
       <View style={[styles.tabBar, { paddingBottom: insets.bottom || 10 }]}>
+        {/* Same tabs, icons and side colours as signed in (minus Activity). */}
         <TouchableOpacity
           style={styles.tab}
-          onPress={() => setMode('home')}
           accessibilityRole="button"
-          accessibilityState={{ selected: mode === 'home' }}>
-          <Icon name="home-outline" size={22} color={mode === 'home' ? colors.primary : colors.textMuted} />
-          <Text style={[styles.tabLabel, mode === 'home' && styles.tabActive]}>Home</Text>
+          accessibilityLabel="Home"
+          accessibilityState={{ selected: true }}>
+          <Icon name="home" size={22} color={colors.primary} />
+          <Text style={[styles.tabLabel, styles.tabActive]}>Home</Text>
         </TouchableOpacity>
         <TouchableOpacity
           style={styles.tab}
-          onPress={() => setMode('services')}
+          onPress={() => navigation.navigate('GuestJobFeed')}
           accessibilityRole="button"
-          accessibilityState={{ selected: mode === 'services' }}>
-          <Icon name="construct-outline" size={22} color={mode === 'services' ? colors.primary : colors.textMuted} />
-          <Text style={[styles.tabLabel, mode === 'services' && styles.tabActive]}>Listings</Text>
+          accessibilityLabel="Jobs">
+          <Icon name="hammer-outline" size={22} color={colors.jobIcon} />
+          <Text style={styles.tabLabel}>Jobs</Text>
         </TouchableOpacity>
         <TouchableOpacity
           style={styles.tab}
-          onPress={() => requireSignIn('post-job')}
-          accessibilityRole="button">
-          <Icon name="add-circle-outline" size={22} color={colors.textMuted} />
-          <Text style={styles.tabLabel}>Post</Text>
+          onPress={() => navigation.navigate('ServicesList')}
+          accessibilityRole="button"
+          accessibilityLabel="Listings">
+          <Icon name="construct-outline" size={22} color={colors.listingIcon} />
+          <Text style={styles.tabLabel}>Listings</Text>
         </TouchableOpacity>
         <TouchableOpacity
           style={styles.tab}
@@ -260,6 +261,7 @@ export default function LandingScreen({ navigation }) {
           <Text style={styles.tabLabel}>Account</Text>
         </TouchableOpacity>
       </View>
+      <SignInPrompt prompt={signIn} navigation={navigation} onClose={() => setSignIn(null)} />
     </View>
   )
 }

@@ -23,6 +23,8 @@ export const colors = {
   success:        '#2d6a4f',
   successLight:   '#e8f5e9',
   amber:          '#FFD700',
+  // Dimmed backdrop behind bottom sheets.
+  overlay:        'rgba(0,0,0,0.45)',
 
   // Marketplace side colours. Amber = jobs (work someone wants done),
   // blue = listings (what locals are offering). Green stays for buttons and

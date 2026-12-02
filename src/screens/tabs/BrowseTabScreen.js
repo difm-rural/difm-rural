@@ -3,7 +3,6 @@ import AsyncStorage from '@react-native-async-storage/async-storage'
 import React, { useCallback, useRef, useState } from 'react'
 import {
   Keyboard,
-  Alert,
   RefreshControl,
   ScrollView,
   StyleSheet,
@@ -28,6 +27,7 @@ import {HELP_FILTERS,matchesHelpFilter,matchesListingSearch} from '../../../shar
 import { availabilityDisplay } from '../../lib/providerAvailability'
 import {LEAD_TIME_SORT,matchesAvailabilityFilter,sortByLeadTime} from '../../../shared/availabilityDiscovery'
 import ListingFiltersSheet from '../../components/ListingFiltersSheet'
+import SignInPrompt from '../../components/SignInPrompt'
 
 function FilterChip({ label, selected, onPress, accessibilityLabel }) {
   return <TouchableOpacity onPress={onPress} accessibilityRole="button" accessibilityLabel={accessibilityLabel} accessibilityState={{selected:!!selected}} style={[styles.chip,selected&&styles.chipSelected]}><Text style={[styles.chipText,selected&&styles.chipTextSelected]}>{label}</Text></TouchableOpacity>
@@ -56,13 +56,7 @@ function ServiceSection({ title, count, items, onPressItem }) {
 
 export default function BrowseTabScreen({ navigation, route }) {
   function requirePostSignIn() {
-    Alert.alert('Sign in to post a job', 'Sign in or join to continue. Nothing is posted automatically.', [
-      {text:'Cancel',style:'cancel'},
-      {text:'Continue',onPress:async()=>{
-        try { await saveGuestIntent(AsyncStorage,'post-job'); navigation.navigate('Login') }
-        catch { Alert.alert('Could not continue','Please try again.') }
-      }},
-    ])
+    setSignIn({ title: 'Sign in to post a job', message: 'Create a free account or sign in. Nothing is posted until you review and send it.', save: () => saveGuestIntent(AsyncStorage, 'post-job') })
   }
   const insets = useSafeAreaInsets()
   const [currentUserId, setCurrentUserId] = useState(null)
@@ -77,6 +71,7 @@ export default function BrowseTabScreen({ navigation, route }) {
   const [availabilityFilter, setAvailabilityFilter] = useState('')
   const [sort, setSort] = useState('default')
   const [filtersOpen, setFiltersOpen] = useState(false)
+  const [signIn, setSignIn] = useState(null) // the shared sign-in prompt (guests)
   const loadingRef = useRef(false)
   // Tapping the active Services tab scrolls back up to the search.
   const scrollRef = useRef(null)
@@ -292,6 +287,7 @@ export default function BrowseTabScreen({ navigation, route }) {
         onApply={applyFilters}
         onClose={() => setFiltersOpen(false)}
       />
+      <SignInPrompt prompt={signIn} navigation={navigation} onClose={() => setSignIn(null)} />
     </View>
   )
 }

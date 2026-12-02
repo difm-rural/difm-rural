@@ -17,6 +17,11 @@ import { filterNearby } from '../lib/nearbyBrowsing'
 import { supabase } from '../lib/supabase'
 import { colors } from '../theme/tokens'
 import Icon from '../components/Icon'
+import SideHeader from '../components/SideHeader'
+import SignInPrompt from '../components/SignInPrompt'
+import Button from '../components/Button'
+import AsyncStorage from '@react-native-async-storage/async-storage'
+import { saveGuestIntent } from '../lib/guestIntent'
 import EmptyState from '../components/EmptyState'
 import { SkeletonList } from '../components/SkeletonCard'
 import JobCard from '../components/JobCard'
@@ -49,6 +54,7 @@ export default function GuestJobFeedScreen({ navigation }) {
   const [loadError, setLoadError] = useState(false)
   const [filter, setFilter] = useState('All')
   const [search, setSearch] = useState('')
+  const [signIn, setSignIn] = useState(null)
   const loadingRef = useRef(false)
 
   useEffect(() => { init() }, [])
@@ -111,54 +117,63 @@ export default function GuestJobFeedScreen({ navigation }) {
   return (
     <View style={styles.screen}>
 
-      {/* Green header */}
-      <View style={[styles.header, { paddingTop: insets.top + 12 }]}>
-        <TouchableOpacity
-          style={styles.backBtn}
-          onPress={() => navigation.goBack()}
-          hitSlop={{ top: 10, bottom: 10, left: 10, right: 10 }}
-          accessibilityRole="button"
-          accessibilityLabel="Go back">
-          <Text style={styles.backBtnText}><Icon name="chevron-back" size={14} color={colors.primary} /> Back</Text>
-        </TouchableOpacity>
-        <Text style={styles.brandLabel}>RURAL CONNECTIONS</Text>
-        <Text style={styles.title}>Available jobs</Text>
-        <TextInput
-          style={styles.searchInput}
-          placeholder="Search fencing, water, tractor..."
-          placeholderTextColor="rgba(255,255,255,0.6)"
-          value={search}
-          onChangeText={setSearch}
-          onSubmitEditing={Keyboard.dismiss}
-          returnKeyType="done"
-          blurOnSubmit
-          accessibilityLabel="Search jobs"
-        />
-      </View>
-
-      {/* Filter chips */}
-      <ScrollView
-        horizontal
-        showsHorizontalScrollIndicator={false}
-        style={styles.filterBar}
-        contentContainerStyle={styles.filterContent}>
-        {FILTERS.map(f => (
-          <TouchableOpacity
-            key={f.id}
-            style={[styles.chip, filter === f.id && styles.chipActive]}
-            onPress={() => setFilter(f.id)}
-            accessibilityRole="button"
-            accessibilityState={{ selected: filter === f.id }}>
-            <Text style={[styles.chipText, filter === f.id && styles.chipTextActive]}>
-              {f.label}
-            </Text>
-          </TouchableOpacity>
-        ))}
-      </ScrollView>
+      {/* Only the JOBS · WANTED strip stays fixed; title, search and chips scroll
+          (docs/UI_PATTERNS.md), like the signed-in Jobs tab. */}
+      <SideHeader kind="job" label="JOBS · WANTED" topInset={insets.top} />
 
       <ScrollView alwaysBounceVertical keyboardShouldPersistTaps="handled" showsVerticalScrollIndicator={false}
         contentContainerStyle={{ flexGrow: 1, paddingBottom: insets.bottom + 32 }}
         refreshControl={<RefreshControl refreshing={refreshing} onRefresh={onRefresh} tintColor={colors.primary} />}>
+        <View style={styles.header}>
+          <TouchableOpacity
+            style={styles.backBtn}
+            onPress={() => navigation.goBack()}
+            hitSlop={{ top: 10, bottom: 10, left: 10, right: 10 }}
+            accessibilityRole="button"
+            accessibilityLabel="Go back">
+            <Text style={styles.backBtnText}><Icon name="chevron-back" size={14} color={colors.primary} /> Back</Text>
+          </TouchableOpacity>
+          <Text style={styles.title} accessibilityRole="header">Jobs</Text>
+          <Text style={styles.subtitle}>The community job board</Text>
+          <View style={styles.searchWrap}>
+            <Icon name="search-outline" size={18} color={colors.textMuted} />
+            <TextInput
+              style={styles.searchInput}
+              placeholder="Search fencing, water, tractor..."
+              placeholderTextColor={colors.textMuted}
+              value={search}
+              onChangeText={setSearch}
+              onSubmitEditing={Keyboard.dismiss}
+              returnKeyType="done"
+              blurOnSubmit
+              accessibilityLabel="Search jobs"
+            />
+          </View>
+          {/* Posting needs an account: the shared sign-in prompt, back here after. */}
+          <Button title="Post a job" icon="add" style={styles.postBtn} accessibilityLabel="Post a job"
+            onPress={() => setSignIn({ title: 'Sign in to post a job', message: 'Create a free account or sign in. Nothing is posted until you review and send it.', save: () => saveGuestIntent(AsyncStorage, 'post-job') })} />
+        </View>
+
+        {/* Filter chips (horizontal scrolling is fine for chips) */}
+        <ScrollView
+          horizontal
+          showsHorizontalScrollIndicator={false}
+          keyboardShouldPersistTaps="handled"
+          style={styles.filterBar}
+          contentContainerStyle={styles.filterContent}>
+          {FILTERS.map(f => (
+            <TouchableOpacity
+              key={f.id}
+              style={[styles.chip, filter === f.id && styles.chipActive]}
+              onPress={() => setFilter(f.id)}
+              accessibilityRole="button"
+              accessibilityState={{ selected: filter === f.id }}>
+              <Text style={[styles.chipText, filter === f.id && styles.chipTextActive]}>
+                {f.label}
+              </Text>
+            </TouchableOpacity>
+          ))}
+        </ScrollView>
         <NearbyControls nearby={nearby} unlocated={result.unlocated} />
         {loading ? <SkeletonList count={3} style={{ paddingHorizontal: 16, paddingTop: 16 }} />
           : loadError ? <EmptyState icon="cloud-offline-outline" title="Couldn't load jobs" body="Check your connection and try again." actionLabel="Retry" onAction={onRefresh} />
@@ -168,6 +183,7 @@ export default function GuestJobFeedScreen({ navigation }) {
           : <BrowseSection title={result.active ? 'Near you' : 'Open jobs'} items={result.items}
               onPressItem={item => navigation.navigate('GuestJobDetail', { job: item })} />}
       </ScrollView>
+      <SignInPrompt prompt={signIn} navigation={navigation} onClose={() => setSignIn(null)} />
     </View>
   )
 }
@@ -175,39 +191,24 @@ export default function GuestJobFeedScreen({ navigation }) {
 const styles = StyleSheet.create({
   screen: { flex: 1, backgroundColor: colors.background },
 
-  header: {
-    backgroundColor: colors.primary,
-    paddingHorizontal: 20,
-    paddingBottom: 18,
-  },
-  backBtn: { marginBottom: 10, alignSelf: 'flex-start', minHeight: 32, justifyContent: 'center' },
-  backBtnText: { color: 'rgba(255,255,255,0.85)', fontSize: 15, fontWeight: '600' },
-  brandLabel: {
-    fontSize: 10,
-    fontWeight: '600',
-    color: '#95d5b2',
-    letterSpacing: 3,
-    textTransform: 'uppercase',
-    marginBottom: 4,
-  },
-  title: {
-    fontSize: 26,
-    fontWeight: '700',
-    color: colors.white,
-    marginBottom: 14,
-    lineHeight: 30,
-  },
-  searchInput: {
-    backgroundColor: 'rgba(255,255,255,0.15)',
-    borderRadius: 24,
-    paddingHorizontal: 18,
-    paddingVertical: 11,
-    fontSize: 14,
-    color: colors.white,
-    minHeight: 46,
+  // Same look as the signed-in Jobs tab header (light, not the old green banner).
+  header: { backgroundColor: colors.background, paddingHorizontal: 20, paddingTop: 4, paddingBottom: 4 },
+  backBtn: { marginBottom: 6, alignSelf: 'flex-start', minHeight: 44, justifyContent: 'center' },
+  backBtnText: { color: colors.primary, fontSize: 15, fontWeight: '600' },
+  title: { color: colors.textPrimary, fontSize: 28, fontWeight: '700' },
+  subtitle: { color: colors.textSecondary, fontSize: 14, marginTop: 2, marginBottom: 9 },
+  searchWrap: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 8,
+    backgroundColor: colors.white,
+    borderRadius: 12,
     borderWidth: 1,
-    borderColor: 'rgba(255,255,255,0.25)',
+    borderColor: colors.border,
+    paddingHorizontal: 12,
   },
+  searchInput: { flex: 1, paddingVertical: 10, fontSize: 15, color: colors.textPrimary, minHeight: 44 },
+  postBtn: { marginTop: 12 },
 
   filterBar: { flexGrow: 0, backgroundColor: colors.background },
   filterContent: { paddingHorizontal: 14, paddingVertical: 12, gap: 8 },

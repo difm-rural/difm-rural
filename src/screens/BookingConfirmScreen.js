@@ -1,6 +1,7 @@
 import ExpectedDurationControl from '../components/ExpectedDurationControl'
 import {durationPolicy,durationFields,durationEstimate,durationLabel,validateGrazingQuantity,mobilePricingSnapshot,DURATION_AGREEMENT} from '../../shared/bookingDuration'
 import {saveGuestIntent} from '../lib/guestIntent'
+import SignInPrompt from '../components/SignInPrompt'
 import {listingAvailability, LISTING_AVAILABILITY_COLUMNS, ESTIMATED_TIMING_NOTE, PAUSED_REQUEST_MESSAGE, isPausedRequestError} from '../../shared/listingAvailability'
 import {formatMoney as nzMoney,formatDate as nzDate} from '../../shared/formatting.js'
 import {toLocalIsoDate} from '../../shared/dates'
@@ -9,7 +10,6 @@ import { CommonActions } from '@react-navigation/native'
 import {
   Alert,
   KeyboardAvoidingView,
-  Modal,
   Platform,
   ScrollView,
   StyleSheet,
@@ -61,32 +61,6 @@ const MATERIALS_LABELS = {
   requester_supplies: 'You supply',
 }
 
-
-function AuthSheet({ onDismiss, onLogin, onRegister, copy }) {
-  return (
-    <View style={StyleSheet.absoluteFill}>
-      <TouchableOpacity style={styles.backdrop} activeOpacity={1} onPress={onDismiss} />
-      <View style={styles.sheet}>
-        <Text style={styles.sheetTitle}>{copy.authTitle}</Text>
-        <Text style={styles.sheetMessage}>{copy.authMessage}</Text>
-        <TouchableOpacity
-          style={styles.sheetPrimary}
-          onPress={onRegister}
-          accessibilityRole="button"
-          accessibilityLabel="Create account">
-          <Text style={styles.sheetPrimaryText}>Create account</Text>
-        </TouchableOpacity>
-        <TouchableOpacity
-          style={styles.sheetSecondary}
-          onPress={onLogin}
-          accessibilityRole="button"
-          accessibilityLabel="Sign in">
-          <Text style={styles.sheetSecondaryText}>I already have an account</Text>
-        </TouchableOpacity>
-      </View>
-    </View>
-  )
-}
 
 export default function BookingConfirmScreen({ route, navigation }) {
   const insets = useSafeAreaInsets()
@@ -142,7 +116,7 @@ export default function BookingConfirmScreen({ route, navigation }) {
   const requestId=useRef(null)
   if(!requestId.current)requestId.current=newJobId()
   const [createdBooking,setCreatedBooking]=useState(route.params?.createdBooking || null)
-  const [showAuthSheet, setShowAuthSheet] = useState(false)
+  const [signIn, setSignIn] = useState(null)
 
   const basePaymentExplanation = isGrazing
     ? 'Agree duration and payment schedule directly with the provider. Rural Connections doesn\'t handle payments.'
@@ -225,16 +199,15 @@ export default function BookingConfirmScreen({ route, navigation }) {
     )
   }
 
-  async function requireAuth(intent) {
+  // Guest: check the request again, then remember the listing for after sign-in
+  // (only its ID; the request itself is reviewed and sent once signed in).
+  async function saveGuestBooking() {
     const problem = quantityProblem()
-    if (problem) { Alert.alert('Check quantity', problem); return }
+    if (problem) { Alert.alert('Check quantity', problem); return false }
     try{bookingLocationFields(service.kind,{location,latitude,longitude,note:locationNote})}
-    catch(error){Alert.alert('Check location',error.message);return}
+    catch(error){Alert.alert('Check location',error.message);return false}
     await saveGuestIntent(AsyncStorage, 'booking', service.id)
-    setShowAuthSheet(false)
-    // Passwordless email-code login auto-creates the account, so both
-    // "Create account" and "Sign in" go to the Login screen.
-    navigation.navigate('Login', { intent })
+    return true
   }
 
   function navigateToServices() {
@@ -272,7 +245,7 @@ export default function BookingConfirmScreen({ route, navigation }) {
     try{bookingLocationFields(service.kind,{location,latitude,longitude,note:locationNote})}
     catch(error){Alert.alert('Check location',error.message);return}
     if (!user) {
-      setShowAuthSheet(true)
+      setSignIn({ title: requestCopy.authTitle, message: requestCopy.authMessage, save: saveGuestBooking })
       return
     }
 
@@ -521,18 +494,7 @@ export default function BookingConfirmScreen({ route, navigation }) {
       </View>
 
       {/* Auth wall */}
-      <Modal
-        visible={showAuthSheet}
-        transparent
-        animationType="slide"
-        onRequestClose={() => setShowAuthSheet(false)}>
-        <AuthSheet
-          copy={requestCopy}
-          onDismiss={() => setShowAuthSheet(false)}
-          onLogin={() => requireAuth('login')}
-          onRegister={() => requireAuth('register')}
-        />
-      </Modal>
+      <SignInPrompt prompt={signIn} navigation={navigation} onClose={() => setSignIn(null)} />
     </KeyboardAvoidingView>
   )
 }
@@ -698,22 +660,4 @@ const styles = StyleSheet.create({
     paddingHorizontal: 16,
     paddingTop: 14,
   },
-  backdrop: { ...StyleSheet.absoluteFillObject, backgroundColor: 'rgba(0,0,0,0.45)' },
-  sheet: {
-    position: 'absolute',
-    bottom: 0,
-    left: 0,
-    right: 0,
-    backgroundColor: colors.white,
-    borderTopLeftRadius: 22,
-    borderTopRightRadius: 22,
-    padding: 28,
-    paddingBottom: 48,
-  },
-  sheetTitle:        { fontSize: 22, fontWeight: 'bold', color: colors.primary, textAlign: 'center', marginBottom: 10 },
-  sheetMessage:      { fontSize: 15, color: colors.textSecondary, textAlign: 'center', marginBottom: 28, lineHeight: 24 },
-  sheetPrimary:      { backgroundColor: colors.primary, borderRadius: 10, paddingVertical: 16, alignItems: 'center', marginBottom: 12, minHeight: 52, justifyContent: 'center' },
-  sheetPrimaryText:  { color: colors.white, fontSize: 16, fontWeight: 'bold' },
-  sheetSecondary:    { borderRadius: 10, paddingVertical: 16, alignItems: 'center', borderWidth: 2, borderColor: colors.primary, minHeight: 52, justifyContent: 'center' },
-  sheetSecondaryText: { color: colors.primary, fontSize: 16, fontWeight: '600' },
 })

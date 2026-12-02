@@ -31,6 +31,7 @@ import SideHeader from '../components/SideHeader'
 import Button from '../components/Button'
 import { KIND_ENQUIRY, KIND_ENQUIRY_ONLY } from '../../shared/listingPricing'
 import { listingChatParams, PENDING_LISTING_ENQUIRY_KEY } from '../lib/listingEnquiry'
+import SignInPrompt from '../components/SignInPrompt'
 import { listingEstimate, reviewBookingQuantity, formatExtraCharge, BASE_ESTIMATE_EXPLANATION, EXTRA_CHARGES_EXPLANATION, bookingQuantityLimits, clampBookingQuantity, canIncreaseBookingQuantity } from '../lib/listingEstimate'
 
 function getInitials(name) {
@@ -102,6 +103,7 @@ export default function ServiceDetailScreen({ route, navigation }) {
   const [activeBooking, setActiveBooking] = useState(null)
   const [currentUserId, setCurrentUserId] = useState(null)
   const [openingEnquiry, setOpeningEnquiry] = useState(false)
+  const [signIn, setSignIn] = useState(null)
 
   const rate = asNumber(service.rate) // base rate — shown in the Service details card (unchanged)
   const variants = Array.isArray(service.pricing_variants) ? service.pricing_variants : []
@@ -222,10 +224,11 @@ export default function ServiceDetailScreen({ route, navigation }) {
       const {data:{user},error}=await supabase.auth.getUser()
       if(error && error.name!=='AuthSessionMissingError') throw error
       if(user) { navigation.navigate('BookingConfirm', {service,quantity:estimate.quantity,...(selectedOption?{selectedOption}:{})}); return }
-      Alert.alert('Sign in to request a booking','Sign in or join to continue. Review and send your request after signing in.',[
-        {text:'Cancel',style:'cancel'},
-        {text:'Continue',onPress:async()=>{try{await saveGuestIntent(AsyncStorage,'booking',service.id);navigation.navigate('Login')}catch{Alert.alert('Could not continue','Please try again.')}}},
-      ])
+      setSignIn({
+        title: 'Sign in to request a booking',
+        message: 'Create a free account or sign in, then review and send your request.',
+        save: () => saveGuestIntent(AsyncStorage, 'booking', service.id),
+      })
     } catch { Alert.alert('Could not continue','Check your connection and try again.') }
   }
 
@@ -240,28 +243,17 @@ export default function ServiceDetailScreen({ route, navigation }) {
         navigation.navigate('Chat', listingChatParams(service, profile))
         return
       }
-      Alert.alert(
-        'Sign in to enquire',
-        'Sign in to message the person who listed this.',
-        [
-          { text: 'Not now', style: 'cancel' },
-          {
-            text: 'Sign in',
-            onPress: async () => {
-              try {
-                await AsyncStorage.setItem(PENDING_LISTING_ENQUIRY_KEY, JSON.stringify({
-                  service: { ...service, profile }, savedAt: Date.now(),
-                }))
-                // The most recently chosen guest action wins after sign-in.
-                await AsyncStorage.multiRemove(['pendingJobView', GUEST_INTENT_KEY])
-                navigation.navigate('Login')
-              } catch {
-                Alert.alert('Could not continue', 'Please try opening your enquiry again.')
-              }
-            },
-          },
-        ]
-      )
+      setSignIn({
+        title: 'Sign in to enquire',
+        message: 'Sign in to message the person who listed this.',
+        save: async () => {
+          await AsyncStorage.setItem(PENDING_LISTING_ENQUIRY_KEY, JSON.stringify({
+            service: { ...service, profile }, savedAt: Date.now(),
+          }))
+          // The most recently chosen guest action wins after sign-in.
+          await AsyncStorage.multiRemove(['pendingJobView', GUEST_INTENT_KEY])
+        },
+      })
     } catch {
       Alert.alert('Could not open enquiry', 'Please check your connection and try again.')
     } finally {
@@ -693,6 +685,7 @@ export default function ServiceDetailScreen({ route, navigation }) {
           </>
         )}
       </View>
+      <SignInPrompt prompt={signIn} navigation={navigation} onClose={() => setSignIn(null)} />
     </View>
   )
 }

@@ -90,11 +90,13 @@ test('guest booking authentication saves only the listing ID and returns to logi
  const screen=openBooking({service,user:null})
  await screen.press('Send booking request')
  assert.equal(screen.log.writes.length,0)
- const sheet=screen.all().find(n=>typeof n.type==='function'&&n.type.name==='AuthSheet')
- assert.ok(sheet);await sheet.props.onLogin()
+ // The shared SignInPrompt (its own test covers the Login navigation): saving
+ // stores only the listing ID and sends nothing.
+ const sheet=screen.all().find(n=>n.type==='SignInPrompt'&&n.props.prompt)
+ assert.ok(sheet);assert.match(sheet.props.prompt.title,/^Sign in to /)
+ assert.equal(await sheet.props.prompt.save(),true)
  assert.equal(screen.log.writes.length,0)
  assert.equal(parseGuestIntent(screen.log.local.get(GUEST_INTENT_KEY)).id,id)
- assert.deepEqual(screen.log.navigation.at(-1),['Login',{intent:'login'}])
 })
 
 function landing(){
