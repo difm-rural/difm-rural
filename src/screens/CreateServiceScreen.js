@@ -548,8 +548,10 @@ export default function CreateServiceScreen({ navigation, route }) {
       card_supporting_text: selectedOption?.supporting_text || '',
       card_style: selectedOption?.style || null,
     }, 'website')
-    // Ready for "Send customers to your website" if they turn it on.
+    // Built from their website: send customers there to book and pay by default
+    // (pricing is then hidden; turning it off brings back the drafted price).
     if (!listingWebsite.trim()) setListingWebsite(normaliseListingWebsite(websiteInput).url || websiteInput.trim())
+    setWebsiteHandoff(true)
     setWebsiteDraftPreview(null)
   }
 

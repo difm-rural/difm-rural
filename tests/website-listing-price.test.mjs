@@ -39,3 +39,8 @@ test('website scan returns up to four photos (and the first on its own for older
   assert.match(app, /const kept = websiteDraftImages\(websiteDraftPreview\)\.filter\(url => websiteImages\.includes\(url\)\)/)
   assert.doesNotMatch(app, /Include the website image/)
 })
+
+test('a listing built from a website sends customers there by default (app and web)', () => {
+  for (const file of ['src/screens/CreateServiceScreen.js', 'provider-web/src/app/listings/listing-form.tsx'])
+    assert.match(read(file), /setListingWebsite\(normaliseListingWebsite\(websiteInput\)\.url \|\| websiteInput\.trim\(\)\)\s*setWebsiteHandoff\(true\)/, file)
+})

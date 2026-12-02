@@ -314,7 +314,16 @@ test('a new Service can start from the provider website and publishes with the w
  assert.equal(h.heading(),'Listing details')
  assert.equal(h.nodes().find(n=>n.props?.id==='lf-title').props.value,'Drone spraying')
  assert.match(JSON.stringify(h.nodes().find(n=>n.props?.role==='status')?.props.children),/Draft created from your website[\s\S]*Add availability/)
- h.click('Next');assert.equal(h.nodes().find(n=>n.props?.id==='lf-rate').props.value,'180')
+ h.click('Next')
+ // Built from the website: "Send customers to your website" is on, so there's no rate to set…
+ const handoff=()=>h.nodes().find(n=>n.type==='input'&&n.props.type==='checkbox'&&n.parent!==null&&JSON.stringify(n.props).includes('"checked"'))
+ assert.equal(handoff().props.checked,true)
+ assert.equal(h.nodes().find(n=>n.props?.id==='lf-website').props.value,'https://smithspray.co.nz')
+ assert.equal(h.nodes().find(n=>n.props?.id==='lf-rate'),undefined)
+ // …and turning it off brings back the drafted price.
+ handoff().props.onChange({target:{checked:false}});h.render()
+ assert.equal(h.nodes().find(n=>n.props?.id==='lf-rate').props.value,'180')
+ handoff().props.onChange({target:{checked:true}});h.render()
  h.click('Next');h.click('Next')
  assert.equal(h.nodes().find(n=>n.props?.id==='lf-location').props.value,'Waikato')
  h.click('Review listing')
@@ -322,6 +331,7 @@ test('a new Service can start from the provider website and publishes with the w
  const insert=stub.calls.find(c=>c[0]==='insert')[1]
  assert.equal(insert.category,'Spraying & Pest Control')
  assert.equal(insert.card_headline,'Gorse gone, fast');assert.equal(insert.card_style,'bold')
+ assert.equal(insert.website_url,'https://smithspray.co.nz');assert.equal(insert.pricing_type,'quote_required')
  plain(invokes[1],['create-service-draft-from-photo',{copy_website_image:true,service_id:'new-listing-id',website_image_url:'https://smithspray.co.nz/hero.jpg'}])
  plain(stub.calls.find(c=>c[0]==='update')[1],{photos:['https://store/service-photos/new-listing-id/website.jpg']})
  assert.ok(h.calls.includes('navigate:/listings?published=1'))
