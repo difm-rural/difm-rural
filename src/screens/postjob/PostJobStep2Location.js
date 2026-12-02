@@ -282,7 +282,7 @@ export default function PostJobStep2Location({ navigation, route }) {
             accessibilityState={{ checked: hideExactLocation }}
             accessibilityLabel="Hide my approximate distance too">
             <View style={[styles.checkbox, hideExactLocation && styles.checkboxOn]}>
-              {hideExactLocation && <Icon name="checkmark" size={14} color="#fff" />}
+              {hideExactLocation && <Icon name="checkmark" size={14} color={colors.white} />}
             </View>
             <View style={{ flex: 1 }}>
               <View style={styles.privacyTitleRow}>
@@ -401,21 +401,21 @@ export default function PostJobStep2Location({ navigation, route }) {
 }
 
 const styles = StyleSheet.create({
-  screen:  { flex: 1, backgroundColor: '#f5f5f5' },
+  screen:  { flex: 1, backgroundColor: colors.background },
   flex1:   { flex: 1 },
 
   summaryBar: {
-    backgroundColor: '#f0faf5',
+    backgroundColor: colors.primaryTint,
     borderRadius: 10,
     borderWidth: 1,
-    borderColor: '#c3e6d4',
+    borderColor: colors.primaryTintLine,
     padding: 10,
     marginBottom: 10,
     gap: 4,
   },
   summaryRow:   { flexDirection: 'row', gap: 8, alignItems: 'center' },
   summaryLabel: { fontSize: 9, fontWeight: '700', color: colors.primary, textTransform: 'uppercase', letterSpacing: 0.8, minWidth: 52 },
-  summaryValue: { flex: 1, fontSize: 13, fontWeight: '600', color: '#333' },
+  summaryValue: { flex: 1, fontSize: 13, fontWeight: '600', color: colors.textPrimary },
 
   searchBarWrap: {
     zIndex: 999,
@@ -431,30 +431,30 @@ const styles = StyleSheet.create({
     paddingHorizontal: 14,
     paddingTop: 10,
     paddingBottom: 4,
-    backgroundColor: '#f5f5f5',
+    backgroundColor: colors.background,
   },
 
   mapContainer: { height: MAP_HEIGHT, position: 'relative' },
   mapTypeBar: {
     position: 'absolute', bottom: 10, left: 8,
     flexDirection: 'row',
-    backgroundColor: 'rgba(255,255,255,0.92)',
+    backgroundColor: colors.glass,
     borderRadius: 16, overflow: 'hidden',
-    shadowColor: '#000', shadowOpacity: 0.12, shadowRadius: 3,
+    shadowColor: colors.black, shadowOpacity: 0.12, shadowRadius: 3,
     elevation: 3, zIndex: 10,
   },
   mapTypeBtn:           { paddingHorizontal: 10, paddingVertical: 6, minHeight: 30, justifyContent: 'center' },
   mapTypeBtnActive:     { backgroundColor: colors.primary },
-  mapTypeBtnText:       { fontSize: 11, fontWeight: '600', color: '#333' },
-  mapTypeBtnTextActive: { color: '#fff' },
+  mapTypeBtnText:       { fontSize: 11, fontWeight: '600', color: colors.textPrimary },
+  mapTypeBtnTextActive: { color: colors.white },
   mapControls:   { position: 'absolute', top: 10, right: 8, gap: 6, zIndex: 10 },
   mapControlBtn: {
     width: 34, height: 34, borderRadius: 17,
-    backgroundColor: 'rgba(255,255,255,0.92)',
+    backgroundColor: colors.glass,
     alignItems: 'center', justifyContent: 'center',
-    shadowColor: '#000', shadowOpacity: 0.12, shadowRadius: 3, elevation: 3,
+    shadowColor: colors.black, shadowOpacity: 0.12, shadowRadius: 3, elevation: 3,
   },
-  mapControlText: { fontSize: 16, fontWeight: '700', color: '#333', lineHeight: 20 },
+  mapControlText: { fontSize: 16, fontWeight: '700', color: colors.textPrimary, lineHeight: 20 },
 
   scroll:        { flex: 1 },
   scrollContent: { padding: 14, paddingBottom: 24 },
@@ -465,9 +465,9 @@ const styles = StyleSheet.create({
     gap: 6,
     paddingHorizontal: 12,
     paddingVertical: 8,
-    backgroundColor: '#f0faf5',
+    backgroundColor: colors.primaryTint,
     borderBottomWidth: 0.5,
-    borderBottomColor: '#c3e6d4',
+    borderBottomColor: colors.primaryTintLine,
   },
   mapHintText: { flex: 1, fontSize: 12, color: colors.textSecondary, lineHeight: 16 },
 
@@ -476,22 +476,22 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     gap: 4,
-    backgroundColor: '#fff',
+    backgroundColor: colors.white,
     borderRadius: 20,
     borderWidth: 0.5,
-    borderColor: '#e0e0e0',
+    borderColor: colors.border,
     paddingHorizontal: 12,
     paddingVertical: 7,
   },
   pillIcon:     { fontSize: 13 },
-  pillText:     { fontSize: 12, fontWeight: '500', color: '#333' },
+  pillText:     { fontSize: 12, fontWeight: '500', color: colors.textPrimary },
   pillSkip:     { marginLeft: 'auto' },
-  pillSkipText: { fontSize: 12, color: '#999', textDecorationLine: 'underline' },
+  pillSkipText: { fontSize: 12, color: colors.textMuted, textDecorationLine: 'underline' },
 
   areaChip: {
     flexDirection: 'row',
     alignItems: 'center',
-    backgroundColor: '#e8f5e9',
+    backgroundColor: colors.primaryLight,
     borderRadius: 20,
     paddingHorizontal: 12,
     paddingVertical: 7,
@@ -499,21 +499,21 @@ const styles = StyleSheet.create({
     marginBottom: 10,
     gap: 6,
   },
-  areaChipText:   { fontSize: 13, fontWeight: '700', color: '#2d6a4f' },
-  areaChipRemove: { fontSize: 12, color: '#2d6a4f', fontWeight: '700' },
+  areaChipText:   { fontSize: 13, fontWeight: '700', color: colors.primary },
+  areaChipRemove: { fontSize: 12, color: colors.primary, fontWeight: '700' },
 
-  privacyBox:    { backgroundColor: '#fff', borderRadius: 12, borderWidth: 0.5, borderColor: '#e0e0e0', padding: 14, marginTop: 4 },
+  privacyBox:    { backgroundColor: colors.white, borderRadius: 12, borderWidth: 0.5, borderColor: colors.border, padding: 14, marginTop: 4 },
   privacyToggle: { flexDirection: 'row', alignItems: 'flex-start', gap: 10 },
-  checkbox:      { width: 22, height: 22, borderRadius: 6, borderWidth: 1.5, borderColor: '#ccc', backgroundColor: '#fff', alignItems: 'center', justifyContent: 'center', marginTop: 1 },
+  checkbox:      { width: 22, height: 22, borderRadius: 6, borderWidth: 1.5, borderColor: colors.textGhost, backgroundColor: colors.white, alignItems: 'center', justifyContent: 'center', marginTop: 1 },
   checkboxOn:    { backgroundColor: colors.primary, borderColor: colors.primary },
   privacyTitleRow: { flexDirection: 'row', alignItems: 'center', gap: 6 },
-  privacyTitle:  { fontSize: 14, fontWeight: '700', color: '#222', flexShrink: 1 },
+  privacyTitle:  { fontSize: 14, fontWeight: '700', color: colors.textPrimary, flexShrink: 1 },
   privacySub:    { fontSize: 12, color: colors.textSecondary, marginTop: 3, lineHeight: 17 },
 
   footer: {
-    backgroundColor: '#fff',
+    backgroundColor: colors.white,
     borderTopWidth: 0.5,
-    borderTopColor: '#e0e0e0',
+    borderTopColor: colors.border,
     paddingTop: 12,
     paddingHorizontal: 16,
   },

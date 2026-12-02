@@ -28,7 +28,7 @@ export default function PostJobHeader({ currentStep, title, onBack, busy = false
           hitSlop={{ top: 12, bottom: 12, left: 12, right: 12 }}
           accessibilityRole="button"
           accessibilityLabel="Go back">
-          <Text style={styles.backText}><Icon name="chevron-back" size={14} color="rgba(255,255,255,0.92)" /> Back</Text>
+          <Text style={styles.backText}><Icon name="chevron-back" size={14} color={colors.glass} /> Back</Text>
         </TouchableOpacity>}
         <Text style={styles.title} numberOfLines={1}>{title || 'Post a job'}</Text>
         <TouchableOpacity
@@ -89,22 +89,22 @@ const styles = StyleSheet.create({
     marginBottom: 14,
   },
   backBtn:  { minWidth: 72, minHeight: 32, justifyContent: 'center' },
-  cancelBtn: { minWidth: 72, minHeight: 32, paddingHorizontal: 10, borderRadius: 16, borderWidth: 1, borderColor: 'rgba(255,255,255,0.7)', alignItems: 'center', justifyContent: 'center' },
+  cancelBtn: { minWidth: 72, minHeight: 32, paddingHorizontal: 10, borderRadius: 16, borderWidth: 1, borderColor: colors.onPrimaryMuted, alignItems: 'center', justifyContent: 'center' },
   cancelBusy: { opacity: 0.5 },
-  backText: { color: 'rgba(255,255,255,0.92)', fontSize: 15, fontWeight: '600' },
-  title:    { flexShrink: 1, fontSize: 17, fontWeight: '700', color: '#fff', textAlign: 'center' },
+  backText: { color: colors.glass, fontSize: 15, fontWeight: '600' },
+  title:    { flexShrink: 1, fontSize: 17, fontWeight: '700', color: colors.white, textAlign: 'center' },
   compact: { gap: 7 },
-  progressText: { color: '#fff', fontSize: 13, fontWeight: '600' },
-  track: { height: 4, borderRadius: 2, backgroundColor: 'rgba(255,255,255,0.25)' },
-  fill: { width: '20%', height: '100%', borderRadius: 2, backgroundColor: '#fff' },
+  progressText: { color: colors.white, fontSize: 13, fontWeight: '600' },
+  track: { height: 4, borderRadius: 2, backgroundColor: colors.onPrimaryFaint },
+  fill: { width: '20%', height: '100%', borderRadius: 2, backgroundColor: colors.white },
 
   stepsRow:    { flexDirection: 'row', justifyContent: 'space-between' },
   stepItem:    { alignItems: 'center', flex: 1 },
-  dot:         { width: 26, height: 26, borderRadius: 13, backgroundColor: 'rgba(255,255,255,0.2)', alignItems: 'center', justifyContent: 'center', marginBottom: 4 },
-  dotDone:     { backgroundColor: '#95d5b2' },
-  dotActive:   { backgroundColor: '#ffffff' },
-  dotNum:      { fontSize: 11, fontWeight: '700', color: 'rgba(255,255,255,0.6)' },
+  dot:         { width: 26, height: 26, borderRadius: 13, backgroundColor: colors.onPrimaryFaint, alignItems: 'center', justifyContent: 'center', marginBottom: 4 },
+  dotDone:     { backgroundColor: colors.primaryMuted },
+  dotActive:   { backgroundColor: colors.white },
+  dotNum:      { fontSize: 11, fontWeight: '700', color: colors.onPrimaryMuted },
   dotNumLight: { color: colors.primary },
-  stepLabel:   { fontSize: 9, color: 'rgba(255,255,255,0.55)', fontWeight: '500', textAlign: 'center' },
-  stepLabelActive: { color: '#ffffff', fontWeight: '700' },
+  stepLabel:   { fontSize: 9, color: colors.onPrimaryMuted, fontWeight: '500', textAlign: 'center' },
+  stepLabelActive: { color: colors.white, fontWeight: '700' },
 })

@@ -25,6 +25,17 @@ export const colors = {
   amber:          '#FFD700',
   // Dimmed backdrop behind bottom sheets.
   overlay:        'rgba(0,0,0,0.45)',
+  overlayStrong:  'rgba(0,0,0,0.6)',
+  black:          '#000000',   // shadows and full-black backdrops only
+  surfaceMuted:   '#f9f9f9',   // input and choice-tile fill on white cards
+  divider:        '#f0f0f0',   // hairline between rows inside a card
+  primaryTint:    '#f0faf5',   // light green summary / selected-tile fill
+  primaryTintLine:'#c3e6d4',   // its border
+  warningLine:    '#f0c98a',   // border of a warning box (fill: warningLight)
+  // Over the green (primary) wizard header.
+  glass:          'rgba(255,255,255,0.92)',
+  onPrimaryMuted: 'rgba(255,255,255,0.6)',
+  onPrimaryFaint: 'rgba(255,255,255,0.22)',
 
   // Marketplace side colours. Amber = jobs (work someone wants done),
   // blue = listings (what locals are offering). Green stays for buttons and

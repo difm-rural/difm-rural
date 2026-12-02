@@ -96,3 +96,8 @@ test('guest jobs feed: fixed JOBS · WANTED strip; title, search, chips and Post
   assert.match(feed, /<Button title="Post a job"/)
   assert.doesNotMatch(feed, /rgba\(|'#[0-9a-fA-F]{3,6}'/)
 })
+
+test('post a job wizard uses colour tokens only', () => {
+  for (const file of ['PostJobHeader', 'PostJobStep1JobType', 'PostJobStep2Location', 'PostJobStep3Details', 'PostJobStep4Budget', 'PostJobStep5Review'])
+    assert.doesNotMatch(read(`src/screens/postjob/${file}.js`), /'#[0-9a-fA-F]{3,8}'|"#[0-9a-fA-F]{3,8}"|rgba\(/, file)
+})
