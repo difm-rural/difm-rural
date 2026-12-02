@@ -36,7 +36,11 @@ export default function FilledNearbySummary({ point, radius }) {
         {`${count} job${count === 1 ? '' : 's'} filled ${near ? 'near you' : 'across New Zealand'} in the last 30 days`}
       </Text>
       <View style={styles.chips}>
-        {rows.map(r => <Text key={r.category} style={styles.chip}>{`${r.category} · ${r.filled}`}</Text>)}
+        {/* A View around one-line Text: a padded, bordered Text chip mis-measures on Android and
+            grows taller, which squeezed the Home heading. */}
+        {rows.map(r => <View key={r.category} style={styles.chip}>
+          <Text style={styles.chipText} numberOfLines={1}>{`${r.category} · ${r.filled}`}</Text>
+        </View>)}
       </View>
     </View>
   )
@@ -47,9 +51,8 @@ const styles = StyleSheet.create({
   title: { fontSize: 16, fontWeight: '700', color: colors.textPrimary },
   total: { fontSize: 13, color: colors.textSecondary, marginTop: 4 },
   chips: { flexDirection: 'row', flexWrap: 'wrap', gap: 8, marginTop: 10 },
+  chipText: { fontSize: 12, color: colors.textSecondary },
   chip:  {
-    fontSize: 12,
-    color: colors.textSecondary,
     // White, not green: these chips aren't tappable, and light green means "press me".
     backgroundColor: colors.white,
     borderColor: colors.border,
@@ -57,6 +60,5 @@ const styles = StyleSheet.create({
     borderRadius: 999,
     paddingVertical: 6,
     paddingHorizontal: 12,
-    overflow: 'hidden',
   },
 })

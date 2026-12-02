@@ -39,3 +39,10 @@ test('Home shows the summary last; the Jobs tab no longer has the filled strip',
   // Not tappable, so not the light green used for pressable tiles.
   assert.match(summary, /backgroundColor: colors\.white/);assert.doesNotMatch(summary, /primaryLight/)
 })
+
+test('Android: chips are Views around one-line Text, and the Home heading never shrinks', () => {
+  const summary = readFileSync(new URL('../src/components/FilledNearbySummary.js', import.meta.url), 'utf8')
+  assert.match(summary, /<View key=\{r\.category\} style=\{styles\.chip\}>\s*<Text style=\{styles\.chipText\} numberOfLines=\{1\}>/)
+  const home = readFileSync(new URL('../src/screens/tabs/HomeTabScreen.js', import.meta.url), 'utf8')
+  assert.match(home, /homeHeading: \{[^}]*flexShrink: 0/)
+})

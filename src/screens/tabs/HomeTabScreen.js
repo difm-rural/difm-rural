@@ -435,7 +435,8 @@ const styles = StyleSheet.create({
 
   startup: { flex: 1, alignItems: 'center', justifyContent: 'center', backgroundColor: colors.background },
   // Room under the headline now that there is no subtitle (web has the same gap).
-  homeHeading: { marginTop: spacing.sm, marginBottom: spacing.xl },
+  // flexShrink 0: the heading must never give up height to content below it (Android clipped it).
+  homeHeading: { marginTop: spacing.sm, marginBottom: spacing.xl, flexShrink: 0 },
   header: {
     flexDirection: 'row',
     alignItems: 'flex-start',
