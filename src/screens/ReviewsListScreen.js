@@ -11,6 +11,7 @@ import { useFocusEffect } from '@react-navigation/native'
 import { useSafeAreaInsets } from 'react-native-safe-area-context'
 import { supabase } from '../lib/supabase'
 import { colors } from '../theme/tokens'
+import StarRating from '../components/StarRating'
 import Icon from '../components/Icon'
 import EmptyState from '../components/EmptyState'
 import Loading from '../components/Loading'
@@ -36,12 +37,11 @@ function firstName(fullName) {
   return fullName.trim().split(/\s+/)[0]
 }
 
+// The shared StarRating (amber token), sized for this screen.
 function StarRow({ rating, size = 14 }) {
   return (
     <View style={styles.starRow}>
-      {[1,2,3,4,5].map(i => (
-        <Text key={i} style={{ fontSize: size, color: i <= rating ? '#FFD700' : '#ddd', lineHeight: size + 4 }}>★</Text>
-      ))}
+      <StarRating rating={rating} style={{ fontSize: size, lineHeight: size + 4 }} />
     </View>
   )
 }

@@ -488,7 +488,6 @@ export default function LoginScreen({ navigation, route }) {
       <View style={[styles.topBar, { paddingTop: insets.top }]}>
         <View style={styles.topBarInner}>
           <Text style={styles.wordmark}>RURAL CONNECTIONS</Text>
-          <Text style={styles.tagline}>GET JOBS DONE</Text>
         </View>
       </View>
 
@@ -564,7 +563,7 @@ export default function LoginScreen({ navigation, route }) {
 const styles = StyleSheet.create({
   screen: { flex: 1, backgroundColor: colors.background },
 
-  topBar: { backgroundColor: '#2d6a4f' },
+  topBar: { backgroundColor: colors.primary },
   topBarInner: {
     height: 44,
     flexDirection: 'row',
@@ -572,9 +571,8 @@ const styles = StyleSheet.create({
     justifyContent: 'space-between',
     paddingHorizontal: 20,
   },
-  backArrow: { fontSize: 22, color: '#ffffff', fontWeight: '500', width: 32 },
-  wordmark:  { color: '#ffffff', fontSize: 16, fontWeight: '500', letterSpacing: 1 },
-  tagline:   { color: '#95d5b2', fontSize: 9, letterSpacing: 3, textTransform: 'uppercase' },
+  backArrow: { fontSize: 22, color: colors.white, fontWeight: '500', width: 32 },
+  wordmark:  { color: colors.white, fontSize: 16, fontWeight: '500', letterSpacing: 1 },
 
   formArea: { flexGrow: 1, justifyContent: 'center', padding: 24 },
 
@@ -634,14 +632,14 @@ const styles = StyleSheet.create({
     height: 56,
     borderRadius: 10,
     borderWidth: 1.5,
-    borderColor: '#e0e0e0',
-    backgroundColor: '#fff',
+    borderColor: colors.border,
+    backgroundColor: colors.white,
     fontSize: 24,
     fontWeight: '500',
     textAlign: 'center',
-    color: '#222',
+    color: colors.textPrimary,
   },
-  digitBoxFilled:  { borderColor: colors.primary, backgroundColor: '#f0faf4' },
+  digitBoxFilled:  { borderColor: colors.primary, backgroundColor: colors.primaryLight },
   digitBoxFocused: { borderColor: colors.primary, borderWidth: 2 },
 
   loadingRow: {

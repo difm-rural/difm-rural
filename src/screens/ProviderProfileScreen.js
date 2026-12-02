@@ -1,7 +1,6 @@
 import {LocalAction,LocalShare} from '../components/LocalProviderActions'
 import {setProviderSaved} from '../../shared/trustedLocals'
 import {useFocusEffect} from '@react-navigation/native'
-import {formatMoney as nzMoney} from '../../shared/formatting.js'
 import React, { useCallback, useEffect, useRef, useState } from 'react'
 import {
   Alert,
@@ -14,6 +13,8 @@ import {
 import { useSafeAreaInsets } from 'react-native-safe-area-context'
 import { supabase } from '../lib/supabase'
 import { colors } from '../theme/tokens'
+import StarRating from '../components/StarRating'
+import ServiceListCard from '../components/ServiceListCard'
 import Icon from '../components/Icon'
 import Loading from '../components/Loading'
 import EmptyState from '../components/EmptyState'
@@ -62,26 +63,13 @@ function reviewMonth(createdAt) {
   return `${MONTHS[d.getMonth()]} ${d.getFullYear()}`
 }
 
-function formatRate(service) {
-  const { pricing_type, rate, unit_label } = service
-  switch (pricing_type) {
-    case 'quote_required': return 'Quote required'
-    case 'hourly':   return `${nzMoney(rate)} / hour`
-    case 'day_rate': return `${nzMoney(rate)} / day`
-    case 'per_unit': return `${nzMoney(rate)} / ${unit_label || 'unit'}`
-    case 'fixed':    return `${nzMoney(rate)} fixed`
-    default:         return rate ? `${nzMoney(rate)}` : 'POA'
-  }
-}
-
 // ─── Sub-components ────────────────────────────────────────────────────────────
 
+// The shared StarRating (amber token), sized for this screen.
 function StarRow({ rating, size = 14 }) {
   return (
     <View style={styles.starRow}>
-      {[1,2,3,4,5].map(i => (
-        <Text key={i} style={{ fontSize: size, color: i <= rating ? '#FFD700' : '#ddd', lineHeight: size + 4 }}>★</Text>
-      ))}
+      <StarRating rating={rating} style={{ fontSize: size, lineHeight: size + 4 }} />
     </View>
   )
 }
@@ -415,32 +403,13 @@ export default function ProviderProfileScreen({ route, navigation }) {
         {services.length > 0 && (
           <View style={styles.card}>
             <Text style={styles.cardTitle}>Available listings</Text>
-            {visibleServices.map((svc, idx) => (
-              <TouchableOpacity
-                key={svc.id}
-                style={[styles.serviceRow, idx < visibleServices.length - 1 && styles.serviceRowBorder]}
-                onPress={() => navigation.navigate('ServiceDetail', { service: { ...svc, profile: { id: providerId, full_name: profile?.full_name, avatar_url: profile?.avatar_url } } })}
-                activeOpacity={0.8}
-                accessibilityRole="button"
-                accessibilityLabel={`View ${svc.title}`}>
-                <View style={styles.serviceRowContent}>
-                  <View style={styles.serviceRowLeft}>
-                    <Text style={styles.serviceTitle} numberOfLines={1}>{svc.title}</Text>
-                    <Text style={styles.serviceRate}>{formatRate(svc)}</Text>
-                    <View style={[styles.chip, styles.chipSmall]}>
-                      <Text style={styles.chipText}>{svc.category}</Text>
-                    </View>
-                  </View>
-                  <TouchableOpacity
-                    style={styles.viewBookBtn}
-                    onPress={() => navigation.navigate('ServiceDetail', { service: { ...svc, profile: { id: providerId, full_name: profile?.full_name, avatar_url: profile?.avatar_url } } })}
-                    accessibilityRole="button"
-                    accessibilityLabel={`View and book ${svc.title}`}>
-                    <Text style={styles.viewBookBtnText}>View & book <Icon name="arrow-forward" size={14} color="#fff" /></Text>
-                  </TouchableOpacity>
-                </View>
-              </TouchableOpacity>
-            ))}
+            {/* The shared listing card (docs/UI_PATTERNS.md), not custom rows. */}
+            <View style={styles.serviceList}>
+              {visibleServices.map(svc => {
+                const item = { ...svc, profile: { id: providerId, full_name: profile?.full_name, avatar_url: profile?.avatar_url } }
+                return <ServiceListCard key={svc.id} item={item} onPress={() => navigation.navigate('ServiceDetail', { service: item })} />
+              })}
+            </View>
             {services.length > 3 && !showAllServices && (
               <TouchableOpacity
                 style={styles.showAllBtn}
@@ -665,26 +634,10 @@ const styles = StyleSheet.create({
     paddingHorizontal: 12,
     paddingVertical: 6,
   },
-  chipSmall: { paddingHorizontal: 8, paddingVertical: 3 },
   chipText:  { fontSize: 13, fontWeight: '600', color: colors.primary },
 
   // ─── Services ─────────────────────────────────────────────────────────
-  serviceRow:        { paddingHorizontal: 16, paddingVertical: 12 },
-  serviceRowBorder:  { borderBottomWidth: 1, borderBottomColor: '#f2f2f2' },
-  serviceRowContent: { flexDirection: 'row', alignItems: 'center', gap: 12 },
-  serviceRowLeft:    { flex: 1 },
-  serviceTitle:      { fontSize: 14, fontWeight: '700', color: colors.textPrimary, marginBottom: 3 },
-  serviceRate:       { fontSize: 13, color: colors.textSecondary, marginBottom: 6 },
-  viewBookBtn: {
-    backgroundColor: colors.primary,
-    borderRadius: 8,
-    paddingHorizontal: 10,
-    paddingVertical: 8,
-    minHeight: 36,
-    justifyContent: 'center',
-    flexShrink: 0,
-  },
-  viewBookBtnText: { color: colors.white, fontSize: 12, fontWeight: '700' },
+  serviceList:       { paddingHorizontal: 16, paddingBottom: 12, gap: 10 },
 
   // ─── Coverage ─────────────────────────────────────────────────────────
   coverageRow: {

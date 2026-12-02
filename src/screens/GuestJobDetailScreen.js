@@ -8,6 +8,7 @@ import { colors } from '../theme/tokens'
 import { coarseSuburb, stripPlusCode } from '../lib/location'
 import Icon from '../components/Icon'
 import Button from '../components/Button'
+import SideHeader from '../components/SideHeader'
 
 export default function GuestJobDetailScreen({ route, navigation }) {
   const insets = useSafeAreaInsets()
@@ -48,7 +49,10 @@ export default function GuestJobDetailScreen({ route, navigation }) {
 
   return (
     <>
-      <View style={[styles.header, { paddingTop: insets.top + 12 }]}>
+      {/* Only the JOBS · WANTED strip stays fixed; the rest scrolls (docs/UI_PATTERNS.md). */}
+      <SideHeader kind="job" label="JOBS · WANTED" topInset={insets.top} />
+      <ScrollView style={styles.container} contentContainerStyle={{ paddingBottom: 40 }}>
+      <View style={styles.header}>
         <TouchableOpacity
           onPress={() => navigation.goBack()}
           style={styles.backBtn}
@@ -57,11 +61,8 @@ export default function GuestJobDetailScreen({ route, navigation }) {
           accessibilityLabel="Go back">
           <Text style={styles.backBtnText}><Icon name="chevron-back" size={14} color={colors.primary} /> Back</Text>
         </TouchableOpacity>
-        <Text style={styles.kicker}>{job.category}</Text>
         <Text style={styles.headerTitle} accessibilityRole="header">{job.title}</Text>
       </View>
-
-      <ScrollView style={styles.container} contentContainerStyle={{ paddingBottom: 40 }}>
         {showJobPrimaryMedia&&<JobPrimaryImage key={job.id} jobId={job.id} style={{width:'100%',height:200}}/>}
         <View style={styles.badgeRow}>
           <Text style={styles.category}>{job.category}</Text>
@@ -128,16 +129,15 @@ export default function GuestJobDetailScreen({ route, navigation }) {
 const styles = StyleSheet.create({
   header: {
     backgroundColor: colors.background,
-    paddingHorizontal: 20,
     paddingBottom: 14,
   },
   backBtn: { marginBottom: 12, minHeight: 36, justifyContent: 'center', alignSelf: 'flex-start' },
   backBtnText: { color: colors.primary, fontSize: 15, fontWeight: '600' },
-  kicker: { fontSize: 13, fontWeight: '700', color: colors.accent, marginBottom: 8 },
   headerTitle: { fontSize: 34, lineHeight: 38, fontWeight: '700', color: colors.textPrimary },
   container: { flex: 1, backgroundColor: colors.background, padding: 20 },
   badgeRow: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginBottom: 14 },
-  category: { backgroundColor: colors.primaryLight, color: colors.primary, paddingHorizontal: 12, paddingVertical: 6, borderRadius: 12, fontSize: 13, fontWeight: '600' },
+  // Job colours, not the light green used for things you can press.
+  category: { backgroundColor: colors.jobFill, color: colors.jobInk, paddingHorizontal: 12, paddingVertical: 6, borderRadius: 12, fontSize: 13, fontWeight: '600' },
   price: { fontWeight: 'bold', color: colors.primary, fontSize: 17 },
   location: { color: colors.textMuted, fontSize: 14, marginBottom: 16 },
   description: { color: colors.textSecondary, fontSize: 16, lineHeight: 26, marginBottom: 32 },

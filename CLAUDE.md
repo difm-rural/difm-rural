@@ -54,7 +54,7 @@ Auth-event handling: a single `onAuthStateChange` subscription covers cold start
 
 ### Guest → auth posting
 
-A guest can complete the full job wizard (and service booking). The draft is saved to `AsyncStorage` (`pendingJob` with photos under `_photos`; `pendingBooking`). On `SIGNED_IN`, `AppNavigator.postPendingJobIfAny` / `postPendingBookingIfAny` insert it, upload any photos, and keep the draft if the insert fails (so it's never silently lost).
+Guests browse freely; actions that need an account (post a job, offer, book, message) ask them to sign in first and save a guest intent (`src/lib/guestIntent.js`) so they land back where they were. Post asks before the wizard opens ("Nothing is posted automatically", since 04af107); the `GuestPostJob` route in the guest stack is no longer linked from any guest screen, but the wizard and its tests still support it. Older drafts are still flushed on `SIGNED_IN`: `AppNavigator.postPendingJobIfAny` / `postPendingBookingIfAny` insert `pendingJob` (photos under `_photos`) / `pendingBooking`, upload any photos, and keep the draft if the insert fails (so it's never silently lost).
 
 ### User roles
 

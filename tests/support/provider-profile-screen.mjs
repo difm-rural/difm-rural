@@ -32,7 +32,7 @@ export async function openProviderProfile({params,rows,viewer='me'}){
   'react-native-safe-area-context':{useSafeAreaInsets:()=>({top:0,bottom:0})},
   '../lib/supabase':{supabase},'../theme/tokens':{colors:{}},
   '../components/LocalProviderActions':{LocalAction:'LocalAction',LocalShare:'LocalShare'},
-  ...Object.fromEntries(['Icon','Loading','EmptyState'].map(name=>['../components/'+name,{__esModule:true,default:name}])),
+  ...Object.fromEntries(['Icon','Loading','EmptyState','StarRating','ServiceListCard'].map(name=>['../components/'+name,{__esModule:true,default:name}])),
  }
  const exports={}
  new Function('exports','require',code)(exports,name=>{const found=modules[name]??real[name];if(!found)throw Error('No module '+name);return found})
@@ -41,5 +41,7 @@ export async function openProviderProfile({params,rows,viewer='me'}){
  render();await flush();await flush()
  const tree=render()
  const all=nodes(tree)
- return {tree,texts:all.filter(n=>n.type==='Text').flatMap(n=>[n.props.children].flat()).filter(v=>typeof v==='string'||typeof v==='number').map(String),nodes:all}
+ // Listings render as the shared ServiceListCard (mocked here), which shows the listing title.
+ return {tree,texts:[...all.filter(n=>n.type==='Text').flatMap(n=>[n.props.children].flat()).filter(v=>typeof v==='string'||typeof v==='number').map(String),
+  ...all.filter(n=>n.type==='ServiceListCard').map(n=>String(n.props.item?.title??''))],nodes:all}
 }

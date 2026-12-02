@@ -24,6 +24,8 @@ import EmptyState from '../components/EmptyState'
 import { SkeletonList } from '../components/SkeletonCard'
 import JobCard from '../components/JobCard'
 import ServiceListCard from '../components/ServiceListCard'
+import Button from '../components/Button'
+import { KindTag } from '../components/SideHeader'
 
 // Browse cards (layout A), first 3 of each, then "See all →" (docs/UI_PATTERNS.md).
 const PREVIEW_COUNT = 3
@@ -152,8 +154,8 @@ export default function LandingScreen({ navigation }) {
     <View style={styles.screen}>
       <View style={[styles.topBar, { paddingTop: insets.top }]}>
         <View style={styles.topBarInner}>
+          {/* No tagline: the hero below already says "Get jobs done. Find work." */}
           <Text style={styles.wordmark}>Rural Connections <DevelopmentBadge/></Text>
-          <Text style={styles.tagline}>GET JOBS DONE</Text>
         </View>
       </View>
 
@@ -168,6 +170,8 @@ export default function LandingScreen({ navigation }) {
         <Text style={styles.title} accessibilityRole="header">Get jobs done. Find work.</Text>
         <Text style={styles.subtitle}>Connect with rural people nearby for practical help, services, equipment and more.</Text>
         <Text style={styles.hint}>Browse freely. Sign in or join when you want to take part.</Text>
+        <Button title="Sign in or join" variant="secondary" size="sm" icon="person-circle-outline" style={styles.signIn}
+          onPress={() => navigation.navigate('Login')} accessibilityLabel="Sign in or join" />
         <TextInput
           style={styles.searchInput}
           placeholder="Search jobs, services and equipment..."
@@ -180,7 +184,8 @@ export default function LandingScreen({ navigation }) {
       </View>
 
       <View style={styles.entryCards}>
-        {[{title:'Find help',description:'Find services and people to help.',action:'Browse listings',icon:'construct-outline',onPress:()=>navigation.navigate('ServicesList')},{title:'Find work',description:'Find jobs posted near you.',action:'Browse jobs',icon:'briefcase-outline',onPress:()=>navigation.navigate('GuestJobFeed')}].map(item=><TouchableOpacity key={item.title} style={styles.entryCard} onPress={item.onPress} accessibilityRole="button" accessibilityLabel={`${item.title}. ${item.action}`}><Icon name={item.icon} size={24} color={colors.primary}/><Text style={styles.entryTitle}>{item.title}</Text><Text style={styles.entryDescription}>{item.description}</Text><Text style={styles.entryAction}>{item.action} →</Text></TouchableOpacity>)}
+        {/* Side colours: listings (offered) blue, jobs (wanted) amber, as on the cards and tabs. */}
+        {[{kind:'listing',title:'Find help',description:'Find services and people to help.',action:'Browse listings',icon:'construct-outline',iconColor:colors.listingIcon,ink:colors.listingInk,onPress:()=>navigation.navigate('ServicesList')},{kind:'job',title:'Find work',description:'Find jobs posted near you.',action:'Browse jobs',icon:'briefcase-outline',iconColor:colors.jobIcon,ink:colors.jobInk,onPress:()=>navigation.navigate('GuestJobFeed')}].map(item=><TouchableOpacity key={item.title} style={styles.entryCard} onPress={item.onPress} accessibilityRole="button" accessibilityLabel={`${item.title}. ${item.action}`}><View style={styles.entryTop}><Icon name={item.icon} size={24} color={item.iconColor}/><KindTag kind={item.kind}/></View><Text style={styles.entryTitle}>{item.title}</Text><Text style={styles.entryDescription}>{item.description}</Text><Text style={[styles.entryAction,{color:item.ink}]}>{item.action} →</Text></TouchableOpacity>)}
       </View>
       <NearbyControls nearby={nearby} unlocated={listingResult.unlocated + (showJobs ? jobResult.unlocated : 0)} />
       {loading ? (
@@ -261,10 +266,9 @@ export default function LandingScreen({ navigation }) {
 
 const styles = StyleSheet.create({
   screen:      { flex: 1, backgroundColor: colors.background },
-  topBar:      { backgroundColor: '#2d6a4f' },
+  topBar:      { backgroundColor: colors.primary },
   topBarInner: { height: 44, flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', paddingHorizontal: 20 },
-  wordmark:    { color: '#ffffff', fontSize: 16, fontWeight: '500', letterSpacing: 1 },
-  tagline:     { color: '#95d5b2', fontSize: 9, letterSpacing: 3, textTransform: 'uppercase' },
+  wordmark:    { color: colors.white, fontSize: 16, fontWeight: '500', letterSpacing: 1 },
   header: {
     paddingHorizontal: 20,
     paddingTop: 18,
@@ -291,7 +295,9 @@ const styles = StyleSheet.create({
     minHeight: 48,
   },
 
+  signIn:{alignSelf:'flex-start',marginBottom:14},
   entryCards:{flexDirection:'row',gap:14,paddingHorizontal:20,marginBottom:16},
+  entryTop:{flexDirection:'row',alignItems:'center',justifyContent:'space-between',gap:8},
   entryCard:{flex:1,minWidth:0,padding:14,borderRadius:12,borderWidth:1,borderColor:colors.border,backgroundColor:colors.white},
   entryTitle:{fontSize:19,fontWeight:'700',color:colors.textPrimary,marginTop:8},
   entryDescription:{fontSize:14,lineHeight:20,color:colors.textSecondary,marginTop:6,flex:1},

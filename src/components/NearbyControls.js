@@ -9,7 +9,7 @@ export default function NearbyControls({ nearby, unlocated = 0 }) {
   const insets = useSafeAreaInsets()
   const [open, setOpen] = useState(false), [query, setQuery] = useState(''), [suggestions, setSuggestions] = useState([]), [searching, setSearching] = useState(false), [searchError, setSearchError] = useState('')
   const busy = nearby.busy || searching
-  const title = nearby.radius === null ? 'All New Zealand' : nearby.point ? `Within ${nearby.radius} km · ${nearby.label}` : 'Near you · choose your location'
+  const title = nearby.radius === null ? 'All New Zealand' : nearby.point ? `Within ${nearby.radius} km · ${nearby.label}` : 'Showing all New Zealand · choose a location'
   async function findTowns() {
     if (busy) return
     setSearching(true); setSearchError(''); setSuggestions([])
@@ -24,7 +24,6 @@ export default function NearbyControls({ nearby, unlocated = 0 }) {
     <TouchableOpacity style={styles.summary} onPress={() => { setSearchError(''); nearby.clearError(); setOpen(true) }} accessibilityRole="button" accessibilityLabel={`Location and distance: ${title}. Change location or distance.`}>
       <Icon name="location-outline" size={18} color={colors.primary} /><Text style={styles.summaryText} numberOfLines={2}>{title}</Text><Text style={styles.change}>Change</Text>
     </TouchableOpacity>
-    {!nearby.point && nearby.radius !== null && <Text style={styles.hint}>Choose a location to see nearby results. Until then, showing all New Zealand.</Text>}
     {nearby.point && nearby.radius !== null && unlocated > 0 && <Text style={styles.hint}>Items whose public location cannot be found are included under All New Zealand.</Text>}
     {!!nearby.error && !open && <Text style={styles.error} accessibilityRole="alert">{nearby.error}</Text>}
     <Modal visible={open} transparent animationType="slide" onRequestClose={() => { if (!busy) setOpen(false) }}>
