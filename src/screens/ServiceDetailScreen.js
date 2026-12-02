@@ -26,7 +26,7 @@ import {readableRate,quantityUnit} from '../../shared/findLocalHelp'
 import Icon from '../components/Icon'
 import ServicePerformanceCard from '../components/ServicePerformanceCard'
 import { fetchServiceListingPerformance, recordServiceView, recordServiceWebsiteClick } from '../lib/listingPerformance'
-import { paymentMethodsLabel, websiteDomain, websiteLinkWithUtm } from '../../shared/listingWebsite'
+import { paymentMethodsLabel, websiteDomain, websiteLinkWithUtm, websitePriceLabel } from '../../shared/listingWebsite'
 import SideHeader from '../components/SideHeader'
 import Button from '../components/Button'
 import { KIND_ENQUIRY, KIND_ENQUIRY_ONLY } from '../../shared/listingPricing'
@@ -315,7 +315,7 @@ export default function ServiceDetailScreen({ route, navigation }) {
   const isEnquiryKind = KIND_ENQUIRY_ONLY.includes(service.kind)
   // Payment row is kind-aware: bookable kinds keep upfront/on-completion; grazing
   // & lease show their recurring cadence (or nothing); for_sale shows nothing.
-  const paymentValue = !KIND_ENQUIRY.includes(service.kind)
+  const paymentValue = service.website_url ? null : !KIND_ENQUIRY.includes(service.kind)
     ? (service.payment_timing === 'upfront' ? 'Upfront' : 'On completion')
     : (service.kind === 'grazing' || service.kind === 'lease')
     ? ({ weekly: 'Paid weekly', monthly: 'Paid monthly' }[cadenceFromUnit(service.unit_label)] || null)
@@ -323,7 +323,7 @@ export default function ServiceDetailScreen({ route, navigation }) {
 
   // The provider takes bookings and payment on their own website (optional).
   const websiteUrl = service.website_url || null
-  const takesValue = paymentMethodsLabel(service.payment_methods)
+  const takesValue = websiteUrl ? '' : paymentMethodsLabel(service.payment_methods)
 
   // Linking, not expo-web-browser (not a dependency; adding it needs a new build).
   function openProviderWebsite() {
@@ -465,6 +465,8 @@ export default function ServiceDetailScreen({ route, navigation }) {
         {/* Service details */}
         <View style={styles.card}>
           <Text style={styles.cardLabel}>Listing details</Text>
+          {/* A website listing has no price here: it's on the provider's website. */}
+          {websiteUrl ? <DetailRow label="Price" value={websitePriceLabel(websiteUrl)} /> : <>
           <DetailRow label="Pricing type" value={formatPricingType(service.pricing_type)} />
           <DetailRow
               label="Rate"
@@ -493,6 +495,7 @@ export default function ServiceDetailScreen({ route, navigation }) {
           {Array.isArray(service.pricing_variants) && service.pricing_variants.map((v, i) => (
             <DetailRow key={`variant-${i}`} label={v.label || 'Option'} value={formatVariantValue(v)} />
           ))}
+          </>}
           {(service.kind||'service')==='service' && service.materials ? (
             <DetailRow label="Materials" value={MATERIALS_LABELS[service.materials] || service.materials} />
           ) : null}
@@ -508,7 +511,7 @@ export default function ServiceDetailScreen({ route, navigation }) {
         </View>
 
         {/* Extra charges (display-only) */}
-        {Array.isArray(service.pricing_add_ons) && service.pricing_add_ons.length > 0 && (
+        {!websiteUrl && Array.isArray(service.pricing_add_ons) && service.pricing_add_ons.length > 0 && (
           <View style={styles.card}>
             <Text style={styles.cardLabel}>Extra charges</Text>
             <Text style={styles.descText}>{EXTRA_CHARGES_EXPLANATION}</Text>
@@ -522,7 +525,7 @@ export default function ServiceDetailScreen({ route, navigation }) {
             ))}
           </View>
         )}
-        {service.pricing_terms ? (
+        {!websiteUrl && service.pricing_terms ? (
           <View style={styles.card}>
             <Text style={styles.cardLabel}>Terms &amp; conditions</Text>
             <Text style={styles.descText}>{service.pricing_terms}</Text>
@@ -551,7 +554,7 @@ export default function ServiceDetailScreen({ route, navigation }) {
         )}
 
         {/* Rate option selector */}
-        {variants.length > 0 && !isOwnService && !isEnquiryKind && (
+        {!websiteUrl && variants.length > 0 && !isOwnService && !isEnquiryKind && (
           <View style={styles.card}>
             <Text style={styles.cardLabel}>Choose a rate option</Text>
             {[null, ...variants.map((_, i) => i)].map(idx => {
@@ -579,7 +582,7 @@ export default function ServiceDetailScreen({ route, navigation }) {
         )}
 
         {/* Cost estimator */}
-        {!isQuoteRequired && !isEnquiryKind && (
+        {!websiteUrl && !isQuoteRequired && !isEnquiryKind && (
           <View style={styles.card}>
             <Text style={styles.cardLabel}>Estimate your cost</Text>
             {isEstimatable && <View style={styles.estimatorRow}>

@@ -1,6 +1,7 @@
 import JobPrimaryImage, {showJobPrimaryMedia} from './JobPrimaryImage'
 import {readableRate} from '../../shared/findLocalHelp'
 import {LISTING_KINDS} from '../../shared/listingPricing'
+import {websitePriceLabel} from '../../shared/listingWebsite'
 import {listingCardCopy} from '../../shared/listingCardCopy'
 import {formatMoney as nzMoney,formatDistance} from '../../shared/formatting.js'
 import {nextMoveHeading} from '../../shared/nextMove'
@@ -55,6 +56,7 @@ function formatPrice(item) {
     if (item.price_type === 'unpaid') return 'Free'
     return 'Open'
   }
+  if (item.website_url) return websitePriceLabel(item.website_url)
   const { pricing_type, rate, unit_label } = item
   if(pricing_type!=='quote_required' && String(rate??'').trim()!=='' && Number(rate)===0)return applyVariantHeadline(item,Number(item.min_charge)>0?`Minimum ${nzMoney(item.min_charge)}`:'Free')
   let baseLabel
@@ -146,7 +148,7 @@ export default function JobServiceCard({
   const catImg    = categoryImage(category)
   const initials  = getInitials(profile.full_name)
   const firstName = getFirstName(profile.full_name)
-  const price     = fullWidth&&isService&&item.pricing_type&&item.rate!=null?readableRate(item.pricing_type,item.rate,item.unit_label,item.min_charge):formatPrice(item)
+  const price     = fullWidth&&isService&&item.pricing_type&&item.rate!=null?readableRate(item.pricing_type,item.rate,item.unit_label,item.min_charge,item.website_url):formatPrice(item)
   const bidCount  = item.bidCount || 0
 
   const ratingCount = isService ? (item.ratingCount || 0) : 0

@@ -1,5 +1,6 @@
 import {withPrivateListingLocations} from '../../shared/privateListingLocation'
 import {formatMoney as nzMoney} from '../../shared/formatting.js'
+import {websitePriceLabel} from '../../shared/listingWebsite'
 import ThumbImage from '../components/ThumbImage'
 import React, { useCallback, useEffect, useState } from 'react'
 import { fetchMyServicesPerformance, servicePerformanceLine } from '../lib/listingPerformance'
@@ -25,6 +26,7 @@ import ManageListingAvailability from '../components/ManageListingAvailability'
 import {listingAvailability} from '../../shared/listingAvailability'
 
 function formatRate(service) {
+  if (service.website_url) return websitePriceLabel(service.website_url)
   const { pricing_type, rate, unit_label } = service
   switch (pricing_type) {
     case 'quote_required': return 'Quote required'

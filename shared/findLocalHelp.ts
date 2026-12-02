@@ -11,8 +11,8 @@ export function matchesListingSearch(item:{title?:string|null;description?:strin
  const q=query.trim().toLocaleLowerCase('en-NZ')
  return !q || [item.title,item.description,item.category,item.location_name].some(v=>String(v || '').toLocaleLowerCase('en-NZ').includes(q))
 }
-export function readableRate(pricingType:string,rate:unknown,unit?:string|null,min?:unknown){
- return formatRate(pricingType,rate as string,unit,min as string).replace('/head/week',' per head per week').replace('/head/month',' per head per month')
+export function readableRate(pricingType:string,rate:unknown,unit?:string|null,min?:unknown,websiteUrl?:string|null){
+ return formatRate(pricingType,rate as string,unit,min as string,websiteUrl).replace('/head/week',' per head per week').replace('/head/month',' per head per month')
 }
 export function bookingSuccess(provider?:string|null){return {title:'Booking request sent!',message:`Your request has been sent to ${provider || 'the provider'}. They'll review it and respond.`}}
 // A stable ID and a synchronous lock survive double taps and uncertain retries.

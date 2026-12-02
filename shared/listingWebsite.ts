@@ -63,6 +63,19 @@ export function websiteDomain(url: unknown): string {
   return parts ? parts.host.replace(/^www\./, '') : ''
 }
 
+// A listing that sends customers to the provider's website has no price on
+// Rural Connections (the form hides pricing), so every price line shows this.
+export function websitePriceLabel(url: unknown): string {
+  const domain = websiteDomain(url)
+  return domain ? `Prices on ${domain}` : 'Prices on website'
+}
+
+// What a website listing stores in place of pricing (no rate, nothing extra).
+export const WEBSITE_LISTING_PRICING = {
+  pricing_type: 'quote_required', rate: 0, unit_label: null, minimum_units: 1, max_units: null,
+  min_charge: null, pricing_add_ons: [], pricing_variants: [], pricing_terms: null, payment_timing: 'on_completion',
+} as const
+
 export type WebsiteMedium = 'app' | 'web' | 'assistant'
 
 // Adds utm_source / utm_medium / utm_campaign so the provider can see Rural

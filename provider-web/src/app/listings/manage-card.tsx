@@ -13,6 +13,7 @@ import {servicePerformanceLine, type ServicePerformance} from '@shared/servicePe
 
 export type Listing = ListingAvailability & {
   id: string
+  website_url?: string | null
   title: string | null
   kind: string | null
   pricing_type: string | null
@@ -41,8 +42,8 @@ const CLOSE: Record<string, { label: string; reason: string }> = {
 }
 
 function priceSummary(s: Listing): string {
-  if(s.rate==null)return 'Quote required'
-  return formatRate(s.pricing_type||'',s.rate,s.unit_label,s.min_charge)
+  if(s.rate==null&&!s.website_url)return 'Quote required'
+  return formatRate(s.pricing_type||'',s.rate,s.unit_label,s.min_charge,s.website_url)
 }
 
 export function ManageCard({ s, performance = null }: { s: Listing; performance?: ServicePerformance | null }) {

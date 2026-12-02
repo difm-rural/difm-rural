@@ -9,7 +9,7 @@ import {runSubmission} from '@shared/submission'
 import {travelRangeError,travelRangeValue} from '@shared/travelRange'
 import {listingMoneyError} from '@shared/postingMoney'
 import {listingDateError,nzToday} from '@shared/postingDates'
-import {cleanPaymentMethods, normaliseListingWebsite, paymentMethodsLabel, PAYMENT_METHOD_OPTIONS, websiteDomain, WEBSITE_STILL_MESSAGE} from '@shared/listingWebsite'
+import {cleanPaymentMethods, normaliseListingWebsite, paymentMethodsLabel, PAYMENT_METHOD_OPTIONS, websiteDomain, websitePriceLabel, WEBSITE_LISTING_PRICING, WEBSITE_STILL_MESSAGE} from '@shared/listingWebsite'
 import {availabilityDraft, AVAILABILITY_OPT_IN_HELP, DISABLE_PAUSED_AVAILABILITY_MESSAGE, listingAvailabilityEditPatch, listingAvailabilityEnabled, listingBookingsPaused, type ListingAvailability} from '@shared/listingAvailability'
 import {createPublicAreaCache,lookupPublicArea} from '@shared/publicJobArea'
 import {PHOTO_MAX,resizePhoto} from '@/lib/resize-photo'
@@ -143,7 +143,8 @@ export function ListingForm({
       else if(postingTextError(title,'title'))issues.title=postingTextError(title,'title')
       if(postingTextError(description,'description'))issues.desc=postingTextError(description,'description')
     }
-    if(index===1){
+    if(index===1&&onWebsite){const site=normaliseListingWebsite(listingWebsite);if(!site.url)issues.website=site.error||'Enter your website address, such as smithwater.co.nz.'}
+    else if(index===1){
       if(!pricingType)issues.pricing='Choose a pricing type.'
       if(pricingType!=='quote_required'){const message=listingAmountError(rate,'Rate',true);if(message)issues.rate=message}
       const minimum=listingAmountError(minCharge,'Minimum charge',true,true);if(minimum)issues.mincharge=minimum
@@ -210,6 +211,9 @@ export function ListingForm({
   const [paymentMethods, setPaymentMethods] = useState<string[]>(() => cleanPaymentMethods(listing?.payment_methods))
   const [websiteHandoff, setWebsiteHandoff] = useState(!!listing?.website_url)
   const [listingWebsite, setListingWebsite] = useState(listing?.website_url ?? '')
+  // Sending customers to the provider's website replaces pricing altogether:
+  // no pricing type, rate, payment timing, methods or extra options.
+  const onWebsite = !!kind && KIND_PRICING[kind].showPayment && websiteHandoff
   const [materials, setMaterials] = useState(listing?.materials ?? 'included')
 
   // Advanced levers (B2b) — populated from the row on EDIT, mirroring RN.
@@ -449,7 +453,7 @@ export function ListingForm({
     if (!cfg) return
     const rangeError=travelRangeError(travelRange)
     if(rangeError){setError(rangeError);setStep(3);return}
-    const moneyError=listingMoneyError({pricingType,rate,minCharge,addOns:pricingAddOns,variants:pricingVariants})
+    const moneyError=onWebsite?'':listingMoneyError({pricingType,rate,minCharge,addOns:pricingAddOns,variants:pricingVariants})
     if(moneyError){setError(moneyError);setStep(1);return}
     const availabilityPatch = listingAvailabilityEditPatch(availabilityEnabled, listingAvailabilityDraft, listing)
     if(!await locationWarning.check({area:locationName,kind:'listing'})){setBusy(false);goToStep(3);return}
@@ -558,6 +562,7 @@ export function ListingForm({
         fields.website_url = websiteHandoff ? normaliseListingWebsite(listingWebsite).url : null
       }
       if (cfg.showMaterials) fields.materials = materials
+      if (onWebsite) Object.assign(fields, WEBSITE_LISTING_PRICING, { payment_methods: [] })
 
       const { error: e } = await supabase
         .from('services')
@@ -583,6 +588,7 @@ export function ListingForm({
           website_url: websiteHandoff ? normaliseListingWebsite(listingWebsite).url : null,
         } : {}),
         materials: cfg.showMaterials ? materials : 'included',
+        ...(onWebsite ? { ...WEBSITE_LISTING_PRICING, payment_methods: [] } : {}),
       })
       if (e) {
         // The id can already exist when an earlier attempt's response was lost;
@@ -816,8 +822,28 @@ export function ListingForm({
       {/* Pricing — default view, driven by KIND_PRICING[kind] */}
       {cfg ? (
         <section className="lform-pricing">
+          {/* First: a listing that books on the provider's website has no price here. */}
+          {cfg.showPayment && (
+            <div className="lform-field">
+              <label className="listing-availability-toggle">
+                <input type="checkbox" checked={websiteHandoff} onChange={event => setWebsiteHandoff(event.target.checked)} />
+                Send customers to your website to book and pay
+              </label>
+              {websiteHandoff && <>
+                <label htmlFor="lf-website">Your website</label>
+                <input {...field('website')} type="text" inputMode="url" autoCapitalize="none" spellCheck={false}
+                  placeholder="smithwater.co.nz" maxLength={300} value={listingWebsite} onChange={e => setListingWebsite(e.target.value)} />
+                {issue('website')}
+                <small className="muted">{WEBSITE_STILL_MESSAGE}</small>
+              </>}
+              {onWebsite && <div className="lform-note">
+                <strong>Customers book and pay on your website</strong>
+                <span>Your listing shows “{websitePriceLabel(normaliseListingWebsite(listingWebsite).url)}” instead of a price. Untick this to set a price here.</span>
+              </div>}
+            </div>
+          )}
 
-
+          {!onWebsite && <>
           {/* Pricing type */}
           <div className="lform-field">
             <label>Pricing type</label>
@@ -975,21 +1001,7 @@ export function ListingForm({
               </div>
             </fieldset>
           )}
-          {cfg.showPayment && (
-            <div className="lform-field">
-              <label className="listing-availability-toggle">
-                <input type="checkbox" checked={websiteHandoff} onChange={event => setWebsiteHandoff(event.target.checked)} />
-                Send customers to your website to book and pay
-              </label>
-              {websiteHandoff && <>
-                <label htmlFor="lf-website">Your website</label>
-                <input {...field('website')} type="text" inputMode="url" autoCapitalize="none" spellCheck={false}
-                  placeholder="smithwater.co.nz" maxLength={300} value={listingWebsite} onChange={e => setListingWebsite(e.target.value)} />
-                {issue('website')}
-                <small className="muted">{WEBSITE_STILL_MESSAGE}</small>
-              </>}
-            </div>
-          )}
+          </>}
 
           {/* Materials */}
           {cfg.showMaterials && (
@@ -1011,15 +1023,15 @@ export function ListingForm({
           )}
 
           {/* Live preview — same formatRate as RN, so web and app render identically */}
-          {pricingType && (pricingType==='quote_required' || !listingAmountError(rate,'Rate',true)) && !listingAmountError(minCharge,'Minimum charge',true,true) && (
+          {(onWebsite || (pricingType && (pricingType==='quote_required' || !listingAmountError(rate,'Rate',true)) && !listingAmountError(minCharge,'Minimum charge',true,true))) && (
             <div className="lform-preview">
               <span className="lform-preview-label">Displays as</span>
-              <span className="lform-preview-val">{formatRate(pricingType, rate, unitLabel,minCharge)}</span>
+              <span className="lform-preview-val">{formatRate(pricingType, rate, unitLabel, minCharge, onWebsite ? normaliseListingWebsite(listingWebsite).url || listingWebsite : null)}</span>
             </div>
           )}
 
           {/* Advanced levers (B2b) */}
-          <div className="lform-advanced">
+          {!onWebsite && <div className="lform-advanced">
             <button
               type="button"
               className="lform-advanced-toggle"
@@ -1178,7 +1190,7 @@ export function ListingForm({
                 </div>
               </div>
             )}
-          </div>
+          </div>}
         </section>
       ) : (
         <section className="lform-pricing-placeholder">
@@ -1370,7 +1382,11 @@ export function ListingForm({
         </section>
         <section className="lform-pricing">
           <div className="lform-review-heading"><h3>Pricing</h3><button type="button" className="lform-review-edit" onClick={() => goToStep(1)}>Edit pricing</button></div>
-          <dl><dt>Main rate</dt><dd>{pricingType === 'quote_required' ? 'Quote required' : formatRate(pricingType,rate,unitLabel,minCharge)}</dd>
+          {onWebsite ? <dl>
+          <dt>Price</dt><dd>{websitePriceLabel(normaliseListingWebsite(listingWebsite).url)}</dd>
+          <dt>Booking</dt><dd>Book and pay on {websiteDomain(normaliseListingWebsite(listingWebsite).url)}</dd>
+          {cfg?.showMaterials && <><dt>Materials</dt><dd>{MATERIALS_OPTIONS.find(option => option.id === materials)?.label || materials}</dd></>}
+          </dl> : <dl><dt>Main rate</dt><dd>{pricingType === 'quote_required' ? 'Quote required' : formatRate(pricingType,rate,unitLabel,minCharge)}</dd>
           {minimumUnits && <><dt>Minimum quantity</dt><dd>{minimumUnits}</dd></>}
           {maxUnits && <><dt>Capacity</dt><dd>{maxUnits} head</dd></>}
           {minCharge && <><dt>Minimum charge</dt><dd>{""+nzMoney(minCharge)}</dd></>}
@@ -1381,7 +1397,7 @@ export function ListingForm({
           {pricingAddOns.some(a => a.label.trim() && a.amount.trim()) && <><dt>Extra charges</dt><dd>{pricingAddOns.filter(a => a.label.trim() && a.amount.trim()).map((a,i) => <p key={i}>{a.label}: {addOnDisplay(a)}</p>)}</dd></>}
           {pricingVariants.some(isValidVariant) && <><dt>Rate options</dt><dd>{pricingVariants.filter(isValidVariant).map((v,i) => <p key={i}>{variantDisplay({ ...v, unit_label: v.unit_label || unitLabel })}</p>)}</dd></>}
           {pricingTerms.trim() && <><dt>Pricing terms</dt><dd className="lform-review-description">{pricingTerms}</dd></>}
-          </dl><p className="muted">Customers arrange payment directly with you. Rural Connections does not handle payments.</p>
+          </dl>}<p className="muted">Customers arrange payment directly with you. Rural Connections does not handle payments.</p>
         </section>
         <section className="lform-pricing">
           <div className="lform-review-heading"><h3>Photos & appearance</h3><button type="button" className="lform-review-edit" onClick={() => goToStep(2)}>Edit photos</button></div>

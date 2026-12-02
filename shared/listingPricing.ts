@@ -1,4 +1,5 @@
 import {formatMoney as nzMoney} from './formatting.js'
+import {websitePriceLabel} from './listingWebsite.ts'
 // Web bundler mechanism: (a) LOCKED — widen turbopack.root to repo root + @shared/*
 // tsconfig alias; /shared authored in .ts so types flow to both web apps
 // (public-web allowJs:false satisfied, no .d.ts needed). (b) workspace package was
@@ -37,7 +38,9 @@ export function formatRate(
   rate: string | number | null | undefined,
   unitLabel?: string | null,
   minimumCharge?: string | number | null,
+  websiteUrl?: string | null,
 ): string {
+  if (websiteUrl) return websitePriceLabel(websiteUrl)
   if (pricingType === 'quote_required') return 'Quote required'
   if (String(rate??'').trim()!=='' && Number(rate)===0) return Number(minimumCharge)>0?`Minimum ${nzMoney(minimumCharge)}`:'Free'
   if (pricingType === 'hourly') return `${nzMoney(rate)}/hr`

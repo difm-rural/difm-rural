@@ -10,6 +10,7 @@ import {ListingAvailabilityFields} from '../components/ManageListingAvailability
 import {cleanPaymentMethods,normaliseListingWebsite,PAYMENT_METHOD_OPTIONS,WEBSITE_ERROR,WEBSITE_STILL_MESSAGE} from '../../shared/listingWebsite'
 // Card messages from a website draft: one copy shared with provider-web.
 import {buildWebsiteCardOptions} from '../../shared/websiteDraft'
+import {websitePriceLabel, WEBSITE_LISTING_PRICING} from '../../shared/listingWebsite'
 import {confirmPublishingLocation} from '../lib/publishingLocation'
 import React, { useEffect, useRef, useState } from 'react'
 import {
@@ -375,17 +376,19 @@ export default function CreateServiceScreen({ navigation, route }) {
   }
 
   const [attempted,setAttempted]=useState(false)
-  const mainRateError=pricingType==='quote_required'?'':listingAmountError(rate,'Rate',true)
+  // Sending customers to the provider's website replaces pricing altogether.
+  const onWebsite=(KIND_PRICING[kind] || KIND_PRICING.service).showPayment && websiteHandoff
+  const mainRateError=pricingType==='quote_required'||onWebsite?'':listingAmountError(rate,'Rate',true)
   const rateError=attempted || rate.trim() ? mainRateError : ''
-  const advancedMoneyError=listingMoneyError({pricingType:'quote_required',minCharge,addOns:pricingAddOns,variants:pricingVariants})
+  const advancedMoneyError=onWebsite?'':listingMoneyError({pricingType:'quote_required',minCharge,addOns:pricingAddOns,variants:pricingVariants})
   const moneyError=mainRateError || advancedMoneyError
   function canProceed() {
     if (locationSelecting) return false
     if (step === 1) return !postingTextError(title,'title') && !!(title.trim() && category)
     if (step === 2) return !postingTextError(description,'description')
-    if (step === 3) return !moneyError && !websiteIssue() && !!(pricingType && (pricingType === 'quote_required' || rate.trim()))
+    if (step === 3) return !moneyError && !websiteIssue() && (onWebsite || !!(pricingType && (pricingType === 'quote_required' || rate.trim())))
     if (step === 4) return !travelRangeError(travelRange) && !availabilityIssue() && !publicAreaError(locationName)
-    if (step === 5) return !travelRangeError(travelRange) && !moneyError && !websiteIssue() && !!(title.trim() && category && pricingType && (pricingType === 'quote_required' || rate.trim()) && !publicAreaError(locationName))
+    if (step === 5) return !travelRangeError(travelRange) && !moneyError && !websiteIssue() && !!(title.trim() && category && (onWebsite || (pricingType && (pricingType === 'quote_required' || rate.trim()))) && !publicAreaError(locationName))
     return true
   }
 
@@ -399,7 +402,7 @@ export default function CreateServiceScreen({ navigation, route }) {
   // Thin wrapper over the shared pure formatRate — passes this component's state
   // so web and RN share one rate-display rule (see /shared/listingPricing.ts).
   function formatRate() {
-    return formatRateShared(pricingType, rate, unitLabel,minCharge)
+    return formatRateShared(pricingType, rate, unitLabel,minCharge,onWebsite?normaliseListingWebsite(listingWebsite).url||listingWebsite:null)
   }
 
   function normalizeCategory(value) {
@@ -900,7 +903,7 @@ export default function CreateServiceScreen({ navigation, route }) {
 
     const rangeError=travelRangeError(travelRange)
     if(rangeError){Alert.alert('Check travel range',rangeError);setStep(4);return}
-    const pricingError=listingMoneyError({pricingType,rate,minCharge,addOns:pricingAddOns,variants:pricingVariants})
+    const pricingError=onWebsite?'':listingMoneyError({pricingType,rate,minCharge,addOns:pricingAddOns,variants:pricingVariants})
     if(pricingError){Alert.alert('Check pricing',pricingError);setStep(3);return}
     const siteError=websiteIssue()
     if(siteError){Alert.alert('Check your website',siteError);setStep(3);return}
@@ -984,6 +987,8 @@ export default function CreateServiceScreen({ navigation, route }) {
       payment_timing: paymentTiming,
       payment_methods: (KIND_PRICING[kind] || KIND_PRICING.service).showPayment ? cleanPaymentMethods(paymentMethods) : [],
       website_url: (KIND_PRICING[kind] || KIND_PRICING.service).showPayment && websiteHandoff ? normaliseListingWebsite(listingWebsite).url : null,
+      // No price, payment timing or methods on a website listing (they're on the website).
+      ...(onWebsite ? { ...WEBSITE_LISTING_PRICING, payment_methods: [] } : {}),
       materials,
       ...(!isEditing || (!availabilityEnabled &&
         nzCalendarDay(availableFrom) !== nzCalendarDay(toDateValue(editingService?.availability)))
@@ -1390,6 +1395,43 @@ export default function CreateServiceScreen({ navigation, route }) {
         <Text style={styles.stepHeading}>How is it priced?</Text>
         {!!advancedMoneyError && <Text accessibilityRole="alert" style={{ color: colors.danger, marginBottom: 12 }}>{advancedMoneyError}</Text>}
 
+        {/* On first: a listing that books on the provider's website has no price
+            here, so everything about pricing and payment is hidden. */}
+        {cfg.showPayment && (
+          <>
+            <View style={styles.availabilityToggle}>
+              <Text style={styles.availabilityToggleLabel}>Send customers to your website to book and pay</Text>
+              <Switch accessibilityLabel="Send customers to your website to book and pay" value={websiteHandoff}
+                onValueChange={setWebsiteHandoff} disabled={submitting} />
+            </View>
+            {websiteHandoff && (
+              <>
+                <TextInput
+                  style={[styles.input, attempted && !!websiteIssue() && { borderColor: colors.danger, borderWidth: 2 }]}
+                  placeholder="smithwater.co.nz"
+                  placeholderTextColor={colors.textMuted}
+                  value={listingWebsite}
+                  onChangeText={setListingWebsite}
+                  autoCapitalize="none"
+                  autoCorrect={false}
+                  keyboardType="url"
+                  accessibilityLabel="Your website address"
+                />
+                {attempted && !!websiteIssue() && <Text accessibilityRole="alert" style={{ color: colors.danger }}>{websiteIssue()}</Text>}
+                <Text style={styles.locationHelp}>{WEBSITE_STILL_MESSAGE}</Text>
+              </>
+            )}
+            {onWebsite && (
+              <View style={styles.helpBox}>
+                <Text style={styles.helpBoxTitle}>Customers book and pay on your website</Text>
+                <Text style={styles.helpBoxText}>Your listing shows "{websitePriceLabel(normaliseListingWebsite(listingWebsite).url)}" instead of a price. Turn this off to set a price here.</Text>
+              </View>
+            )}
+          </>
+        )}
+
+        {!onWebsite && (
+          <>
         <Text style={styles.fieldLabel}>Pricing type</Text>
         <View style={styles.segmentGrid}>
           {cfg.types.map(id => (
@@ -1549,28 +1591,8 @@ export default function CreateServiceScreen({ navigation, route }) {
               })}
             </View>
 
-            <View style={styles.availabilityToggle}>
-              <Text style={styles.availabilityToggleLabel}>Send customers to your website to book and pay</Text>
-              <Switch accessibilityLabel="Send customers to your website to book and pay" value={websiteHandoff}
-                onValueChange={setWebsiteHandoff} disabled={submitting} />
-            </View>
-            {websiteHandoff && (
-              <>
-                <TextInput
-                  style={[styles.input, attempted && !!websiteIssue() && { borderColor: colors.danger, borderWidth: 2 }]}
-                  placeholder="smithwater.co.nz"
-                  placeholderTextColor={colors.textMuted}
-                  value={listingWebsite}
-                  onChangeText={setListingWebsite}
-                  autoCapitalize="none"
-                  autoCorrect={false}
-                  keyboardType="url"
-                  accessibilityLabel="Your website address"
-                />
-                {attempted && !!websiteIssue() && <Text accessibilityRole="alert" style={{ color: colors.danger }}>{websiteIssue()}</Text>}
-                <Text style={styles.locationHelp}>{WEBSITE_STILL_MESSAGE}</Text>
-              </>
-            )}
+          </>
+        )}
           </>
         )}
 
@@ -1592,6 +1614,8 @@ export default function CreateServiceScreen({ navigation, route }) {
           </>
         )}
 
+        {!onWebsite && (
+          <>
         <TouchableOpacity
           style={styles.advancedToggle}
           onPress={() => setAdvancedOpen(v => !v)}
@@ -1746,6 +1770,8 @@ export default function CreateServiceScreen({ navigation, route }) {
           </>
         )}
 
+          </>
+        )}
       </>
     )
   }
@@ -1822,13 +1848,13 @@ export default function CreateServiceScreen({ navigation, route }) {
   }
 
   function renderStep5() {
-    const reviewAddOns = pricingAddOns.filter(a => a.label.trim() && String(a.amount).trim())
-    const reviewVariants = pricingVariants.filter(isValidVariant)
+    const reviewAddOns = onWebsite ? [] : pricingAddOns.filter(a => a.label.trim() && String(a.amount).trim())
+    const reviewVariants = onWebsite ? [] : pricingVariants.filter(isValidVariant)
     const missingItems = [
       !title.trim() && 'Add listing title',
       !category && 'Choose category',
-      !pricingType && 'Choose pricing type',
-      pricingType !== 'quote_required' && !rate.trim() && 'Add rate',
+      !onWebsite && !pricingType && 'Choose pricing type',
+      !onWebsite && pricingType !== 'quote_required' && !rate.trim() && 'Add rate',
       publicAreaError(locationName) && 'Add a public town or area',
       ...draftMissingFields,
     ].filter(Boolean)

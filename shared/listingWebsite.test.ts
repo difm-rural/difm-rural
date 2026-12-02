@@ -51,3 +51,12 @@ test('payment methods: known ids only, standard order, labelled', () => {
   assert.equal(paymentMethodsLabel(['invoice']), 'Invoice / account')
   assert.equal(paymentMethodsLabel([]), '')
 })
+
+test('a website listing shows "Prices on <domain>" wherever a price would go', async () => {
+  const { websitePriceLabel } = await import('./listingWebsite')
+  const { formatRate } = await import('./listingPricing')
+  assert.equal(websitePriceLabel('https://www.artesianwater.net.nz/'), 'Prices on artesianwater.net.nz')
+  assert.equal(websitePriceLabel(''), 'Prices on website')
+  assert.equal(formatRate('quote_required', 0, null, null, 'https://smithwater.co.nz'), 'Prices on smithwater.co.nz')
+  assert.doesNotMatch(formatRate('fixed', 120), /Prices on/)
+})
