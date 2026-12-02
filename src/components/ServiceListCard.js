@@ -1,6 +1,7 @@
 import {readableRate} from '../../shared/findLocalHelp'
 import {listingCardCopy} from '../../shared/listingCardCopy'
 import {LISTING_KINDS} from '../../shared/listingPricing'
+import {listingCardName} from '../../shared/profileName'
 import {websitePriceLabel} from '../../shared/listingWebsite'
 import {formatMoney as nzMoney,formatDistance} from '../../shared/formatting.js'
 import ThumbImage from './ThumbImage'
@@ -40,7 +41,8 @@ export default function ServiceListCard({ item, onPress }) {
   const price     = item.kind==='grazing'?readableRate(item.pricing_type,item.rate,item.unit_label,item.min_charge,item.website_url):servicePrice(item)
   const ratingCount  = item.ratingCount || 0
   const ratingText   = ratingCount > 0 ? `★ ${Number(item.ratingAverage || 0).toFixed(1)} (${ratingCount})` : '★ New'
-  const providerName = profile.full_name || 'Provider'
+  // Business name when the provider has one (listings only), else their name.
+  const providerName = listingCardName(profile)
   const paused    = item.is_active === false
   const listingTiming = listingAvailability(item).card
   const availability = availabilityDisplay(

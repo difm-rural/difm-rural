@@ -1,15 +1,17 @@
 import { ALL_CAPABILITIES, CATEGORIES } from '@shared/categories'
 import { PROVIDER_AVAILABILITY_OPTIONS } from '@shared/providerAvailability'
-import {publicNameError} from '@shared/profileName'
+import {businessNameError,cleanBusinessName,publicNameError} from '@shared/profileName'
 import {parseNzDate} from '@shared/dates'
 
-export const PUBLIC_PROFILE_COLUMNS='id,full_name,display_name,avatar_url,bio,skills,qualifications,region,created_at,availability_status,availability_until,availability_updated_at'
+export const PUBLIC_PROFILE_COLUMNS='id,full_name,display_name,business_name,avatar_url,bio,skills,qualifications,region,created_at,availability_status,availability_until,availability_updated_at'
 export const PRIVATE_PROFILE_COLUMNS=PUBLIC_PROFILE_COLUMNS+',phone,address,latitude,longitude'
 type Validation<T>={ok:true;value:T}|{ok:false;error:string}
 const text=(data:FormData,key:string)=>typeof data.get(key)==='string'?String(data.get(key)).trim():''
 export function profileInput(data:FormData,current:{avatar_url?:string|null;skills?:string[]|null},userId:string,baseUrl:string){
   const name=text(data,'full_name'),region=text(data,'region'),phone=text(data,'phone'),bio=text(data,'bio'),address=text(data,'address'),avatar=text(data,'avatar_url')
   if(publicNameError(name))return {ok:false as const,error:publicNameError(name)}
+  const business=text(data,'business_name')
+  if(businessNameError(business))return {ok:false as const,error:businessNameError(business)}
   if(!region || region.length>120)return {ok:false as const,error:'Add your public town or region (up to 120 characters).'}
   if(bio.length>1500 || address.length>300)return {ok:false as const,error:'Keep your bio to 1,500 characters and your address to 300 characters.'}
   if(phone && (!/^[+\d\s().-]+$/.test(phone) || phone.replace(/\D/g,'').length<7 || phone.replace(/\D/g,'').length>15))return {ok:false as const,error:'Enter a valid phone number, including area code, or leave it blank.'}
@@ -23,7 +25,7 @@ export function profileInput(data:FormData,current:{avatar_url?:string|null;skil
   if(avatar && avatar!==current.avatar_url){
     try{if(!new URL(avatar).href.startsWith(baseUrl+'/storage/v1/object/public/avatars/'+userId+'/'))return {ok:false as const,error:'Choose a profile photo to upload again.'}}catch{return {ok:false as const,error:'Choose a valid profile photo.'}}
   }
-  return {ok:true as const,value:{full_name:name,display_name:name,region,phone:phone || null,bio:bio || null,address:address || null,
+  return {ok:true as const,value:{full_name:name,display_name:name,business_name:cleanBusinessName(business),region,phone:phone || null,bio:bio || null,address:address || null,
     latitude:lat?Number(lat):null,longitude:lng?Number(lng):null,skills,qualifications,avatar_url:avatar || null}}
 }
 export function nzToday(now=new Date()){

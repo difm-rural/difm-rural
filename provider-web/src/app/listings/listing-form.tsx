@@ -18,7 +18,7 @@ import {removedThumbPaths} from '@shared/photos'
 import {usePublishingLocationWarning} from '@/components/publishing-location-warning'
 import {buildWebsiteCardOptions,functionErrorMessage,websiteDraftCategory,websiteDraftFields,websiteDraftImages,WEBSITE_ADDRESS_ERROR,WEBSITE_DRAFT_FUNCTION,WEBSITE_READ_ERROR,type WebsiteCardOption,type WebsiteDraft} from '@shared/websiteDraft'
 
-import { useState, useEffect, useRef } from 'react'
+import { useState, useEffect, useRef, useSyncExternalStore } from 'react'
 import { useRouter } from 'next/navigation'
 import { LoaderCircle, ImagePlus, X, Globe, Pencil, ChevronRight } from 'lucide-react'
 import {
@@ -83,6 +83,11 @@ export type EditListing = ListingAvailability & {
 }
 
 const STEPS = ['Listing details', 'Pricing', 'Photos', 'Location & availability', 'Review']
+const BUSINESS_PROMPT_DISMISSED = 'rc-listing-business-name-dismissed'
+const noStoreEvents = () => () => {}
+function readBusinessPromptDismissed() {
+  try { return !!localStorage.getItem(BUSINESS_PROMPT_DISMISSED) } catch { return false }
+}
 const MAX_PHOTOS = 4
 
 // Extension for a picked File, mirroring RN's mime→ext map (uploadPhotos).
@@ -118,10 +123,12 @@ export function ListingForm({
   mode,
   userId,
   listing,
+  askBusinessName = false,
 }: {
   mode: 'new' | 'edit'
   userId: string
   listing?: EditListing
+  askBusinessName?: boolean
 }) {
   const router = useRouter()
   const locationWarning=usePublishingLocationWarning(userId)
@@ -303,6 +310,14 @@ export function ListingForm({
   const [websiteImages, setWebsiteImages] = useState<string[]>([])
   const [draftNotes, setDraftNotes] = useState<{ missing: string[]; notes: string[] } | null>(null)
   const choosingStart = mode === 'new' && kind === 'service' && start !== 'manual'
+  // "Advertising as a business?" nudge on a new listing, until dismissed (per browser).
+  const dismissedBefore = useSyncExternalStore(noStoreEvents, readBusinessPromptDismissed, () => false)
+  const [dismissedNow, setDismissedNow] = useState(false)
+  const businessPrompt = mode === 'new' && askBusinessName && !dismissedBefore && !dismissedNow
+  function dismissBusinessPrompt() {
+    setDismissedNow(true)
+    try { localStorage.setItem(BUSINESS_PROMPT_DISMISSED, '1') } catch { /* storage blocked */ }
+  }
 
   const photoPreviews = photos.map(photoSrc)
   // Revoke what's left when the form goes away (read in cleanup, not render).
@@ -795,6 +810,10 @@ export function ListingForm({
         </div>}
       </div>}
       {!choosingStart && <>
+      {businessPrompt && <div className="lform-business-prompt">
+        <span>Advertising as a business? <a href="/account/profile#business_name" target="_blank" rel="noopener">Add your business name</a></span>
+        <button type="button" className="lform-business-dismiss" onClick={dismissBusinessPrompt} aria-label="Dismiss business name suggestion"><X size={16} aria-hidden /></button>
+      </div>}
       {draftNotes && <div className="lform-note" role="status">
         <strong>Draft created from your website</strong>
         <span>Check each pre-filled step before publishing.{draftNotes.missing.length ? ' Still to do: ' + draftNotes.missing.join(', ') + '.' : ''}</span>

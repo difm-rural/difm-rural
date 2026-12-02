@@ -110,7 +110,7 @@ export default function LandingScreen({ navigation }) {
 
     const providerIds = [...new Set(raw.map(s => s.provider_id).filter(Boolean))]
     const { data: profilesData } = providerIds.length > 0
-      ? await supabase.from('profiles_public').select('id, full_name, avatar_url').in('id', providerIds)
+      ? await supabase.from('profiles_public').select('id, full_name, business_name, avatar_url').in('id', providerIds)
       : { data: [] }
     const profileMap = {}
     profilesData?.forEach(p => { profileMap[p.id] = p })

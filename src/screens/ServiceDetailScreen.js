@@ -26,6 +26,7 @@ import {readableRate,quantityUnit} from '../../shared/findLocalHelp'
 import Icon from '../components/Icon'
 import ServicePerformanceCard from '../components/ServicePerformanceCard'
 import { fetchServiceListingPerformance, recordServiceView, recordServiceWebsiteClick } from '../lib/listingPerformance'
+import { listingDetailName } from '../../shared/profileName'
 import { paymentMethodsLabel, websiteDomain, websiteLinkWithUtm, websitePriceLabel } from '../../shared/listingWebsite'
 import SideHeader from '../components/SideHeader'
 import Button from '../components/Button'
@@ -298,7 +299,7 @@ export default function ServiceDetailScreen({ route, navigation }) {
   async function fetchProfile() {
     const { data } = await supabase
       .from('profiles_public')
-      .select('id, full_name, avatar_url')
+      .select('id, full_name, business_name, avatar_url')
       .eq('id', service.provider_id)
       .single()
     if (data) setProfile(data)
@@ -429,7 +430,7 @@ export default function ServiceDetailScreen({ route, navigation }) {
             onPress={() => navigation.navigate('ProviderProfile', { providerId: service.provider_id })}
             activeOpacity={0.75}
             accessibilityRole="button"
-            accessibilityLabel={`View ${profile?.full_name || 'provider'}'s profile`}>
+            accessibilityLabel={`View ${listingDetailName(profile, 'provider')}'s profile`}>
             {profile?.avatar_url ? (
               <Image source={{ uri: profile.avatar_url }} style={styles.avatar} />
             ) : (
@@ -438,7 +439,7 @@ export default function ServiceDetailScreen({ route, navigation }) {
               </View>
             )}
             <View style={styles.providerInfo}>
-              <Text style={styles.providerName}>{profile?.full_name || 'Provider'}</Text>
+              <Text style={styles.providerName}>{listingDetailName(profile)}</Text>
               <Text style={styles.providerMeta}>
                 {providerStats?.ratingCount > 0
                   ? `★ ${providerStats.ratingAvg.toFixed(1)} (${providerStats.ratingCount} review${providerStats.ratingCount === 1 ? '' : 's'})`

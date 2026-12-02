@@ -20,6 +20,12 @@ function duration(hours: number) {
 function nameFor(profile: { display_name: string | null; full_name: string | null } | undefined) {
   return profile?.display_name || profile?.full_name || 'Name not supplied'
 }
+// Listings show "Business · Person" when the provider has a business name
+// (same rule as shared/profileName.ts listingDetailName; admin-web has no @shared alias).
+function listingProviderFor(profile: { display_name: string | null; full_name: string | null; business_name?: string | null } | undefined) {
+  const person = nameFor(profile), business = String(profile?.business_name ?? '').trim()
+  return business && business.toLowerCase() !== person.toLowerCase() ? `${business} · ${person}` : business || person
+}
 
 export async function getDetailData(view: DetailView, days: number): Promise<{ adminName: string; title: string; description: string; columns: Column[]; rows: Row[] }> {
   const { supabase, profile } = await requireAdmin()
@@ -32,7 +38,7 @@ export async function getDetailData(view: DetailView, days: number): Promise<{ a
   async function profiles(ids: (string | null)[]) {
     const unique = [...new Set(ids.filter((id): id is string => Boolean(id)))]
     if (!unique.length) return new Map<string, { display_name: string | null; full_name: string | null }>()
-    const { data } = await supabase.from('profiles_public').select('id, display_name, full_name').in('id', unique)
+    const { data } = await supabase.from('profiles_public').select('id, display_name, full_name, business_name').in('id', unique)
     return new Map((data || []).map(item => [item.id, item]))
   }
 
@@ -54,7 +60,7 @@ export async function getDetailData(view: DetailView, days: number): Promise<{ a
     return {
       adminName, title: 'Active services', description: 'Service listings currently available for customers to book.',
       columns: [{ key: 'service', label: 'Service' }, { key: 'category', label: 'Category' }, { key: 'provider', label: 'Provider' }, { key: 'location', label: 'Location' }, { key: 'pricing', label: 'Pricing' }, { key: 'listed', label: 'Listed' }],
-      rows: items.map(item => ({ id: item.id, values: { service: item.title, category: item.category || 'Uncategorised', provider: nameFor(people.get(item.provider_id)), location: item.location_name || 'Not set', pricing: item.pricing_type === 'quote_required' ? 'Quote required' : `$${Number(item.rate || 0).toFixed(2)}${item.unit_label ? ` / ${item.unit_label}` : ''}`, listed: date(item.created_at) } })),
+      rows: items.map(item => ({ id: item.id, values: { service: item.title, category: item.category || 'Uncategorised', provider: listingProviderFor(people.get(item.provider_id)), location: item.location_name || 'Not set', pricing: item.pricing_type === 'quote_required' ? 'Quote required' : `$${Number(item.rate || 0).toFixed(2)}${item.unit_label ? ` / ${item.unit_label}` : ''}`, listed: date(item.created_at) } })),
     }
   }
 

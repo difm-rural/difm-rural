@@ -165,7 +165,7 @@ export function jobSummary(row: JobRow) {
   }
 }
 
-export function listingSummary(row: ListingRow, providerName?: string | null) {
+export function listingSummary(row: ListingRow, providerName?: string | null, businessName?: string | null) {
   return {
     id: row.id,
     title: clip(row.title, 140),
@@ -178,6 +178,8 @@ export function listingSummary(row: ListingRow, providerName?: string | null) {
     area: listingArea(row as { location_name?: string }),
     travel_range_km: money(row.travel_range_km),
     provider: providerName === undefined ? undefined : firstName(providerName),
+    // Optional business name the provider shows on their listings (profiles.business_name).
+    business_name: businessName === undefined ? undefined : (String(businessName ?? '').trim() || null),
     listed_at: row.created_at ?? null,
     has_website: !!row.website_url,
   }
@@ -191,6 +193,16 @@ export const WEBSITE_BOOKING_NOTE = 'Books and takes payment on their own websit
 function check<T>(result: { data: T | null; error: unknown }): T {
   if (result.error) throw result.error
   return result.data as T
+}
+
+// Business names for listing output only (jobs, offers, messages and reviews use people's names).
+async function businessNames(client: SupabaseLike, ids: unknown[]): Promise<Map<string, string>> {
+  const unique = [...new Set(ids.filter((id): id is string => typeof id === 'string' && UUID.test(id)))].slice(0, 200)
+  if (!unique.length) return new Map()
+  const rows = check<{ id: string; business_name: string | null }[]>(
+    await client.from('profiles_public').select('id,business_name').in('id', unique),
+  ) || []
+  return new Map(rows.filter(r => String(r.business_name ?? '').trim()).map(r => [r.id, String(r.business_name).trim()]))
 }
 
 async function publicNames(client: SupabaseLike, ids: unknown[]): Promise<Map<string, string>> {
@@ -403,8 +415,9 @@ export async function searchListings(client: SupabaseLike, input: SearchArgs = {
     return q
   }
   const summarise = async (items: { row: ListingRow; extra?: Record<string, unknown> }[]) => {
-    const names = await publicNames(client, items.map(i => i.row.provider_id))
-    return items.map(i => ({ ...listingSummary(i.row, names.get(String(i.row.provider_id)) || null), ...(i.extra || {}) }))
+    const ids = items.map(i => i.row.provider_id)
+    const [names, businesses] = await Promise.all([publicNames(client, ids), businessNames(client, ids)])
+    return items.map(i => ({ ...listingSummary(i.row, names.get(String(i.row.provider_id)) || null, businesses.get(String(i.row.provider_id)) || null), ...(i.extra || {}) }))
   }
   const centre = await resolveArea(area, options.geocode)
 
@@ -492,11 +505,11 @@ export async function getListing(client: SupabaseLike, args: { listing_id?: stri
   const id = requireUuid(args.listing_id, 'listing_id')
   const row = check<ListingRow | null>(await client.from('services_public').select(LISTING_COLUMNS).eq('id', id).maybeSingle())
   if (!row) return { found: false as const, listing_id: id }
-  const names = await publicNames(client, [row.provider_id])
+  const [names, businesses] = await Promise.all([publicNames(client, [row.provider_id]), businessNames(client, [row.provider_id])])
   return {
     found: true as const,
     listing: {
-      ...listingSummary(row, names.get(String(row.provider_id)) || null),
+      ...listingSummary(row, names.get(String(row.provider_id)) || null, businesses.get(String(row.provider_id)) || null),
       description: clip(row.description, 2000),
       includes_equipment: row.includes_equipment ?? null,
       minimum_units: money(row.minimum_units),

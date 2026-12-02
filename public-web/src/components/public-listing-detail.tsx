@@ -7,6 +7,7 @@ import {formatDate as nzDate,formatMoney as nzMoney} from '@shared/formatting'
 import Link from 'next/link'
 import {notFound} from 'next/navigation'
 import {formatRate,variantDisplay,addOnDisplay,materialsLabel} from '@shared/listingPricing'
+import {listingDetailName} from '@shared/profileName'
 import {publicClient} from '@/lib/public-client'
 import {publicListingsQuery,UUID} from '@/lib/marketplace'
 import {consoleLink} from '@/lib/console-link'
@@ -27,7 +28,7 @@ export async function PublicListingDetail({id,fromEmail=false}:{id:string;fromEm
  if(error)throw new Error('Could not load listing.');if(!s)notFound()
  const availability=listingAvailability(s)
  const site=await listingWebsite(client,id),domain=site.url?websiteDomain(site.url):''
- const {data:provider,error:profileError}=await client.from('profiles_public').select('full_name,bio,region,created_at').eq('id',s.provider_id).maybeSingle()
+ const {data:provider,error:profileError}=await client.from('profiles_public').select('full_name,business_name,bio,region,created_at').eq('id',s.provider_id).maybeSingle()
  const {data:reviews,error:reviewsError}=await client.from('reviews').select('id,rating,comment,created_at').eq('reviewee_id',s.provider_id).eq('reviewee_role','provider').order('created_at',{ascending:false}).limit(20)
  return <MarketplaceShell><Link href="/listings" className="public-link">← Back to listings</Link>{fromEmail&&<OwnerHandoff kind="listing" id={id}/>}<p className="eyebrow">{s.category} · {s.kind?.replace('_',' ')}</p><h1>{s.title}</h1><p>{s.location_name || 'Arrange location with the provider'}</p><div className="public-photos">{s.photos?.map((url:string,i:number)=><a key={i} href={url} target="_blank" rel="noopener noreferrer"><img src={url} alt={s.title+' — photo '+(i+1)}/></a>)}</div>
  <ListingAvailabilityPanel listing={s} />
@@ -35,7 +36,7 @@ export async function PublicListingDetail({id,fromEmail=false}:{id:string;fromEm
  {!!s.pricing_variants?.length&&<><h3>Rate options</h3>{s.pricing_variants.map((v:Parameters<typeof variantDisplay>[0],i:number)=><p key={i}>{variantDisplay(v)}{Number(v.min_charge)>0?" · Minimum charge: "+nzMoney(v.min_charge)+'':''}</p>)}</>}
  {!!s.pricing_add_ons?.length&&<><h3>Extra charges</h3>{s.pricing_add_ons.map((a:Parameters<typeof addOnDisplay>[0],i:number)=><p key={i}>{addOnDisplay(a)}</p>)}<p>Extra charges are separate from the base rate. Agree which apply with the provider.</p></>}
  {s.pricing_terms&&<><h3>Pricing terms</h3><p className="public-description">{s.pricing_terms}</p></>}{s.travel_range_km>0&&<p>Travel range: {s.travel_range_km} km</p>}{availability.legacy&&<p>Available from {availability.legacy}</p>}{(s.kind||'service')==='service'&&s.materials&&<p>Materials: {materialsLabel(s.materials)}</p>}{s.payment_timing==='upfront'&&<p>The provider asks for payment upfront. Agree the arrangements directly.</p>}{site.takes&&<p>Takes: {site.takes}</p>}{site.url&&<p>Book and pay on {domain}</p>}<p>Agree the final price, timing and payment directly with the provider. Rural Connections does not handle payments.</p></article>
- <section className="public-panel"><h2>{profileError?'Listing provider':provider?.full_name || 'Listing provider'}</h2>{profileError?<p>Could not load the provider profile. Refresh to try again.</p>:<>{provider?.region&&<p>{provider.region}</p>}{provider?.created_at&&<p>Member since {new Date(provider.created_at).toLocaleDateString('en-NZ',{month:'long',year:'numeric'})}</p>}{provider?.bio&&<p className="public-description">{provider.bio}</p>}</>}
+ <section className="public-panel"><h2>{profileError?'Listing provider':listingDetailName(provider,'Listing provider')}</h2>{profileError?<p>Could not load the provider profile. Refresh to try again.</p>:<>{provider?.region&&<p>{provider.region}</p>}{provider?.created_at&&<p>Member since {new Date(provider.created_at).toLocaleDateString('en-NZ',{month:'long',year:'numeric'})}</p>}{provider?.bio&&<p className="public-description">{provider.bio}</p>}</>}
  <h3>Provider reviews</h3>{reviewsError?<p>Could not load reviews. Refresh to try again.</p>:!reviews?.length?<p>No reviews yet.</p>:<><p>Most recent reviews</p>{reviews.map(r=><article key={r.id} className="public-review"><strong>{r.rating} / 5</strong><span> · {nzDate(new Date(r.created_at))}</span><p className="public-description">{r.comment || 'No written comment.'}</p></article>)}</>}</section>
  <section className="public-panel public-handoff"><h2>Interested in this listing?</h2>{site.url?<>
   {/* Guests aren't counted here; the provider sees these visits through the UTM tags. */}

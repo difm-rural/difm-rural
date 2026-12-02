@@ -12,6 +12,7 @@ import {cleanPaymentMethods,normaliseListingWebsite,PAYMENT_METHOD_OPTIONS,WEBSI
 import {buildWebsiteCardOptions, websiteDraftImages} from '../../shared/websiteDraft'
 import {websitePriceLabel, WEBSITE_LISTING_PRICING} from '../../shared/listingWebsite'
 import {confirmPublishingLocation} from '../lib/publishingLocation'
+import AsyncStorage from '@react-native-async-storage/async-storage'
 import React, { useEffect, useRef, useState } from 'react'
 import {
   Alert,
@@ -67,6 +68,7 @@ const CARD_TREATMENTS = [
   { id: 'clean', label: 'Clean panel' },
 ]
 const AI_FUNCTION_NAME = 'create-service-draft-from-photo'
+const BUSINESS_PROMPT_DISMISSED = 'listingBusinessNamePromptDismissed'
 
 function getPhotoUri(photo) {
   return typeof photo === 'string' ? photo : photo?.uri
@@ -189,6 +191,7 @@ export default function CreateServiceScreen({ navigation, route }) {
   // and any that failed to load.
   const [websiteImages, setWebsiteImages] = useState([])
   const [brokenWebsiteImages, setBrokenWebsiteImages] = useState([])
+  const [askBusinessName, setAskBusinessName] = useState(false)
   const [websiteCardOptions, setWebsiteCardOptions] = useState([])
   const [selectedWebsiteCard, setSelectedWebsiteCard] = useState(0)
   const [draftSource, setDraftSource] = useState(isEditing ? 'manual' : null)
@@ -529,6 +532,38 @@ export default function CreateServiceScreen({ navigation, route }) {
   function dropBrokenWebsiteImage(url) {
     setBrokenWebsiteImages(list => list.includes(url) ? list : [...list, url])
     setWebsiteImages(list => list.filter(u => u !== url))
+  }
+
+  // New listings: a one-line nudge to add a business name (profiles.business_name),
+  // shown until they add one or dismiss it. Checked again when the screen
+  // regains focus, so it goes away after they've added it in Account.
+  useEffect(() => {
+    if (isEditing) return undefined
+    let live = true
+    async function check() {
+      try {
+        if (await AsyncStorage.getItem(BUSINESS_PROMPT_DISMISSED)) { if (live) setAskBusinessName(false); return }
+        const { data: { user } } = await supabase.auth.getUser()
+        if (!user) return
+        const { data } = await supabase.from('profiles').select('business_name').eq('id', user.id).maybeSingle()
+        if (live) setAskBusinessName(!!data && !data.business_name)
+      } catch {
+        // Only a suggestion: say nothing if it can't be checked.
+      }
+    }
+    check()
+    const unsubscribe = navigation.addListener?.('focus', check)
+    return () => { live = false; unsubscribe?.() }
+  }, [isEditing])
+  function dismissBusinessPrompt() {
+    setAskBusinessName(false)
+    AsyncStorage.setItem(BUSINESS_PROMPT_DISMISSED, '1').catch(() => {})
+  }
+  // Opens Account with the Business name editor. Pushed when this wizard is in
+  // the Account stack, so Back returns to the draft instead of discarding it.
+  function openBusinessNameEditor() {
+    if ((navigation.getState?.()?.routeNames || []).includes('AccountMain')) navigation.push('AccountMain', { editBusinessName: true })
+    else navigation.getParent()?.navigate('Account', { screen: 'AccountMain', params: { editBusinessName: true } })
   }
 
   function continueWebsiteDraft() {
@@ -1167,6 +1202,19 @@ export default function CreateServiceScreen({ navigation, route }) {
     return (
       <>
         <Text style={styles.stepHeading}>{step1Heading(kind)}</Text>
+
+        {askBusinessName && (
+          <View style={styles.businessPrompt}>
+            <TouchableOpacity style={{ flex: 1 }} onPress={openBusinessNameEditor} accessibilityRole="link"
+              accessibilityLabel="Advertising as a business? Add your business name">
+              <Text style={styles.businessPromptText}>Advertising as a business? <Text style={styles.businessPromptLink}>Add your business name</Text></Text>
+            </TouchableOpacity>
+            <TouchableOpacity onPress={dismissBusinessPrompt} hitSlop={{ top: 12, bottom: 12, left: 12, right: 12 }}
+              accessibilityRole="button" accessibilityLabel="Dismiss business name suggestion">
+              <Icon name="close" size={18} color={colors.textMuted} />
+            </TouchableOpacity>
+          </View>
+        )}
 
         {!!draftSource && (
           <View style={styles.sourceNote}>
@@ -2507,6 +2555,9 @@ const styles = StyleSheet.create({
     marginBottom: 12,
   },
   sourceNoteTitle: { fontSize: 14, fontWeight: '700', color: colors.info, marginBottom: 4 },
+  businessPrompt: { flexDirection: 'row', alignItems: 'center', gap: 10, padding: 12, borderRadius: 10, borderWidth: 1, borderColor: colors.border, backgroundColor: colors.white, marginBottom: 14 },
+  businessPromptText: { fontSize: 13, lineHeight: 19, color: colors.textSecondary },
+  businessPromptLink: { color: colors.primary, fontWeight: '700' },
   sourceNoteText: { fontSize: 13, lineHeight: 19, color: colors.textSecondary },
   missingCard: {
     backgroundColor: colors.warningLight,

@@ -143,7 +143,7 @@ export default function ProviderProfileScreen({ route, navigation }) {
       // Step 1: profile + bids + services + reviews in parallel
       const [profileResult, bidsResult, servicesResult, reviewsResult] = await Promise.all([
         // Safe public columns only — never fetch another user's phone/address/GPS.
-        supabase.from('profiles_public').select('id, full_name, avatar_url, display_name, bio, skills, qualifications, region, primary_role, role, created_at, availability_status, availability_until, availability_updated_at').eq('id', providerId).single(),
+        supabase.from('profiles_public').select('id, full_name, business_name, avatar_url, display_name, bio, skills, qualifications, region, primary_role, role, created_at, availability_status, availability_until, availability_updated_at').eq('id', providerId).single(),
         supabase.from('bids').select('job_id, status, created_at').eq('provider_id', providerId),
         supabase.from('services_public')
           .select('*')
@@ -406,7 +406,7 @@ export default function ProviderProfileScreen({ route, navigation }) {
             {/* The shared listing card (docs/UI_PATTERNS.md), not custom rows. */}
             <View style={styles.serviceList}>
               {visibleServices.map(svc => {
-                const item = { ...svc, profile: { id: providerId, full_name: profile?.full_name, avatar_url: profile?.avatar_url } }
+                const item = { ...svc, profile: { id: providerId, full_name: profile?.full_name, business_name: profile?.business_name, avatar_url: profile?.avatar_url } }
                 return <ServiceListCard key={svc.id} item={item} onPress={() => navigation.navigate('ServiceDetail', { service: item })} />
               })}
             </View>

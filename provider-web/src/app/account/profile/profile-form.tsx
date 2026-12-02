@@ -1,13 +1,13 @@
 'use client'
 import { useActionState, useState, useEffect, useRef } from 'react'
 import {AVATAR_MAX,resizePhoto} from '@/lib/resize-photo'
-import {publicNameError,PUBLIC_NAME_MAX} from '@shared/profileName'
+import {publicNameError,PUBLIC_NAME_MAX,BUSINESS_NAME_MAX,BUSINESS_NAME_HELP} from '@shared/profileName'
 import Link from '@/components/navigation-link'
 import { CATEGORY_CAPABILITIES, ALL_CAPABILITIES } from '@shared/categories'
 import { createClient } from '@/lib/supabase/client'
 import { saveProfile } from '../actions'
 
-export type OwnProfile={full_name:string|null;display_name:string|null;region:string|null;phone:string|null;address:string|null;latitude:number|null;longitude:number|null;bio:string|null;skills:string[]|null;qualifications:string[]|null;avatar_url:string|null}
+export type OwnProfile={full_name:string|null;display_name:string|null;business_name?:string|null;region:string|null;phone:string|null;address:string|null;latitude:number|null;longitude:number|null;bio:string|null;skills:string[]|null;qualifications:string[]|null;avatar_url:string|null}
 export function ProfileForm({profile,userId}:{profile:OwnProfile;userId:string}){
   const [state,action,pending]=useActionState(saveProfile,{error:''})
   const [avatar,setAvatar]=useState(profile.avatar_url || ''),[uploading,setUploading]=useState(false),[error,setError]=useState('')
@@ -51,6 +51,9 @@ export function ProfileForm({profile,userId}:{profile:OwnProfile;userId:string})
       </div><input type="hidden" name="avatar_url" value={avatar}/><p className="muted">Photo changes are applied when you save this form.</p>
       <label className="lform-field">Public name *<input ref={nameInput} name="full_name" value={name} onChange={event=>setName(event.target.value)} maxLength={PUBLIC_NAME_MAX} autoComplete="name" aria-required="true" aria-invalid={!!nameIssue} aria-describedby={nameIssue?'profile-name-error':'profile-name-hint'}/>
         {nameIssue?<span id="profile-name-error" className="field-error" role="alert">{nameIssue}</span>:<small id="profile-name-hint" className="muted">The name other members see. Up to 80 characters.</small>}
+      </label>
+      <label className="lform-field">Business name (optional)<input id="business_name" name="business_name" defaultValue={profile.business_name || ''} maxLength={BUSINESS_NAME_MAX} autoComplete="organization" aria-describedby="profile-business-hint"/>
+        <small id="profile-business-hint" className="muted">{BUSINESS_NAME_HELP}</small>
       </label>
       <label className="lform-field">Public town or region *<input name="region" defaultValue={profile.region || ''} required maxLength={120} placeholder="e.g. Cambridge, Waikato"/></label>
       <label className="lform-field">About you (optional)<textarea name="bio" rows={5} defaultValue={profile.bio || ''} maxLength={1500} placeholder="Tell people about your experience and the help you can offer."/></label>

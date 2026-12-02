@@ -534,6 +534,11 @@ a.row:hover { background: var(--sage); }
 .lform-note strong { font-size: 13px; color: var(--forest-deep); }
 .lform-note span { font-size: 12.5px; color: var(--muted); line-height: 1.5; }
 .lform-start { display: grid; gap: 12px; }
+.lform-business-prompt { display: flex; align-items: center; gap: 10px; padding: 11px 14px; border: 1px solid var(--line); border-radius: 10px; background: white; font-size: 13px; color: var(--muted); }
+.lform-business-prompt > span { flex: 1; }
+.lform-business-prompt a { color: var(--forest); font-weight: 700; }
+.lform-business-dismiss { display: grid; place-items: center; width: 28px; height: 28px; border: 0; border-radius: 50%; background: transparent; color: var(--muted); cursor: pointer; }
+.lform-business-dismiss:hover { background: var(--sage); }
 .lform-start-q { margin: 0; font-size: 14px; font-weight: 700; color: var(--forest-deep); }
 .lform-start-option { display: flex; align-items: center; gap: 14px; width: 100%; padding: 16px; border: 1px solid var(--line); border-radius: 12px; background: white; color: var(--forest); text-align: left; cursor: pointer; }
 .lform-start-option:hover { background: var(--sage); }

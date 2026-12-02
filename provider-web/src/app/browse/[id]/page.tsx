@@ -1,5 +1,6 @@
 import {bookingLocationPolicy} from '@shared/bookingLocation'
 import {readableRate} from '@shared/findLocalHelp'
+import {listingDetailName} from '@shared/profileName'
 import {ListingAvailabilityPanel} from '@/components/listing-availability-panel'
 import {listingAvailability, PAUSED_REQUEST_MESSAGE} from '@shared/listingAvailability'
 import {formatDate as nzDate,formatMoney as nzMoney} from '@shared/formatting'
@@ -33,7 +34,7 @@ export default async function ListingPage({params,searchParams}:{params:Promise<
  else{try{await supabase.rpc('record_service_view',{p_service_id:id})}catch{}}
  const availability=listingAvailability(s)
  const websiteUrl:string|null=s.website_url||null,takes=paymentMethodsLabel(s.payment_methods)
- const [{data:owner,error:ownerError},bookings]=await Promise.all([supabase.from('profiles_public').select('full_name,created_at').eq('id',s.provider_id).maybeSingle(),supabase.from('bookings').select('id,status,created_at').eq('service_id',id).eq(own?'provider_id':'requester_id',user.id).order('created_at',{ascending:false})])
+ const [{data:owner,error:ownerError},bookings]=await Promise.all([supabase.from('profiles_public').select('full_name,business_name,created_at').eq('id',s.provider_id).maybeSingle(),supabase.from('bookings').select('id,status,created_at').eq('service_id',id).eq(own?'provider_id':'requester_id',user.id).order('created_at',{ascending:false})])
  const ownerFirst=owner?.full_name?.trim().split(/\s+/)[0]
  let reviews:{rating:number;reviewee_role:string}[]=[],reviewError=false
  try{reviews=(await allPublicReviews(supabase,s.provider_id)).filter(r=>r.reviewee_role==='provider')}catch{reviewError=true}
@@ -53,7 +54,7 @@ export default async function ListingPage({params,searchParams}:{params:Promise<
  {s.photos?.length?<PhotoGallery photos={s.photos} title={s.title}/>:<div className="card"><p className="muted">No photos provided.</p></div>}
  {own&&performance&&<section className="card listing-performance" aria-label="Listing performance"><p className="eyebrow">Listing performance</p><p className="listing-performance-line">{servicePerformanceLine(performance)}</p><p className="muted">{SERVICE_VIEWS_NOTE}</p></section>}
  {own&&<p className="account-current">{s.closed_at?'Closed listing — visible only to you here':s.is_active?'Live listing':'Paused listing — visible only to you here'} · Manage your listing from My listings.</p>}
- <article className="card listing-provider-summary"><h2>{ownerError?'Provider profile unavailable':<Link href={'/people/'+s.provider_id}>{owner?.full_name || 'Listing provider'}</Link>}</h2>{owner?.created_at&&<p className="muted">Member since {new Date(owner.created_at).toLocaleDateString('en-NZ',{month:'long',year:'numeric'})}</p>}<Link href={'/people/'+s.provider_id+'/reviews?role=provider'} className="card-link">{reviewError?'Read reviews and comments':reviews.length?'★ '+average.toFixed(1)+' · '+reviews.length+' completed-work reviews — read comments':'No reviews yet — view profile'}</Link></article>
+ <article className="card listing-provider-summary"><h2>{ownerError?'Provider profile unavailable':<Link href={'/people/'+s.provider_id}>{listingDetailName(owner,'Listing provider')}</Link>}</h2>{owner?.created_at&&<p className="muted">Member since {new Date(owner.created_at).toLocaleDateString('en-NZ',{month:'long',year:'numeric'})}</p>}<Link href={'/people/'+s.provider_id+'/reviews?role=provider'} className="card-link">{reviewError?'Read reviews and comments':reviews.length?'★ '+average.toFixed(1)+' · '+reviews.length+' completed-work reviews — read comments':'No reviews yet — view profile'}</Link></article>
  <ListingAvailabilityPanel listing={s} />
  <article className="card work-detail listing-facts"><h2>Listing details</h2>{['for_sale','lease'].includes(s.kind)&&<p>{bookingLocationPolicy(s.kind).help}</p>}<p>{s.category} · {s.location_name || 'Location to be arranged'}</p><strong>{readableRate(s.pricing_type,s.rate,s.unit_label,s.min_charge,s.website_url)}</strong><p className="work-description">{s.description}</p>
  {s.latitude!=null&&s.longitude!=null&&<a className="card-link" href={'https://www.google.com/maps/search/?api=1&query='+encodeURIComponent(s.latitude+','+s.longitude)} target="_blank" rel="noopener noreferrer">Open listing location in Maps</a>}

@@ -1,4 +1,4 @@
-import {publicNameError,PUBLIC_NAME_MAX} from '../../../shared/profileName'
+import {publicNameError,PUBLIC_NAME_MAX,businessNameError,cleanBusinessName,BUSINESS_NAME_MAX,BUSINESS_NAME_HELP} from '../../../shared/profileName'
 import { markRestartingForUpdate } from '../../lib/restartFlag'
 import React, { useCallback, useEffect, useState } from 'react'
 import {
@@ -217,7 +217,7 @@ export default function AccountTabScreen({ navigation, route }) {
   const [jobsAndServices, setJobsAndServices] = useState(0)
   const [profile, setProfile]               = useState({
     full_name: '', phone: '', region: '', avatar_url: '', primary_role: 'requester',
-    display_name: '', bio: '', skills: [], qualifications: [],
+    display_name: '', business_name: null, bio: '', skills: [], qualifications: [],
     address: '', latitude: null, longitude: null,
   })
   const [skills, setSkills]                 = useState([])
@@ -267,6 +267,14 @@ export default function AccountTabScreen({ navigation, route }) {
     navigation.setParams({ openAvailability: undefined })
   }, [route?.params?.openAvailability])
 
+  // "Add your business name" from the create-listing prompt.
+  useEffect(() => {
+    if (!route?.params?.editBusinessName || loading) return
+    setSection('profile')
+    openEdit('business_name', 'Business name (optional)', profile.business_name)
+    navigation.setParams({ editBusinessName: undefined })
+  }, [route?.params?.editBusinessName, loading])
+
   // Hardware back returns to the hub before leaving the tab.
   useEffect(() => {
     const onBack = () => {
@@ -289,7 +297,7 @@ export default function AccountTabScreen({ navigation, route }) {
 
     const [{ data: profileData }, { data: reviewsData }, { count: jobCount }, { count: serviceCount }] = await Promise.all([
       supabase.from('profiles')
-        .select('full_name, phone, region, avatar_url, primary_role, role, display_name, bio, skills, qualifications, address, latitude, longitude, availability_status, availability_until, availability_updated_at')
+        .select('full_name, business_name, phone, region, avatar_url, primary_role, role, display_name, bio, skills, qualifications, address, latitude, longitude, availability_status, availability_until, availability_updated_at')
         .eq('id', user.id)
         .single(),
       supabase.from('reviews').select('rating').eq('reviewee_id', user.id),
@@ -500,10 +508,11 @@ export default function AccountTabScreen({ navigation, route }) {
   async function saveEdit() {
     if(saving)return
     const {field,value}=editModal
-    const nameIssue=field==='full_name'?publicNameError(value):''
+    const nameIssue=field==='full_name'?publicNameError(value):field==='business_name'?businessNameError(value):''
     if(nameIssue){setEditError(nameIssue);return}
     setEditError('')
-    const patch=field==='full_name'?{full_name:value.trim(),display_name:value.trim()}:{[field]:value}
+    const patch=field==='full_name'?{full_name:value.trim(),display_name:value.trim()}
+      :field==='business_name'?{business_name:cleanBusinessName(value)}:{[field]:value}
     if (!userId) return
     setSaving(true)
     const { error } = await supabase
@@ -798,6 +807,11 @@ export default function AccountTabScreen({ navigation, route }) {
           icon="pricetag-outline" label="Display name" value={profile.display_name || '—'}
           sub="Used if your full name is missing. Saving your full name updates it too"
           onPress={() => openEdit('display_name', 'Display name', profile.display_name)}
+        />
+        <MenuRow
+          icon="briefcase-outline" label="Business name (optional)" value={profile.business_name || 'Add'}
+          sub={BUSINESS_NAME_HELP}
+          onPress={() => openEdit('business_name', 'Business name (optional)', profile.business_name)}
         />
         <MenuRow
           icon="location-outline" label="Location" value={locationDisplay}
@@ -1321,7 +1335,7 @@ export default function AccountTabScreen({ navigation, route }) {
             <Text style={styles.modalTitle}>{editModal.label}</Text>
             <TextInput
               style={[styles.modalInput, !!editError && {borderColor:colors.danger,borderWidth:2}]}
-              maxLength={editModal.field==='full_name'?PUBLIC_NAME_MAX:undefined}
+              maxLength={editModal.field==='full_name'?PUBLIC_NAME_MAX:editModal.field==='business_name'?BUSINESS_NAME_MAX:undefined}
               value={editModal.value}
               onChangeText={v => {setEditError('');setEditModal(m => ({ ...m, value: v }))}}
               keyboardType={editModal.keyboardType}
