@@ -165,13 +165,18 @@ export function pricingTypeLabel(cfg: KindPricingConfig, id: string): string {
   return (cfg.typeLabels && cfg.typeLabels[id]) || PRICING_TYPES.find(p => p.id === id)?.label || id
 }
 
-export interface KindCopy { header: string; titlePlaceholder: string }
+export interface KindCopy { header: string; titlePlaceholder: string; descriptionPlaceholder: string }
 export const KIND_COPY: Record<ListingKind, KindCopy> = {
-  service:  { header: 'Advertise a service',        titlePlaceholder: 'e.g. Tractor topping with operator' },
-  grazing:  { header: 'Advertise grazing',          titlePlaceholder: 'e.g. 8ha winter grazing, good fences & water' },
-  hire:     { header: 'Advertise gear for hire',    titlePlaceholder: 'e.g. Tandem trailer, 3.5T' },
-  lease:    { header: 'Advertise space to lease',   titlePlaceholder: 'e.g. Dry shed, 100m², secure' },
-  for_sale: { header: 'Advertise an item for sale', titlePlaceholder: 'e.g. Meadow hay, small squares' },
+  service:  { header: 'Advertise a service',        titlePlaceholder: 'e.g. Tractor topping with operator',
+    descriptionPlaceholder: 'What’s included, the gear you use, and the area you cover.' },
+  grazing:  { header: 'Advertise grazing',          titlePlaceholder: 'e.g. 8ha winter grazing, good fences & water',
+    descriptionPlaceholder: 'Area, feed, fencing, water, stock suited, and when it’s available.' },
+  hire:     { header: 'Advertise gear for hire',    titlePlaceholder: 'e.g. Tandem trailer, 3.5T',
+    descriptionPlaceholder: 'Make, size and condition, what’s included, and pickup or delivery.' },
+  lease:    { header: 'Advertise space to lease',   titlePlaceholder: 'e.g. Dry shed, 100m², secure',
+    descriptionPlaceholder: 'Size, access, power and water, what it suits, and the lease term.' },
+  for_sale: { header: 'Advertise an item for sale', titlePlaceholder: 'e.g. Meadow hay, small squares',
+    descriptionPlaceholder: 'Quantity, condition or quality, and pickup or delivery.' },
 }
 export function step1Heading(kind: string): string {
   const map: Record<string, string> = {

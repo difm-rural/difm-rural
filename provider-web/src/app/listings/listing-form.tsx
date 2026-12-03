@@ -25,7 +25,7 @@ import {
   LISTING_KINDS, KIND_PRICING, KIND_PRICING_DEFAULTS,
   PAYMENT_OPTIONS, MATERIALS_OPTIONS,
   ADDON_BASES, addOnDisplay, VARIANT_PRICING_TYPES, variantDisplay, isValidVariant,
-  pricingTypeLabel, normalizePricingType, formatRate,
+  pricingTypeLabel, normalizePricingType, formatRate, KIND_COPY,
   type ListingKind,
 } from '@shared/listingPricing'
 import { LISTING_CATEGORIES } from '@shared/categories'
@@ -84,6 +84,8 @@ export type EditListing = ListingAvailability & {
 
 const STEPS = ['Listing details', 'Pricing', 'Photos', 'Location & availability', 'Review']
 const BUSINESS_PROMPT_DISMISSED = 'rc-listing-business-name-dismissed'
+// Step 1 kept while the provider adds a business name on their profile.
+const BUSINESS_NAME_DRAFT = 'rc-listing-business-name-draft'
 const noStoreEvents = () => () => {}
 function readBusinessPromptDismissed() {
   try { return !!localStorage.getItem(BUSINESS_PROMPT_DISMISSED) } catch { return false }
@@ -124,11 +126,13 @@ export function ListingForm({
   userId,
   listing,
   askBusinessName = false,
+  resumeDraft = false,
 }: {
   mode: 'new' | 'edit'
   userId: string
   listing?: EditListing
   askBusinessName?: boolean
+  resumeDraft?: boolean
 }) {
   const router = useRouter()
   const locationWarning=usePublishingLocationWarning(userId)
@@ -314,6 +318,24 @@ export function ListingForm({
   const dismissedBefore = useSyncExternalStore(noStoreEvents, readBusinessPromptDismissed, () => false)
   const [dismissedNow, setDismissedNow] = useState(false)
   const businessPrompt = mode === 'new' && askBusinessName && !dismissedBefore && !dismissedNow
+  // Back from adding a business name: put step 1 back as it was.
+  useEffect(() => {
+    if (mode !== 'new' || !resumeDraft) return
+    let saved: { kind?: string; title?: string; category?: string; description?: string; start?: string } | null = null
+    try { saved = JSON.parse(sessionStorage.getItem(BUSINESS_NAME_DRAFT) || 'null'); sessionStorage.removeItem(BUSINESS_NAME_DRAFT) } catch { /* storage blocked */ }
+    if (!saved) return
+    /* eslint-disable react-hooks/set-state-in-effect -- one-off restore from sessionStorage after returning */
+    const savedKind = saved.kind
+    if (savedKind && LISTING_KINDS.some(k => k.id === savedKind)) setKind(savedKind as ListingKind)
+    if (saved.title) setTitle(saved.title)
+    if (saved.category) setChosenCategory(saved.category)
+    if (saved.description) setDescription(saved.description)
+    if (saved.start === 'manual') setStart('manual')
+    /* eslint-enable react-hooks/set-state-in-effect */
+  }, [mode, resumeDraft])
+  function keepDraftForBusinessName() {
+    try { sessionStorage.setItem(BUSINESS_NAME_DRAFT, JSON.stringify({ kind, title, category: chosenCategory, description, start })) } catch { /* storage blocked */ }
+  }
   function dismissBusinessPrompt() {
     setDismissedNow(true)
     try { localStorage.setItem(BUSINESS_PROMPT_DISMISSED, '1') } catch { /* storage blocked */ }
@@ -811,7 +833,7 @@ export function ListingForm({
       </div>}
       {!choosingStart && <>
       {businessPrompt && <div className="lform-business-prompt">
-        <span>Advertising as a business? <a href="/account/profile#business_name" target="_blank" rel="noopener">Add your business name</a></span>
+        <span>Advertising as a business? <a href="/account/profile?return=new-listing#business_name" onClick={keepDraftForBusinessName}>Add your business name</a></span>
         <button type="button" className="lform-business-dismiss" onClick={dismissBusinessPrompt} aria-label="Dismiss business name suggestion"><X size={16} aria-hidden /></button>
       </div>}
       {draftNotes && <div className="lform-note" role="status">
@@ -826,7 +848,7 @@ export function ListingForm({
           maxLength={POSTING_TITLE_MAX} {...field('title')}
           value={title}
           onChange={e => setTitle(e.target.value)}
-          placeholder="e.g. Tractor topping with operator"
+          placeholder={KIND_COPY[kind || 'service'].titlePlaceholder}
         />{issue('title')}<small className="muted">{title.length} / {POSTING_TITLE_MAX} characters</small>
       </div>
 
@@ -848,7 +870,7 @@ export function ListingForm({
           value={description}
           onChange={e => setDescription(e.target.value)}
           rows={4}
-          placeholder="What you’re offering, condition, terms, anything a buyer should know."
+          placeholder={KIND_COPY[kind || 'service'].descriptionPlaceholder}
         />{issue('desc')}<small className="muted">{description.length} / {POSTING_DESCRIPTION_MAX} characters</small>
       </div>
       </>}

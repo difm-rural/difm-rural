@@ -1273,7 +1273,7 @@ export default function CreateServiceScreen({ navigation, route }) {
         <Text style={styles.fieldLabel}>Description <Text style={styles.optional}>(optional)</Text></Text>
         <TextInput
           style={[styles.input, styles.descriptionInput, !!postingTextError(description,'description') && {borderColor:colors.danger,borderWidth:2}]}
-          placeholder="What is included, what gear you use, and what area you cover..."
+          placeholder={KIND_COPY[kind]?.descriptionPlaceholder || KIND_COPY.service.descriptionPlaceholder}
           placeholderTextColor={colors.textMuted}
           maxLength={POSTING_DESCRIPTION_MAX}
           value={description}

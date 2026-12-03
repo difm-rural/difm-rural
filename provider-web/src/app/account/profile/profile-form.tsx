@@ -3,13 +3,17 @@ import { useActionState, useState, useEffect, useRef } from 'react'
 import {AVATAR_MAX,resizePhoto} from '@/lib/resize-photo'
 import {publicNameError,PUBLIC_NAME_MAX,BUSINESS_NAME_MAX,BUSINESS_NAME_HELP} from '@shared/profileName'
 import Link from '@/components/navigation-link'
+import { useRouter } from 'next/navigation'
 import { CATEGORY_CAPABILITIES, ALL_CAPABILITIES } from '@shared/categories'
 import { createClient } from '@/lib/supabase/client'
 import { saveProfile } from '../actions'
 
 export type OwnProfile={full_name:string|null;display_name:string|null;business_name?:string|null;region:string|null;phone:string|null;address:string|null;latitude:number|null;longitude:number|null;bio:string|null;skills:string[]|null;qualifications:string[]|null;avatar_url:string|null}
-export function ProfileForm({profile,userId}:{profile:OwnProfile;userId:string}){
+export function ProfileForm({profile,userId,returnTo}:{profile:OwnProfile;userId:string;returnTo?:{href:string;label:string}}){
   const [state,action,pending]=useActionState(saveProfile,{error:''})
+  const router=useRouter()
+  // Opened from a new listing: once saved, go back to it.
+  useEffect(()=>{if(returnTo&&state.success)router.push(returnTo.href)},[state,returnTo,router])
   const [avatar,setAvatar]=useState(profile.avatar_url || ''),[uploading,setUploading]=useState(false),[error,setError]=useState('')
   const [latitude,setLatitude]=useState(profile.latitude===null?'':String(profile.latitude)),[longitude,setLongitude]=useState(profile.longitude===null?'':String(profile.longitude))
   const [locating,setLocating]=useState(false)
@@ -52,7 +56,7 @@ export function ProfileForm({profile,userId}:{profile:OwnProfile;userId:string})
       <label className="lform-field">Public name *<input ref={nameInput} name="full_name" value={name} onChange={event=>setName(event.target.value)} maxLength={PUBLIC_NAME_MAX} autoComplete="name" aria-required="true" aria-invalid={!!nameIssue} aria-describedby={nameIssue?'profile-name-error':'profile-name-hint'}/>
         {nameIssue?<span id="profile-name-error" className="field-error" role="alert">{nameIssue}</span>:<small id="profile-name-hint" className="muted">The name other members see. Up to 80 characters.</small>}
       </label>
-      <label className="lform-field">Business name (optional)<input id="business_name" name="business_name" defaultValue={profile.business_name || ''} maxLength={BUSINESS_NAME_MAX} autoComplete="organization" aria-describedby="profile-business-hint"/>
+      <label className="lform-field">Business name (optional)<input id="business_name" name="business_name" autoFocus={!!returnTo} defaultValue={profile.business_name || ''} maxLength={BUSINESS_NAME_MAX} autoComplete="organization" aria-describedby="profile-business-hint"/>
         <small id="profile-business-hint" className="muted">{BUSINESS_NAME_HELP}</small>
       </label>
       <label className="lform-field">Public town or region *<input name="region" defaultValue={profile.region || ''} required maxLength={120} placeholder="e.g. Cambridge, Waikato"/></label>
@@ -74,6 +78,6 @@ export function ProfileForm({profile,userId}:{profile:OwnProfile;userId:string})
     </section>
   </fieldset>
     {showResult&&!pending&&!nameIssue&&state.success && <p role="status" className="home-clear">{state.success}</p>}
-    <div className="lform-actions lform-wizard-actions"><Link href="/account" className="lform-cancel">Back to Account</Link><button className="lform-save" disabled={pending || uploading || locating}>{pending?'Saving…':uploading?'Uploading photo…':'Save profile'}</button></div>
+    <div className="lform-actions lform-wizard-actions"><Link href={returnTo?.href || '/account'} className="lform-cancel">{returnTo?.label || 'Back to Account'}</Link><button className="lform-save" disabled={pending || uploading || locating}>{pending?'Saving…':uploading?'Uploading photo…':'Save profile'}</button></div>
   </form>
 }

@@ -272,6 +272,8 @@ export default function AccountTabScreen({ navigation, route }) {
     if (!route?.params?.editBusinessName || loading) return
     setSection('profile')
     openEdit('business_name', 'Business name (optional)', profile.business_name)
+    // Saved from here: go back to the listing being created.
+    setEditModal(m => ({ ...m, returnAfterSave: true }))
     navigation.setParams({ editBusinessName: undefined })
   }, [route?.params?.editBusinessName, loading])
 
@@ -524,7 +526,8 @@ export default function AccountTabScreen({ navigation, route }) {
       Alert.alert('Error', error.message)
     } else {
       setProfile(p => ({ ...p, ...patch }))
-      setEditModal(m => ({ ...m, visible: false }))
+      setEditModal(m => ({ ...m, visible: false, returnAfterSave: false }))
+      if (editModal.returnAfterSave && navigation.canGoBack()) navigation.goBack()
     }
   }
 
@@ -1327,7 +1330,7 @@ export default function AccountTabScreen({ navigation, route }) {
         visible={editModal.visible}
         transparent
         animationType="fade"
-        onRequestClose={() => setEditModal(m => ({ ...m, visible: false }))}>
+        onRequestClose={() => setEditModal(m => ({ ...m, visible: false, returnAfterSave: false }))}>
         <KeyboardAvoidingView
           style={styles.modalOverlay}
           behavior={Platform.OS === 'ios' ? 'padding' : 'height'}>
