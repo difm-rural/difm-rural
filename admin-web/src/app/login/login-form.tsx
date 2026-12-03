@@ -9,6 +9,12 @@ import { createClient } from '@/lib/supabase/client'
 // gated by profiles.is_admin, so a non-admin bot signs in but can't reach the console.
 const PASSWORD_LOGIN_EMAILS = ['review@ruralconnections.nz', 'adminbot@ruralconnections.nz', 'requesterbot@ruralconnections.nz']
 const isPasswordAccount = (email: string) => PASSWORD_LOGIN_EMAILS.includes(email.trim().toLowerCase())
+// Supabase can fail with an empty message (e.g. "{}" when the email can't be
+// sent), so never show its text raw.
+function sendCodeFailure(error: { message?: string; status?: number; code?: string }) {
+  if (error.status === 429 || /rate.?limit/i.test(error.code || '')) return 'Please wait a minute before requesting another code.'
+  return 'Could not send your sign-in code. Check the email address and try again in a minute.'
+}
 
 export function LoginForm() {
   const [email, setEmail] = useState('')
@@ -30,7 +36,7 @@ export function LoginForm() {
       options: { emailRedirectTo: `${window.location.origin}/auth/callback` },
     })
     setLoading(false)
-    if (signInError) setError(signInError.message)
+    if (signInError) setError(sendCodeFailure(signInError))
     else setSent(true)
   }
 
