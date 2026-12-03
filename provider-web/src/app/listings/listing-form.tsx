@@ -86,6 +86,7 @@ const STEPS = ['Listing details', 'Pricing', 'Photos', 'Location & availability'
 const BUSINESS_PROMPT_DISMISSED = 'rc-listing-business-name-dismissed'
 // Step 1 kept while the provider adds a business name on their profile.
 const BUSINESS_NAME_DRAFT = 'rc-listing-business-name-draft'
+const BUSINESS_NAME_HREF = '/account/profile?return=new-listing#business_name'
 const noStoreEvents = () => () => {}
 function readBusinessPromptDismissed() {
   try { return !!localStorage.getItem(BUSINESS_PROMPT_DISMISSED) } catch { return false }
@@ -333,8 +334,13 @@ export function ListingForm({
     if (saved.start === 'manual') setStart('manual')
     /* eslint-enable react-hooks/set-state-in-effect */
   }, [mode, resumeDraft])
-  function keepDraftForBusinessName() {
+  // In-app navigation (not a page load), so the "Leave site?" guard doesn't
+  // fire: step 1 is kept and put back when they return.
+  function openBusinessName(event: React.MouseEvent<HTMLAnchorElement>) {
+    if (event.metaKey || event.ctrlKey || event.shiftKey || event.button !== 0) return
+    event.preventDefault()
     try { sessionStorage.setItem(BUSINESS_NAME_DRAFT, JSON.stringify({ kind, title, category: chosenCategory, description, start })) } catch { /* storage blocked */ }
+    router.push(BUSINESS_NAME_HREF)
   }
   function dismissBusinessPrompt() {
     setDismissedNow(true)
@@ -833,7 +839,7 @@ export function ListingForm({
       </div>}
       {!choosingStart && <>
       {businessPrompt && <div className="lform-business-prompt">
-        <span>Advertising as a business? <a href="/account/profile?return=new-listing#business_name" onClick={keepDraftForBusinessName}>Add your business name</a></span>
+        <span>Advertising as a business? <a href={BUSINESS_NAME_HREF} onClick={openBusinessName}>Add your business name</a></span>
         <button type="button" className="lform-business-dismiss" onClick={dismissBusinessPrompt} aria-label="Dismiss business name suggestion"><X size={16} aria-hidden /></button>
       </div>}
       {draftNotes && <div className="lform-note" role="status">
