@@ -20,6 +20,7 @@ import Loading from '../components/Loading'
 import EmptyState from '../components/EmptyState'
 import { availabilityDisplay } from '../lib/providerAvailability'
 import { localityFromAddress } from '../../shared/locality'
+import { recommendedByLabel, recommendationsHiredLabel } from '../../shared/referrals'
 
 const MONTHS = ['Jan','Feb','Mar','Apr','May','Jun','Jul','Aug','Sep','Oct','Nov','Dec']
 const ALL_DAYS = ['Mon','Tue','Wed','Thu','Fri','Sat','Sun']
@@ -136,6 +137,19 @@ export default function ProviderProfileScreen({ route, navigation }) {
   const [showAllServices, setShowAllServices]   = useState(false)
 
   useEffect(() => { fetchAll() }, [providerId])
+
+  // Referrals Phase 2: public counts only (two numbers, never the referrals).
+  const [recommendationCounts, setRecommendationCounts] = useState(null)
+  useEffect(() => {
+    let live = true
+    supabase.rpc('get_recommendation_counts', { p_profile_id: providerId })
+      .then(({ data }) => { if (live) setRecommendationCounts(Array.isArray(data) ? data[0] || null : null) }, () => {})
+    return () => { live = false }
+  }, [providerId])
+  const recommendationLines = [
+    recommendedByLabel(recommendationCounts?.recommended_by),
+    recommendationsHiredLabel(recommendationCounts?.recommendations_hired),
+  ].filter(Boolean)
 
   async function fetchAll() {
     setLoading(true)
@@ -345,6 +359,11 @@ export default function ProviderProfileScreen({ route, navigation }) {
                 <Text style={styles.noReviews}>New member · No reviews yet</Text>
               )}
             </View>
+            {recommendationLines.map(line => (
+              <Text key={line} style={styles.recommendationLine}>
+                <Icon name="people-outline" size={13} color={colors.textMuted} /> {line}
+              </Text>
+            ))}
           </View>
         </View>
 
@@ -588,6 +607,7 @@ const styles = StyleSheet.create({
   ratingScore:  { fontSize: 14, fontWeight: '700', color: colors.textPrimary },
   ratingCount:  { fontSize: 13, color: colors.textMuted },
   noReviews:    { fontSize: 13, color: colors.textMuted, fontStyle: 'italic' },
+  recommendationLine: { fontSize: 13, color: colors.textSecondary, marginTop: 4 },
 
   // ─── Stats ────────────────────────────────────────────────────────────
   statsRow: { flexDirection: 'row', gap: 8, marginBottom: 12 },

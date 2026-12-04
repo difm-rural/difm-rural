@@ -51,3 +51,25 @@ export function referralErrorMessage(error: { message?: string } | null | undefi
 // Plain listing share (no referral row in Phase 1).
 export const listingShareUrl = (id: string) => REFERRAL_SITE + '/listings/' + encodeURIComponent(id)
 export const listingShareText = (title: string, id: string) => `${title} on Rural Connections: ${listingShareUrl(id)}`
+
+// ── Phase 2 ────────────────────────────────────────────────────────────────
+// "Open to recommendations" (jobs.open_to_recommendations): public jobs only.
+export const OPEN_TO_RECOMMENDATIONS_LABEL = 'Open to recommendations'
+export const OPEN_TO_RECOMMENDATIONS_HELP = 'Let others suggest someone they trust for this job.'
+export const OPEN_TO_RECOMMENDATIONS_PROMPT = 'Open to recommendations — know someone who could help?'
+export const canAskForRecommendations = (visibility: string | null | undefined) => visibility === 'public'
+
+// Same wording as the database's thank-you (notify_referral_hired).
+export const referralHiredText = (referredFirstName: string, jobTitle: string) =>
+  `${referredFirstName} got the ${jobTitle} job — thanks for the recommendation.`
+
+// Profile counts (get_recommendation_counts). Each line is hidden at 0.
+const count = (value: unknown) => Math.max(0, Math.floor(Number(value) || 0))
+export function recommendedByLabel(value: unknown): string | null {
+  const n = count(value)
+  return n >= 1 ? `Recommended by ${n} member${n === 1 ? '' : 's'}` : null
+}
+export function recommendationsHiredLabel(value: unknown): string | null {
+  const n = count(value)
+  return n >= 1 ? `${n} recommendation${n === 1 ? '' : 's'} led to work` : null
+}

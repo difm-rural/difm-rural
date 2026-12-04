@@ -10,7 +10,7 @@ const compile=path=>require('@babel/core').transformSync(readFileSync(new URL(pa
  presets:[['@babel/preset-react',{runtime:'automatic'}]],plugins:['@babel/plugin-transform-modules-commonjs']}).code
 
 const real={}
-for(const name of ['categories','dates','formatting.js','jobAnswers','jobEdit','jobGuidance','jobSuggestion','locality','photos','postJobCancel','postingDates','postingMoney','postingText','publicArea','submission','propertyNetworkJobs'])
+for(const name of ['categories','dates','formatting.js','jobAnswers','jobEdit','jobGuidance','jobSuggestion','locality','photos','postJobCancel','postingDates','postingMoney','postingText','publicArea','submission','propertyNetworkJobs','referrals'])
  real['../../../shared/'+name]=real['../../shared/'+name]=await import('../../shared/'+name)
 for(const name of ['categories','quickPickDates','repeatJob','draftId','guestIntent'])
  real['../../lib/'+name]=real['../lib/'+name]=await import('../../src/lib/'+name+'.js')
@@ -53,7 +53,7 @@ export function openWizard({row,params,savedDraft}){
   react,'react/jsx-runtime':{jsx:element,jsxs:element,Fragment:'Fragment'},
   'react-native':{StyleSheet:{create:value=>value,absoluteFillObject:{}},Platform:{OS:'android',select:value=>value.android},Dimensions:{get:()=>({height:800,width:360})},
    Keyboard:{dismiss(){}},Alert:{alert:(...args)=>log.alerts.push(args)},Animated:{},
-   ...Object.fromEntries(['View','Text','TextInput','TouchableOpacity','ScrollView','Image','Modal','KeyboardAvoidingView'].map(name=>[name,name]))},
+   ...Object.fromEntries(['View','Text','TextInput','TouchableOpacity','ScrollView','Image','Modal','KeyboardAvoidingView','Switch'].map(name=>[name,name]))},
   'react-native-safe-area-context':{useSafeAreaInsets:()=>({top:0,bottom:0})},
   'react-native-maps':{...stub('MapView'),Marker:'Marker',Polygon:'Polygon'},
   'expo-location':{Accuracy:{},requestForegroundPermissionsAsync:async()=>{log.gps++;return {status:'denied'}}},

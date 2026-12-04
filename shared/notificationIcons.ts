@@ -14,6 +14,7 @@ export const NOTIFICATION_ICON_KEYS: Record<string, NotificationIconKey> = {
   new_job_invite:                  'invite',
   referral_received:               'invite',
   referral_joined:                 'invite',
+  referral_hired:                  'trophy',
   bid_accepted:                    'trophy',
   bid_rejected:                    'declined',
   job_cancelled:                   'alert',

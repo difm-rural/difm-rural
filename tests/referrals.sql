@@ -14,7 +14,14 @@ grant execute on function auth.uid() to anon, authenticated;
 
 create table public.profiles(id uuid primary key, full_name text, display_name text, avatar_url text, region text);
 create table public.jobs(id uuid primary key, requester_id uuid, status text, visibility text default 'public',
-  title text, location_area text, location_name text);
+  title text, location_area text, location_name text,
+  -- the rest of what the jobs_public view reads (Phase 2 rebuilds it)
+  description text, category text, price_type text, price numeric, hide_exact_location boolean default false,
+  schedule_type text, scheduled_date date, date_from date, date_to date, materials_type text, access_conditions text[],
+  photos text[], area_hectares numeric, cancellation_reason text, cancellation_note text, created_at timestamptz default now(),
+  latitude double precision, longitude double precision, location_note text, area_polygon jsonb);
+create function public.can_view_job(p uuid) returns boolean language sql stable as $$ select true $$;
+create function public.can_see_job_location(p uuid) returns boolean language sql stable as $$ select false $$;
 create table public.services(id uuid primary key);
 create table public.bids(id uuid primary key default gen_random_uuid(), job_id uuid, provider_id uuid, status text default 'pending');
 create table public.notifications(id uuid primary key default gen_random_uuid(), user_id uuid, type text, title text, body text, metadata jsonb);
@@ -22,6 +29,7 @@ create function public.locality_from_address(addr text) returns text language sq
 grant select on public.jobs, public.notifications to authenticated; -- fixture: lets the checks read them
 
 \ir ../supabase/migrations/20261204120000_referrals.sql
+\ir ../supabase/migrations/20261205090000_referrals_phase2.sql
 
 -- Owner Olive, referrer Rita, members Sam, Tom, Una, Vic, Wes, Xia; Opted-out Ollie; Stranger Stan.
 insert into public.profiles(id, full_name) values
@@ -165,6 +173,77 @@ do $$ begin
   if (select status from public.referrals where referred_user_id = '00000000-0000-0000-0000-00000000000c') <> 'hired' then
     raise exception 'Accepted offer should mark the referral hired';
   end if;
+end $$;
+
+-- ── Phase 2 ──────────────────────────────────────────────────────────────
+-- (a) "Open to recommendations" is enforced by the database: public jobs only.
+do $$ begin
+  update public.jobs set open_to_recommendations = true where id = '10000000-0000-0000-0000-000000000001';
+  begin
+    update public.jobs set open_to_recommendations = true where id = '10000000-0000-0000-0000-000000000003';
+    raise exception 'Flag allowed on an invite-only job';
+  exception when check_violation then null; end;
+  if not (select open_to_recommendations from public.jobs_public where id = '10000000-0000-0000-0000-000000000001') then
+    raise exception 'jobs_public should expose the flag';
+  end if;
+end $$;
+
+-- (b) A change to hired thanks the referrer exactly once.
+do $$
+declare rita constant uuid := '00000000-0000-0000-0000-00000000000b';
+begin
+  -- Sam was hired above (accepted offer): one thank-you to Rita.
+  if (select count(*) from public.notifications where user_id = rita and type = 'referral_hired'
+        and body = 'Sam got the Boundary fence job — thanks for the recommendation.') <> 1 then
+    raise exception 'Expected exactly one thank-you for Sam';
+  end if;
+  -- Saving hired again, or other status changes, send nothing more.
+  update public.referrals set status = 'hired' where referred_user_id = '00000000-0000-0000-0000-00000000000c';
+  update public.referrals set status = 'viewed' where referred_user_id = '00000000-0000-0000-0000-00000000000d';
+  if (select count(*) from public.notifications where type = 'referral_hired') <> 1 then
+    raise exception 'Only the change to hired should notify';
+  end if;
+  -- Tom hired by the owner through the RPC: a second, separate thank-you.
+  perform pg_temp.as_user('00000000-0000-0000-0000-00000000000a');
+  perform public.update_referral_status((select id from public.referrals where referred_user_id = '00000000-0000-0000-0000-00000000000d'), 'hired');
+  if (select count(*) from public.notifications where user_id = rita and type = 'referral_hired') <> 2 then
+    raise exception 'Tom being hired should thank Rita once';
+  end if;
+end $$;
+
+-- (c, d) Counts: two numbers for anyone, never rows; dismissed excluded.
+do $$ begin
+  perform pg_temp.as_user('00000000-0000-0000-0000-00000000000e');  -- Una dismisses hers
+  perform public.update_referral_status((select id from public.referrals where referred_user_id = '00000000-0000-0000-0000-00000000000e'), 'dismissed');
+end $$;
+set role authenticated;
+do $$
+declare c record; n integer;
+begin
+  perform pg_temp.as_user('00000000-0000-0000-0000-000000000013');  -- Stan: can't read any referral rows
+  if (select count(*) from public.referrals) <> 0 then raise exception 'Stan should see no referral rows'; end if;
+  select count(*) into n from public.get_recommendation_counts('00000000-0000-0000-0000-00000000000b');
+  if n <> 1 then raise exception 'Counts should be a single row of numbers'; end if;
+  select * into c from public.get_recommendation_counts('00000000-0000-0000-0000-00000000000b');
+  if c.recommended_by <> 0 or c.recommendations_hired <> 2 then raise exception 'Rita counts wrong: %', c; end if;
+  select * into c from public.get_recommendation_counts('00000000-0000-0000-0000-00000000000c');
+  if c.recommended_by <> 1 or c.recommendations_hired <> 0 then raise exception 'Sam counts wrong: %', c; end if;
+  select * into c from public.get_recommendation_counts('00000000-0000-0000-0000-00000000000e');
+  if c.recommended_by <> 0 then raise exception 'Dismissed recommendation must not count: %', c; end if;
+  select * into c from public.get_recommendation_counts('00000000-0000-0000-0000-00000000000f');
+  if c.recommended_by <> 1 then raise exception 'Vic (suggested) should count: %', c; end if;
+end $$;
+set role anon;
+do $$ begin
+  if (select recommendations_hired from public.get_recommendation_counts('00000000-0000-0000-0000-00000000000b')) <> 2 then
+    raise exception 'Guests should see the same counts';
+  end if;
+end $$;
+reset role;
+
+-- No push could be sent: this database has no notifications webhook or pg_net.
+do $$ begin
+  if exists (select 1 from pg_extension where extname = 'pg_net') then raise exception 'pg_net present: pushes possible'; end if;
 end $$;
 
 select 'referrals.sql: all checks passed' as result;

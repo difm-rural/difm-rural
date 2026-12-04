@@ -9,7 +9,7 @@ import { localDate } from '../lib/quickPickDates'
 import { useIsFocused } from '@react-navigation/native'
 import { respondToJobInvitation } from '../lib/invites'
 import { fetchMyReferral, updateReferralStatus } from '../lib/referrals'
-import { firstName } from '../../shared/referrals'
+import { firstName, OPEN_TO_RECOMMENDATIONS_PROMPT } from '../../shared/referrals'
 import RecommendSheet from '../components/referrals/RecommendSheet'
 import JobRecommendations from '../components/referrals/JobRecommendations'
 import { ACTIVE_JOB_INVITATIONS } from '../../shared/jobInvitations'
@@ -1786,9 +1786,18 @@ Accepting also shares your exact address with ${(bid.profiles?.full_name || 'the
         {/* Referrals: anyone but the owner can recommend someone for an open job. */}
         {canRecommend && (
           <View style={styles.recommendBlock}>
-            <Button variant="secondary" icon="people-outline" title="Know someone?"
-              onPress={() => setRecommendVisible(true)}
-              accessibilityLabel="Know someone? Recommend someone for this job" />
+            {job.open_to_recommendations ? (
+              <TouchableOpacity style={styles.recommendPrompt} onPress={() => setRecommendVisible(true)}
+                accessibilityRole="button" accessibilityLabel={OPEN_TO_RECOMMENDATIONS_PROMPT}>
+                <Icon name="people-outline" size={22} color={colors.primary} />
+                <Text style={styles.recommendPromptText}>{OPEN_TO_RECOMMENDATIONS_PROMPT}</Text>
+                <Icon name="chevron-forward" size={18} color={colors.primary} />
+              </TouchableOpacity>
+            ) : (
+              <Button variant="secondary" icon="people-outline" title="Know someone?"
+                onPress={() => setRecommendVisible(true)}
+                accessibilityLabel="Know someone? Recommend someone for this job" />
+            )}
             {!!referralFeedback && <Text style={styles.recommendFeedback} accessibilityRole="alert">{referralFeedback}</Text>}
           </View>
         )}
@@ -1840,6 +1849,8 @@ const styles = StyleSheet.create({
   referralAction:     { fontSize: 13, fontWeight: '700', color: colors.primary },
   referralDismiss:    { fontSize: 13, fontWeight: '700', color: colors.textSecondary },
   recommendBlock:     { marginBottom: 16 },
+  recommendPrompt:    { flexDirection: 'row', alignItems: 'center', gap: 12, padding: 16, borderRadius: 12, borderWidth: 1, borderColor: colors.primary, backgroundColor: colors.primaryLight },
+  recommendPromptText: { flex: 1, fontSize: 15, lineHeight: 21, fontWeight: '700', color: colors.primary },
   recommendFeedback:  { fontSize: 13, fontWeight: '600', color: colors.primary, marginTop: 8, textAlign: 'center' },
 
   card: { backgroundColor: colors.white, borderRadius: 12, padding: 16, marginBottom: 16, borderWidth: 1, borderColor: colors.border },

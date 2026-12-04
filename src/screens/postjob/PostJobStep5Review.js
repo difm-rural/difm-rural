@@ -10,10 +10,11 @@ import {runSubmission} from '../../../shared/submission'
 import {moneyInputError} from '../../../shared/postingMoney'
 import {jobScheduleError,nzCalendarDay} from '../../../shared/postingDates'
 import {confirmPublishingLocation} from '../../lib/publishingLocation'
+import { canAskForRecommendations, OPEN_TO_RECOMMENDATIONS_HELP, OPEN_TO_RECOMMENDATIONS_LABEL } from '../../../shared/referrals'
 import React, { useRef, useState, useEffect } from 'react'
 import {
   Alert, Animated, Dimensions, Image, Modal,
-  ScrollView, StyleSheet, Text, TouchableOpacity, View,
+  ScrollView, StyleSheet, Switch, Text, TouchableOpacity, View,
 } from 'react-native'
 import AsyncStorage from '@react-native-async-storage/async-storage'
 import { useSafeAreaInsets } from 'react-native-safe-area-context'
@@ -108,6 +109,13 @@ function AuthSheet({ onDismiss, onLogin }) {
   )
 }
 
+// jobs.open_to_recommendations; the database only allows it on public jobs.
+async function saveOpenToRecommendations(jobId, userId, value) {
+  const { data, error } = await supabase.from('jobs').update({ open_to_recommendations: value })
+    .eq('id', jobId).eq('requester_id', userId).select('id').maybeSingle()
+  return !error && !!data
+}
+
 export default function PostJobStep5Review({ navigation, route }) {
   const insets = useSafeAreaInsets()
   const { jobData, updateJobData, resetJobData } = usePostJob()
@@ -140,6 +148,10 @@ export default function PostJobStep5Review({ navigation, route }) {
   const [uploadStatus,  setUploadStatus]  = useState('')
   const [showAuthSheet, setShowAuthSheet] = useState(false)
   const [alsoPublic,    setAlsoPublic]    = useState(false)
+  // Referrals Phase 2: "Open to recommendations" (public jobs only; off by default).
+  const [openToRecommendations, setOpenToRecommendations] = useState(isEditMode ? !!editJob?.open_to_recommendations : false)
+  const postVisibility = isEditMode ? (editJob?.visibility || 'public') : (isInvite ? (alsoPublic ? 'public' : 'invite_only') : 'public')
+  const recommendationsAllowed = canAskForRecommendations(postVisibility)
   const [mapFailed,     setMapFailed]     = useState(false)
   // The category is chosen automatically from the title + details. Work it out
   // on arrival so it can be shown — and corrected — before posting.
@@ -329,9 +341,13 @@ export default function PostJobStep5Review({ navigation, route }) {
       }
       await removeThumbnails(supabase, 'job-photos', removedThumbPaths(editJob.photos, finalUrls, 'job-photos'))
 
+      const wantsRecommendations = recommendationsAllowed && openToRecommendations
+      const flagFailed = wantsRecommendations !== !!editJob.open_to_recommendations
+        && !await saveOpenToRecommendations(editJob.id, user.id, wantsRecommendations)
+
       setUploadStatus('Saved')
       resetJobData()
-      Alert.alert('Job updated', 'Your job has been updated.', [
+      Alert.alert('Job updated', flagFailed ? `Your job has been updated, but "${OPEN_TO_RECOMMENDATIONS_LABEL}" couldn't be changed. Edit the job to try again.` : 'Your job has been updated.', [
         { text: 'OK', onPress: goToStackRoot },
       ])
       return true
@@ -395,6 +411,10 @@ export default function PostJobStep5Review({ navigation, route }) {
       }
     }
 
+    // Set after posting: the invite and photo publishing paths don't carry extra fields.
+    const recommendationsFailed = recommendationsAllowed && openToRecommendations
+      && !await saveOpenToRecommendations(newJob.id, user.id, true)
+
     let propertyLinkFailed=false
     if(!isEditMode && jobData.propertyOrigin){
       try{await linkPostedPropertyJob(supabase,jobData.propertyOrigin,user.id,newJob.id)}
@@ -415,6 +435,7 @@ export default function PostJobStep5Review({ navigation, route }) {
         : 'Your job is live. Providers with matching capabilities and travel areas can now find it.'
     const warnings = (propertyLinkFailed ? 'Your job was posted, but could not be linked to the maintenance area. Open My Network to link this existing job; do not post it again. ' : '')
       + (photosFailed ? 'Some photos could not be saved. You can add them by editing the job.' : '')
+      + (recommendationsFailed ? ` "${OPEN_TO_RECOMMENDATIONS_LABEL}" couldn't be turned on. You can turn it on by editing the job.` : '')
     if (!SHOW_JOB_POSTED_SCREEN) {
       // No "Job posted" step (featureFlags): from My Property Network, back to
       // that area as before; otherwise straight to the new job, with the posting
@@ -497,6 +518,18 @@ export default function PostJobStep5Review({ navigation, route }) {
             </View>
             <Text style={styles.publicToggleText}>Also post on the public board</Text>
           </TouchableOpacity>
+        )}
+
+        {recommendationsAllowed && (
+          <View style={styles.recommendToggle}>
+            <View style={{ flex: 1 }}>
+              <Text style={styles.recommendToggleTitle}>{OPEN_TO_RECOMMENDATIONS_LABEL}</Text>
+              <Text style={styles.recommendToggleHelp}>{OPEN_TO_RECOMMENDATIONS_HELP}</Text>
+            </View>
+            <Switch value={openToRecommendations} onValueChange={setOpenToRecommendations}
+              trackColor={{ false: colors.border, true: colors.primary }} thumbColor={colors.white}
+              ios_backgroundColor={colors.border} accessibilityLabel={OPEN_TO_RECOMMENDATIONS_LABEL} />
+          </View>
         )}
 
         {mapImgUri && !mapFailed ? (
@@ -636,6 +669,9 @@ export default function PostJobStep5Review({ navigation, route }) {
 }
 
 const styles = StyleSheet.create({
+  recommendToggle: { flexDirection: 'row', alignItems: 'center', gap: 12, padding: 14, marginBottom: 14, borderRadius: 12, borderWidth: 1, borderColor: colors.border, backgroundColor: colors.white },
+  recommendToggleTitle: { fontSize: 15, fontWeight: '700', color: colors.textPrimary },
+  recommendToggleHelp: { fontSize: 12.5, lineHeight: 18, color: colors.textSecondary, marginTop: 2 },
   screen:        { flex: 1, backgroundColor: colors.background },
   scroll:        { flex: 1 },
   scrollContent: { padding: 16 },

@@ -7,7 +7,7 @@ const require=createRequire(import.meta.url)
 const compile=path=>require('@babel/core').transformSync(readFileSync(new URL('../../src/'+path,import.meta.url),'utf8'),{configFile:false,babelrc:false,
  presets:[['@babel/preset-react',{runtime:'automatic'}]],plugins:['@babel/plugin-transform-modules-commonjs']}).code
 const code=compile('screens/ProviderProfileScreen.js')
-const real={'../../shared/locality':await import('../../shared/locality.ts'),'../../shared/formatting.js':await import('../../shared/formatting.js'),'../../shared/trustedLocals':await import('../../shared/trustedLocals.ts'),
+const real={'../../shared/locality':await import('../../shared/locality.ts'),'../../shared/referrals':await import('../../shared/referrals.ts'),'../../shared/formatting.js':await import('../../shared/formatting.js'),'../../shared/trustedLocals':await import('../../shared/trustedLocals.ts'),
  '../lib/providerAvailability':await import('../../shared/providerAvailability.ts')}
 const nodes=node=>!node||typeof node!=='object'?[]:Array.isArray(node)?node.flatMap(nodes):[node,...nodes(node.props?.children)]
 const flush=async()=>{for(let i=0;i<20;i++)await new Promise(resolve=>setImmediate(resolve))}
@@ -25,7 +25,7 @@ export async function openProviderProfile({params,rows,viewer='me'}){
  // Every query resolves to its table's rows, whatever filters were chained.
  const query=table=>{const result={data:table==='profiles_public'&&!Array.isArray(rows[table])?rows[table]:rows[table]??[],error:null}
   const chain=new Proxy({},{get:(_,key)=>key==='then'?(ok,fail)=>Promise.resolve(result).then(ok,fail):['single','maybeSingle'].includes(key)?async()=>result:()=>chain});return chain}
- const supabase={auth:{getUser:async()=>({data:{user:{id:viewer}}})},from:query}
+ const supabase={auth:{getUser:async()=>({data:{user:{id:viewer}}})},from:query,rpc:async()=>({data:[],error:null})}
  const modules={react,'react/jsx-runtime':{jsx:element,jsxs:element,Fragment:'Fragment'},
   'react-native':{StyleSheet:{create:v=>v},Alert:{alert(){}},...Object.fromEntries(['ScrollView','Text','TouchableOpacity','View'].map(v=>[v,v]))},
   '@react-navigation/native':{useFocusEffect:fn=>hooks.useEffect(fn,[params.providerId])},

@@ -82,7 +82,7 @@ test('links: kept while signed out, claimed after sign-in, then the job opens', 
 
 test('notifications open the job; settings toggle; listing Share', () => {
   const notifications = read('src/lib/notifications.js')
-  assert.match(notifications, /const isReferral = notification\.type === 'referral_received' \|\| notification\.type === 'referral_joined'/)
+  assert.match(notifications, /const isReferral = \['referral_received', 'referral_joined', 'referral_hired'\]\.includes\(notification\.type\)/)
   const account = read('src/screens/tabs/AccountTabScreen.js')
   assert.match(account, /label="Let people recommend me"/)
   assert.match(account, /update\(\{ allow_recommendations: value \}\)/)
@@ -100,4 +100,52 @@ test('migration: general location only, writes through RPCs, hired on accepted o
   assert.equal((sql.match(/location_name/g) || []).length, 1, 'the address is only used to derive the locality')
   assert.match(sql, /public\.locality_from_address\(p_job\.location_name\)/)
   assert.match(sql, /after update of status on public\.bids/)
+})
+
+// ── Phase 2 ────────────────────────────────────────────────────────────────
+test('Phase 2 copy: toggle label and help, prompt card, thank-you', () => {
+  assert.equal(referrals.OPEN_TO_RECOMMENDATIONS_LABEL, 'Open to recommendations')
+  assert.equal(referrals.OPEN_TO_RECOMMENDATIONS_HELP, 'Let others suggest someone they trust for this job.')
+  assert.equal(referrals.OPEN_TO_RECOMMENDATIONS_PROMPT, 'Open to recommendations — know someone who could help?')
+  assert.equal(referrals.referralHiredText('Sam', 'Boundary fence'), 'Sam got the Boundary fence job — thanks for the recommendation.')
+  assert.equal(referrals.canAskForRecommendations('public'), true)
+  assert.equal(referrals.canAskForRecommendations('invite_only'), false)
+  assert.equal(referrals.canAskForRecommendations(undefined), false)
+})
+
+test('profile count lines: singular, plural, hidden at 0 or junk', () => {
+  assert.equal(referrals.recommendedByLabel(1), 'Recommended by 1 member')
+  assert.equal(referrals.recommendedByLabel(4), 'Recommended by 4 members')
+  assert.equal(referrals.recommendedByLabel(0), null)
+  assert.equal(referrals.recommendedByLabel(null), null)
+  assert.equal(referrals.recommendationsHiredLabel(1), '1 recommendation led to work')
+  assert.equal(referrals.recommendationsHiredLabel(3), '3 recommendations led to work')
+  assert.equal(referrals.recommendationsHiredLabel(-2), null)
+  assert.equal(referrals.recommendationsHiredLabel('x'), null)
+})
+
+test('Phase 2 wiring: toggle on public posts and edits, prompt card, tag, profile counts', () => {
+  const review = read('src/screens/postjob/PostJobStep5Review.js')
+  assert.match(review, /useState\(isEditMode \? !!editJob\?\.open_to_recommendations : false\)/, 'off by default; edit keeps the saved value')
+  assert.match(review, /const recommendationsAllowed = canAskForRecommendations\(postVisibility\)/)
+  assert.match(review, /\{recommendationsAllowed && \(\s*<View style=\{styles\.recommendToggle\}>/, 'hidden for invite-only jobs')
+  assert.match(review, /saveOpenToRecommendations\(newJob\.id, user\.id, true\)/)
+  assert.match(review, /saveOpenToRecommendations\(editJob\.id, user\.id, wantsRecommendations\)/)
+  const detail = read('src/screens/JobDetailScreen.js')
+  assert.match(detail, /\{job\.open_to_recommendations \? \(\s*<TouchableOpacity style=\{styles\.recommendPrompt\}/)
+  assert.match(detail, /title="Know someone\?"/, 'Phase 1 button kept when the flag is off')
+  assert.match(read('src/components/JobCard.js'), /\{job\.open_to_recommendations && isOpen && \(/)
+  const profile = read('src/screens/ProviderProfileScreen.js')
+  assert.match(profile, /rpc\('get_recommendation_counts', \{ p_profile_id: providerId \}\)/)
+  assert.match(profile, /\]\.filter\(Boolean\)/, 'each line hidden at 0')
+})
+
+test('Phase 2 migration: public jobs only, counts never return rows, thank-you once on hired', () => {
+  const sql = read('supabase/migrations/20261205090000_referrals_phase2.sql')
+  assert.match(sql, /check \(not open_to_recommendations or visibility = 'public'\)/)
+  assert.match(sql, /public\.can_see_job_location\(j\.id\) as location_exact,\s*j\.open_to_recommendations\s*from public\.jobs j/)
+  assert.match(sql, /returns table\(recommended_by integer, recommendations_hired integer\)/)
+  assert.match(sql, /r\.status <> 'dismissed'/)
+  assert.match(sql, /if NEW\.status <> 'hired' or OLD\.status = 'hired'/)
+  assert.match(sql, /' got the ' \|\| coalesce\(v_title, 'job'\) \|\| ' job — thanks for the recommendation\.'/)
 })
