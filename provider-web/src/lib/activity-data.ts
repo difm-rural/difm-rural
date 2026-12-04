@@ -1,5 +1,6 @@
 import type { SupabaseClient } from '@supabase/supabase-js'
 import type { ActivityWork, WorkKind } from './activity-policy'
+import { bookingTitle } from '@shared/profileName'
 
 export async function loadActivityWork(client: SupabaseClient, kind: WorkKind, id: string): Promise<ActivityWork | null> {
   if (kind === 'booking') {
@@ -7,7 +8,8 @@ export async function loadActivityWork(client: SupabaseClient, kind: WorkKind, i
     if (error) throw error
     if (!b) return null
     return {id:b.id,kind,status:b.status,requesterId:b.requester_id,providerId:b.provider_id,
-      booking:b,title:b.service?.title || 'Booking',location:b.location_name,notes:b.notes,
+      // "<listing title> — <option label>" (bookings.option_label).
+      booking:b,title:bookingTitle(b.service?.title,b.option_label),location:b.location_name,notes:b.notes,
       serviceId:b.service_id,listingKind:b.service?.kind,closedAt:b.service?.closed_at,
       cancellationReason:b.cancellation_reason,cancellationNote:b.cancellation_note}
   }

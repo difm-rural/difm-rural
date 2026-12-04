@@ -10,6 +10,7 @@ import { JOB_EDITOR_COLUMNS, jobInput, jobOwnerActions, validId, type JobSeed } 
 import { validateFlowFeedback } from '@shared/flowFeedback'
 import { removedThumbPaths } from '@shared/photos'
 import { parseNzDate } from '@shared/dates'
+import { bookingOptionLabel, optionPrice } from '@shared/listingPricing'
 import type { ActionState } from '@/components/action-form'
 import { offerInput } from '@/lib/offer-input'
 import { pricingRevision, pricingSnapshot,selectedRate,durationFields,validateGrazingQuantity, bookingResponseActions } from '@/lib/booking-detail'
@@ -308,7 +309,7 @@ export async function requestBooking(_:ActionState,data:FormData):Promise<Action
   }
   let expected
  try{const rate=selectedRate(s,text(data,'variant_index')).rate;validateGrazingQuantity(rate,quantity);expected=durationFields(rate,text(data,'expected_duration'),text(data,'expected_duration_unit'),snapshot.quantity)}catch(error){return {error:error instanceof Error?error.message:'Check expected duration.'}}
- const {error:saveError}=await supabase.from('bookings').insert({...expected,id:requestId,service_id:id,provider_id:s.provider_id,requester_id:user.id,status:'pending',quantity:snapshot.quantity,total_amount:snapshot.base_amount ?? 0,payment_timing:s.payment_timing,pricing_snapshot:snapshot,...locationFields,scheduled_date:schedule==='specific'?isoDate:schedule,notes:notes||null})
+ const {error:saveError}=await supabase.from('bookings').insert({...expected,id:requestId,service_id:id,provider_id:s.provider_id,requester_id:user.id,status:'pending',quantity:snapshot.quantity,total_amount:snapshot.base_amount ?? 0,payment_timing:s.payment_timing,pricing_snapshot:snapshot,option_label:bookingOptionLabel(s,snapshot.option_label?{label:snapshot.option_label}:null),option_price:optionPrice(snapshot.rate),...locationFields,scheduled_date:schedule==='specific'?isoDate:schedule,notes:notes||null})
   if(saveError){
     if(isPausedRequestError(saveError))return {error:PAUSED_REQUEST_MESSAGE}
     if(saveError.code==='23505'){

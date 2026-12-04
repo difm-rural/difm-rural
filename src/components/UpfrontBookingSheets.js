@@ -7,7 +7,7 @@ import NativeDateTimePicker, { openDateTimePicker } from './NativeDateTimePicker
 import { colors } from '../theme/tokens'
 import { supabase } from '../lib/supabase'
 import {
-  DELIVERY_WINDOWS, PAYMENT_METHODS, initialDeliveryDay, parsePaymentDetails, paymentDetailsText, paymentFormError,
+  DELIVERY_WINDOWS, PAYMENT_METHODS, initialDeliveryDay, nzLongDate, parsePaymentDetails, paymentDetailsText, paymentFormError,
 } from '../../shared/bookingPayment'
 
 // Paid-in-advance bookings (shared/bookingPayment.ts):
@@ -146,7 +146,7 @@ export function DeliveryConfirmSheet({ visible, bookingId, requesterFirst, paidS
   const today = new Date(); today.setHours(0, 0, 0, 0)
   const pick = d => { setDate(d); setDaySelected(true) }
   const picker = { value: date, minimumDate: today, onSelect: pick }
-  const missing = !daySelected ? 'Choose a delivery day' : !window ? 'Choose morning, lunch or afternoon' : ''
+  const missing = !daySelected ? 'Choose a date' : !window ? 'Choose morning, lunch or afternoon' : ''
 
   async function confirm() {
     if (sending.current || missing) return
@@ -172,7 +172,8 @@ export function DeliveryConfirmSheet({ visible, bookingId, requesterFirst, paidS
       <Text style={styles.intro}>{paidSaid
         ? `${requesterFirst} says they've paid. Check your account before confirming.`
         : `${requesterFirst} hasn't said they've paid yet. Confirm now only if you're happy to (for example, you know them).`}</Text>
-      <Text style={styles.section}>Delivery day</Text>
+      <Text style={styles.section}>Date</Text>
+      {daySelected && <Text style={styles.dateCaption} accessibilityLiveRegion="polite">{nzLongDate(localIso(date))}</Text>}
       <DateChips value={daySelected ? date : null} minimumDate={today} onSelect={pick}
         onOpen={() => openDateTimePicker({ ...picker, onShow: () => setPickerOpen(true) })} />
       <NativeDateTimePicker visible={pickerOpen} {...picker} onDone={() => setPickerOpen(false)} />
@@ -192,6 +193,7 @@ const styles = StyleSheet.create({
   input: { borderWidth: 1, borderColor: colors.border, borderRadius: 10, paddingHorizontal: 12, paddingVertical: 10, fontSize: 14, color: colors.textPrimary },
   noteInput: { minHeight: 64, textAlignVertical: 'top', marginBottom: 10 },
   hint: { fontSize: 12, color: colors.textMuted, marginTop: 2 },
+  dateCaption: { fontSize: 14, fontWeight: '700', color: colors.textPrimary, marginBottom: 8 },
   missing: { color: colors.textSecondary, fontSize: 13, fontWeight: '600', textAlign: 'center', marginBottom: 8 },
   options: { flexDirection: 'row', flexWrap: 'wrap', gap: 8, marginBottom: 10 },
   option: { borderWidth: 1, borderColor: colors.border, borderRadius: 999, paddingHorizontal: 14, paddingVertical: 9, minHeight: 40, justifyContent: 'center', backgroundColor: colors.white },

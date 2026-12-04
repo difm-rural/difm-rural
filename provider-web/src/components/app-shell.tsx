@@ -28,12 +28,16 @@ const navigation: { href: string; label: string; icon: typeof House; color?: str
   { href: '/account', label: 'Account', icon: UserRound },
 ]
 
-export function AppShell({ children, providerName, setupMode=false, loading=false, refreshOnAlerts=true }: { children: React.ReactNode; providerName: string; setupMode?:boolean;loading?:boolean;refreshOnAlerts?:boolean }) {
+// activeHref: the nav item to highlight when the path alone can't tell (a listing
+// page is under /listings for its owner and /browse for everyone else).
+export function AppShell({ children, providerName, setupMode=false, loading=false, refreshOnAlerts=true, activeHref }: { children: React.ReactNode; providerName: string; setupMode?:boolean;loading?:boolean;refreshOnAlerts?:boolean;activeHref?:string }) {
   const pathname = usePathname()
   const feedback=useNavigationFeedback()
   const counts = useWebAlerts(!loading&&!feedback.pending,refreshOnAlerts)
   const pending=!loading?feedback.pending:null
   const displayPath=pending?.href.split('?')[0]||pathname
+  // The page's own choice (activeHref) wins unless another page is loading.
+  const isActive=(href:string)=>activeHref&&!pending?href===activeHref:href==='/'?displayPath==='/':displayPath.startsWith(href)
   const [menuPath,setMenuPath]=useState<string|null>(null)
   const menuOpen=menuPath===pathname,menuId=useId(),menuButton=useRef<HTMLButtonElement>(null)
   const primary=navigation.filter(item=>['/','/jobs','/browse','/activity','/account'].includes(item.href))
@@ -49,7 +53,7 @@ export function AppShell({ children, providerName, setupMode=false, loading=fals
         <nav id={menuId} className={'sidebar-nav'+(menuOpen?' mobile-open':'')} aria-label="Main navigation">
           <p className="nav-label">Workspace</p>
           {setupMode?<SetupNavigation items={navigation}/>:navigation.map(item => {
-            const active = item.href === '/' ? displayPath === '/' : displayPath.startsWith(item.href)
+            const active = isActive(item.href)
             const Icon = item.icon
             return (
               <Link key={item.href} href={item.href} aria-current={active?'page':undefined} onClick={()=>setMenuPath(null)} className={active ? 'nav-item active' : 'nav-item'}>
@@ -67,7 +71,7 @@ export function AppShell({ children, providerName, setupMode=false, loading=fals
       </aside>
       <main className="main-content"><div hidden={!!pending}>{children}</div>{pending&&<ConsolePageLoading destination={pending.href} slow={feedback.slow} retry={()=>window.location.assign(pending.href)}/>}</main>
       {!setupMode&&<nav className="mobile-tabbar" aria-label="Quick navigation">{primary.map(item=>{
-        const active=item.href==='/'?displayPath==='/':displayPath.startsWith(item.href),Icon=item.icon
+        const active=isActive(item.href),Icon=item.icon
         const unread=item.href==='/activity'&&counts?counts.messages:0
         return <Link href={item.href} key={item.href} aria-current={active?'page':undefined} onClick={()=>setMenuPath(null)}><span className="mobile-tab-icon"><Icon size={21} style={item.color&&!active?{color:item.color}:undefined}/>{unread>0&&<span className="mobile-unread" aria-label={unread+' unread updates'}>{unread>99?'99+':unread}</span>}</span><span>{item.label}</span></Link>
       })}</nav>}

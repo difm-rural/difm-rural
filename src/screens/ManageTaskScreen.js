@@ -1023,6 +1023,7 @@ Accepting also shares your exact address with ${provName.split(' ')[0]}.` : ''}`
         {showCompletedActions && isTaskOwner && !!providerReview && !!acceptedBid?.providerId && (
           <PropertyNetworkSuggestion
             providerId={acceptedBid.providerId}
+            workKey={'job:' + job.id}
             providerName={acceptedBid.providerName}
             work={{ category: job.category, title: job.title }}
             onOpenNetwork={area => navigation.getParent()?.navigate('Home', { screen: 'PropertyNetwork', params: { area } })}

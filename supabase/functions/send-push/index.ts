@@ -42,6 +42,9 @@ const TITLES: Record<string, string> = {
   work_completion_due:            'Is the work complete?',
 }
 
+// Notification types shown in the app's bell only, never pushed.
+const IN_APP_ONLY = new Set(['payment_received'])
+
 Deno.serve(async (req) => {
   if (req.method !== 'POST') return new Response('Method not allowed', { status: 405 })
 
@@ -55,6 +58,8 @@ Deno.serve(async (req) => {
 
   const record = payload?.record
   if (!record?.user_id || !record?.body) return new Response('ok', { status: 200 })
+  // In-app (bell) only: no push for these.
+  if (IN_APP_ONLY.has(record.type)) return new Response('ok', { status: 200 })
 
   const supabase = createClient(
     Deno.env.get('SUPABASE_URL')!,

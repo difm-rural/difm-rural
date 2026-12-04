@@ -10,7 +10,7 @@ import {requireProvider} from '@/lib/auth'
 import {AppShell} from '@/components/app-shell'
 import {SideKicker} from '@/components/side-kicker'
 import {PhotoGallery} from '@/components/photo-gallery'
-import {addOnDisplay,variantDisplay,materialsLabel} from '@shared/listingPricing'
+import {addOnDisplay,variantDisplay,materialsLabel,STANDARD_RATE_LABEL} from '@shared/listingPricing'
 import {allPublicReviews} from '@/lib/profile-data'
 import {paymentCopy} from '@/lib/booking-detail'
 import {statusLabel} from '@/lib/work'
@@ -50,7 +50,7 @@ export default async function ListingPage({params,searchParams}:{params:Promise<
  }else{
    try{enquiry=await loadConversation(supabase,user.id,{kind:'listing',id,person:s.provider_id})}catch{}
  }
- return <AppShell providerName={profile?.full_name || 'Member'}><section className="page work-page"><Link href={own?'/listings':'/browse'} className="card-link">{own?'Back to My listings':'Back to listings'}</Link><header className="work-head listing-head"><SideKicker side="listing" label="Listings · offered"/><p className="eyebrow">{({service:'Service',grazing:'Grazing',hire:'Gear for hire',lease:'Space to lease',for_sale:'For sale'} as Record<string,string>)[s.kind] || 'Listing'}{own?' · Your listing':''}</p><h1>{s.title}</h1><p><strong>{readableRate(s.pricing_type,s.rate,s.unit_label,s.min_charge,s.website_url)}</strong></p></header>
+ return <AppShell providerName={profile?.full_name || 'Member'} activeHref={own?'/listings':'/browse'}><section className="page work-page"><Link href={own?'/listings':'/browse'} className="card-link">{own?'Back to My listings':'Back to listings'}</Link><header className="work-head listing-head"><SideKicker side="listing" label="Listings · offered"/><p className="eyebrow">{({service:'Service',grazing:'Grazing',hire:'Gear for hire',lease:'Space to lease',for_sale:'For sale'} as Record<string,string>)[s.kind] || 'Listing'}{own?' · Your listing':''}</p><h1>{s.title}</h1><p><strong>{readableRate(s.pricing_type,s.rate,s.unit_label,s.min_charge,s.website_url)}</strong></p></header>
  {s.photos?.length?<PhotoGallery photos={s.photos} title={s.title}/>:<div className="card"><p className="muted">No photos provided.</p></div>}
  {own&&performance&&<section className="card listing-performance" aria-label="Listing performance"><p className="eyebrow">Listing performance</p><p className="listing-performance-line">{servicePerformanceLine(performance)}</p><p className="muted">{SERVICE_VIEWS_NOTE}</p></section>}
  {own&&<p className="account-current">{s.closed_at?'Closed listing — visible only to you here':s.is_active?'Live listing':'Paused listing — visible only to you here'} · Manage your listing from My listings.</p>}
@@ -60,7 +60,7 @@ export default async function ListingPage({params,searchParams}:{params:Promise<
  {s.latitude!=null&&s.longitude!=null&&<a className="card-link" href={'https://www.google.com/maps/search/?api=1&query='+encodeURIComponent(s.latitude+','+s.longitude)} target="_blank" rel="noopener noreferrer">Open listing location in Maps</a>}
  {(s.kind||'service')==='service'&&s.materials&&<p>Materials: {materialsLabel(s.materials)}</p>}{s.travel_range_km>0&&<p>Travel range: {s.travel_range_km} km</p>}{availability.legacy&&<p>Available from {availability.legacy}</p>}
  {s.min_charge!=null&&<p>Minimum charge: {nzMoney(s.min_charge)}</p>}{s.minimum_units>1&&<p>Minimum quantity: {s.minimum_units}</p>}{s.kind==='grazing'&&s.max_units&&<p>Grazing capacity: {s.max_units} head</p>}
- {!!s.pricing_variants?.length&&<section><h3>Rate options</h3>{s.pricing_variants.map((v:Parameters<typeof variantDisplay>[0],i:number)=><p key={i}>{variantDisplay(v)}{Number(v.min_charge)>0?" · Minimum charge: "+nzMoney(v.min_charge)+'':''}</p>)}</section>}
+ {!!s.pricing_variants?.length&&<section><h3>Rate options</h3><p>{STANDARD_RATE_LABEL}: {readableRate(s.pricing_type,s.rate,s.unit_label,s.min_charge)}</p>{s.pricing_variants.map((v:Parameters<typeof variantDisplay>[0],i:number)=><p key={i}>{variantDisplay(v)}{Number(v.min_charge)>0?" · Minimum charge: "+nzMoney(v.min_charge)+'':''}</p>)}</section>}
  {!!s.pricing_add_ons?.length&&<section><h3>Extra charges</h3>{s.pricing_add_ons.map((a:Parameters<typeof addOnDisplay>[0],i:number)=><p key={i}>{addOnDisplay(a)}</p>)}<p className="muted">These charges are not included in the base estimate. Agree which apply with the provider.</p></section>}
  {s.pricing_terms&&<section><h3>Pricing terms</h3><p className="work-description">{s.pricing_terms}</p></section>}{takes&&<p>Takes: {takes}</p>}{websiteUrl&&<p>Book and pay on {websiteDomain(websiteUrl)}</p>}<p>{paymentCopy(s)}</p></article>
 

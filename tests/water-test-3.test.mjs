@@ -42,7 +42,7 @@ test('6. completing a booking: chat line (no extra New message) and a banner', (
   assert.match(sql, /after update of status on public\.bookings/)
   assert.match(sql, /values \(new\.id, new\.provider_id, new\.requester_id, 'Booking marked complete ✓'\)/)
   assert.equal(isChatEvent('Booking marked complete ✓'), true)
-  assert.equal(chatEventText('Booking marked complete ✓', false, 'Pat Provider'), 'Pat marked the booking complete ✓')
+  assert.equal(chatEventText('Booking marked complete ✓', false, 'Pat Provider'), 'Pat Provider marked the booking complete ✓')
   assert.equal(chatEventText('Booking marked complete ✓', true), 'You marked the booking complete ✓')
   assert.match(read('provider-web/src/app/activity/actions.ts'), /if\(completedBooking\)redirect\('\/bookings\/'\+encodeURIComponent\(id\)\+'\?step=completed'\)/)
   assert.match(read('provider-web/src/app/bookings/[id]/page.tsx'), /step==='completed'&&role==='provider'&&work\.status==='completed'\?<>Booking completed\./)

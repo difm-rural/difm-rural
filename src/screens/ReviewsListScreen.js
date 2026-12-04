@@ -1,4 +1,5 @@
 import React, { useCallback, useState } from 'react'
+import { reviewAuthorName } from '../../shared/profileName'
 import {
   FlatList,
   RefreshControl,
@@ -135,7 +136,7 @@ export default function ReviewsListScreen({ route, navigation }) {
 
   function reviewerNameFor(reviewerId) {
     const p = reviewerProfiles.find(r => r.id === reviewerId)
-    return p ? firstName(p.full_name) : 'Reviewer'
+    return p ? reviewAuthorName(p, 'Reviewer') : 'Reviewer'
   }
 
   function reviewerInitialsFor(reviewerId) {

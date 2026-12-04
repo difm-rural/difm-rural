@@ -1,7 +1,10 @@
 // Automatic chat notes written by the database, not typed by either person.
 // `mark_payment_sorted` and `confirm_job` insert these as a message from
 // whoever tapped the button, so without this they render as an ordinary "You:"
-// bubble. Show them as a neutral status line instead, naming who did it.
+// bubble. Show them as a neutral status line instead, naming who did it (by
+// full display name, like the rest of the booking).
+import { displayName } from './profileName'
+
 const PAYMENT_EVENTS: Record<string, {mine: string; theirs: (name: string) => string}> = {
   'Payment all taken care of ✓': {
     mine: 'You marked payment as sorted ✓',
@@ -16,6 +19,11 @@ const PAYMENT_EVENTS: Record<string, {mine: string; theirs: (name: string) => st
     mine: "You said you've paid ✓",
     theirs: name => name + " said they've paid ✓",
   },
+  // ...and its undo (unmark_booking_paid).
+  "Undid 'I've paid'": {
+    mine: "You undid 'I've paid'",
+    theirs: name => name + " undid 'I've paid'",
+  },
   // Any booking: posted when it's completed (post_booking_completed_chat_line).
   'Booking marked complete ✓': {
     mine: 'You marked the booking complete ✓',
@@ -25,22 +33,25 @@ const PAYMENT_EVENTS: Record<string, {mine: string; theirs: (name: string) => st
 
 // Paid-in-advance bookings (send_booking_payment_details / confirm_upfront_booking).
 const PAYMENT_DETAILS_PREFIX = 'Payment details for this booking:'
+// Older lines: "Booking confirmed: delivery Tue 1 Dec, morning (estimate)."
+// Since Water test 4: "Booking confirmed: <title — option>. Scheduled for Tue 1 Dec, morning (estimate)."
 const BOOKING_CONFIRMED_PREFIX = 'Booking confirmed: delivery '
+const BOOKING_SCHEDULED_PREFIX = 'Booking confirmed: '
+const SCHEDULED_FOR = ' Scheduled for '
+const isScheduledLine = (text: string) => text.startsWith(BOOKING_SCHEDULED_PREFIX) && text.includes(SCHEDULED_FOR) && !text.includes(DETAIL_BREAK)
 const DETAIL_BREAK = String.fromCharCode(10)
 
 // confirm_job: "Confirmed: I'll be there around <when>.\n<payment line>…\n\n<provider's own note>"
 const CONFIRMED_PREFIX = "Confirmed: I'll be there around "
 
 function personName(name?: string | null) {
-  const full = name?.trim()
-  // First name, like the rest of the app ("Waiting on Sam to confirm").
-  return full && full !== 'Community member' && full !== 'Member' ? full.split(/\s+/)[0] : 'The other person'
+  return displayName(name ?? '', 'The other person')
 }
 
 export function isChatEvent(content: unknown): boolean {
   if (typeof content !== 'string') return false
   return Object.prototype.hasOwnProperty.call(PAYMENT_EVENTS, content.trim()) || content.startsWith(CONFIRMED_PREFIX)
-    || content.startsWith(PAYMENT_DETAILS_PREFIX) || content.startsWith(BOOKING_CONFIRMED_PREFIX)
+    || content.startsWith(PAYMENT_DETAILS_PREFIX) || content.startsWith(BOOKING_CONFIRMED_PREFIX) || isScheduledLine(content)
 }
 
 // The status text for an automatic note (may span lines), or null for an
@@ -59,7 +70,11 @@ export function chatEventText(content: unknown, mine: boolean, otherName?: strin
     return [who + ' sent payment details:', ...text.slice(PAYMENT_DETAILS_PREFIX.length).split(DETAIL_BREAK).filter(Boolean)].join(DETAIL_BREAK)
   }
   if (text.startsWith(BOOKING_CONFIRMED_PREFIX)) {
-    return who + ' confirmed the booking: delivery ' + text.slice(BOOKING_CONFIRMED_PREFIX.length)
+    return who + ' confirmed the booking. Scheduled for ' + text.slice(BOOKING_CONFIRMED_PREFIX.length)
+  }
+  if (isScheduledLine(text)) {
+    const at = text.lastIndexOf(SCHEDULED_FOR)
+    return who + ' confirmed ' + text.slice(BOOKING_SCHEDULED_PREFIX.length, at) + text.slice(at)
   }
   const event = PAYMENT_EVENTS[text.trim()]
   return mine ? event.mine : event.theirs(who)

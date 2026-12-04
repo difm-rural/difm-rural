@@ -506,12 +506,42 @@ export const propertySuggestionText=(providerName:string,suggestion:Pick<Propert
 
 export async function loadPropertySuggestionState(client:unknown,owner:string){
  const db=client as Client
- const [network,dismissals]=await Promise.all([
+ const [network,dismissals,prompts]=await Promise.all([
   loadPropertyNetwork(client,owner),
   allRows(()=>db.from('property_network_suggestion_dismissals').select<Dismissal>('provider_id,area').eq('owner_id',owner).order('area')),
+  allRows(()=>db.from('property_network_prompt_state').select<PromptState>('prompted_at,work_key').eq('owner_id',owner).order('owner_id')),
  ])
- return {network,dismissals}
+ return {network,dismissals,prompt:prompts[0]??null}
 }
+
+// The prompt goes quiet for 30 days (per member, any provider) once it has been
+// shown and then dismissed or ignored. property_network_prompt_state keeps when
+// it was last shown and on which work: reloading that same booking or job keeps
+// showing it until they answer; "Not now" (work_key null) hides it everywhere.
+export const PROPERTY_PROMPT_QUIET_DAYS=30
+export type PromptState={prompted_at:string;work_key:string|null}
+const quiet=(state:PromptState|null,now:number)=>{
+ const at=state?new Date(state.prompted_at).getTime():NaN
+ return Number.isFinite(at)&&now-at<PROPERTY_PROMPT_QUIET_DAYS*86_400_000
+}
+export function propertyPromptSuppressed(state:PromptState|null,workKey:string,now=Date.now()){
+ return quiet(state,now)&&state!.work_key!==workKey
+}
+async function savePromptState(client:unknown,owner:string,row:{prompted_at:string;work_key:string|null}){
+ const {error}=await (client as Client).from('property_network_prompt_state').upsert({owner_id:owner,...row})
+ if(error)throw error
+}
+// Shown on this work: starts the quiet period (unless it's already running for this work).
+export async function notePropertyPromptShown(client:unknown,owner:string,workKey:string,state:PromptState|null,now=Date.now()){
+ if(quiet(state,now)&&state!.work_key===workKey)return
+ await savePromptState(client,owner,{prompted_at:new Date(now).toISOString(),work_key:workKey})
+}
+// "Not now": quiet for 30 days from now, on every page.
+export const notePropertyPromptDismissed=(client:unknown,owner:string,now=Date.now())=>
+ savePromptState(client,owner,{prompted_at:new Date(now).toISOString(),work_key:null})
+// Added: they answered, so the next completed work may ask again.
+export const notePropertyPromptAccepted=(client:unknown,owner:string)=>
+ savePromptState(client,owner,{prompted_at:new Date(0).toISOString(),work_key:null})
 // Accepting switches the area on if needed and links the provider (has_provider), in one transaction.
 export async function acceptPropertySuggestion(client:unknown,suggestion:PropertySuggestion){
  const {error}=await (client as Client).rpc('accept_property_network_suggestion',

@@ -180,7 +180,7 @@ export function bookingNextMove(
       if (upfront === 'send_details') return move('Waiting on you to respond', 'Waiting on you', 'Send your payment details or decline', {
         needsAction: true, tone: 'attention', icon: 'card-outline', actionLabel: 'Respond',
       })
-      if (upfront === 'paid') return move('Waiting on you to confirm', 'Waiting on you', `${other} says they've paid. Check, then confirm a delivery day`, {
+      if (upfront === 'paid') return move('Waiting on you to confirm', 'Waiting on you', `${other} says they've paid. Check, then confirm a date`, {
         needsAction: true, tone: 'attention', icon: 'calendar-outline', actionLabel: 'Confirm',
       })
       return move(`Waiting for ${other} to pay`, `Waiting for ${other}`, "Payment details sent. Confirm when you've been paid")
@@ -188,7 +188,7 @@ export function bookingNextMove(
     if (upfront === 'awaiting_payment') return move('Waiting on you to pay', 'Waiting on you', `Pay ${other} using the details in the chat, then tap I've paid`, {
       needsAction: true, tone: 'attention', icon: 'card-outline', actionLabel: 'View booking',
     })
-    if (upfront === 'paid') return move(`Waiting for ${other} to confirm`, `Waiting for ${other}`, `You said you've paid. ${other} will confirm a delivery day`)
+    if (upfront === 'paid') return move(`Waiting for ${other} to confirm`, `Waiting for ${other}`, `You said you've paid. ${other} will confirm a date`)
     return move(`Waiting for ${other} to accept`, `Waiting for ${other}`, `Your request has been sent. ${other} will send payment details; this listing is paid in advance.`)
   }
 

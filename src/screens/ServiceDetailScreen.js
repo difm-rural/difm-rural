@@ -575,7 +575,7 @@ export default function ServiceDetailScreen({ route, navigation }) {
             {[null, ...variants.map((_, i) => i)].map(idx => {
               const opt = idx != null ? variants[idx] : null
               const selected = selectedVariantIndex === idx
-              const label = opt ? (opt.label || 'Option') : 'Base rate'
+              const label = opt ? (opt.label || 'Option') : 'Standard rate'
               const value = opt ? formatVariantValue(opt) : baseRateToken
               return (
                 <TouchableOpacity

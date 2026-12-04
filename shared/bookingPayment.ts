@@ -47,7 +47,7 @@ const clean = (v: unknown, max = 200) => String(v ?? '').replace(/\s+/g, ' ').tr
 // booking:"): the listing is paid in advance, how to pay, and that a delivery
 // day follows once payment is in. Empty fields are left out.
 export const PAYMENT_INTRO = 'Thanks for your booking. This is paid in advance, so please pay using:'
-export const PAYMENT_OUTRO = "Once I've received your payment I'll confirm the booking and a delivery day."
+export const PAYMENT_OUTRO = "Once I've received your payment I'll confirm the booking and a date."
 
 export function paymentDetailsText(f: PaymentForm): string {
   const note = String(f.note ?? '').trim().slice(0, 500)
@@ -118,11 +118,26 @@ export function agreedStartAt(arrivalAt: string | null | undefined, b: { deliver
 }
 
 // The day the confirm form starts on: the requester's date if it's still
-// ahead (or today), today for "As soon as possible", otherwise none.
-export function initialDeliveryDay(requested: string | null | undefined, today: string): string | null {
+// ahead (or today); otherwise today (as soon as possible, flexible, or a date
+// that has passed). The form never allows a day before today.
+export function initialDeliveryDay(requested: string | null | undefined, today: string): string {
   const value = String(requested ?? '')
-  if (value === 'asap') return today
-  return /^\d{4}-\d{2}-\d{2}$/.test(value) && value >= today ? value : null
+  return /^\d{4}-\d{2}-\d{2}$/.test(value) && value >= today ? value : today
+}
+
+// "Mon 7 Dec 2026": an ISO date shown in full under a date field.
+export function nzLongDate(iso: string | null | undefined): string {
+  const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(String(iso ?? ''))
+  if (!m) return ''
+  const day = new Date(Date.UTC(Number(m[1]), Number(m[2]) - 1, Number(m[3])))
+  if (Number.isNaN(day.getTime())) return ''
+  return day.toLocaleDateString('en-NZ', { weekday: 'short', day: 'numeric', month: 'short', year: 'numeric', timeZone: 'UTC' }).replace(/,/g, '')
+}
+
+// "07/12/2026": an ISO date as typed in a dd/mm/yyyy field.
+export const nzInputDate = (iso: string | null | undefined) => {
+  const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(String(iso ?? ''))
+  return m ? `${m[3]}/${m[2]}/${m[1]}` : ''
 }
 
 // "Tue 2 Dec, morning (estimate)": the same wording as the confirm
@@ -137,15 +152,32 @@ export function deliveryLabel(date: string | null | undefined, window: string | 
   return part ? `${text}, ${part.toLowerCase()} (estimate)` : text
 }
 
+// "Scheduled for Tue 2 Dec, morning (estimate)": the banner, status, arrival
+// and arrangements cards, and the chat (confirm_upfront_booking) all say this.
+export function scheduledLabel(date: string | null | undefined, window: string | null | undefined): string {
+  const label = deliveryLabel(date, window)
+  return label ? `Scheduled for ${label}` : ''
+}
+
 // What each side sees while the booking waits on payment.
 export function upfrontStatusText(stage: UpfrontStage | null, viewerRole: 'provider' | 'requester', otherFirst: string): string {
   if (!stage) return ''
   if (viewerRole === 'provider') {
-    if (stage === 'send_details') return `Your listing is paid in advance. Accept ${otherFirst}'s request by sending how to pay you; you'll confirm a delivery day once you've been paid.`
+    if (stage === 'send_details') return `Your listing is paid in advance. Accept ${otherFirst}'s request by sending how to pay you; you'll confirm a date once you've been paid.`
     if (stage === 'awaiting_payment') return `Payment details sent. Confirm the booking when you've been paid (or now, if you know ${otherFirst}).`
-    return `${otherFirst} says they've paid. Check your account, then confirm the booking with a delivery day.`
+    return `${otherFirst} says they've paid. Check your account, then confirm the booking with a date.`
   }
-  if (stage === 'send_details') return `This listing is paid in advance. ${otherFirst} will send you how to pay, then confirm a delivery day once paid.`
+  if (stage === 'send_details') return `This listing is paid in advance. ${otherFirst} will send you how to pay, then confirm a date once paid.`
   if (stage === 'awaiting_payment') return `${otherFirst} sent payment details in the chat. Pay them, then tap I've paid.`
-  return `You said you've paid. ${otherFirst} will confirm the booking and a delivery day.`
+  return `You said you've paid. ${otherFirst} will confirm the booking and a date.`
+}
+
+// "Preferred timing" on a booking, always with the weekday for a date:
+// "Mon 7 Dec 2026", "As soon as possible", "Flexible".
+export function preferredTimingLabel(value: string | null | undefined): string {
+  const text = String(value ?? '').trim()
+  if (!text) return 'To be arranged'
+  if (text === 'asap') return 'As soon as possible'
+  if (text === 'flexible') return 'Flexible'
+  return nzLongDate(text.slice(0, 10)) || text
 }

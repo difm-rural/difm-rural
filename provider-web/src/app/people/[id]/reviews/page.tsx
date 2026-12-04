@@ -5,6 +5,7 @@ import { requireProvider } from '@/lib/auth'
 import { AppShell } from '@/components/app-shell'
 import { loadPublicProfile } from '@/lib/profile-data'
 import { LiveRefresh } from '@/components/live-refresh'
+import { reviewAuthorName } from '@shared/profileName'
 export default async function PublicReviewsPage({params,searchParams}:{params:Promise<{id:string}>;searchParams:Promise<{role?:string;page?:string}>}){
   const {supabase,profile}=await requireProvider();const {id}=await params,query=await searchParams
   const {data:p,error:profileError}=await loadPublicProfile(supabase,id)
@@ -27,7 +28,8 @@ export default async function PublicReviewsPage({params,searchParams}:{params:Pr
   ])
   const listingTitles=new Map(((bookingTitles.data || []) as {booking_id:string;title:string|null}[]).map(b=>[b.booking_id,b.title]))
   const jobTitles=new Map(((jobs.data || []) as {id:string;title:string|null}[]).map(j=>[j.id,j.title]))
-  const names=new Map((people.data || []).map(p=>[p.id,(p.full_name || p.display_name || 'Member').split(/\s+/)[0]]))
+  // Public review authors: first name and last initial ("Rita M.").
+  const names=new Map((people.data || []).map(p=>[p.id,reviewAuthorName(p)]))
   const base='/people/'+id+'/reviews'+(role?'?role='+role:'?role=all')
   return <AppShell providerName={profile?.full_name || 'Member'}><section className="page work-page"><Link href={'/people/'+id} className="card-link">Back to profile</Link><header className="home-heading"><div><h1>{p.full_name || p.display_name || 'Member'}&apos;s reviews</h1></div><LiveRefresh/></header>
     <nav className="activity-segments" aria-label="Review type">{[{label:'All',value:null},{label:'When providing',value:'provider'},{label:'When requesting',value:'requester'}].map(r=><Link key={r.label} href={'/people/'+id+'/reviews'+(r.value?'?role='+r.value:'')} aria-current={role===r.value?'page':undefined}>{r.label}</Link>)}</nav>

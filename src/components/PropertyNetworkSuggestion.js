@@ -4,13 +4,16 @@ import Icon from './Icon'
 import { supabase } from '../lib/supabase'
 import { colors } from '../theme/tokens'
 import {
-  acceptPropertySuggestion, dismissPropertySuggestion, loadPropertySuggestionState, propertySuggestion, propertySuggestionText,
+  acceptPropertySuggestion, dismissPropertySuggestion, loadPropertySuggestionState, notePropertyPromptAccepted, notePropertyPromptDismissed,
+  notePropertyPromptShown, propertyPromptSuppressed, propertySuggestion, propertySuggestionText,
 } from '../../shared/propertyNetwork'
 
 // After completed work (and its review), offer the requester one tap to add the
 // provider to their property network for the matching area. Shows nothing when
 // nothing maps, they are already linked there, or the member said "Not now".
-export default function PropertyNetworkSuggestion({ providerId, providerName, work, onOpenNetwork }) {
+// After "Not now" or being ignored it stays quiet for 30 days (workKey names the
+// booking or job it's shown on, e.g. "booking:<id>").
+export default function PropertyNetworkSuggestion({ providerId, providerName, work, workKey, onOpenNetwork }) {
   const [owner, setOwner] = useState(null)
   const [suggestion, setSuggestion] = useState(null)
   const [state, setState] = useState('idle')
@@ -23,14 +26,17 @@ export default function PropertyNetworkSuggestion({ providerId, providerName, wo
       try {
         const { data: { user } } = await supabase.auth.getUser()
         if (!user || !providerId || user.id === providerId) return
-        const { network, dismissals } = await loadPropertySuggestionState(supabase, user.id)
+        const { network, dismissals, prompt } = await loadPropertySuggestionState(supabase, user.id)
         if (!active) return
+        const key = workKey || 'provider:' + providerId
+        const next = propertyPromptSuppressed(prompt, key) ? null : propertySuggestion(network, dismissals, { category, kind, title, providerId })
         setOwner(user.id)
-        setSuggestion(propertySuggestion(network, dismissals, { category, kind, title, providerId }))
+        setSuggestion(next)
+        if (next) notePropertyPromptShown(supabase, user.id, key, prompt).catch(() => {})
       } catch { /* the offer is optional; stay quiet */ }
     })()
     return () => { active = false }
-  }, [providerId, category, kind, title])
+  }, [providerId, category, kind, title, workKey])
 
   async function respond(accept) {
     if (lock.current || !suggestion) return
@@ -39,6 +45,7 @@ export default function PropertyNetworkSuggestion({ providerId, providerName, wo
     try {
       if (accept) await acceptPropertySuggestion(supabase, suggestion)
       else await dismissPropertySuggestion(supabase, owner, suggestion)
+      ;(accept ? notePropertyPromptAccepted(supabase, owner) : notePropertyPromptDismissed(supabase, owner)).catch(() => {})
       setState(accept ? 'added' : 'dismissed')
     } catch {
       setState('error')

@@ -1,5 +1,6 @@
 import * as bookingPayment from '../shared/bookingPayment.ts'
 import * as homeCompact from '../shared/homeCompact.ts'
+import * as profileName from '../shared/profileName.ts'
 import * as tokens from '../src/theme/tokens.js'
 import * as lifecycleUx from '../shared/bookingLifecycleUx.ts'
 import * as bookingDuration from '../shared/bookingDuration.ts'
@@ -44,6 +45,7 @@ function screen(file,{states={},route={},record=booking,platform='android'}={}){
   if(name.includes('/components/'))return {__esModule:true,default:name.split('/').at(-1),CARD_GAP:12,SNAP_INTERVAL:276}
   if(name.endsWith('/shared/propertyNetwork'))return {propertyNetworkHelpCount:()=>0,propertyNetworkHomeLines:()=>[],propertyNetworkPeopleCount:()=>0}
   if(name.endsWith('/shared/homeCompact'))return homeCompact
+  if(name.endsWith('/shared/profileName'))return profileName
   if(name.endsWith('/shared/propertyNetworkJobs'))return {loadPropertyJobs:async()=>null,propertyPostParams:()=>({}),propertyPostPath:()=>'/jobs/new'}
   if(name.includes('/lib/')||name.includes('/shared/'))return {}
   throw Error('Missing '+name)

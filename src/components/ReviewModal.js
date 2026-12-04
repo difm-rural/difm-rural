@@ -18,6 +18,7 @@ export default function ReviewModal({
   visible,
   title,
   subtitle,
+  forTitle,
   initialRating = 0,
   initialComment = '',
   saving,
@@ -58,6 +59,7 @@ export default function ReviewModal({
         <ScrollView style={[styles.sheet, { marginBottom: kbHeight }]} contentContainerStyle={styles.content}
           keyboardShouldPersistTaps="handled" accessibilityViewIsModal>
           <Text style={styles.title}>{title}</Text>
+          {forTitle ? <Text style={styles.forLine}>For: {forTitle}</Text> : null}
           {subtitle ? <Text style={styles.subtitle}>{subtitle}</Text> : null}
 
           <View style={styles.starsRow}>
@@ -139,6 +141,7 @@ const styles = StyleSheet.create({
   },
   title: { fontSize: 20, fontWeight: '700', color: colors.textPrimary, marginBottom: 6 },
   subtitle: { fontSize: 14, color: colors.textSecondary, lineHeight: 20, marginBottom: 18 },
+  forLine: { fontSize: 13, fontWeight: '600', color: colors.textPrimary, marginBottom: 6 },
   starsRow: {
     flexDirection: 'row',
     justifyContent: 'center',

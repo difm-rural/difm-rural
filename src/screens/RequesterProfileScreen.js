@@ -1,4 +1,5 @@
 import React, { useEffect, useState } from 'react'
+import { reviewAuthorName } from '../../shared/profileName'
 import {
   ScrollView,
   StyleSheet,
@@ -137,7 +138,7 @@ export default function RequesterProfileScreen({ route, navigation }) {
 
   function reviewerName(reviewerId) {
     const p = reviewerProfiles.find(r => r.id === reviewerId)
-    return p ? firstName(p.full_name) : 'Provider'
+    return p ? reviewAuthorName(p, 'Provider') : 'Provider'
   }
 
   // ─── Loading ──────────────────────────────────────────────────────

@@ -31,6 +31,7 @@ import AddressAutocomplete from '../components/AddressAutocomplete'
 import {bookingLocationPolicy,bookingPublicArea,bookingLocationFields} from '../../shared/bookingLocation'
 import {newJobId} from '../lib/draftId'
 import {bookingSubmission,bookingSuccess,readableRate,quantityUnit} from '../../shared/findLocalHelp'
+import {bookingOptionLabel,optionPrice} from '../../shared/listingPricing'
 import { bookingRequestCopy } from '../lib/bookingRequestCopy'
 import { listingEstimate, reviewBookingQuantity, formatExtraCharge, BASE_ESTIMATE_EXPLANATION, EXTRA_CHARGES_EXPLANATION, bookingQuantityLimits } from '../lib/listingEstimate'
 
@@ -147,6 +148,9 @@ export default function BookingConfirmScreen({ route, navigation }) {
     const expected=durationFields(durationRate,duration,duration?durationRules.unit:null,qty)
     return {
       ...(durationRules.enabled?{...expected,pricing_snapshot:mobilePricingSnapshot(service,option,qty)}:{}),
+      // The chosen rate, kept on the booking (Water test 4): "<title> — <option>".
+      option_label:   bookingOptionLabel(service,option),
+      option_price:   optionPrice(option?.rate ?? service.rate),
       id: requestId.current,
       service_id:     service.id,
       requester_id:   requesterId,
@@ -258,7 +262,10 @@ export default function BookingConfirmScreen({ route, navigation }) {
       const {data:created,error:readError}=await supabase.from('bookings').select('id,requester_id,provider_id,status').eq('id',requestId.current).eq('requester_id',user.id).single()
       if(readError)throw readError
       submission.finish(true)
-      setCreatedBooking({...buildBookingPayload(user.id),...created,service})
+      // Straight to the booking, with a "Booking sent" banner (no separate screen).
+      const booking={...buildBookingPayload(user.id),...created,service}
+      setCreatedBooking(booking)
+      navigation.replace('ServiceBookingDetail',{booking,viewerRole:'requester',justSent:true})
     } catch(error){
       submission.finish(false)
       if (isPausedRequestError(error)) {

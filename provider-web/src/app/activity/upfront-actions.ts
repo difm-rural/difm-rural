@@ -31,10 +31,20 @@ export async function markBookingPaid(_:ActionState,data:FormData):Promise<Actio
  redirect('/bookings/'+id+'?step=paid')
 }
 
+// Take back "I've paid" (unmark_booking_paid adds the chat line).
+export async function unmarkBookingPaid(_:ActionState,data:FormData):Promise<ActionState>{
+ const {supabase}=await requireProvider(),id=text(data,'booking_id')
+ if(!validId(id))return {error:'Refresh the booking and try again.'}
+ const {error}=await supabase.rpc('unmark_booking_paid',{p_booking:id})
+ if(error)return {error:error.message||'Could not update. Refresh and try again.'}
+ refreshed(id)
+ redirect('/bookings/'+id+'?step=unpaid')
+}
+
 export async function confirmUpfrontBooking(_:ActionState,data:FormData):Promise<ActionState>{
  const {supabase}=await requireProvider(),id=text(data,'booking_id'),date=text(data,'date'),window=text(data,'window')
  if(!validId(id))return {error:'Refresh the booking and try again.'}
- if(!/^\d{4}-\d{2}-\d{2}$/.test(date))return {error:'Choose a delivery day.'}
+ if(!/^\d{4}-\d{2}-\d{2}$/.test(date))return {error:'Enter the date as dd/mm/yyyy, from today on.'}
  if(!DELIVERY_WINDOWS.some(w=>w.id===window))return {error:'Choose morning, lunch or afternoon.'}
  const {error}=await supabase.rpc('confirm_upfront_booking',{p_booking:id,p_date:date,p_window:window})
  if(error)return {error:error.message||'Could not confirm. Refresh and try again.'}

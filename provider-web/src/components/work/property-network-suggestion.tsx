@@ -5,15 +5,18 @@ import {UsersRound} from 'lucide-react'
 import Link from '@/components/navigation-link'
 import {createClient} from '@/lib/supabase/client'
 import {
- acceptPropertySuggestion,dismissPropertySuggestion,loadPropertySuggestionState,propertySuggestion,propertySuggestionText,
+ acceptPropertySuggestion,dismissPropertySuggestion,loadPropertySuggestionState,notePropertyPromptAccepted,notePropertyPromptDismissed,
+ notePropertyPromptShown,propertyPromptSuppressed,propertySuggestion,propertySuggestionText,
  type PropertySuggestion,
 } from '@shared/propertyNetwork'
 
 // After completed work (and its review), offer the requester one tap to add the
 // provider to their property network for the matching area. Renders nothing
 // when nothing maps, they are already linked there, or the member said "Not now".
-export function PropertyNetworkSuggestion({owner,providerId,providerName,category,kind,title}:{
- owner:string;providerId:string;providerName:string|null;category:string|null|undefined;kind?:string|null;title?:string|null
+// After "Not now" or being ignored it stays quiet for 30 days (workKey names the
+// booking or job it's shown on, e.g. "booking:<id>").
+export function PropertyNetworkSuggestion({owner,providerId,providerName,category,kind,title,workKey}:{
+ owner:string;providerId:string;providerName:string|null;category:string|null|undefined;kind?:string|null;title?:string|null;workKey:string
 }){
  const [client]=useState(createClient)
  const [suggestion,setSuggestion]=useState<PropertySuggestion|null>(null)
@@ -23,10 +26,15 @@ export function PropertyNetworkSuggestion({owner,providerId,providerName,categor
   let active=true
   if(providerId===owner)return
   loadPropertySuggestionState(client,owner)
-   .then(({network,dismissals})=>{if(active)setSuggestion(propertySuggestion(network,dismissals,{category,kind,title,providerId}))})
+   .then(({network,dismissals,prompt})=>{
+    if(!active)return
+    const next=propertyPromptSuppressed(prompt,workKey)?null:propertySuggestion(network,dismissals,{category,kind,title,providerId})
+    setSuggestion(next)
+    if(next)notePropertyPromptShown(client,owner,workKey,prompt).catch(()=>{})
+   })
    .catch(()=>{/* the offer is optional; stay quiet */})
   return ()=>{active=false}
- },[client,owner,providerId,category,kind,title])
+ },[client,owner,providerId,category,kind,title,workKey])
 
  async function respond(accept:boolean){
   if(lock.current||!suggestion)return
@@ -34,6 +42,7 @@ export function PropertyNetworkSuggestion({owner,providerId,providerName,categor
   try{
    if(accept)await acceptPropertySuggestion(client,suggestion)
    else await dismissPropertySuggestion(client,owner,suggestion)
+   ;(accept?notePropertyPromptAccepted(client,owner):notePropertyPromptDismissed(client,owner)).catch(()=>{})
    setState(accept?'added':'dismissed')
   }catch{setState('error')}
   finally{lock.current=false}

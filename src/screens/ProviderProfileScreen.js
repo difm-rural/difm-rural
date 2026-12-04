@@ -1,4 +1,5 @@
 import {LocalAction,LocalShare} from '../components/LocalProviderActions'
+import { reviewAuthorName } from '../../shared/profileName'
 import {setProviderSaved} from '../../shared/trustedLocals'
 import {useFocusEffect} from '@react-navigation/native'
 import React, { useCallback, useEffect, useRef, useState } from 'react'
@@ -247,7 +248,7 @@ export default function ProviderProfileScreen({ route, navigation }) {
 
   function reviewerName(reviewerId) {
     const p = reviewerProfiles.find(r => r.id === reviewerId)
-    return p ? firstName(p.full_name) : 'Requester'
+    return p ? reviewAuthorName(p, 'Requester') : 'Requester'
   }
 
   // ─── Loading state ─────────────────────────────────────────────────────────

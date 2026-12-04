@@ -7,6 +7,7 @@ import { reviewArrangement } from '@/app/activity/actions'
 import { StarRatingInput } from '@/components/star-rating-input'
 import type { WorkAction } from '@/lib/activity-policy'
 import { DismissReview } from '@/components/dismiss-review'
+import { displayName } from '@shared/profileName'
 
 export type WorkReview={id:string;reviewer_id:string;reviewer_role:string;rating:number;comment:string|null;created_at:string}
 
@@ -20,7 +21,8 @@ export function ReviewsSection({kind,id,actions,personName,personId,received,own
   received?:WorkReview;ownReview?:WorkReview;reviewError:boolean;justReviewed?:boolean;otherReviewRole?:string;viewerRole?:'requester'|'provider'|null;dismissed?:boolean;embedded?:boolean;forTitle?:string|null}){
   // "For: <listing or job title>", as on the public reviews page.
   const forLine=forTitle?<p className="review-job">For: {forTitle}</p>:null
-  const firstName=personName?personName.trim().split(/\s+/)[0]:'the other person'
+  // Bookings name people in full; jobs keep the first name.
+  const firstName=kind==='booking'?displayName(personName,'the other person'):personName?personName.trim().split(/\s+/)[0]:'the other person'
   const reviewForm=kind==='job'
     ? <JobReviewForm key={ownReview?.id || 'new'} id={id} rating={ownReview?.rating} comment={ownReview?.comment} editing={!!ownReview}/>
     : (
@@ -37,7 +39,9 @@ export function ReviewsSection({kind,id,actions,personName,personId,received,own
     {reviewError?<p role="alert">Could not load reviews. Refresh before adding or editing your review.</p>:<>
       {received && <article className="activity-received"><h3>{personName || 'Their'} review of you</h3>{forLine}<p><span aria-label={received.rating+' out of 5'}>{stars(received.rating)}</span> · {nzDate(new Date(received.created_at))}</p><p className="work-description">{received.comment || 'No written comment.'}</p></article>}
       {kind==='job' && otherReviewRole && jobReviewStatus(!!ownReview,!!received,otherReviewRole).map(label=><p className="muted" key={label}>{label}</p>)}
-      {kind!=='job' && !received && <p className="muted">The other person has not left a review yet.</p>}
+      {/* Blind reviews: theirs stays hidden until you've posted yours (or 14 days after completion). */}
+      {!received && !ownReview && <p className="muted">Their review will appear once you&apos;ve posted yours.</p>}
+      {kind!=='job' && !received && ownReview && <p className="muted">The other person has not left a review yet.</p>}
       {ownReview
         ? <article className="activity-received"><h3>Your review of {firstName}</h3>{forLine}
             <p><span aria-label={ownReview.rating+' out of 5'}>{stars(ownReview.rating)}</span> · {nzDate(new Date(ownReview.created_at))}</p>

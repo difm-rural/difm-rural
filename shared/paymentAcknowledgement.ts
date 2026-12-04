@@ -1,9 +1,9 @@
 // "Payment received": the provider records that they've been paid, once the job
-// is complete. A reminder for them and a record for us; nothing is sent to the
-// requester (no chat line, no notification). The requester sees the status.
+// is complete. A record for both: the requester gets an in-app notice (the
+// bell only: no push, no email, no chat line) and sees the status.
 export const paymentAcknowledgement = {
   reminder: 'Please arrange payment directly with the other person, as agreed between you.',
-  providerReminder: "Once you've been paid, mark it here. It's just for your records; nothing is sent.",
+  providerReminder: "Once you've been paid, mark it here. The requester sees a notice in the app.",
   sorted: 'Payment received ✓',
   mark: 'Mark payment received',
   undo: 'Undo payment received',

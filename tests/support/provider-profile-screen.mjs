@@ -7,7 +7,7 @@ const require=createRequire(import.meta.url)
 const compile=path=>require('@babel/core').transformSync(readFileSync(new URL('../../src/'+path,import.meta.url),'utf8'),{configFile:false,babelrc:false,
  presets:[['@babel/preset-react',{runtime:'automatic'}]],plugins:['@babel/plugin-transform-modules-commonjs']}).code
 const code=compile('screens/ProviderProfileScreen.js')
-const real={'../../shared/locality':await import('../../shared/locality.ts'),'../../shared/referrals':await import('../../shared/referrals.ts'),'../../shared/formatting.js':await import('../../shared/formatting.js'),'../../shared/trustedLocals':await import('../../shared/trustedLocals.ts'),
+const real={'../../shared/profileName':await import('../../shared/profileName.ts'),'../../shared/locality':await import('../../shared/locality.ts'),'../../shared/referrals':await import('../../shared/referrals.ts'),'../../shared/formatting.js':await import('../../shared/formatting.js'),'../../shared/trustedLocals':await import('../../shared/trustedLocals.ts'),
  '../lib/providerAvailability':await import('../../shared/providerAvailability.ts')}
 const nodes=node=>!node||typeof node!=='object'?[]:Array.isArray(node)?node.flatMap(nodes):[node,...nodes(node.props?.children)]
 const flush=async()=>{for(let i=0;i<20;i++)await new Promise(resolve=>setImmediate(resolve))}

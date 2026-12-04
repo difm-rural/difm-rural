@@ -22,13 +22,14 @@ test('1. a delivery slot counts as the booked time for the early-complete warnin
   assert.match(read('provider-web/src/components/work/manage-actions.tsx'), /This was booked for \{formatWorkDateTime\(arrivalStart\)\}/)
 })
 
-test('3. the confirm form starts on today for "As soon as possible", else the requested day', () => {
+test('3. the confirm form starts on the requested day if still ahead, else today', () => {
   assert.equal(initialDeliveryDay('asap', '2026-11-30'), '2026-11-30')
   assert.equal(initialDeliveryDay('2026-12-03', '2026-11-30'), '2026-12-03')
-  assert.equal(initialDeliveryDay('2026-11-20', '2026-11-30'), null) // already passed
-  assert.equal(initialDeliveryDay('flexible', '2026-11-30'), null)
+  // Water test 4: always a day (never before today).
+  assert.equal(initialDeliveryDay('2026-11-20', '2026-11-30'), '2026-11-30') // already passed
+  assert.equal(initialDeliveryDay('flexible', '2026-11-30'), '2026-11-30')
   assert.match(read('src/components/UpfrontBookingSheets.js'), /const start = initialDeliveryDay\(requestedDate, localIso\(new Date\(\)\)\)/)
-  assert.match(read('provider-web/src/app/activity/upfront-booking.tsx'), /defaultValue=\{initialDeliveryDay\(requestedDate,nzToday\(\)\)\|\|undefined\}/)
+  assert.match(read('provider-web/src/app/activity/upfront-booking.tsx'), /<NzDateField name="date" label="Date" min=\{nzToday\(\)\} defaultValue=\{initialDeliveryDay\(requestedDate,nzToday\(\)\)\} required\/>/)
 })
 
 test('4/5. banners after each step; the schedule card shows the agreed delivery', () => {
@@ -37,11 +38,11 @@ test('4/5. banners after each step; the schedule card shows the agreed delivery'
   const page = read('provider-web/src/app/bookings/[id]/page.tsx')
   assert.match(page, /step==='details'&&role==='provider'\?<>Payment details sent to /)
   assert.match(page, /\{stepBanner&&<p className="status-banner job-success" role="status">\{stepBanner\}<\/p>\}/)
-  assert.match(page, /delivery=\{b\.delivery_date\?deliveryLabel\(b\.delivery_date,b\.delivery_window\):''\}/)
+  assert.match(page, /delivery=\{b\.delivery_date\?scheduledLabel\(b\.delivery_date,b\.delivery_window\):''\}/)
   const card = read('provider-web/src/app/activity/booking-schedule.tsx')
-  assert.match(card, /:delivery\?<p><strong>Delivery: \{delivery\}<\/strong><\/p>:<p>Arrival time has not been confirmed\./)
+  assert.match(card, /:delivery\?<p><strong>\{delivery\}<\/strong><\/p>:<p>Arrival time has not been confirmed\./)
   assert.match(card, /delivery\?'Set an exact arrival time \(optional\)'/)
-  assert.match(read('src/components/WorkScheduleCard.js'), /deliveryLabel \? `Delivery \$\{deliveryLabel\}` : 'Arrival time not confirmed'/)
+  assert.match(read('src/components/WorkScheduleCard.js'), /deliveryLabel \? `Scheduled for \$\{deliveryLabel\}` : 'Arrival time not confirmed'/)
 })
 
 test('smaller: confirm notification names the slot; I have paid asks first; paid-in-advance shown after', () => {

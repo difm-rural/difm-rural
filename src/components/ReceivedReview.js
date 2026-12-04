@@ -5,11 +5,12 @@ import StarRating from './StarRating'
 
 // The review the other party left about you, for this job or booking.
 // Renders nothing until a review exists.
-export default function ReceivedReview({ review, fromLabel = 'them', style }) {
+export default function ReceivedReview({ review, fromLabel = 'them', forTitle = null, style }) {
   if (!review) return null
   return (
     <View style={[styles.card, style]}>
       <Text style={styles.label}>Review from {fromLabel}</Text>
+      {forTitle ? <Text style={styles.forLine}>For: {forTitle}</Text> : null}
       <StarRating rating={review.rating} style={styles.stars} />
       {review.comment ? <Text style={styles.comment}>{review.comment}</Text> : null}
     </View>
@@ -34,5 +35,6 @@ const styles = StyleSheet.create({
     marginBottom: 8,
   },
   stars: { fontSize: 14, marginBottom: 4 },
+  forLine: { fontSize: 13, color: colors.textSecondary, marginBottom: 6 },
   comment: { fontSize: 14, color: colors.textSecondary, lineHeight: 20 },
 })

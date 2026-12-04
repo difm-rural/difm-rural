@@ -199,3 +199,19 @@ export function normalizePricingType(value: unknown): string {
   if (v === 'per_unit' || v === 'per_load' || v === 'per_job') return 'per_unit'
   return ''
 }
+
+// The rate a booking was made on (bookings.option_label / option_price):
+// the option's label, "Standard rate" for the main rate of a listing that also
+// has options, or null when the listing has just the one rate.
+export const STANDARD_RATE_LABEL = 'Standard rate'
+export function bookingOptionLabel(service: { pricing_variants?: unknown } | null | undefined, option: { label?: string | null } | null | undefined): string | null {
+  const label = String(option?.label ?? '').trim()
+  if (label) return label.slice(0, 120)
+  const variants = service?.pricing_variants
+  return Array.isArray(variants) && variants.length ? STANDARD_RATE_LABEL : null
+}
+export function optionPrice(value: unknown): number | null {
+  if (value === null || value === undefined || value === '') return null
+  const n = Number(value)
+  return Number.isFinite(n) && n >= 0 ? n : null
+}
