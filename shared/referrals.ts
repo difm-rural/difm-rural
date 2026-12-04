@@ -73,3 +73,21 @@ export function recommendationsHiredLabel(value: unknown): string | null {
   const n = count(value)
   return n >= 1 ? `${n} recommendation${n === 1 ? '' : 's'} led to work` : null
 }
+
+// ── Owner's view ───────────────────────────────────────────────────────────
+// Members recommended per job (one per person, dismissed ones left out), from
+// referrals rows the owner can read. Share links nobody has claimed don't count.
+export function recommendedCounts(rows: { job_id?: string | null; referred_user_id?: string | null; status?: string | null }[] | null | undefined) {
+  const people = new Map<string, Set<string>>()
+  for (const row of rows || []) {
+    if (!row?.job_id || !row.referred_user_id || row.status === 'dismissed') continue
+    if (!people.has(row.job_id)) people.set(row.job_id, new Set())
+    people.get(row.job_id)!.add(row.referred_user_id)
+  }
+  return Object.fromEntries([...people].map(([job, ids]) => [job, ids.size])) as Record<string, number>
+}
+// The small tag on the owner's job card: "2 recommended", hidden at 0.
+export const recommendedCountLabel = (value: unknown) => {
+  const n = Math.max(0, Math.floor(Number(value) || 0))
+  return n >= 1 ? `${n} recommended` : null
+}

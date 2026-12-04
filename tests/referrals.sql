@@ -30,6 +30,7 @@ grant select on public.jobs, public.notifications to authenticated; -- fixture: 
 
 \ir ../supabase/migrations/20261204120000_referrals.sql
 \ir ../supabase/migrations/20261205090000_referrals_phase2.sql
+\ir ../supabase/migrations/20261207090000_referral_owner_notice.sql
 
 -- Owner Olive, referrer Rita, members Sam, Tom, Una, Vic, Wes, Xia; Opted-out Ollie; Stranger Stan.
 insert into public.profiles(id, full_name) values
@@ -87,6 +88,12 @@ begin
     raise exception 'Referred notification missing or wrong';
   end if;
   if exists (select 1 from public.notifications where body like '%Secret Road%') then raise exception 'Exact address leaked'; end if;
+  -- ...and tells the job owner, exactly once.
+  if (select count(*) from public.notifications where user_id = olive and type = 'referral_suggested'
+       and body = 'Rita recommended Sam for Boundary fence' and metadata->>'job_id' = job::text) <> 1
+     or (select count(*) from public.notifications where user_id = olive) <> 1 then
+    raise exception 'A member referral should send the owner exactly one notification';
+  end if;
 
   -- Duplicate blocked.
   perform pg_temp.expect_error(format('select public.create_referral(%L,%L)', job, sam), 'already recommended');
@@ -100,6 +107,11 @@ begin
     raise exception 'Invite payload wrong: %', invite;
   end if;
   perform pg_temp.expect_error(format('select public.create_referral(%L,%L)', job, '00000000-0000-0000-0000-000000000010'), '5 recommendations');
+  -- Four member referrals, four owner notices; the unclaimed share link sends nothing.
+  if (select count(*) from public.notifications where user_id = olive) <> 4
+     or (select count(*) from public.notifications where user_id = olive and type = 'referral_suggested') <> 4 then
+    raise exception 'Unclaimed invite should not notify the owner';
+  end if;
   perform pg_temp.expect_error(format('select public.create_referral_invite(%L)', job), '5 recommendations');
 
   -- The referrer can't claim their own link; the owner can't either.
@@ -116,6 +128,9 @@ begin
   perform pg_temp.expect_error(format('select public.claim_referral_invite(%L)', invite->>'token'), 'already been used');
   if (select count(*) from public.notifications where type = 'referral_joined' and user_id in (olive, rita)) <> 2 then
     raise exception 'Claim should notify the owner and the referrer';
+  end if;
+  if (select count(*) from public.notifications where user_id = olive and type = 'referral_suggested') <> 4 then
+    raise exception 'Claiming a link should not also send referral_suggested';
   end if;
   if (select count(*) from public.notifications where type = 'referral_received' and user_id = '00000000-0000-0000-0000-000000000011') <> 1 then
     raise exception 'Claimer should get the recommendation notification';

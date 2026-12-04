@@ -1,6 +1,7 @@
 import JobPrimaryImage, {showJobPrimaryMedia} from './JobPrimaryImage'
 import {readableRate} from '../../shared/findLocalHelp'
 import {LISTING_KINDS} from '../../shared/listingPricing'
+import {recommendedCountLabel} from '../../shared/referrals'
 import {websitePriceLabel} from '../../shared/listingWebsite'
 import {listingCardCopy} from '../../shared/listingCardCopy'
 import {formatMoney as nzMoney,formatDistance} from '../../shared/formatting.js'
@@ -281,6 +282,11 @@ export default function JobServiceCard({
           </View>
         )}
 
+        {/* Owner's job: members recommended for it (Referrals). */}
+        {ownJobCard && !!recommendedCountLabel(item.recommendedCount) && (
+          <View style={styles.recommendTag}><Text style={styles.recommendTagText}>{recommendedCountLabel(item.recommendedCount)}</Text></View>
+        )}
+
         {/* Row 3: title */}
         <Text style={[styles.title,fullWidth&&{fontSize:18,lineHeight:24}]} numberOfLines={fullWidth?undefined:2} ellipsizeMode="tail">{item.title}</Text>
         {listingTiming.map(line => <Text key={line} style={{color: colors.listingInk, fontWeight: '700', fontSize: 12, marginBottom: 4}}>{line}</Text>)}
@@ -442,6 +448,9 @@ const styles = StyleSheet.create({
   price:        { fontSize: 11, fontWeight: '700', color: colors.textPrimary, flexShrink: 0 },
 
   // Row 2: service pill
+  // Same tag as JobCard's "Open to recommendations".
+  recommendTag: { alignSelf: 'flex-start', borderWidth: 1, borderColor: colors.border, backgroundColor: colors.white, borderRadius: 6, paddingHorizontal: 7, paddingVertical: 1, marginBottom: 4 },
+  recommendTagText: { fontSize: 11, fontWeight: '700', color: colors.jobInk },
   servicePill: {
     alignSelf: 'flex-start',
     backgroundColor: '#ede9fe',

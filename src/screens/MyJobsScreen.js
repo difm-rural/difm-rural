@@ -10,6 +10,7 @@ import {
 } from 'react-native'
 import { useSafeAreaInsets } from 'react-native-safe-area-context'
 import { supabase } from '../lib/supabase'
+import { recommendedCounts } from '../../shared/referrals'
 import { isJobActive, isJobTerminal } from '../lib/lifecycle'
 import { colors } from '../theme/tokens'
 import Icon from '../components/Icon'
@@ -59,11 +60,14 @@ export default function MyJobsScreen({ navigation, route }) {
     const openIds = rawJobs.filter(j => j.status === 'open').map(j => j.id)
     let bidCountMap = {}
     let questionCountMap = {}
+    let recommendedMap = {}
     if (openIds.length > 0) {
-      const [{ data: bidsData }, { data: questionsData }] = await Promise.all([
+      const [{ data: bidsData }, { data: questionsData }, referralsResult] = await Promise.all([
         supabase.from('bids').select('job_id').in('job_id', openIds).eq('status', 'pending'),
         supabase.from('job_questions').select('job_id').in('job_id', openIds).is('answer', null),
+        supabase.from('referrals').select('job_id, referred_user_id, status').in('job_id', openIds).not('referred_user_id', 'is', null),
       ])
+      recommendedMap = recommendedCounts(referralsResult?.data)
       bidsData?.forEach(b => { bidCountMap[b.job_id] = (bidCountMap[b.job_id] || 0) + 1 })
       questionsData?.forEach(q => { questionCountMap[q.job_id] = (questionCountMap[q.job_id] || 0) + 1 })
     }
@@ -121,6 +125,7 @@ export default function MyJobsScreen({ navigation, route }) {
       profiles: profileData || null,
       bidCount: bidCountMap[job.id] || 0,
       unansweredQuestionCount: questionCountMap[job.id] || 0,
+      recommendedCount: recommendedMap[job.id] || 0,
       providerName: awardedMap[job.id]?.name,
       _paymentMethod: awardedMap[job.id]?.method || null,
       _paymentSortedAt: awardedMap[job.id]?.sorted || null,

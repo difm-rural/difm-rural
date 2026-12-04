@@ -82,7 +82,9 @@ test('links: kept while signed out, claimed after sign-in, then the job opens', 
 
 test('notifications open the job; settings toggle; listing Share', () => {
   const notifications = read('src/lib/notifications.js')
-  assert.match(notifications, /const isReferral = \['referral_received', 'referral_joined', 'referral_hired'\]\.includes\(notification\.type\)/)
+  assert.match(notifications, /const isReferral = \['referral_received', 'referral_joined', 'referral_hired', 'referral_suggested'\]\.includes\(notification\.type\)/)
+  // The owner's recommendation notices open their job screen at "Recommended".
+  assert.match(notifications, /\['referral_suggested', 'referral_joined'\]\.includes\(notification\.type\)\) navigation\.navigate\('ManageTask', \{ job, bidCount: 0, focus: 'recommended' \}\)/)
   const account = read('src/screens/tabs/AccountTabScreen.js')
   assert.match(account, /label="Let people recommend me"/)
   assert.match(account, /update\(\{ allow_recommendations: value \}\)/)
@@ -148,4 +150,31 @@ test('Phase 2 migration: public jobs only, counts never return rows, thank-you o
   assert.match(sql, /r\.status <> 'dismissed'/)
   assert.match(sql, /if NEW\.status <> 'hired' or OLD\.status = 'hired'/)
   assert.match(sql, /' got the ' \|\| coalesce\(v_title, 'job'\) \|\| ' job — thanks for the recommendation\.'/)
+})
+
+// ── Owner notice and "n recommended" (Fix my letter box bug) ───────────────
+test('owner: n recommended counts members once, skips dismissed and unclaimed links', () => {
+  const rows = [
+    { job_id: 'a', referred_user_id: 'pat', status: 'suggested' },
+    { job_id: 'a', referred_user_id: 'pat', status: 'viewed' },      // recommended twice: one person
+    { job_id: 'a', referred_user_id: 'sam', status: 'dismissed' },
+    { job_id: 'a', referred_user_id: null, status: 'suggested' },    // share link not yet claimed
+    { job_id: 'b', referred_user_id: 'tom', status: 'hired' },
+  ]
+  assert.deepEqual(referrals.recommendedCounts(rows), { a: 1, b: 1 })
+  assert.equal(referrals.recommendedCountLabel(1), '1 recommended')
+  assert.equal(referrals.recommendedCountLabel(3), '3 recommended')
+  assert.equal(referrals.recommendedCountLabel(0), null)
+})
+
+test('owner: Recommended on the owner job screen, notice trigger, card tag', () => {
+  const manage = read('src/screens/ManageTaskScreen.js')
+  assert.match(manage, /\{isTaskOwner && job\.status !== 'cancelled' && \(\s*<View onLayout=\{onRecommendedLayout\}>\s*<JobRecommendations job=\{job\} ownerId=\{currentUserId\} navigation=\{navigation\} focused=\{focused\}/)
+  assert.match(manage, /if \(focusSection !== 'recommended' \|\| scrolledToRecommended\.current \|\| !height\) return/)
+  const sql = read('supabase/migrations/20261207090000_referral_owner_notice.sql')
+  assert.match(sql, /if TG_OP = 'INSERT' then[\s\S]*'referral_suggested', 'New recommendation',\s*v_referrer \|\| ' recommended ' \|\| v_referred \|\| ' for ' \|\| coalesce\(j\.title, 'your job'\)/)
+  assert.match(sql, /if NEW\.job_id is null or NEW\.referred_user_id is null then return NEW; end if;/, 'unclaimed links send nothing')
+  assert.match(read('src/components/JobServiceCard.js'), /\{ownJobCard && !!recommendedCountLabel\(item\.recommendedCount\) && \(/)
+  for (const screen of ['src/screens/tabs/ActivityTabScreen.js', 'src/screens/MyJobsScreen.js'])
+    assert.match(read(screen), /recommendedCount: recommendedMap\[(j|job)\.id\] \|\| 0,/, screen)
 })

@@ -14,6 +14,7 @@ import { useFocusEffect } from '@react-navigation/native'
 import {homeUpcoming,homeWorkFocus,homeWorkLabel} from '../../../shared/homeSummary'
 import { useSafeAreaInsets } from 'react-native-safe-area-context'
 import { supabase } from '../../lib/supabase'
+import { recommendedCounts } from '../../../shared/referrals'
 import { JOB_ACTIVE_STATUSES, BOOKING_ACTIVE_STATUSES, isJobAwarded, isBookingWithdrawable, isBookingUnderway, isBookingDismissable } from '../../lib/lifecycle'
 import {
   declineBooking as apiDeclineBooking,
@@ -257,7 +258,7 @@ export default function ActivityTabScreen({ navigation,route }) {
       let acceptedProviderMap = {}
       let paymentMap = {}
 
-      const [bidsResult, questionsResult, acceptedResult] = await Promise.all([
+      const [bidsResult, questionsResult, acceptedResult, referralsResult] = await Promise.all([
         openIds.length
           ? supabase.from('bids').select('job_id').in('job_id', openIds).eq('status', 'pending')
           : Promise.resolve({ data: [] }),
@@ -267,7 +268,11 @@ export default function ActivityTabScreen({ navigation,route }) {
         awardedIds.length
           ? supabase.from('bids').select('job_id, provider_id, payment_method, payment_sorted_at').in('job_id', awardedIds).eq('status', 'accepted')
           : Promise.resolve({ data: [] }),
+        openIds.length
+          ? supabase.from('referrals').select('job_id, referred_user_id, status').in('job_id', openIds).not('referred_user_id', 'is', null)
+          : Promise.resolve({ data: [] }),
       ])
+      const recommendedMap = recommendedCounts(referralsResult?.data)
       ;(bidsResult.data || []).forEach(b => { bidCountMap[b.job_id] = (bidCountMap[b.job_id] || 0) + 1 })
       ;(questionsResult.data || []).forEach(q => { questionCountMap[q.job_id] = (questionCountMap[q.job_id] || 0) + 1 })
 
@@ -285,6 +290,7 @@ export default function ActivityTabScreen({ navigation,route }) {
         ...j,
         bidCount: bidCountMap[j.id] || 0,
         unansweredQuestionCount: questionCountMap[j.id] || 0,
+        recommendedCount: recommendedMap[j.id] || 0,
         providerName: acceptedProviderMap[j.id],
         _paymentMethod: paymentMap[j.id]?.method || null,
         _paymentSortedAt: paymentMap[j.id]?.sorted || null,

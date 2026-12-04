@@ -12,7 +12,8 @@ import {
   TouchableOpacity,
   View,
 } from 'react-native'
-import { useFocusEffect } from '@react-navigation/native'
+import { useFocusEffect, useIsFocused } from '@react-navigation/native'
+import JobRecommendations from '../components/referrals/JobRecommendations'
 import { useSafeAreaInsets } from 'react-native-safe-area-context'
 import { supabase } from '../lib/supabase'
 import { isJobActive, isJobAwarded, jobStatusLabel } from '../lib/lifecycle'
@@ -93,7 +94,17 @@ function ActionRow({ emoji, iconBg, label, subtitle, onPress, last }) {
 
 export default function ManageTaskScreen({ navigation, route }) {
   const insets = useSafeAreaInsets()
-  const { job: initialJob, bidCount = 0, posted = null } = route.params
+  const { job: initialJob, bidCount = 0, posted = null, focus: focusSection = null } = route.params
+  // "Recommended": reloads on focus; a recommendation notification scrolls to it once.
+  const focused = useIsFocused()
+  const scrollRef = useRef(null)
+  const scrolledToRecommended = useRef(false)
+  function onRecommendedLayout(event) {
+    const { y, height } = event.nativeEvent.layout
+    if (focusSection !== 'recommended' || scrolledToRecommended.current || !height) return
+    scrolledToRecommended.current = true
+    scrollRef.current?.scrollTo({ y: Math.max(0, y - 12), animated: true })
+  }
   const [job, setJob] = useState(initialJob)
   const [acceptedBid, setAcceptedBid] = useState(null)
   const [invites, setInvites] = useState([])
@@ -878,6 +889,7 @@ Accepting also shares your exact address with ${provName.split(' ')[0]}.` : ''}`
       {headerJSX}
 
       <ScrollView
+        ref={scrollRef}
         style={styles.scroll}
         contentContainerStyle={[styles.scrollContent, { paddingBottom: insets.bottom + 112 }]}
         showsVerticalScrollIndicator={false}>
@@ -976,6 +988,14 @@ Accepting also shares your exact address with ${provName.split(' ')[0]}.` : ''}`
                 )
               })
             )}
+          </View>
+        )}
+
+        {/* Members recommended for this job (Referrals). Renders nothing until there are some. */}
+        {isTaskOwner && job.status !== 'cancelled' && (
+          <View onLayout={onRecommendedLayout}>
+            <JobRecommendations job={job} ownerId={currentUserId} navigation={navigation} focused={focused}
+              sectionStyle={[styles.card, styles.recommendedCard]} titleStyle={[styles.cardTitle, styles.recommendedTitle]} />
           </View>
         )}
 
@@ -1147,6 +1167,8 @@ const styles = StyleSheet.create({
     paddingHorizontal: 16,
     marginBottom: 12,
   },
+  recommendedCard: { paddingHorizontal: 12, paddingBottom: 12 },
+  recommendedTitle: { paddingHorizontal: 4 },
   cardTitle: {
     fontSize: 13,
     fontWeight: '700',
