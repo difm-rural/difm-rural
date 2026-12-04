@@ -29,6 +29,8 @@ import { onBadgeRefresh, requestBadgeRefresh } from '../lib/badgeEvents'
 import { watchNotifications } from '../lib/liveNotifications'
 import { canResumeGuestAction, listingEnquiryNavigationState, parsePendingListingEnquiry, PENDING_LISTING_ENQUIRY_KEY } from '../lib/listingEnquiry'
 import { ONBOARDING_DESTINATIONS } from '../lib/onboarding'
+import { claimReferralInvite, clearPendingReferral, readPendingReferral, savePendingReferral } from '../lib/referrals'
+import { referralErrorMessage, referralTokenFromUrl } from '../../shared/referrals'
 
 // ─── Post job wizard screens ──────────────────────────────────────────────────
 import PostJobStep1JobType  from '../screens/postjob/PostJobStep1JobType'
@@ -639,6 +641,51 @@ export default function AppNavigator() {
     })()
     return () => { cancelled = true }
   }, [authedTabsActive])
+
+  // Recommendation links (difmrural://r/<token>, Referrals Phase 1). The token
+  // is kept until they're signed in (and through onboarding), then claimed and
+  // the job opened in the Jobs tab.
+  const [referralLink, setReferralLink] = useState(0)
+  useEffect(() => {
+    async function handleUrl(url) {
+      const token = referralTokenFromUrl(url)
+      if (!token) return
+      await savePendingReferral(token).catch(() => {})
+      setReferralLink(value => value + 1)
+      // Signed out (allowing a moment for a saved session to restore on cold start).
+      setTimeout(() => {
+        if (!sessionRef.current) Alert.alert('Sign in to see the job', 'Someone recommended you for a job. Sign in or create an account to see it.')
+      }, 2500)
+    }
+    Linking.getInitialURL().then(handleUrl).catch(() => {})
+    const sub = Linking.addEventListener('url', event => handleUrl(event.url))
+    return () => sub.remove()
+  }, [])
+  useEffect(() => {
+    if (!authedTabsActive) return undefined
+    let cancelled = false
+    ;(async () => {
+      const token = await readPendingReferral().catch(() => null)
+      if (!token || cancelled) return
+      const { data: jobId, error } = await claimReferralInvite(token)
+      await clearPendingReferral().catch(() => {})
+      if (cancelled) return
+      if (error || !jobId) {
+        Alert.alert('Recommendation link', referralErrorMessage(error, 'This link couldn’t be opened. Ask the person who sent it for a new one.'))
+        return
+      }
+      const { data: job } = await supabase.from('jobs_public').select('*').eq('id', jobId).maybeSingle()
+      if (cancelled) return
+      if (!job || job.status !== 'open') { Alert.alert('No longer available', 'This job has been filled or closed.'); return }
+      for (let attempt = 0; attempt < 40; attempt++) {
+        const root = navigationRef.isReady() ? navigationRef.getRootState() : null
+        if (root?.routeNames?.includes('Jobs')) { navigationRef.navigate('Jobs', { screen: 'JobDetail', params: { job } }); return }
+        await new Promise(resolve => setTimeout(resolve, 100))
+        if (cancelled) return
+      }
+    })()
+    return () => { cancelled = true }
+  }, [authedTabsActive, referralLink])
 
   function handleOnboardingComplete(destination = 'home') {
     onboardingDestinationRef.current = destination

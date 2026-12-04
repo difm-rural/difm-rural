@@ -8,6 +8,10 @@ import {offerDefaultDay, requestedLabel} from '../../shared/requestedDate'
 import { localDate } from '../lib/quickPickDates'
 import { useIsFocused } from '@react-navigation/native'
 import { respondToJobInvitation } from '../lib/invites'
+import { fetchMyReferral, updateReferralStatus } from '../lib/referrals'
+import { firstName } from '../../shared/referrals'
+import RecommendSheet from '../components/referrals/RecommendSheet'
+import JobRecommendations from '../components/referrals/JobRecommendations'
 import { ACTIVE_JOB_INVITATIONS } from '../../shared/jobInvitations'
 import React, { useEffect, useRef, useState } from 'react'
 import { nzCalendarDay, nzToday } from '../../shared/postingDates'
@@ -116,6 +120,10 @@ export default function JobDetailScreen({ route, navigation }) {
   const [verifiedJobId, setVerifiedJobId] = useState(null)
   const [jobUnavailable, setJobUnavailable] = useState(false)
   const [myInvite, setMyInvite] = useState(null)
+  // Referrals: "Know someone?" (anyone but the owner) and the recommended person's banner.
+  const [myReferral, setMyReferral] = useState(null)
+  const [recommendVisible, setRecommendVisible] = useState(false)
+  const [referralFeedback, setReferralFeedback] = useState('')
   const [isWatched, setIsWatched] = useState(false)
   const [requesterReview, setRequesterReview] = useState(undefined)
   const [reviewVisible, setReviewVisible] = useState(false)
@@ -281,6 +289,15 @@ export default function JobDetailScreen({ route, navigation }) {
       }
     } else {
       setMyInvite(null)
+    }
+
+    // Recommended for this job: show the banner, and mark it viewed.
+    if (currentJob.status === 'open' && currentJob.requester_id !== user.id) {
+      const referral = await fetchMyReferral(currentJob.id, user.id).catch(() => null)
+      setMyReferral(referral)
+      if (referral?.status === 'suggested') updateReferralStatus(referral.id, 'viewed').then(() => {}, () => {})
+    } else {
+      setMyReferral(null)
     }
 
     const { data: watchData } = await supabase
@@ -605,6 +622,21 @@ Accepting also shares your exact address with ${(bid.profiles?.full_name || 'the
   }
 
   const isJobOwner        = currentUser?.id === job.requester_id
+  const canRecommend = !!currentUser && !isJobOwner && job.status === 'open' && job.visibility !== 'invite_only'
+
+  useEffect(() => {
+    if (!referralFeedback) return undefined
+    const timer = setTimeout(() => setReferralFeedback(''), 4000)
+    return () => clearTimeout(timer)
+  }, [referralFeedback])
+
+  function respondToReferral(status) {
+    const referral = myReferral
+    if (!referral) return
+    setMyReferral(null)
+    updateReferralStatus(referral.id, status).then(() => {}, () => {})
+    if (status === 'responded') setTimeout(() => openJobScrollRef.current?.scrollToEnd({ animated: true }), 50)
+  }
   const requesterOpen = isJobOwner && job.status === 'open'
   const requesterAccepted = isJobOwner && job.status === 'accepted'
   const compactRequesterDetails = requesterOpen || requesterAccepted
@@ -1593,6 +1625,28 @@ Accepting also shares your exact address with ${(bid.profiles?.full_name || 'the
           </View>
         )}
 
+        {myReferral && (
+          <View style={styles.invitedBanner}>
+            <Icon name="people-outline" size={20} color={colors.primary} />
+            <View style={{ flex: 1 }}>
+              <Text style={styles.invitedBannerTitle}>
+                {firstName(myReferral.referrerName, 'A member')} recommended you{myReferral.note ? ':' : ''}
+              </Text>
+              {!!myReferral.note && <Text style={styles.invitedBannerSub}>“{myReferral.note}”</Text>}
+              <View style={styles.referralActions}>
+                {canBid && <TouchableOpacity accessibilityRole="button" onPress={() => respondToReferral('responded')}
+                  hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}>
+                  <Text style={styles.referralAction}>Make an offer</Text>
+                </TouchableOpacity>}
+                <TouchableOpacity accessibilityRole="button" onPress={() => respondToReferral('dismissed')}
+                  hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }} accessibilityLabel="Dismiss this recommendation">
+                  <Text style={styles.referralDismiss}>Dismiss</Text>
+                </TouchableOpacity>
+              </View>
+            </View>
+          </View>
+        )}
+
         {compactRequesterDetails ? <>
           {requesterOpen && unansweredQuestions.length > 0 && questionsJSX}
           {requesterAccepted && <NextMoveBanner nextMove={{ ...acceptedNextMove,
@@ -1600,6 +1654,8 @@ Accepting also shares your exact address with ${(bid.profiles?.full_name || 'the
             detail: `Provider accepted. ${acceptedNextMove?.detail || ''}`.trim(),
           }} style={{ marginBottom: spacing.md }} />}
           {offersJSX}
+          <JobRecommendations job={job} ownerId={currentUser?.id} navigation={navigation} focused={focused}
+            sectionStyle={styles.section} titleStyle={styles.sectionTitle} />
           {requesterAccepted && <>
             <JobArrangementSummary arrival={workSchedule?.arrival_start_at} duration={acceptedBid?.estimated_duration} />
             {paymentJSX}
@@ -1727,10 +1783,23 @@ Accepting also shares your exact address with ${(bid.profiles?.full_name || 'the
           </View>
         )}
 
+        {/* Referrals: anyone but the owner can recommend someone for an open job. */}
+        {canRecommend && (
+          <View style={styles.recommendBlock}>
+            <Button variant="secondary" icon="people-outline" title="Know someone?"
+              onPress={() => setRecommendVisible(true)}
+              accessibilityLabel="Know someone? Recommend someone for this job" />
+            {!!referralFeedback && <Text style={styles.recommendFeedback} accessibilityRole="alert">{referralFeedback}</Text>}
+          </View>
+        )}
+
         {!compactRequesterDetails && offersJSX}
         <View style={{ height: insets.bottom + 24 }} />
       </ScrollView>
       </KeyboardAvoidingView>
+      {canRecommend && <RecommendSheet visible={recommendVisible} job={job} viewerId={currentUser?.id}
+        onClose={() => setRecommendVisible(false)}
+        onSent={message => { setRecommendVisible(false); setReferralFeedback(message) }} />}
       <ReviewModal
         visible={providerReviewVisible}
         title={providerReview ? 'Edit provider review' : 'Review provider'}
@@ -1767,6 +1836,11 @@ const styles = StyleSheet.create({
   invitedBannerTitle: { fontSize: 14, fontWeight: '700', color: colors.primary },
   invitedBannerSub:   { fontSize: 12.5, color: colors.textSecondary, marginTop: 3, lineHeight: 18 },
   declineLink:        { fontSize: 13, fontWeight: '700', color: colors.danger },
+  referralActions:    { flexDirection: 'row', gap: 18, marginTop: 8 },
+  referralAction:     { fontSize: 13, fontWeight: '700', color: colors.primary },
+  referralDismiss:    { fontSize: 13, fontWeight: '700', color: colors.textSecondary },
+  recommendBlock:     { marginBottom: 16 },
+  recommendFeedback:  { fontSize: 13, fontWeight: '600', color: colors.primary, marginTop: 8, textAlign: 'center' },
 
   card: { backgroundColor: colors.white, borderRadius: 12, padding: 16, marginBottom: 16, borderWidth: 1, borderColor: colors.border },
   cardHeader:  { flexDirection: 'row', justifyContent: 'space-between', marginBottom: 8 },

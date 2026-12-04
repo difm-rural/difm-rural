@@ -299,7 +299,7 @@ export default function AccountTabScreen({ navigation, route }) {
 
     const [{ data: profileData }, { data: reviewsData }, { count: jobCount }, { count: serviceCount }] = await Promise.all([
       supabase.from('profiles')
-        .select('full_name, business_name, phone, region, avatar_url, primary_role, role, display_name, bio, skills, qualifications, address, latitude, longitude, availability_status, availability_until, availability_updated_at')
+        .select('full_name, business_name, allow_recommendations, phone, region, avatar_url, primary_role, role, display_name, bio, skills, qualifications, address, latitude, longitude, availability_status, availability_until, availability_updated_at')
         .eq('id', user.id)
         .single(),
       supabase.from('reviews').select('rating').eq('reviewee_id', user.id),
@@ -505,6 +505,17 @@ export default function AccountTabScreen({ navigation, route }) {
   function openEdit(field, label, value, keyboardType = 'default') {
     setEditError('')
     setEditModal({ visible: true, field, label, value: value || '', keyboardType })
+  }
+
+  // Referrals: whether members can recommend you for jobs (profiles.allow_recommendations).
+  async function handleAllowRecommendations(value) {
+    if (!userId) return
+    setProfile(p => ({ ...p, allow_recommendations: value }))
+    const { error } = await supabase.from('profiles').update({ allow_recommendations: value }).eq('id', userId)
+    if (error) {
+      setProfile(p => ({ ...p, allow_recommendations: !value }))
+      Alert.alert('Could not save', 'Check your connection and try again.')
+    }
   }
 
   async function saveEdit() {
@@ -823,8 +834,14 @@ export default function AccountTabScreen({ navigation, route }) {
         />
         <MenuRow
           icon="document-text-outline" label="Bio" value={profile.bio ? '' : 'Add'}
-          sub={profile.bio || 'A sentence or two about you and your work'} last
+          sub={profile.bio || 'A sentence or two about you and your work'}
           onPress={() => openEdit('bio', 'Short bio', profile.bio)}
+        />
+        <SettingSwitchRow
+          icon="people-outline" label="Let people recommend me"
+          sub="Members can suggest you for jobs they see. You'll get a notification."
+          value={profile.allow_recommendations !== false}
+          onChange={handleAllowRecommendations} last
         />
       </View>
 

@@ -212,7 +212,9 @@ export async function openNotificationTarget(navigation, userId, notification) {
       // Q&A lives on JobDetail (incl. the owner's answer UI), so route question
       // notifications there rather than to the owner's ManageTask screen.
       const isQuestion = notification.type === 'new_question' || notification.type === 'question_answered'
-      if (job.requester_id === userId && !isQuestion) navigation.navigate('ManageTask', { job, bidCount: 0 })
+      // Recommendations show on JobDetail too (the owner's "Recommended" section).
+      const isReferral = notification.type === 'referral_received' || notification.type === 'referral_joined'
+      if (job.requester_id === userId && !isQuestion && !isReferral) navigation.navigate('ManageTask', { job, bidCount: 0 })
       else navigation.navigate('JobDetail', { job, ...(isQuestion?{focusQuestions:true}: {}) })
       if(notification.type!=='new_message')markRead()
       return true

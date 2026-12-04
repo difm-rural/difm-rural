@@ -9,6 +9,7 @@ import {
   Image,
   Linking,
   ScrollView,
+  Share,
   StyleSheet,
   Text,
   TouchableOpacity,
@@ -29,6 +30,7 @@ import { fetchServiceListingPerformance, recordServiceView, recordServiceWebsite
 import { listingDetailName } from '../../shared/profileName'
 import { paymentMethodsLabel, websiteDomain, websiteLinkWithUtm, websitePriceLabel } from '../../shared/listingWebsite'
 import SideHeader from '../components/SideHeader'
+import { listingShareText } from '../../shared/referrals'
 import Button from '../components/Button'
 import { KIND_ENQUIRY, KIND_ENQUIRY_ONLY } from '../../shared/listingPricing'
 import { listingChatParams, PENDING_LISTING_ENQUIRY_KEY } from '../lib/listingEnquiry'
@@ -95,6 +97,10 @@ export default function ServiceDetailScreen({ route, navigation }) {
   const insets = useSafeAreaInsets()
   const { service: initialService } = route.params
   const [service, setService] = useState(initialService)
+  // Plain share (Referrals Phase 1): the listing title and its public page.
+  async function shareListing() {
+    try { await Share.share({ message: listingShareText(service.title, service.id) }) } catch { /* share sheet closed or unavailable */ }
+  }
   const [profile, setProfile] = useState(initialService.profile || null)
   const [providerStats, setProviderStats] = useState(null)
   const [recentReviews, setRecentReviews] = useState([])
@@ -357,7 +363,15 @@ export default function ServiceDetailScreen({ route, navigation }) {
 
   return (
     <View style={styles.screen}>
-      <SideHeader kind="listing" label="LISTING" topInset={insets.top} />
+      <SideHeader kind="listing" label="LISTING" topInset={insets.top}
+        right={
+          <TouchableOpacity style={styles.shareBtn} onPress={shareListing}
+            hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
+            accessibilityRole="button" accessibilityLabel="Share this listing">
+            <Icon name="share-outline" size={16} color={colors.primary} />
+            <Text style={styles.shareText}>Share</Text>
+          </TouchableOpacity>
+        } />
       <View style={[styles.header, { paddingTop: 8 }]}>
         <TouchableOpacity
           style={styles.backBtn}
@@ -695,6 +709,8 @@ export default function ServiceDetailScreen({ route, navigation }) {
 }
 
 const styles = StyleSheet.create({
+  shareBtn: { flexDirection: 'row', alignItems: 'center', gap: 4, minHeight: 32 },
+  shareText: { fontSize: 13, fontWeight: '700', color: colors.primary },
   screen: { flex: 1, backgroundColor: colors.background },
 
   header: {
