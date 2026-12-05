@@ -653,16 +653,14 @@ Accepting also shares your exact address with ${(bid.profiles?.full_name || 'the
   const answeredQuestions = questions.filter(question => !!question.answer)
   const focusQuestions = route.params?.focusQuestions === true
 
-  // The first unanswered question is the first scroll content below the title.
-  // Re-arm on return from Manage, but never steal scroll after posting an answer.
+  // The requester answers questions inline on Manage job now (the separate
+  // Q&A view is retired): any old link that opened it lands there instead.
+  // Providers keep focusQuestions here (an answer to their own question).
   useEffect(() => {
-    questionFocusPending.current = focused && focusQuestions
-  }, [focused, focusQuestions, job.id])
-  useEffect(() => {
-    if (!requesterOpen || !unansweredQuestions.length || !questionFocusPending.current) return
-    openJobScrollRef.current?.scrollTo({ y: 0, animated: false })
-    questionFocusPending.current = false
-  }, [focused, focusQuestions, requesterOpen, unansweredQuestions.length])
+    if (!focused || !focusQuestions || !isJobOwner || job.status !== 'open') return
+    questionFocusPending.current = true
+    navigation.replace('ManageTask', { job, bidCount: bids.length, focus: 'questions' })
+  }, [focused, focusQuestions, isJobOwner, job.status])
 
   const canProvideJobs    = canProvide(profile)
   const canBid            = !isJobOwner && job.status === 'open' && canProvideJobs

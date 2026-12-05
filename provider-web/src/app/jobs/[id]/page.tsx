@@ -13,6 +13,7 @@ import { notFound } from 'next/navigation'
 import { AppShell } from '@/components/app-shell'
 import { SideKicker } from '@/components/side-kicker'
 import { requireProvider } from '@/lib/auth'
+import { recordJobView } from '@shared/jobViews'
 import { markNotificationsReadFor } from '@/lib/notification-read'
 import { ActionForm } from '@/components/action-form'
 import { LiveRefresh } from '@/components/live-refresh'
@@ -48,6 +49,8 @@ export default async function JobPage({params,searchParams}:{params:Promise<{id:
  let offerQuery=supabase.from('bids').select('id,provider_id,amount,message,status,available_from,available_time,estimated_duration,line_items,pricing_type,materials,payment_method,payment_sorted_at,payment_sorted_by,edited_at').eq('job_id',id).order('created_at',{ascending:false})
  if(!own)offerQuery=offerQuery.eq('provider_id',user.id)
  // Everything that only needs the job: one round of parallel reads, not a chain.
+ // Count a provider view, as the app's job screen does (best effort, in the same round).
+ const viewRecorded=recordJobView(supabase,job,user.id)
  const [{data:gallery},{data:watched,error:watchError},{data:offers,error:offerError},{data:questions,error:questionError},{data:sentInvites,error:sentInviteError},{data:receivedInvitation},reviewResult,{data:workSchedule}]=await Promise.all([
   process.env.NEXT_PUBLIC_JOB_PRIMARY_MEDIA==='true'?supabase.rpc('list_job_private_photos',{p_job:id}):Promise.resolve({data:null}),
   supabase.from('watchlist').select('id').eq('user_id',user.id).eq('job_id',id).maybeSingle(),
@@ -58,6 +61,7 @@ export default async function JobPage({params,searchParams}:{params:Promise<{id:
   job.status==='completed'?supabase.from('reviews').select('id,reviewer_id,reviewer_role,rating,comment,created_at').eq('job_id',id):Promise.resolve(null),
   ['accepted','in_progress','awaiting_completion','completed'].includes(job.status)?supabase.from('work_schedules').select('arrival_start_at').eq('job_id',id).maybeSingle():Promise.resolve({data:null}),
  ])
+ await viewRecorded
  const additionalPhotos=(gallery as JobPrivatePhoto[]|null)?.filter(photo=>photo.slot!==0)??[]
  const ids=[...new Set([job.requester_id,...(sentInvites || []).map(i=>i.provider_id),...(offers || []).map(b=>b.provider_id),...(questions || []).map(q=>q.asker_id)])]
  const {data:people}=await supabase.from('profiles_public').select('id,full_name').in('id',ids)

@@ -5,10 +5,13 @@ import React, { useCallback, useEffect, useRef, useState } from 'react'
 import {
   Alert,
   Image,
+  KeyboardAvoidingView,
+  Platform,
   ScrollView,
   Share,
   StyleSheet,
   Text,
+  TextInput,
   TouchableOpacity,
   View,
 } from 'react-native'
@@ -35,6 +38,8 @@ import { ACTIVE_JOB_INVITATIONS } from '../../shared/jobInvitations'
 import { fetchInvitesForJob, inviteStatusLabel, respondToJobInvitation, sendJobInvitation } from '../lib/invites'
 import { jobNextMove } from '../lib/nextMove'
 import NextMoveBanner from '../components/NextMoveBanner'
+import { markNotificationsReadFor } from '../lib/notifications'
+import { requestBadgeRefresh } from '../lib/badgeEvents'
 import ListingPerformanceCard from '../components/ListingPerformanceCard'
 import { fetchJobListingPerformance } from '../lib/listingPerformance'
 import WorkScheduleCard from '../components/WorkScheduleCard'
@@ -95,7 +100,7 @@ function ActionRow({ emoji, iconBg, label, subtitle, onPress, last }) {
 
 export default function ManageTaskScreen({ navigation, route }) {
   const insets = useSafeAreaInsets()
-  const { job: initialJob, bidCount = 0, posted = null, focus: focusSection = null } = route.params
+  const { job: initialJob, bidCount = 0, posted = null, focus: focusSection = null, questionId: focusQuestionId = null } = route.params
   // "Recommended": reloads on focus; a recommendation notification scrolls to it once.
   const focused = useIsFocused()
   const scrollRef = useRef(null)
@@ -126,7 +131,13 @@ export default function ManageTaskScreen({ navigation, route }) {
   const [showCancelModal, setShowCancelModal] = useState(false)
   const [detailsExpanded, setDetailsExpanded] = useState(false)
   const [moreExpanded, setMoreExpanded] = useState(false)
-  const [questionCount, setQuestionCount] = useState(0)
+  // Provider questions, answered inline (the separate Q&A screen is retired).
+  const [questions, setQuestions] = useState([])
+  const [answerDrafts, setAnswerDrafts] = useState({})
+  const [sendingAnswerId, setSendingAnswerId] = useState(null)
+  const [answeredExpanded, setAnsweredExpanded] = useState(false)
+  const [highlightQuestionId, setHighlightQuestionId] = useState(null)
+  const [toast, setToast] = useState('')
   const [listingPerformance, setListingPerformance] = useState(null)
   const [workSchedule, setWorkSchedule] = useState(null)
   const [arrivalModalVisible, setArrivalModalVisible] = useState(false)
@@ -178,12 +189,53 @@ export default function ManageTaskScreen({ navigation, route }) {
     fetchRequesterProfile()
   }, [job.requester_id])
 
+  const unansweredQuestions = questions.filter(question => !question.answer)
+  const answeredQuestions = questions.filter(question => !!question.answer)
+  const questionCount = unansweredQuestions.length
+
+  // focus=questions (Home "Needs attention", a new_question notice): scroll to
+  // the question (questionId, else the first unanswered) once it has laid out,
+  // and highlight it briefly. The answer box is not focused for them.
+  const needsSectionY = useRef(0)
+  const questionY = useRef({})
+  const questionFocusPending = useRef(focusSection === 'questions')
+  function scrollToQuestion(id, highlight = false) {
+    const y = questionY.current[id]
+    if (y == null) return
+    scrollRef.current?.scrollTo({ y: Math.max(0, needsSectionY.current + y - 12), animated: true })
+    if (highlight) {
+      setHighlightQuestionId(id)
+      setTimeout(() => setHighlightQuestionId(current => (current === id ? null : current)), 1500)
+    }
+  }
+  function onQuestionLayout(id, event) {
+    questionY.current[id] = event.nativeEvent.layout.y
+    if (!questionFocusPending.current) return
+    const target = unansweredQuestions.some(q => q.id === focusQuestionId) ? focusQuestionId : unansweredQuestions[0]?.id
+    if (id !== target) return
+    questionFocusPending.current = false
+    setTimeout(() => scrollToQuestion(id, true), 50)   // after the section's own layout
+  }
+  // focus=offers ("Review offers"): scroll to the Offers section once, no highlight.
+  const offersFocusPending = useRef(focusSection === 'offers')
+  useEffect(() => { if (focusSection === 'offers') offersFocusPending.current = true }, [focusSection])
+  function onOffersLayout(event) {
+    const { y, height } = event.nativeEvent.layout
+    if (!offersFocusPending.current || !height) return
+    offersFocusPending.current = false
+    scrollRef.current?.scrollTo({ y: Math.max(0, y - 12), animated: true })
+  }
+  function showToast(message) {
+    setToast(message)
+    setTimeout(() => setToast(current => (current === message ? '' : current)), 2500)
+  }
+
   useEffect(() => {
     if (isJobAwarded(job.status) || job.status === 'completed') {
       setLoadingBid(true)
       fetchAcceptedBid()
     }
-    if (job.status === 'open') { fetchBids(); fetchQuestionCount() }
+    if (job.status === 'open') { fetchBids(); fetchQuestions() }
   }, [job.id, job.status])
 
   useEffect(() => {
@@ -298,15 +350,52 @@ Accepting also shares your exact address with ${provName.split(' ')[0]}.` : ''}`
     )
   }
 
-  async function fetchQuestionCount() {
+  async function fetchQuestions() {
     try {
-      const { count } = await supabase
+      const { data, error } = await supabase
         .from('job_questions')
-        .select('id', { count: 'exact', head: true })
+        .select('id, asker_id, question, answer, answered_at, created_at')
         .eq('job_id', job.id)
-        .is('answer', null)
-      setQuestionCount(count || 0)
-    } catch { /* table may not exist yet */ }
+        .order('created_at', { ascending: true })
+      if (error || !data) return
+      const askerIds = [...new Set(data.map(q => q.asker_id).filter(Boolean))]
+      const { data: people } = askerIds.length
+        ? await supabase.from('profiles_public').select('id, full_name, avatar_url').in('id', askerIds)
+        : { data: [] }
+      setQuestions(data.map(q => {
+        const person = people?.find(item => item.id === q.asker_id)
+        return { ...q, askerName: person?.full_name || 'Provider', askerAvatar: person?.avatar_url || null }
+      }))
+    } catch { /* keep what is shown */ }
+  }
+
+  // Same mutation as the old Q&A screen; the asker is notified by a trigger.
+  async function sendAnswer(question) {
+    const text = (answerDrafts[question.id] || '').trim()
+    if (!text || sendingAnswerId) return
+    setSendingAnswerId(question.id)
+    try {
+      const answeredAt = new Date().toISOString()
+      const { data, error } = await supabase.from('job_questions')
+        .update({ answer: text, answered_at: answeredAt })
+        .eq('id', question.id)
+        .select('id')
+      if (error || !data?.length) {
+        Alert.alert('Could not send answer', error?.message || 'Pull to refresh and try again.')
+        return
+      }
+      setQuestions(list => list.map(item => (item.id === question.id ? { ...item, answer: text, answered_at: answeredAt } : item)))
+      setAnswerDrafts(drafts => { const next = { ...drafts }; delete next[question.id]; return next })
+      showToast('Answer sent')
+      // Home "Needs attention" counts unanswered questions; clear the question
+      // notices once none are left, and refresh the badges either way.
+      if (unansweredQuestions.length <= 1) markNotificationsReadFor({ jobId: job.id, type: 'new_question' })
+      else requestBadgeRefresh()
+    } catch (e) {
+      Alert.alert('Could not send answer', e?.message || 'Check your connection and try again.')
+    } finally {
+      setSendingAnswerId(null)
+    }
   }
 
   async function fetchProviderReview(providerId) {
@@ -449,14 +538,10 @@ Accepting also shares your exact address with ${provName.split(' ')[0]}.` : ''}`
     ])
   }
 
+  // Offers are inline here: stay on Manage job, scrolled to them.
   function handleReviewBids() {
     if (!ensureTaskOwner()) return
-    navigation.navigate('JobDetail', { job, fromManage: true })
-  }
-
-  function handleViewQuestions() {
-    if (!ensureTaskOwner()) return
-    navigation.navigate('JobDetail', { job, fromManage: true, focusQuestions: true })
+    navigation.navigate('ManageTask', { job, bidCount, focus: 'offers' })
   }
 
   function handleLeaveReview() {
@@ -806,7 +891,8 @@ Accepting also shares your exact address with ${provName.split(' ')[0]}.` : ''}`
   //  OPEN / COMPLETED / CANCELLED LAYOUT (existing)
   // ─────────────────────────────────────────────────────────────────
   const showReviewBids = job.status === 'open' && bidCount > 0
-  const showQuestions  = job.status === 'open' && questionCount > 0
+  // Questions are answered inline here, so their "Waiting on you" card goes.
+  const showQuestions  = isTaskOwner && job.status === 'open' && questionCount > 0
   const showEdit       = job.status === 'open'
   const showCancel     = isJobActive(job.status)
   const showDelete     = (job.status === 'open' && bidCount === 0) || job.status === 'cancelled'
@@ -833,14 +919,6 @@ Accepting also shares your exact address with ${provName.split(' ')[0]}.` : ''}`
       label: 'Review offers',
       subtitle: `${bidCount} offer${bidCount > 1 ? 's' : ''} waiting for your review`,
       onPress: handleReviewBids,
-    },
-    showQuestions && {
-      key: 'questions',
-      emoji: 'help-circle-outline',
-      iconBg: colors.infoLight,
-      label: `Questions (${questionCount})`,
-      subtitle: 'View and answer questions from providers',
-      onPress: handleViewQuestions,
     },
     showEdit && {
       key: 'edit',
@@ -885,23 +963,97 @@ Accepting also shares your exact address with ${provName.split(' ')[0]}.` : ''}`
     },
   ].filter(Boolean)
 
+  const needsAnswerJSX = showQuestions && (
+    <View style={styles.card} onLayout={event => { needsSectionY.current = event.nativeEvent.layout.y }}>
+      <View style={styles.cardHeaderRow}>
+        <Text style={styles.cardTitle} accessibilityRole="header">Needs your answer</Text>
+        <View style={[styles.statusBadge, styles.questionCountBadge]}>
+          <Text style={[styles.statusBadgeText, styles.questionCountText]}>{`${questionCount} question${questionCount === 1 ? '' : 's'}`}</Text>
+        </View>
+      </View>
+      {unansweredQuestions.map((question, idx) => {
+        const draft = answerDrafts[question.id] || ''
+        const sending = sendingAnswerId === question.id
+        return (
+          <View key={question.id} onLayout={event => onQuestionLayout(question.id, event)}
+            style={[styles.bidCard, idx < unansweredQuestions.length - 1 && styles.bidCardBorder, highlightQuestionId === question.id && styles.questionHighlight]}>
+            <View style={styles.bidHeader}>
+              {question.askerAvatar
+                ? <Image source={{ uri: question.askerAvatar }} style={styles.bidAvatar} />
+                : <View style={styles.bidAvatarFallback}><Text style={styles.bidAvatarInitials}>{getInitials(question.askerName)}</Text></View>}
+              <View style={styles.bidProviderInfo}>
+                <Text style={styles.bidProviderName}>{question.askerName}</Text>
+                <Text style={styles.bidProviderMeta}>{nzDate(question.created_at)}</Text>
+              </View>
+            </View>
+            <Text style={styles.questionText}>{question.question}</Text>
+            <TextInput
+              style={styles.answerInput}
+              placeholder="Write your answer…"
+              placeholderTextColor={colors.textMuted}
+              value={draft}
+              onChangeText={text => setAnswerDrafts(drafts => ({ ...drafts, [question.id]: text }))}
+              onFocus={() => setTimeout(() => scrollToQuestion(question.id), 250)}
+              editable={!sending}
+              multiline
+              maxLength={2000}
+              textAlignVertical="top"
+              accessibilityLabel={`Your answer to ${question.askerName}`}
+            />
+            <Text style={styles.answerHelp}>Answers are public: anyone viewing this job sees them. Don't include exact addresses or gate codes.</Text>
+            <Button
+              title="Send answer"
+              size="sm"
+              onPress={() => sendAnswer(question)}
+              loading={sending}
+              disabled={!draft.trim() || (!!sendingAnswerId && !sending)}
+              accessibilityLabel={`Send answer to ${question.askerName}`}
+            />
+          </View>
+        )
+      })}
+    </View>
+  )
+  const answeredJSX = isTaskOwner && job.status === 'open' && answeredQuestions.length > 0 && (
+    <View style={styles.card}>
+      <TouchableOpacity style={styles.actionRow} accessibilityRole="button" accessibilityLabel="Questions and answers"
+        accessibilityState={{ expanded: answeredExpanded }} onPress={() => setAnsweredExpanded(value => !value)}>
+        <View style={styles.actionContent}>
+          <Text style={styles.actionLabel}>Questions & answers</Text>
+          <Text style={styles.actionSubtitle}>{`${answeredQuestions.length} answered`}</Text>
+        </View>
+        <Icon name={answeredExpanded ? 'chevron-up' : 'chevron-down'} size={18} color={colors.textMuted} />
+      </TouchableOpacity>
+      {answeredExpanded && answeredQuestions.map((question, idx) => (
+        <View key={question.id} style={[styles.bidCard, idx < answeredQuestions.length - 1 && styles.bidCardBorder]}>
+          <Text style={styles.bidProviderMeta}>{question.askerName} · {nzDate(question.created_at)}</Text>
+          <Text style={styles.questionText}>{question.question}</Text>
+          <Text style={styles.answerLabel}>Your answer</Text>
+          <Text style={styles.answerText}>{question.answer}</Text>
+        </View>
+      ))}
+    </View>
+  )
+
   return (
-    <View style={styles.screen}>
+    <KeyboardAvoidingView
+      style={styles.screen}
+      behavior={Platform.OS === 'ios' ? 'padding' : 'height'}
+      enabled={Platform.OS === 'ios'}>
       {headerJSX}
 
       <ScrollView
         ref={scrollRef}
         style={styles.scroll}
         contentContainerStyle={[styles.scrollContent, { paddingBottom: insets.bottom + 112 }]}
+        keyboardShouldPersistTaps="handled"
         showsVerticalScrollIndicator={false}>
 
-        {showQuestions ? <TouchableOpacity accessibilityRole="button" accessibilityLabel="Waiting on you: answer provider questions" onPress={handleViewQuestions}>
-          <NextMoveBanner nextMove={nextMove} style={{ marginBottom: 12 }} />
-        </TouchableOpacity> : <NextMoveBanner nextMove={nextMove} style={{ marginBottom: 12 }} />}
+        {needsAnswerJSX || <NextMoveBanner nextMove={nextMove} style={{ marginBottom: 12 }} />}
 
         {/* Offers received — inline on open jobs */}
         {job.status === 'open' && (loadingBids || bids.length > 0) && (
-          <View style={styles.card}>
+          <View style={styles.card} onLayout={onOffersLayout}>
             <View style={styles.cardHeaderRow}>
               <Text style={styles.cardTitle}>Offers received</Text>
               {bids.length > 0 && (
@@ -945,6 +1097,17 @@ Accepting also shares your exact address with ${provName.split(' ')[0]}.` : ''}`
                         <Text style={styles.bidAmount}>{formatOfferAmount(bid.amount, bid.pricing_type)}{bid.edited_at ? <Text style={styles.bidProviderMeta}>  · Edited</Text> : null}</Text>
                       </View>
                     </TouchableOpacity>
+                    {(() => {
+                      // Non-blocking: Accept stays available.
+                      const asked = isTaskOwner && unansweredQuestions.find(question => question.asker_id === bid.provider_id)
+                      return asked ? (
+                        <TouchableOpacity style={styles.offerQuestionTag} onPress={() => scrollToQuestion(asked.id, true)}
+                          accessibilityRole="button" accessibilityLabel={`${provName} asked a question. Answer before accepting?`}>
+                          <Icon name="chatbubble-ellipses-outline" size={13} color={colors.primary} />
+                          <Text style={styles.offerQuestionTagText}>{provName} asked a question — answer before accepting?</Text>
+                        </TouchableOpacity>
+                      ) : null
+                    })()}
                     {bid.line_items?.length > 1 && (
                       <View style={styles.lineItemsBreakdown}>
                         {bid.line_items.map((li, i) => (
@@ -1022,6 +1185,8 @@ Accepting also shares your exact address with ${provName.split(' ')[0]}.` : ''}`
             })}
           />
         ) : null}
+
+        {answeredJSX}
 
         {job.status !== 'open' && <>
         <View style={styles.card}>
@@ -1116,6 +1281,10 @@ Accepting also shares your exact address with ${provName.split(' ')[0]}.` : ''}`
         </View>
 
       </ScrollView>
+      {!!toast && <View style={[styles.toast, { bottom: insets.bottom + 24 }]} accessibilityLiveRegion="polite" accessibilityRole="alert">
+        <Icon name="checkmark-circle" size={18} color={colors.white} />
+        <Text style={styles.toastText}>{toast}</Text>
+      </View>}
       {cancelModalJSX}
       <ReviewModal
         visible={reviewVisible}
@@ -1128,7 +1297,7 @@ Accepting also shares your exact address with ${provName.split(' ')[0]}.` : ''}`
         onClose={() => setReviewVisible(false)}
         onSubmit={handleSubmitReview}
       />
-    </View>
+    </KeyboardAvoidingView>
   )
 }
 
@@ -1349,6 +1518,28 @@ const styles = StyleSheet.create({
   },
   bidAvatarInitials: { fontSize: 15, fontWeight: '700', color: colors.primary },
   bidProviderInfo: { flex: 1 },
+  // Inline answers ("Needs your answer")
+  questionCountBadge: { backgroundColor: colors.warningLight },
+  questionCountText: { color: colors.warning },
+  questionHighlight: { backgroundColor: colors.warningLight },
+  questionText: { fontSize: 15, color: colors.textPrimary, lineHeight: 21, marginBottom: 10 },
+  answerInput: {
+    minHeight: 76, borderWidth: 1, borderColor: colors.border, borderRadius: 10, backgroundColor: colors.white,
+    paddingHorizontal: 12, paddingVertical: 10, fontSize: 15, color: colors.textPrimary,
+  },
+  answerHelp: { fontSize: 12, color: colors.textMuted, lineHeight: 17, marginTop: 6, marginBottom: 10 },
+  answerLabel: { fontSize: 12, fontWeight: '700', color: colors.textSecondary, marginBottom: 2 },
+  answerText: { fontSize: 14, color: colors.textPrimary, lineHeight: 20 },
+  offerQuestionTag: {
+    flexDirection: 'row', alignItems: 'center', gap: 6, alignSelf: 'flex-start', marginBottom: 8,
+    backgroundColor: colors.primaryLight, borderRadius: 8, paddingHorizontal: 10, paddingVertical: 6,
+  },
+  offerQuestionTagText: { flexShrink: 1, fontSize: 12, fontWeight: '600', color: colors.primary },
+  toast: {
+    position: 'absolute', alignSelf: 'center', flexDirection: 'row', alignItems: 'center', gap: 8,
+    backgroundColor: colors.textPrimary, borderRadius: 20, paddingHorizontal: 16, paddingVertical: 10,
+  },
+  toastText: { color: colors.white, fontSize: 14, fontWeight: '700' },
   bidProviderName: { fontSize: 15, fontWeight: '700', color: colors.textPrimary, marginBottom: 2 },
   bidProviderMeta: { fontSize: 12, color: colors.textMuted, marginBottom: 2 },
   inviteStatus:       { fontSize: 13, color: colors.textSecondary },

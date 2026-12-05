@@ -19,9 +19,9 @@ const text=node=>typeof node==='string'||typeof node==='number'?String(node):!no
 const baseJob={id:'job',requester_id:'owner',status:'open',title:'Repair the fence',description:'Repair the boundary fence.',category:'Fencing',price_type:'fixed',price:250,location_name:'10 Farm Road, Waitoki',location_area:'Waitoki',latitude:-36.5,longitude:174.5,hide_exact_location:true,materials_type:'provider',access_conditions:['dogs_on_property'],location_note:'Use the second gate',schedule_type:'flexible'}
 const question=(id,answer=null)=>({id,asker_id:'p',question:'Question '+id,answer,created_at:'2026-11-22T01:00:00Z'})
 const bid=id=>({id,provider_id:id,amount:200,status:'pending',pricing_type:'fixed'})
-async function openScreen({review=null,schedule=null,stats={},providerName=null,job={},questions=[question('answered','Yes'),question('first'),question('second')],bids=[bid('p'),bid('q')],userId='owner',params={fromManage:true,focusQuestions:true}}={}) {
+async function openScreen({review=null,schedule=null,stats={},providerName=null,job={},questions=[question('answered','Yes'),question('first'),question('second')],bids=[bid('p'),bid('q')],userId='owner',params={fromManage:true}}={}) {
  const db={job:{...baseJob,...job},questions:structuredClone(questions),bids:structuredClone(bids)}
- const log={scroll:[],updates:[],accept:[],alerts:[],navigate:[],reads:[],timers:[],calendar:[],late:[],arrival:[],completed:[]}
+ const log={scroll:[],updates:[],accept:[],alerts:[],navigate:[],replace:[],reads:[],timers:[],calendar:[],late:[],arrival:[],completed:[]}
  let focused=true,dirty=false,tree,slots=[],at=0,effects=[]
  const react={createElement:(type,props,...children)=>{if(type==='ScrollView'&&props?.ref)props.ref.current={scrollTo:value=>log.scroll.push(value)};return {type,props:{...props,children}}},
   useState:init=>{const i=at++;if(!(i in slots))slots[i]=typeof init==='function'?init():init;return [slots[i],next=>{const value=typeof next==='function'?next(slots[i]):next;if(!Object.is(value,slots[i])){slots[i]=value;dirty=true}}]},
@@ -42,7 +42,7 @@ async function openScreen({review=null,schedule=null,stats={},providerName=null,
  const mocks={'../../shared/selectColumns':selectColumns,react,'react-native':{StyleSheet:{create:v=>v},Platform:{OS:'android'},Alert:{alert:(...v)=>log.alerts.push(v)},...Object.fromEntries(['View','Text','TextInput','TouchableOpacity','ScrollView','Image','KeyboardAvoidingView'].map(v=>[v,v]))},'@react-navigation/native':{useIsFocused:()=>focused},'react-native-safe-area-context':{useSafeAreaInsets:()=>({top:0,bottom:0})},'../context/UserContext':{useUser:()=>({refreshProfile(){}})},'../theme/tokens':tokens,'../lib/supabase':{supabase},'../lib/roles':{canProvide:()=>true},'../lib/offers':offers,'../../shared/offers':offers,'../../shared/formatting.js':formatting,'../../shared/dates':dates,'../../shared/postingDates':postingDates,'../../shared/requestedDate':requested,'../../shared/jobMapTarget':mapTarget,'../lib/quickPickDates':{localDate:()=>null},'../lib/analytics':{trackEvent(){}},'../lib/listingPerformance':{recordJobProviderView(){}},'../lib/providerStats':{fetchProviderStats:async()=>stats},'../lib/workSchedule':{fetchWorkSchedule:async()=>schedule,saveArrivalWindow:async args=>{log.arrival.push(args);schedule={arrival_start_at:args.start,arrival_end_at:args.end};return {data:schedule,error:null}},sendRunningLate:async args=>{log.late.push(args);return {error:null}},addWorkToPhoneCalendar:async args=>{log.calendar.push(args)},formatArrivalWindow:schedule=>schedule.arrival_start_at},'../lib/location':{stripPlusCode:v=>v,coarseSuburb:v=>v},'../lib/maps':{staticMapUrl:()=>'/map.png',staticMapPolygonUrl:()=>'/polygon.png'},'../lib/jobActions':{markJobComplete:async id=>{log.completed.push(id);db.job={...db.job,status:'completed'};return {error:null}},acceptBid:async(job,offer)=>{log.accept.push({job,offer});db.job={...db.job,status:'accepted'};db.bids=db.bids.map(b=>({...b,status:b.id===offer.id?'accepted':'rejected'}));return {error:null}}},'../lib/watchlist':{},'../lib/reviews':{loadReview:async()=>review},'../../shared/jobReviewStatus':{jobReviewStatus:()=>[]},'../../shared/paymentAcknowledgement':{paymentAcknowledgementAvailable:()=>true},'../lib/lifecycle':{jobStatusLabel:status=>status},'../lib/nextMove':{jobNextMove},'../../shared/jobInvitations':{ACTIVE_JOB_INVITATIONS:[]},'../lib/invites':{respondToJobInvitation:async()=>({})},'../lib/referrals':{fetchMyReferral:async()=>null,updateReferralStatus:async()=>({})},'../../shared/referrals':{firstName:(name,fallback='Someone')=>String(name??'').trim().split(/\s+/)[0]||fallback},'../components/JobPrimaryImage':{JobPrivateGallery:'JobPrivateGallery'},'../components/JobArrangementSummary':{JobArrangementSummary:'JobArrangementSummary',JobStatusNotice:'JobStatusNotice'}}
  const module={exports:{}}
  new Function('setTimeout','clearTimeout','require','module','exports',code)((fn,ms)=>{const timer={fn,ms};log.timers.push(timer);return timer},()=>{},name=>{if(name in mocks)return mocks[name];if(name.includes('/components/'))return component(name.split('/').at(-1));throw new Error('Unexpected import '+name)},module,module.exports)
- const render=()=>{at=0;dirty=false;tree=module.exports.default({route:{params:{job:db.job,...params}},navigation:{navigate:(...args)=>log.navigate.push(args),goBack(){}}});const queue=effects;effects=[];queue.forEach(fn=>fn());return nodes(tree)}
+ const render=()=>{at=0;dirty=false;tree=module.exports.default({route:{params:{job:db.job,...params}},navigation:{navigate:(...args)=>log.navigate.push(args),replace:(...args)=>log.replace.push(args),goBack(){}}});const queue=effects;effects=[];queue.forEach(fn=>fn());return nodes(tree)}
  const settle=async()=>{for(let i=0;i<25;i++){if(dirty||!tree)render();await new Promise(resolve=>setImmediate(resolve))}return nodes(tree)}
  const app={db,log,render,settle,all:()=>nodes(tree),text:()=>text(tree),press:async label=>{const n=nodes(tree).find(n=>n.props?.accessibilityLabel===label||n.props?.title===label);assert.ok(n,label);await n.props.onPress();return settle()},type:async value=>{nodes(tree).find(n=>n.props?.accessibilityLabel==='Answer').props.onChangeText(value);return settle()},focus:async value=>{focused=value;dirty=true;return settle()}}
  await settle();return app
@@ -56,7 +56,7 @@ test('owner open: unanswered Q&A then offers then collapsed details, with one ti
  assert.ok(!body.includes('Repair the boundary fence.'));assert.ok(!body.includes('Question answered'))
  assert.equal(all.filter(n=>n.props?.accessibilityLabel?.startsWith('Accept offer from')).length,2)
  assert.equal(all.filter(n=>n.props?.accessibilityLabel==='View job location pin on map').length,0)
- assert.deepEqual(app.log.scroll,[{y:0,animated:false}])
+ assert.deepEqual(app.log.scroll,[])
  assert.ok(!app.log.reads.includes('jobs'),'location reads still use jobs_public')
 })
 test('Answer this question opens the existing reply input and posts to that question only',async()=>{
@@ -67,7 +67,7 @@ test('Answer this question opens the existing reply input and posts to that ques
  assert.equal(app.db.questions.find(q=>q.id==='second').answer,'Bring a post driver.')
  assert.equal(app.db.questions.find(q=>q.id==='first').answer,null)
  assert.equal(app.log.updates.length,1);assert.equal(app.log.updates[0].table,'job_questions');assert.ok(app.log.updates[0].write.answered_at)
- assert.equal(app.log.scroll.length,1,'posting does not steal scroll')
+ assert.equal(app.log.scroll.length,0,'posting does not steal scroll')
 })
 test('offer confirmation and acceptance work while unanswered questions remain',async()=>{
  const app=await openScreen();await app.press('Accept offer from Provider q')
@@ -84,9 +84,12 @@ test('details expand/collapse preserves requester exact location, map, materials
  await app.press('View job location pin on map');assert.equal(app.log.navigate.at(-1)[0],'JobMap');assert.equal(app.log.navigate.at(-1)[1].job.location_name,baseJob.location_name)
  await app.press('Job details');assert.ok(!app.text().includes(baseJob.description))
 })
-test('question focus waits for loaded questions and rearms on returning, but is absent for ordinary entry',async()=>{
- const app=await openScreen();await app.focus(false);await app.focus(true);assert.equal(app.log.scroll.length,2)
- const normal=await openScreen({params:{}});assert.equal(normal.log.scroll.length,0)
+test('old question links send the owner to Manage job (Q&A view retired); ordinary entry stays',async()=>{
+ const app=await openScreen({params:{fromManage:true,focusQuestions:true}})
+ assert.equal(app.log.replace.length,1);assert.equal(app.log.replace[0][0],'ManageTask');assert.equal(app.log.replace[0][1].focus,'questions')
+ const accepted=await openScreen({job:{status:'accepted'},params:{focusQuestions:true}});assert.equal(accepted.log.replace.length,0)
+ const provider=await openScreen({userId:'p',params:{focusQuestions:true}});assert.equal(provider.log.replace.length,0)
+ const normal=await openScreen({params:{}});assert.equal(normal.log.scroll.length,0);assert.equal(normal.log.replace.length,0)
  const empty=await openScreen({questions:[],bids:[]});assert.equal(empty.log.scroll.length,0);assert.ok(empty.text().includes('Job details'));assert.ok(empty.all().some(n=>n.props?.title==='No offers yet'))
  const answered=await openScreen({questions:[question('done','Yes')]});assert.ok(!answered.text().includes('Questions & Answers'));await answered.press('Job details');assert.ok(answered.text().includes('Question done'))
 })

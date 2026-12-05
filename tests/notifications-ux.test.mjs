@@ -83,12 +83,14 @@ test('mark all read keeps ownership, unread condition and cutoff; query errors a
 })
 const openSource=native.slice(native.indexOf('export async function openNotificationTarget'),native.indexOf('export function notificationTimeAgo')).replace('export async function','async function')
 test('mobile event navigation uses roles, focuses questions and handles missing/transient targets',async()=>{
- for(const [type,owner,result,expected] of [['new_question',true,{id:'j',requester_id:'viewer'},'JobDetail'],['question_answered',false,{id:'j',requester_id:'other'},'JobDetail'],['bid_accepted',false,{id:'j',requester_id:'other'},'JobDetail'],['job_completed',true,{id:'j',requester_id:'viewer'},'ManageTask'],['new_bid',true,null,null]]){
+ for(const [type,owner,result,expected] of [['new_question',true,{id:'j',requester_id:'viewer'},'ManageTask'],['question_answered',false,{id:'j',requester_id:'other'},'JobDetail'],['bid_accepted',false,{id:'j',requester_id:'other'},'JobDetail'],['job_completed',true,{id:'j',requester_id:'viewer'},'ManageTask'],['new_bid',true,null,null]]){
   const navigations=[],alerts=[],reads=[];const query={select(){return query},eq(){return query},maybeSingle:async()=>({data:result}),update(){reads.push(true);return query},then:fn=>Promise.resolve({}).then(fn)}
   const open=new Function('JOB_PUBLIC_COLUMNS','BOOKING_COLUMNS','supabase','requestBadgeRefresh','Alert',openSource+';return openNotificationTarget')('*','*',{from:()=>query},()=>{}, {alert:(...args)=>alerts.push(args)})
   assert.equal(await open({navigate:(...args)=>navigations.push(args)},'viewer',{id:'n',type,metadata:{job_id:'j'}}),true)
   assert.equal(navigations[0]?.[0]||null,expected)
-  if(type==='new_question'||type==='question_answered')assert.equal(navigations[0][1].focusQuestions,true)
+  // The owner answers inline on Manage job; the asker sees the answer on the job.
+  if(type==='new_question')assert.equal(navigations[0][1].focus,'questions')
+  if(type==='question_answered')assert.equal(navigations[0][1].focusQuestions,true)
   if(!result)assert.equal(alerts.length,1)
  }
  const q={select(){return q},eq(){return q},maybeSingle:async()=>({error:Error('offline')})}

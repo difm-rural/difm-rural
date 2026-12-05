@@ -333,7 +333,7 @@ test('posted job displays separate category and location labels and verified acc
  let userId='requester'
  const {default:JobPage}=compile(await source('../provider-web/src/app/jobs/[id]/page.tsx'),new Proxy({
   '@shared/jobMapTarget':{jobMapTarget:()=>null},'@shared/agreedJobDetails':{agreedJobDetails}, '@shared/formatting':formatting,
-  '@shared/nextMove':{jobNextMove:()=>null},'@shared/offers':offers,
+  '@shared/nextMove':{jobNextMove:()=>null},'@shared/offers':offers,'@shared/jobViews':{recordJobView:async()=>false},
   '@shared/paymentAcknowledgement':{paymentAcknowledgementActor:()=>null,paymentAcknowledgementAvailable:()=>true,agreedPaymentMethodLabels:{}},
   '@/components/navigation-link':{default:'a'},'@/lib/work':{statusLabel:x=>x,jobBoardStatusLabel:x=>x},
   '@/lib/job-input':{SCHEDULES:{},jobOwnerActions:()=>({})},

@@ -214,14 +214,16 @@ export async function openNotificationTarget(navigation, userId, notification) {
       if (!isCurrent()) return false
       if (error) return false           // transient — keep unread, allow retry
       if (!job) return targetGone('job')
-      // Q&A lives on JobDetail (incl. the owner's answer UI), so route question
-      // notifications there rather than to the owner's ManageTask screen.
+      // The owner answers questions inline on Manage job (scrolled to them);
+      // an answer to your own question opens the job, at its Q&A.
       const isQuestion = notification.type === 'new_question' || notification.type === 'question_answered'
+      const ownerQuestion = job.requester_id === userId && notification.type === 'new_question'
       // Recommendations: the owner's go to their job screen, scrolled to
       // "Recommended"; the recommended person's open the job itself.
       const isReferral = ['referral_received', 'referral_joined', 'referral_hired', 'referral_suggested'].includes(notification.type)
-      if (job.requester_id === userId && ['referral_suggested', 'referral_joined'].includes(notification.type)) navigation.navigate('ManageTask', { job, bidCount: 0, focus: 'recommended' })
-      else if (job.requester_id === userId && !isQuestion && !isReferral) navigation.navigate('ManageTask', { job, bidCount: 0 })
+      if (ownerQuestion) navigation.navigate('ManageTask', { job, bidCount: 0, focus: 'questions', ...(meta.question_id ? { questionId: meta.question_id } : {}) })
+      else if (job.requester_id === userId && ['referral_suggested', 'referral_joined'].includes(notification.type)) navigation.navigate('ManageTask', { job, bidCount: 0, focus: 'recommended' })
+      else if (job.requester_id === userId && !isQuestion && !isReferral) navigation.navigate('ManageTask', { job, bidCount: 0, ...(['new_bid', 'bid_updated'].includes(notification.type) ? { focus: 'offers' } : {}) })
       else navigation.navigate('JobDetail', { job, ...(isQuestion?{focusQuestions:true}: {}) })
       if(notification.type!=='new_message')markRead()
       return true

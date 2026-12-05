@@ -192,7 +192,10 @@ export default function HomeTabScreen({ navigation }) {
   function openAttentionItem(item) {
     if (item.entityType === 'job') {
       if (item.viewerRole === 'provider') navigation.navigate('JobDetail', { job: item.item })
-      else navigation.navigate('ManageTask', { job: item.item, bidCount: item.item.bidCount || 0 })
+      // "N questions" items open Manage job at the questions to answer;
+      // "Review offers" items at the offers.
+      else navigation.navigate('ManageTask', { job: item.item, bidCount: item.item.bidCount || 0,
+        ...(item.item.unansweredQuestionCount > 0 ? { focus: 'questions' } : item.item.bidCount > 0 ? { focus: 'offers' } : {}) })
       return
     }
     navigation.navigate('ServiceBookingDetail', {
