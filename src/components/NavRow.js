@@ -8,18 +8,21 @@ import { colors } from '../theme/tokens'
 // row and the "On the go" items (Home, Jobs tab) use it, so they look and press
 // the same, and so do the "Needs attention" items. `attention` adds the accent
 // dot for "waiting on you". The title stays on one line (ellipsis); the
-// subtitle wraps so the action or status is always readable.
-export default function NavRow({ icon, title, subtitle, attention = false, onPress, accessibilityLabel, style }) {
+// subtitle wraps so the action or status is always readable. `theme` (a
+// MODE_THEMES palette, from useModeTheme) recolours the row for the app frame:
+// tint fill, tintBorder border, ink icon + title. Without it, brand green.
+export default function NavRow({ icon, title, subtitle, attention = false, onPress, accessibilityLabel, style, theme }) {
+  const iconColor = theme ? theme.ink : colors.primary
   return (
-    <TouchableOpacity style={[styles.row, style]} accessibilityRole="button"
+    <TouchableOpacity style={[styles.row, theme && { backgroundColor: theme.tint, borderWidth: 1, borderColor: theme.tintBorder }, style]} accessibilityRole="button"
       accessibilityLabel={accessibilityLabel || (subtitle ? `${title}. ${subtitle}` : title)} onPress={onPress}>
-      <Icon name={icon} size={20} color={colors.primary} />
+      <Icon name={icon} size={20} color={iconColor} />
       <View style={styles.text}>
-        <Text style={styles.title} numberOfLines={1}>{title}</Text>
+        <Text style={[styles.title, theme && { color: theme.ink }]} numberOfLines={1}>{title}</Text>
         {!!subtitle && <Text style={styles.subtitle}>{subtitle}</Text>}
       </View>
       {attention && <View style={styles.dot} accessibilityElementsHidden importantForAccessibility="no" />}
-      <Icon name="chevron-forward" size={18} color={colors.primary} />
+      <Icon name="chevron-forward" size={18} color={iconColor} />
     </TouchableOpacity>
   )
 }

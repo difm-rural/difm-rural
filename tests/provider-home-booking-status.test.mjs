@@ -79,6 +79,8 @@ async function home(initialMoves,{unreadCount=27,invites=[],mode='work',customer
   '../../lib/nextMove':{fetchActiveNextMoves:async()=>{if(loadNext){const next=loadNext;loadNext=null;return next()}return currentMoves}},
   '../../lib/restartFlag':{takeRestartingFlag:async()=>false},
   '../../lib/badgeEvents':{onBadgeRefresh:f=>{badge=f;return ()=>{}}},'../../theme/tokens':{colors:{},spacing:{sm:8,xl:20}},
+  '../../context/ModeContext':{useMode:()=>({mode,setMode:value=>{mode=value}})},
+  '../../theme/modeTheme':{modeTheme:()=>({}),useModeTheme:()=>({})},
  }
  const code=require('@babel/core').transformSync(source('src/screens/tabs/HomeTabScreen.js'),{configFile:false,babelrc:false,presets:[['@babel/preset-react',{runtime:'automatic'}]],plugins:['@babel/plugin-transform-modules-commonjs']}).code
  new Function('exports','require',code)(exports,name=>{
@@ -271,7 +273,7 @@ test('attentionRow: icon and subtitle for every requester attention type',()=>{
 })
 test('NavRow: title is one line, subtitle always fully visible',()=>{
  const row=source('src/components/NavRow.js')
- assert.match(row,/<Text style=\{styles\.title\} numberOfLines=\{1\}>/)
+ assert.match(row,/<Text style=\{\[styles\.title, theme && \{ color: theme\.ink \}\]\} numberOfLines=\{1\}>/)
  assert.match(row,/<Text style=\{styles\.subtitle\}>\{subtitle\}<\/Text>/)
 })
 test('Skip this review: dismisses the prompt and Home drops the review item on its next load',async()=>{

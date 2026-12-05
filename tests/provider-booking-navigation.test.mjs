@@ -48,6 +48,8 @@ function screen(file,{states={},route={},record=booking,platform='android'}={}){
   if(name.endsWith('/shared/profileName'))return profileName
   if(name.endsWith('/shared/propertyNetworkJobs'))return {loadPropertyJobs:async()=>null,propertyPostParams:()=>({}),propertyPostPath:()=>'/jobs/new'}
   if(name.includes('/lib/')||name.includes('/shared/'))return {}
+  if(name.endsWith('/theme/modeTheme'))return {modeTheme:()=>({}),useModeTheme:()=>({})}
+  if(name.endsWith('/context/ModeContext'))return {useMode:()=>({mode:'work',setMode(){}})}
   throw Error('Missing '+name)
  })
  const navigation={navigate:(...v)=>calls.push(v),getParent:()=>({navigate:(...v)=>calls.push(v)}),setParams(){}}
@@ -56,7 +58,7 @@ function screen(file,{states={},route={},record=booking,platform='android'}={}){
 }
 test('Needs attention, On the go and focused Active work all lead to the same booking details without mutations',()=>{
  const nextMove=bookingNextMove(booking,'provider'),active={id:'next',entityId:booking.id,entityType:'booking',viewerRole:'provider',title:booking.service.title,item:booking,nextMove,needsAction:true}
- const home=screen('tabs/HomeTabScreen.js',{states:{0:'provider',1:'work',5:0,6:[],10:[active],11:false}})
+ const home=screen('tabs/HomeTabScreen.js',{states:{3:0,4:[],8:[active],9:false}})
  const bookingLinks=home.all.filter(n=>(n.type==='TouchableOpacity'||n.type==='NavRow')&&n.props.accessibilityLabel?.startsWith(booking.service.title))
  // Work that needs you is in Needs attention only (On the go is waiting on others).
  assert.equal(bookingLinks.length,1);bookingLinks.forEach(n=>n.props.onPress())

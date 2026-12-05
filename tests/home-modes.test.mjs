@@ -68,7 +68,9 @@ test('web changes both panels immediately and remembers the selected mode for th
 test('native Home keeps modes role-independent and the requester relationship route is retained',()=>{
  const read=name=>readFileSync(new URL('../'+name,import.meta.url),'utf8')
  const native=read('src/screens/tabs/HomeTabScreen.js')
- assert.match(native,/AsyncStorage\.setItem\(homeModeKey\(userId\)/)
+ // The mode lives in ModeContext (shared with every screen); it saves per member.
+ assert.match(read('src/context/ModeContext.js'),/AsyncStorage\.setItem\(homeModeKey\(ownerRef\.current\)/)
+ assert.match(native,/const \{mode,setMode\}=useMode\(\)/)
  assert.match(native,/HOME_MODES\.map/)
  assert.match(native,/navigate\('PropertyNetwork'\)/)
  assert.match(native,/side:'customers'/)

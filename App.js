@@ -3,6 +3,7 @@ import { StatusBar } from 'expo-status-bar'
 import { SafeAreaProvider } from 'react-native-safe-area-context'
 import AppNavigator from './src/navigation/AppNavigator'
 import { UserProvider } from './src/context/UserContext'
+import { ModeProvider } from './src/context/ModeContext'
 import ErrorBoundary from './src/components/ErrorBoundary'
 import UpdateReadyBanner from './src/components/UpdateReadyBanner'
 
@@ -16,7 +17,10 @@ export default function App() {
       <StatusBar style="dark" />
       <ErrorBoundary onReset={() => setAttempt(value => value + 1)}>
         <UserProvider key={attempt}>
-          <AppNavigator />
+          {/* The Home mode colours the app frame on every screen. */}
+          <ModeProvider>
+            <AppNavigator />
+          </ModeProvider>
         </UserProvider>
       </ErrorBoundary>
       {/* App updates download in the background; this offers the restart. */}
