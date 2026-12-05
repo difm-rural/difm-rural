@@ -1,4 +1,13 @@
 import { supabase } from './supabase'
+import { requestBadgeRefresh } from './badgeEvents'
+import { dismissReviewPrompt } from '../../shared/reviewPrompts'
+
+// "Skip this review": stop prompting for this review (Home's Needs attention
+// drops it). The review itself stays available on the job or booking.
+export async function skipReviewPrompt({ kind, id, viewerRole }) {
+  await dismissReviewPrompt(supabase, { kind, id, viewerRole })
+  requestBadgeRefresh()
+}
 
 export async function loadReview({ jobId, bookingId, reviewerId, reviewerRole }) {
   let query = supabase

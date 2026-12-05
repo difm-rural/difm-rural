@@ -24,7 +24,9 @@ export default function ReviewModal({
   saving,
   onClose,
   onSubmit,
+  onSkip,
 }) {
+  const [skipping, setSkipping] = useState(false)
   const [rating, setRating] = useState(initialRating || 0)
   const [comment, setComment] = useState(initialComment || '')
   const [kbHeight, setKbHeight] = useState(0)
@@ -116,6 +118,14 @@ export default function ReviewModal({
               accessibilityLabel="Submit review"
             />
           </View>
+          {/* Only for a review not written yet: stop being asked about it. */}
+          {onSkip ? (
+            <TouchableOpacity style={styles.skip} disabled={saving || skipping} accessibilityRole="button"
+              accessibilityLabel="Skip this review" accessibilityState={{ disabled: !!(saving || skipping) }}
+              onPress={async () => { setSkipping(true); try { await onSkip() } finally { setSkipping(false) } }}>
+              <Text style={styles.skipText}>Skip this review</Text>
+            </TouchableOpacity>
+          ) : null}
           {saving ? <Text accessibilityLiveRegion="polite">Saving your review. Please wait.</Text> : null}
         </ScrollView>
       </View>
@@ -170,4 +180,6 @@ const styles = StyleSheet.create({
     marginBottom: 16,
   },
   actions: { flexDirection: 'row', gap: 10 },
+  skip: { alignSelf: 'center', minHeight: 44, justifyContent: 'center', paddingHorizontal: 12, marginTop: 6 },
+  skipText: { fontSize: 14, color: colors.textSecondary, textDecorationLine: 'underline' },
 })

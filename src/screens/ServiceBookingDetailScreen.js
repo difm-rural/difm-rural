@@ -32,7 +32,7 @@ import SideHeader from '../components/SideHeader'
 import Button from '../components/Button'
 import NextMoveBanner from '../components/NextMoveBanner'
 import { bookingNextMove } from '../lib/nextMove'
-import { loadReview } from '../lib/reviews'
+import { loadReview, skipReviewPrompt } from '../lib/reviews'
 import {
   cancelBookingByRequester,
   updateBookingStatus,
@@ -741,6 +741,10 @@ Complete & Close Listing: ${GRAZING_COMPLETION.close}`, [
         saving={savingReview}
         onClose={() => setReviewVisible(false)}
         onSubmit={submitReview}
+        onSkip={myReview ? undefined : async () => {
+          try { await skipReviewPrompt({ kind: 'booking', id: booking.id, viewerRole }); setReviewVisible(false); navigation.goBack() }
+          catch { Alert.alert('Could not skip', 'Check your connection and try again.') }
+        }}
       />
       <BookingPaymentSheet
         visible={paymentSheetVisible}

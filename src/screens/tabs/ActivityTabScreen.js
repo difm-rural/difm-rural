@@ -30,7 +30,7 @@ import ReviewModal from '../../components/ReviewModal'
 import CancelModal from '../../components/CancelModal'
 import EmptyState from '../../components/EmptyState'
 import Loading from '../../components/Loading'
-import { loadReview, saveReview } from '../../lib/reviews'
+import { loadReview, saveReview, skipReviewPrompt } from '../../lib/reviews'
 import { canProvide } from '../../lib/roles'
 import { markNotificationsReadFor } from '../../lib/notifications'
 import { onBadgeRefresh } from '../../lib/badgeEvents'
@@ -837,6 +837,10 @@ export default function ActivityTabScreen({ navigation,route }) {
         saving={savingReview}
         onClose={() => setReviewContext(null)}
         onSubmit={submitBookingReview}
+        onSkip={reviewContext?.existing ? undefined : async () => {
+          try { await skipReviewPrompt({ kind: 'booking', id: reviewContext.booking.id, viewerRole: reviewContext.reviewerRole }); setReviewContext(null) }
+          catch { Alert.alert('Could not skip', 'Check your connection and try again.') }
+        }}
       />
     </View>
   )

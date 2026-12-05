@@ -33,6 +33,7 @@ import SideHeader from '../../components/SideHeader'
 import EmptyState from '../../components/EmptyState'
 import Button from '../../components/Button'
 import Icon from '../../components/Icon'
+import NavRow from '../../components/NavRow'
 import NearbyControls from '../../components/NearbyControls'
 import useNearbyBrowsing from '../../hooks/useNearbyBrowsing'
 import { filterNearby } from '../../lib/nearbyBrowsing'
@@ -432,14 +433,11 @@ export default function JobsTabScreen({ navigation }) {
               <Text style={styles.goSeeAll}>See all</Text>
             </TouchableOpacity>}
           </View>
-          <View style={styles.goCard}>
-            {onTheGo.shown.map((item, i) => (
-              <TouchableOpacity key={item.id} style={[styles.goRow, i < onTheGo.shown.length - 1 && styles.goRowBorder]}
-                onPress={() => openInFlight(item)} accessibilityRole="button" accessibilityLabel={item.line}>
-                {item.needsAction && <View style={styles.goDot} />}
-                <Text style={styles.goText} numberOfLines={1}>{item.line}</Text>
-                <Icon name="chevron-forward" size={16} color={colors.textMuted} />
-              </TouchableOpacity>
+          {/* One tappable row each, like Home's On the go (NavRow). */}
+          <View style={styles.goList}>
+            {onTheGo.shown.map(item => (
+              <NavRow key={item.id} icon="hammer-outline" title={item.title} subtitle={item.status}
+                attention={item.needsAction} accessibilityLabel={item.line} onPress={() => openInFlight(item)} />
             ))}
           </View>
         </View>
@@ -667,11 +665,7 @@ const styles = StyleSheet.create({
   railSection: { marginTop: 14 },
   goHeader:    { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', paddingHorizontal: 16, marginBottom: 8 },
   goSeeAll:    { fontSize: 13, fontWeight: '600', color: colors.primary },
-  goCard:      { marginHorizontal: 16, backgroundColor: colors.white, borderRadius: 12, borderWidth: 1, borderColor: colors.border, paddingHorizontal: 14 },
-  goRow:       { flexDirection: 'row', alignItems: 'center', gap: 8, minHeight: 48, paddingVertical: 10 },
-  goRowBorder: { borderBottomWidth: 1, borderBottomColor: colors.border },
-  goDot:       { width: 8, height: 8, borderRadius: 4, backgroundColor: colors.accent },
-  goText:      { flex: 1, fontSize: 15, color: colors.textPrimary },
+  goList:      { marginHorizontal: 16, gap: 12 },
 
   railTitle: {
     fontSize: 16,

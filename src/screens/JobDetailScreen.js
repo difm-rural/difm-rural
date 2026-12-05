@@ -35,7 +35,7 @@ import PressableCard from '../components/PressableCard'
 import ReviewModal from '../components/ReviewModal'
 import { trackEvent } from '../lib/analytics'
 import { addToWatchlist, removeFromWatchlist } from '../lib/watchlist'
-import { loadReview, saveReview } from '../lib/reviews'
+import { loadReview, saveReview, skipReviewPrompt } from '../lib/reviews'
 import { fetchProviderStats } from '../lib/providerStats'
 import { staticMapUrl, staticMapPolygonUrl } from '../lib/maps'
 import { coarseSuburb, stripPlusCode } from '../lib/location'
@@ -351,6 +351,15 @@ export default function JobDetailScreen({ route, navigation }) {
       const review = await loadReview({ jobId: job.id, reviewerId: currentUser.id, reviewerRole: 'requester' })
       setProviderReview(review)
     } catch { }
+  }
+
+  // "Skip this review": the dismissal Home's "Not reviewing" used, then back.
+  async function skipReview(viewerRole, close) {
+    try {
+      await skipReviewPrompt({ kind: 'job', id: job.id, viewerRole })
+      close()
+      navigation.goBack()
+    } catch { Alert.alert('Could not skip', 'Check your connection and try again.') }
   }
 
   async function handleSubmitProviderReview({ rating, comment }) {
@@ -1119,6 +1128,7 @@ Accepting also shares your exact address with ${(bid.profiles?.full_name || 'the
           saving={savingReview}
           onClose={() => setReviewVisible(false)}
           onSubmit={handleSubmitRequesterReview}
+          onSkip={requesterReview ? undefined : () => skipReview('provider', () => setReviewVisible(false))}
         />
         <ArrivalWindowModal
           visible={arrivalModalVisible}
@@ -1845,6 +1855,7 @@ Accepting also shares your exact address with ${(bid.profiles?.full_name || 'the
         saving={savingProviderReview}
         onClose={() => setProviderReviewVisible(false)}
         onSubmit={handleSubmitProviderReview}
+        onSkip={providerReview ? undefined : () => skipReview('requester', () => setProviderReviewVisible(false))}
       />
     </View>
   )

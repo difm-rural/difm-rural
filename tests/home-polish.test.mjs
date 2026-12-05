@@ -92,4 +92,15 @@ test('Jobs tab On the go: agreed jobs only, waiting-on-you first, one line each'
  assert.deepEqual(go.shown.map(i=>i.id),['mine','old'])
  assert.deepEqual(go.shown.map(i=>i.line),['Paint fence · waiting on you to confirm','Clean barn · waiting on Paul to complete'])
  assert.equal(jobsOnTheGo(null).total,0)
+ // Rows show the title and the status separately (NavRow subtitle).
+ assert.deepEqual(go.shown.map(i=>i.status),['Waiting on you to confirm','Waiting on Paul to complete'])
+})
+
+test('Jobs tab On the go uses NavRow like Home: hammer icon, status subtitle, attention dot',()=>{
+ const jobs=readFileSync(new URL('../src/screens/tabs/JobsTabScreen.js',import.meta.url),'utf8')
+ assert.match(jobs,/import NavRow from '\.\.\/\.\.\/components\/NavRow'/)
+ assert.match(jobs,/<NavRow key=\{item\.id\} icon="hammer-outline" title=\{item\.title\} subtitle=\{item\.status\}\s+attention=\{item\.needsAction\} accessibilityLabel=\{item\.line\} onPress=\{\(\) => openInFlight\(item\)\} \/>/)
+ assert.doesNotMatch(jobs,/styles\.goRow|styles\.goCard/)
+ const row=readFileSync(new URL('../src/components/NavRow.js',import.meta.url),'utf8')
+ assert.match(row,/\{attention && <View style=\{styles\.dot\}/)
 })

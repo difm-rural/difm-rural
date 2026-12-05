@@ -232,3 +232,55 @@ test('goStatus: the status without the title',()=>{
  assert.equal(homeCompact.goStatus({label:'x',badge:'Waiting on Pat'}),'Waiting on Pat')
  assert.equal(homeCompact.goStatus({label:'x',badge:'Booked',tone:'scheduled'},'2026-12-07'),'Booked · Mon 7 Dec')
 })
+
+// My Property "Needs attention": NavRows like On the go; title = job/listing,
+// subtitle = the action needed, icon by type. No inline "Not reviewing".
+const needJob=(id,title,detail,extra={})=>({id,entityId:id,entityType:'job',viewerRole:'requester',title,item:{id,status:'open',...extra},
+ nextMove:{label:'Waiting on you',badge:'Waiting on you',detail,tone:'attention',needsAction:true,icon:'x'},updatedAt:['2026-12-01'],needsAction:true})
+const qItem=needJob('q1','Replace a strainer post and some long fence wire along the boundary','Answer a provider question',{unansweredQuestionCount:1})
+const offerItem=needJob('o1','Paint the shed','Review and choose from 2 offers',{bidCount:2})
+const reviewItem={...needJob('r1','Clear the gutters','Leave a review for Pat'),review:true,item:{id:'r1',status:'completed'},
+ nextMove:{label:'Waiting on you to review',badge:'Waiting on you to review',detail:'Leave a review for Pat',tone:'attention',needsAction:true,icon:'star-outline'}}
+const attentionRows=screen=>screen.nodes().filter(n=>n.type==='NavRow'&&n.props.icon!=='people-outline'&&n.props.icon!=='hammer-outline'&&n.props.icon!=='calendar-outline')
+test('My Property Needs attention: question, offer and review items are NavRows above On the go',async()=>{
+ const screen=await home([qItem,offerItem,reviewItem,goJob],{mode:'property'})
+ const rows=attentionRows(screen)
+ const by=Object.fromEntries(rows.map(r=>[r.props.title,r.props]))
+ assert.deepEqual(rows.map(r=>r.props.title).sort(),[qItem.title,offerItem.title,reviewItem.title].sort())
+ assert.deepEqual([by[qItem.title].icon,by[qItem.title].subtitle],['chatbubble-ellipses-outline','1 question to answer'])
+ assert.deepEqual([by[offerItem.title].icon,by[offerItem.title].subtitle],['pricetag-outline','2 offers to review'])
+ assert.deepEqual([by[reviewItem.title].icon,by[reviewItem.title].subtitle],['star-outline','Leave a review'])
+ const text=screen.text()
+ assert.ok(text.indexOf('Needs attention')>=0&&text.indexOf('Needs attention')<text.indexOf('On the go'),'label sits above On the go')
+ assert.doesNotMatch(text,/Not reviewing/)
+ // Taps keep their targets: question → Manage job at the questions; offers → at the offers.
+ by[qItem.title].onPress();assert.deepEqual(screen.navigation.at(-1),['ManageTask',{job:qItem.item,bidCount:0,focus:'questions'}])
+ by[offerItem.title].onPress();assert.deepEqual(screen.navigation.at(-1),['ManageTask',{job:offerItem.item,bidCount:2,focus:'offers'}])
+})
+test('attentionRow: icon and subtitle for every requester attention type',()=>{
+ const row=(detail,badge='Waiting on you',icon='calendar-outline')=>homeCompact.attentionRow({detail,badge,icon})
+ assert.deepEqual(row('Answer 3 provider questions'),{icon:'chatbubble-ellipses-outline',subtitle:'3 questions to answer'})
+ assert.deepEqual(row('Review and choose an offer'),{icon:'pricetag-outline',subtitle:'1 offer to review'})
+ assert.deepEqual(row('Leave a review for Pat','Waiting on you to review'),{icon:'star-outline',subtitle:'Leave a review'})
+ assert.deepEqual(row('Review and accept the quote'),{icon:'document-text-outline',subtitle:'Quote to review'})
+ assert.deepEqual(row('Confirm or decline the booking'),{icon:'calendar-outline',subtitle:'Confirm or decline the booking'})
+ assert.deepEqual(homeCompact.attentionRow({detail:'Something new',badge:'x'}),{icon:'alert-circle-outline',subtitle:'Something new'})
+})
+test('NavRow: title is one line, subtitle always fully visible',()=>{
+ const row=source('src/components/NavRow.js')
+ assert.match(row,/<Text style=\{styles\.title\} numberOfLines=\{1\}>/)
+ assert.match(row,/<Text style=\{styles\.subtitle\}>\{subtitle\}<\/Text>/)
+})
+test('Skip this review: dismisses the prompt and Home drops the review item on its next load',async()=>{
+ // The review screen's skip uses the same dismissal Home's link used.
+ const dismissals=[]
+ const {dismissReviewPrompt}=await import('../shared/reviewPrompts.ts')
+ const client={from:table=>({insert:async row=>{dismissals.push({table,row});return {error:null}}})}
+ const screen=await home([qItem,reviewItem],{mode:'property'})
+ assert.ok(attentionRows(screen).some(r=>r.props.title===reviewItem.title))
+ await dismissReviewPrompt(client,{kind:'job',id:reviewItem.entityId,viewerRole:'requester'})
+ assert.deepEqual(dismissals,[{table:'review_prompt_dismissals',row:{job_id:'r1',booking_id:null,reviewer_role:'requester'}}])
+ // loadReviewPrompts now leaves it out (review-prompt-dismissal tests), so the next load has no review.
+ screen.setMoves([qItem]);screen.refresh();await screen.settle()
+ assert.deepEqual(attentionRows(screen).map(r=>r.props.title),[qItem.title])
+})

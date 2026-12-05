@@ -32,7 +32,7 @@ import Button from '../components/Button'
 import { jobReviewStatus } from '../../shared/jobReviewStatus'
 import JobPaymentHandoff from '../components/JobPaymentHandoff'
 import { paymentAcknowledgementAvailable } from '../../shared/paymentAcknowledgement'
-import { loadReview, saveReview } from '../lib/reviews'
+import { loadReview, saveReview, skipReviewPrompt } from '../lib/reviews'
 import { fetchProviderStats } from '../lib/providerStats'
 import { ACTIVE_JOB_INVITATIONS } from '../../shared/jobInvitations'
 import { fetchInvitesForJob, inviteStatusLabel, respondToJobInvitation, sendJobInvitation } from '../lib/invites'
@@ -547,6 +547,15 @@ Accepting also shares your exact address with ${provName.split(' ')[0]}.` : ''}`
   function handleLeaveReview() {
     if (!ensureTaskOwner()) return
     setReviewVisible(true)
+  }
+
+  // "Skip this review": same dismissal Home's "Not reviewing" used, then back.
+  async function handleSkipReview() {
+    try {
+      await skipReviewPrompt({ kind: 'job', id: job.id, viewerRole: 'requester' })
+      setReviewVisible(false)
+      navigation.goBack()
+    } catch { Alert.alert('Could not skip', 'Check your connection and try again.') }
   }
 
   async function handleSubmitReview({ rating, comment }) {
@@ -1296,6 +1305,7 @@ Accepting also shares your exact address with ${provName.split(' ')[0]}.` : ''}`
         saving={savingReview}
         onClose={() => setReviewVisible(false)}
         onSubmit={handleSubmitReview}
+        onSkip={providerReview ? undefined : handleSkipReview}
       />
     </KeyboardAvoidingView>
   )

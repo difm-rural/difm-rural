@@ -34,6 +34,26 @@ export function attentionLine(title: string, move: Pick<MoveLike, 'detail' | 'ba
   return `${title} · ${detail.charAt(0).toLowerCase()}${detail.slice(1)}`
 }
 
+// Needs attention as a NavRow: the job/listing name is the title, this gives
+// the icon and the action needed (subtitle). Questions = chat bubble, offers =
+// tag, review = star, quote = document; anything else keeps its next-move icon
+// and detail ("Confirm or decline the booking").
+export function attentionRow(move: Pick<MoveLike, 'detail' | 'badge'> & { icon?: string }): { icon: string; subtitle: string } {
+  const detail = move.detail || ''
+  let m = /^Review and choose from (\d+) offers$/.exec(detail)
+  if (m) return { icon: 'pricetag-outline', subtitle: `${plural(Number(m[1]), 'offer', 'offers')} to review` }
+  if (detail === 'Review and choose an offer') return { icon: 'pricetag-outline', subtitle: '1 offer to review' }
+  m = /^Answer (\d+) provider questions$/.exec(detail)
+  if (m) return { icon: 'chatbubble-ellipses-outline', subtitle: `${plural(Number(m[1]), 'question', 'questions')} to answer` }
+  if (detail === 'Answer a provider question') return { icon: 'chatbubble-ellipses-outline', subtitle: '1 question to answer' }
+  if (attentionGroup(move) === 'review') return { icon: 'star-outline', subtitle: 'Leave a review' }
+  if (detail === 'Review and accept the quote') return { icon: 'document-text-outline', subtitle: 'Quote to review' }
+  return { icon: move.icon || 'alert-circle-outline', subtitle: detail }
+}
+
+// A property need with no job posted yet, as a NavRow.
+export const NEED_ROW = { icon: 'add-circle-outline', subtitle: 'Not posted yet' }
+
 // On the go: "Paint fence · waiting for offers", "Gate repair · booked Tue 3 Dec 2026",
 // "Clean barn · waiting on Pat to complete".
 export function goLine(title: string, move: Pick<MoveLike, 'label' | 'badge' | 'tone'>, arrivalAt?: string | null): string {
@@ -99,5 +119,5 @@ type InFlight = { entityType: string; review?: unknown; title: string; arrivalAt
 export function jobsOnTheGo<T extends InFlight>(items: T[] | null | undefined, limit = HOME_COMPACT_LIMIT) {
   return rankOnTheGo((items || [])
     .filter(item => item.entityType === 'job' && !item.review && item.item?.status === 'accepted')
-    .map(item => ({ ...item, needsAction: item.nextMove.needsAction, line: goLine(item.title, item.nextMove, item.arrivalAt) })), limit)
+    .map(item => ({ ...item, needsAction: item.nextMove.needsAction, line: goLine(item.title, item.nextMove, item.arrivalAt), status: goStatus(item.nextMove, item.arrivalAt) })), limit)
 }

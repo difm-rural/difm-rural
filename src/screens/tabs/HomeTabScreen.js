@@ -2,7 +2,6 @@ import {rankOnTheGo} from '../../../shared/onTheGo'
 import DevelopmentBadge from '../../components/DevelopmentBadge'
 import React, { useCallback, useEffect, useRef, useState } from 'react'
 import {
-  Alert,
   RefreshControl,
   ScrollView,
   StyleSheet,
@@ -22,8 +21,8 @@ import AsyncStorage from '@react-native-async-storage/async-storage'
 import {HOME_MODES,homeMode,homeModeKey,homeRole} from '../../../shared/homeMode'
 import {homeCustomerCount,homeAttentionSummary} from '../../../shared/homeSummary'
 import {loadPropertyNetwork,propertyNetworkPeopleCount} from '../../../shared/propertyNetwork'
-import {loadPropertyJobs,propertyPostParams} from '../../../shared/propertyNetworkJobs'
-import {attentionGroup,attentionLine,goLine,goStatus,propertyNetworkRow,rankAttention,rankRecent,unpostedNeeds} from '../../../shared/homeCompact'
+import {loadPropertyJobs} from '../../../shared/propertyNetworkJobs'
+import {attentionGroup,attentionLine,attentionRow,goLine,goStatus,propertyNetworkRow,rankAttention,rankRecent,unpostedNeeds,NEED_ROW} from '../../../shared/homeCompact'
 import { onBadgeRefresh } from '../../lib/badgeEvents'
 import { fetchInvitedJobsForProvider } from '../../lib/invites'
 import { fetchSeasonalReminders, recordSeasonalEvent } from '../../lib/seasonalReminders'
@@ -32,7 +31,6 @@ import FilledNearbySummary from '../../components/FilledNearbySummary'
 import useNearbyBrowsing from '../../hooks/useNearbyBrowsing'
 import { fetchActiveNextMoves } from '../../lib/nextMove'
 import { takeRestartingFlag } from '../../lib/restartFlag'
-import { dismissReviewPrompt } from '../../../shared/reviewPrompts'
 
 function PrimaryAction({ title, subtitle, onPress, variant = 'primary' }) {
   const isPrimary = variant === 'primary'
@@ -162,8 +160,8 @@ export default function HomeTabScreen({ navigation }) {
   // then reviews) and On the go, one line each, at most 3 (shared/homeCompact).
   const needs=unpostedNeeds(network,propertyJobs?.jobs,propertyJobs?.links)
   const propertyAttention=rankAttention([
-    ...modeItems.filter(item=>item.nextMove.needsAction).map(item=>({...item,kind:'move',group:attentionGroup(item.nextMove),line:attentionLine(item.title,item.nextMove)})),
-    ...needs.map(need=>({...need,kind:'need',group:'need',line:need.text})),
+    ...modeItems.filter(item=>item.nextMove.needsAction).map(item=>({...item,kind:'move',group:attentionGroup(item.nextMove),line:attentionLine(item.title,item.nextMove),row:attentionRow(item.nextMove)})),
+    ...needs.map(need=>({...need,kind:'need',group:'need',line:need.text,title:need.service.name,row:NEED_ROW})),
   ])
   const propertyGo=rankRecent(modeItems.filter(item=>!item.review&&!item.nextMove.needsAction).map(item=>{
     const at=item.arrivalAt||(item.entityType==='booking'?item.item?.scheduled_date:null)
@@ -182,16 +180,8 @@ export default function HomeTabScreen({ navigation }) {
   // Review prompts live in Needs attention only; On the go is work still in flight.
   const onTheGo=rankOnTheGo(modeItems.filter(item=>!item.review).map(item=>({...item,needsAction:item.nextMove.needsAction})))
   const attention=nextMoves.slice(0,5)
-  // "Not reviewing": hide this review prompt for good (the review itself stays
-  // available on the job or booking screen).
-  async function dismissReview(item) {
-    try {
-      await dismissReviewPrompt(supabase, { kind: item.entityType, id: item.entityId, viewerRole: item.viewerRole })
-      setActiveMoves(moves => (moves || []).filter(move => move.id !== item.id))
-    } catch {
-      Alert.alert('Could not dismiss', 'Check your connection and try again.')
-    }
-  }
+  // Review prompts are skipped from the review itself ("Skip this review" in
+  // ReviewModal); Home drops them on its next focus reload.
   function openAttentionItem(item) {
     if (item.entityType === 'job') {
       if (item.viewerRole === 'provider') navigation.navigate('JobDetail', { job: item.item })
@@ -271,23 +261,19 @@ export default function HomeTabScreen({ navigation }) {
         </>}
 
         {propertyMode && <>
-          {propertyAttention.total > 0 && <View style={styles.section}>
-            <View style={styles.sectionHeader}>
-              <Text style={styles.sectionTitle}>Needs attention</Text>
+          {/* Needs attention: same label and rows as On the go (NavRow); the
+              title is the job or listing, the subtitle the action needed. */}
+          {propertyAttention.total > 0 && <View style={styles.goSection}>
+            <View style={styles.seasonalHeader}>
+              <Text style={[styles.activityHeading, { marginBottom: 0 }]}>Needs attention</Text>
               {propertyAttention.more > 0 && <TouchableOpacity onPress={()=>navigation.getParent()?.navigate('Activity')} accessibilityRole="button" accessibilityLabel={`See all ${propertyAttention.total} in Activity`}>
                 <Text style={styles.sectionLink}>See all</Text></TouchableOpacity>}
             </View>
-            {propertyAttention.shown.map((item,i)=><View key={item.kind==='need'?item.key:item.id} style={[styles.compactRow, i<propertyAttention.shown.length-1&&styles.notifRowBorder]}>
-              <TouchableOpacity style={{flex:1,minWidth:0}} accessibilityRole="button" accessibilityLabel={item.line}
-                onPress={()=>item.kind==='need'?navigation.navigate('PropertyNetwork',{area:item.area.id}):openAttentionItem(item)}>
-                <Text style={styles.compactText} numberOfLines={1}>{item.line}</Text>
-              </TouchableOpacity>
-              {item.kind==='need'&&<TouchableOpacity style={styles.compactAction} accessibilityRole="button" accessibilityLabel={`Post a job for ${item.service.name}`}
-                onPress={()=>navigation.getParent()?.navigate('Jobs',{screen:'PostJob',params:propertyPostParams(item.area,item.service,undefined,userId)})}>
-                <Text style={styles.compactActionText}>Post it</Text></TouchableOpacity>}
-              {item.kind==='move'&&item.review&&<TouchableOpacity style={styles.compactAction} accessibilityRole="button" accessibilityLabel={`Not reviewing ${item.title}`} onPress={()=>dismissReview(item)}>
-                <Text style={styles.compactDismissText}>Not reviewing</Text></TouchableOpacity>}
-            </View>)}
+            <View style={styles.seasonalList}>
+              {propertyAttention.shown.map(item=><NavRow key={item.kind==='need'?item.key:item.id} icon={item.row.icon}
+                title={item.title} subtitle={item.row.subtitle} accessibilityLabel={item.line}
+                onPress={()=>item.kind==='need'?navigation.navigate('PropertyNetwork',{area:item.area.id}):openAttentionItem(item)}/>)}
+            </View>
           </View>}
           {/* On the go: one tappable row each, like the My Property Network row (NavRow). */}
           {propertyGo.total > 0 && <View style={styles.goSection}>
@@ -328,10 +314,6 @@ export default function HomeTabScreen({ navigation }) {
                     <Text style={styles.nextMoveLabel}>{item.nextMove.label}</Text>
                     <Text style={styles.notifBody}>{item.nextMove.detail}</Text>
                     <Text style={styles.sectionLink}>{item.nextMove.actionLabel || 'View details'} →</Text>
-                    {item.review && <TouchableOpacity onPress={() => dismissReview(item)} hitSlop={8}
-                      accessibilityRole="button" accessibilityLabel={`Not reviewing ${item.title}`} style={styles.dismissReview}>
-                      <Text style={styles.dismissReviewText}>Not reviewing</Text>
-                    </TouchableOpacity>}
                   </View>
                   <View style={styles.notifDot} />
                 </TouchableOpacity>
@@ -462,11 +444,6 @@ const styles = StyleSheet.create({
   modeSelected:{backgroundColor:colors.primaryDark},
   modeLabel:{color:colors.primaryDark,fontWeight:'700'},
   modeLabelSelected:{color:colors.white},
-  compactRow:   { flexDirection: 'row', alignItems: 'center', gap: 10, minHeight: 48, paddingVertical: 10 },
-  compactText:  { flex: 1, fontSize: 15, color: colors.textPrimary },
-  compactAction:{ paddingHorizontal: 10, paddingVertical: 6, minHeight: 36, justifyContent: 'center' },
-  compactActionText: { fontSize: 14, fontWeight: '700', color: colors.primary },
-  compactDismissText:{ fontSize: 13, color: colors.textSecondary, textDecorationLine: 'underline' },
   networkRow:   { marginVertical: 12 },   // the row itself is NavRow
   goSection:    { marginBottom: 12 },
   networkPreview:{flexDirection:'row',alignItems:'center',gap:14,padding:14,backgroundColor:colors.primaryLight,borderRadius:16,marginVertical:12},
@@ -504,8 +481,6 @@ const styles = StyleSheet.create({
   },
   sectionTitle: { fontSize: 16, fontWeight: '700', color: colors.textPrimary },
   sectionLink:  { fontSize: 13, fontWeight: '600', color: colors.primary },
-  dismissReview:     { alignSelf: 'flex-start', marginTop: 6, paddingVertical: 2 },
-  dismissReviewText: { fontSize: 13, color: colors.textSecondary, textDecorationLine: 'underline' },
 
   connCard: {
     flexDirection: 'row',
