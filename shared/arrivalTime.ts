@@ -23,3 +23,14 @@ export function parseArrivalInput(input: string, saved?: string): Date | null {
   }
   return null
 }
+
+// A starting arrival time once a day is known, so Confirm isn't silently
+// waiting on an empty time box: 09:00 on a later day; today, the next whole
+// hour (at least 09:00). Late in the evening there's no sensible default.
+export function defaultArrivalTime(day: string, now = new Date()): string {
+  const today = nzCalendarDay(now)
+  if (!day || !today || day < today) return ''
+  if (day > today) return '09:00'
+  const hour = Math.max(9, Number(clock.format(now).slice(0, 2)) + 1)
+  return hour > 20 ? '' : String(hour).padStart(2, '0') + ':00'
+}

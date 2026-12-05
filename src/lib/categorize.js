@@ -6,6 +6,8 @@ import { CATEGORIES } from './categories'
 const FALLBACK_CATEGORY = 'General Rural Help'
 
 export async function inferJobCategory(title, description) {
+  // The classifier filed trough cleaning under General (tester feedback).
+  if (/\btroughs?\b/i.test(String(title || ''))) return { category: 'Water & Drainage', suggested: true }
   try {
     const { data, error } = await supabase.functions.invoke('categorize-job', {
       body: { title, description },

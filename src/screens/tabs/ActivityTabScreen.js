@@ -831,6 +831,7 @@ export default function ActivityTabScreen({ navigation,route }) {
         visible={!!reviewContext}
         title={reviewContext?.reviewerRole === 'requester' ? 'Review provider' : 'Review requester'}
         subtitle={reviewContext?.revieweeName ? `How was working with ${reviewContext.revieweeName}?` : 'How was this booking?'}
+        forTitle={reviewContext?.booking?.service?.title}
         initialRating={reviewContext?.existing?.rating || 0}
         initialComment={reviewContext?.existing?.comment || ''}
         saving={savingReview}

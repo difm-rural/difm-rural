@@ -226,7 +226,7 @@ export default function ManageTaskScreen({ navigation, route }) {
     try {
       const { data: bidsData, error } = await supabase
         .from('bids')
-        .select('id, provider_id, amount, status, message, created_at, line_items, available_from, estimated_duration, pricing_type, materials')
+        .select('id, provider_id, amount, status, message, created_at, line_items, available_from, estimated_duration, pricing_type, materials, edited_at')
         .eq('job_id', job.id)
         .not('status', 'eq', 'rejected')
         .order('created_at', { ascending: false })   // newest first, not cheapest — fit over price
@@ -942,7 +942,7 @@ Accepting also shares your exact address with ${provName.split(' ')[0]}.` : ''}`
                             : 'New provider'}
                           {bid.stats?.jobsDone > 0 ? ` · ${bid.stats.jobsDone} done` : ''}
                         </Text>
-                        <Text style={styles.bidAmount}>{formatOfferAmount(bid.amount, bid.pricing_type)}</Text>
+                        <Text style={styles.bidAmount}>{formatOfferAmount(bid.amount, bid.pricing_type)}{bid.edited_at ? <Text style={styles.bidProviderMeta}>  · Edited</Text> : null}</Text>
                       </View>
                     </TouchableOpacity>
                     {bid.line_items?.length > 1 && (
@@ -1121,6 +1121,7 @@ Accepting also shares your exact address with ${provName.split(' ')[0]}.` : ''}`
         visible={reviewVisible}
         title={providerReview ? 'Edit provider review' : 'Review provider'}
         subtitle={acceptedBid ? `How was working with ${acceptedBid.providerName}?` : 'How was this provider?'}
+        forTitle={job?.title}
         initialRating={providerReview?.rating || 0}
         initialComment={providerReview?.comment || ''}
         saving={savingReview}

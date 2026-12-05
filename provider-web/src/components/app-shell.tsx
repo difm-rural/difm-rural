@@ -35,9 +35,15 @@ export function AppShell({ children, providerName, setupMode=false, loading=fals
   const feedback=useNavigationFeedback()
   const counts = useWebAlerts(!loading&&!feedback.pending,refreshOnAlerts)
   const pending=!loading?feedback.pending:null
-  const displayPath=pending?.href.split('?')[0]||pathname
+  // /listings/<id> is anyone's listing (tester feedback: other people's lit up
+  // "My listings"). Only the page knows whose it is, via activeHref; while one is
+  // loading, keep the current highlight, and without activeHref read it as Listings.
+  const ambiguous=(path:string)=>/^\/listings\/[^/]+$/.test(path)&&path!=='/listings/new'
+  const target=pending?.href.split('?')[0]
+  const displayPath=target&&!ambiguous(target)?target:pathname
+  const navPath=ambiguous(displayPath)?'/browse':displayPath
   // The page's own choice (activeHref) wins unless another page is loading.
-  const isActive=(href:string)=>activeHref&&!pending?href===activeHref:href==='/'?displayPath==='/':displayPath.startsWith(href)
+  const isActive=(href:string)=>activeHref&&(!pending||displayPath===pathname)?href===activeHref:href==='/'?navPath==='/':navPath.startsWith(href)
   const [menuPath,setMenuPath]=useState<string|null>(null)
   const menuOpen=menuPath===pathname,menuId=useId(),menuButton=useRef<HTMLButtonElement>(null)
   const primary=navigation.filter(item=>['/','/jobs','/browse','/activity','/account'].includes(item.href))

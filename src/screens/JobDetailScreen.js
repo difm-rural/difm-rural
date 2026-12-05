@@ -1115,6 +1115,7 @@ Accepting also shares your exact address with ${(bid.profiles?.full_name || 'the
           visible={reviewVisible}
           title={requesterReview ? 'Edit requester review' : 'Review requester'}
           subtitle={`How was working with ${requesterProfile?.full_name || requesterFirstName}?`}
+          forTitle={job?.title}
           initialRating={requesterReview?.rating || 0}
           initialComment={requesterReview?.comment || ''}
           saving={savingReview}
@@ -1840,6 +1841,7 @@ Accepting also shares your exact address with ${(bid.profiles?.full_name || 'the
         visible={providerReviewVisible}
         title={providerReview ? 'Edit provider review' : 'Review provider'}
         subtitle={`How was working with ${acceptedProviderName}?`}
+        forTitle={job?.title}
         initialRating={providerReview?.rating || 0}
         initialComment={providerReview?.comment || ''}
         saving={savingProviderReview}

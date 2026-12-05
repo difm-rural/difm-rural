@@ -91,6 +91,7 @@ export function jobNextMove(
     bidCount = job?.bidCount || 0,
     unansweredQuestionCount = job?.unansweredQuestionCount || 0,
     hasPendingBid = false,
+    recommendationCount = 0,
     paymentMethod = null,
     hasArrival = !!paymentMethod,
     arrivalAt,
@@ -99,6 +100,8 @@ export function jobNextMove(
     bidCount?: number
     unansweredQuestionCount?: number
     hasPendingBid?: boolean
+    /** Requester: people recommended for this open job who haven't been invited yet. */
+    recommendationCount?: number
     paymentMethod?: string | null
     /** Legacy callers may still supply this. Payment never drives the work status. */
     paymentSortedAt?: string | null
@@ -124,6 +127,14 @@ export function jobNextMove(
         'Waiting on you',
         bidCount === 1 ? 'Review and choose an offer' : `Review and choose from ${bidCount} offers`,
         { needsAction: true, tone: 'attention', icon: 'hand-left-outline', actionLabel: 'Review offers' },
+      )
+    }
+    if (viewerRole === 'requester' && recommendationCount > 0) {
+      return move(
+        'Waiting on you to invite',
+        'Waiting on you',
+        recommendationCount === 1 ? 'Someone was recommended: invite them to quote' : `${recommendationCount} people were recommended: invite them to quote`,
+        { needsAction: true, tone: 'attention', icon: 'people-outline', actionLabel: 'View recommendations' },
       )
     }
     if (viewerRole === 'provider' && hasPendingBid) {

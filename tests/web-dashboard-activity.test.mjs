@@ -58,7 +58,7 @@ async function dashboard({viewError=false,awardError=false,awardHidden=false,onl
   '@shared/nextMove':{jobNextMove,bookingNextMove},'@shared/onTheGo':{rankOnTheGo},
   '@shared/propertyNetwork':{loadPropertyNetwork:async()=>null,propertyNetworkHomeLines:()=>[],propertyNetworkHelpCount:()=>0,propertyNetworkPeopleCount:()=>0},'@shared/homeCompact':homeCompact,'@shared/propertyNetworkJobs':{loadPropertyJobs:async()=>null,propertyPostParams:()=>({}),propertyPostPath:()=>'/jobs/new'},
   './property-network/area-icon':{PropertyAreaIcon:()=>null},
-  '@shared/homeSummary':{homeCustomerCount,homeUpcoming,homeWorkSummary,homeAttentionSummary},'@shared/homeMode':homeModes,
+  '@shared/homeSummary':{homeCustomerCount,homeUpcoming,homeWorkSummary,homeAttentionSummary},'@shared/recommendationCounts':{uninvitedRecommendationCounts:async()=>new Map()},'@shared/homeMode':homeModes,
   '@/components/home-modes':{HomeModes:({work})=>work},
   '@/components/seasonal-reminders':{SeasonalReminders:()=>null},
   '@/lib/seasonal-reminders':{loadSeasonalReminders:()=>[]},

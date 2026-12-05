@@ -21,6 +21,7 @@ const failed = (): ActionState => ({ error: 'Could not save. Check your connecti
 
 async function inferJobCategory(supabase: Awaited<ReturnType<typeof requireProvider>>['supabase'], title: string, description: string): Promise<string> {
   if (/house.?sit/i.test(title)) return 'Property & House Sitting'
+  if (/\btroughs?\b/i.test(title)) return 'Water & Drainage'
   try {
     const {data,error}=await supabase.functions.invoke('categorize-job',{body:{title,description},timeout:8000})
     if(!error&&CATEGORIES.includes(data?.category))return data.category

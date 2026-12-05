@@ -9,7 +9,7 @@ import {formatWorkDateTime as nzDateTime} from '@shared/formatting'
 import {paymentLine} from '@shared/offers'
 import {nzToday,type JobSchedule} from '@shared/postingDates'
 import {arrivalDayChoices,arrivalDayNote} from '@shared/requestedDate'
-import {arrivalInputValue,parseArrivalInput} from '@shared/arrivalTime'
+import {arrivalInputValue,defaultArrivalTime,parseArrivalInput} from '@shared/arrivalTime'
 import {confirmJob,changeJobArrival,setJobPaymentMethod} from '../../work-actions'
 
 const METHOD_LABELS:Record<string,string>={bank_transfer:'Bank transfer',cash:'Cash',invoice:"I'll send an invoice",agreed:'Arrange directly'}
@@ -24,8 +24,8 @@ function ArrivalFields({schedule,offerDay,offerTime=null,arrival,onPick}:{schedu
  return <>
   <p className="muted requested-date">Requested: <strong>{days.requestedLabel}</strong></p>
   {days.chips.length>0&&<div className="payment-options">{days.chips.map(chip=>
-   <button key={chip.day} type="button" aria-pressed={day===chip.day} className={'lform-kind'+(day===chip.day?' active':'')} onClick={()=>onPick(chip.day+'T'+(chip.day===offerDay&&offerTime?offerTime.slice(0,5):time))}>{chip.label}</button>)}</div>}
-  <label className="lform-field">Arrival date<DateInput required value={day} onChange={e=>onPick(e.target.value+'T'+time)}/></label>
+   <button key={chip.day} type="button" aria-pressed={day===chip.day} className={'lform-kind'+(day===chip.day?' active':'')} onClick={()=>onPick(chip.day+'T'+(chip.day===offerDay&&offerTime?offerTime.slice(0,5):time||defaultArrivalTime(chip.day)))}>{chip.label}</button>)}</div>}
+  <label className="lform-field">Arrival date<DateInput required value={day} onChange={e=>onPick(e.target.value+'T'+(time||defaultArrivalTime(e.target.value)))}/></label>
   <label className="lform-field">Arrival time (New Zealand time)<input type="time" required value={time} onChange={e=>onPick(day+'T'+e.target.value)}/></label>
  </>
 }
@@ -44,9 +44,10 @@ export function ConfirmJob({bidId,jobId,jobTitle,requesterFirst,schedule,availab
   const today=nzToday()
   const offerDay=availableFrom&&availableFrom>=today?availableFrom:null
   const day=offerDay || arrivalDayChoices(schedule,{today,offerDay:availableFrom}).preselect || ''
-  return day+'T'+(day&&day===availableFrom&&availableTime?availableTime.slice(0,5):'')
+  return day+'T'+(day&&day===availableFrom&&availableTime?availableTime.slice(0,5):defaultArrivalTime(day))
  })
- const [choice,setChoice]=useState('agreed')
+ // Nothing preselected: payment is optional (tester feedback).
+ const [choice,setChoice]=useState('')
  const [acct,setAcct]=useState(''),[acctNo,setAcctNo]=useState(''),[reference,setReference]=useState('Payment for '+jobTitle)
  const [note,setNote]=useState('')
  if(confirmedArrival){
@@ -65,12 +66,15 @@ export function ConfirmJob({bidId,jobId,jobTitle,requesterFirst,schedule,availab
  const dayNote=arrivalDayNote(schedule,arrivalDate?arrival.slice(0,10):null)
  const preview=(!arrivalDate?'Choose an arrival date and time to complete this preview.':`Confirmed: I'll be there around ${nzDateTime(arrivalDate)}${dayNote.suffix}.`)+(dayNote.line?`\n${dayNote.line}`:'')+`\n${paymentLine(amount,pricingType,choice)}`+(noteText?`\nNote: ${noteText}`:'')+(message?`\n\n${message}`:'')
  const blocked=isPast||!arrivalDate
+ // Say what Confirm is waiting for (payment and note are optional).
+ const [arrDay,arrTime]=arrival.split('T')
+ const missing=!arrDay&&!arrTime?'Choose a day and an arrival time to confirm.':!arrDay?'Choose a day to confirm.':!arrTime?'Choose an arrival time to confirm.':''
 
  return <form action={submit} onSubmit={guardSubmit} aria-busy={pending} className="card payment-card lform">
   <h3>Confirm the job</h3>
   <input type="hidden" name="bid_id" value={bidId}/><input type="hidden" name="job_id" value={jobId}/>
   <input type="hidden" name="arrival" value={arrivalDate?.toISOString() || ''}/>
-  <input type="hidden" name="method" value={choice}/><input type="hidden" name="message" value={message}/>
+  <input type="hidden" name="method" value={choice||'agreed'}/><input type="hidden" name="message" value={message}/>
   <fieldset disabled={pending} className="work-fieldset">
    <p className="payment-substep">When will you arrive?</p>
    <ArrivalFields schedule={schedule} offerDay={availableFrom} offerTime={availableTime} arrival={arrival} onPick={setArrival}/>
@@ -78,17 +82,18 @@ export function ConfirmJob({bidId,jobId,jobTitle,requesterFirst,schedule,availab
    {invalidTime&&<p className="form-error" role="alert">Choose a valid New Zealand arrival time.</p>}
    <p className="payment-substep">Payment method (optional)</p>
    <div className="payment-options">{Object.entries(METHOD_LABELS).map(([id,label])=>
-    <button key={id} type="button" className={'lform-kind'+(choice===id?' active':'')} onClick={()=>setChoice(id)}>{label}</button>)}</div>
+    <button key={id} type="button" aria-pressed={choice===id} className={'lform-kind'+(choice===id?' active':'')} onClick={()=>setChoice(choice===id?'':id)}>{label}</button>)}</div>
    {choice==='bank_transfer'&&<div className="payment-sub">
     <label className="lform-field">Account name<input value={acct} maxLength={120} onChange={e=>setAcct(e.target.value)}/></label>
     <label className="lform-field">Account number<input value={acctNo} inputMode="numeric" placeholder="00-0000-0000000-00" onChange={e=>setAcctNo(e.target.value)}/><small className="muted">NZ format, e.g. 00-0000-0000000-00(0)</small></label>
     <label className="lform-field">Reference<input value={reference} maxLength={120} onChange={e=>setReference(e.target.value)}/></label>
    </div>}
    <label className="lform-field">Note (optional)<textarea name="note" rows={2} maxLength={500} value={note} onChange={e=>setNote(e.target.value)} placeholder="e.g. about 3 hours, bring the gate key"/></label>
-   {choice&&<div className="account-current"><strong>Message to {requesterFirst}</strong><p className="work-description">{preview}</p></div>}
+   <div className="account-current"><strong>Message to {requesterFirst}</strong><p className="work-description">{preview}</p></div>
   </fieldset>
   {state.error&&<p className="form-error" role="alert">{state.error}</p>}
   <p className="muted" role="status">{pending?'Confirming the job and sending your arrival message…':null}</p>
+  {!pending&&missing&&<p className="muted confirm-missing" aria-live="polite">{missing}</p>}
   <button className="lform-save" disabled={blocked||pending}>{pending&&<LoaderCircle size={16} className="spin" aria-hidden="true"/>}{pending?'Confirming…':'Confirm job'}</button>
   <PendingNote pending={pending}/>
  </form>

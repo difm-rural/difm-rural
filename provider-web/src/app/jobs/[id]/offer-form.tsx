@@ -39,7 +39,7 @@ export function OfferForm({jobId,offer,providerMaterials,schedule}:{jobId:string
  // line first so screen readers announce the confirmation.
  const statusRef=useRef<HTMLParagraphElement>(null)
  useEffect(()=>{if(state.success){statusRef.current?.focus();router.refresh()}},[state.success,router])
- if(state.success)return <div className="lform"><p className="home-clear" role="status" tabIndex={-1} ref={statusRef}>{state.success}</p><Link href="/activity" className="card-link">Track in Activity →</Link></div>
+ if(state.success)return <div className="lform"><p className="status-banner job-success" role="status" tabIndex={-1} ref={statusRef}>{state.success}</p><Link href="/activity" className="card-link">Track in Activity →</Link></div>
  return <form action={submit} className="lform" aria-busy={pending} onSubmit={guardSubmit}><fieldset disabled={pending} className="work-fieldset">
   <input name="job_id" type="hidden" value={jobId}/>{offer&&<><input name="offer_id" type="hidden" value={offer.id}/><input name="intent" type="hidden" value="edit"/></>}
   <p className="muted">Your offer is private to you and the requester.</p><label className="lform-field">Pricing basis<select name="pricing_type" value={pricing} onChange={e=>changePricing(e.target.value)}>{OFFER_PRICING_TYPES.map(p=><option key={p.id} value={p.id}>{p.label}</option>)}</select></label>

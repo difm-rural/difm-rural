@@ -22,7 +22,7 @@ export function notificationSide(n: Notice): MarketSide | null {
 const EVENT_LABELS:Record<string,string>={
  review_received:'REVIEW',job_completed:'COMPLETED',booking_completed:'COMPLETED',
  new_message:'MESSAGE',job_confirmed:'CONFIRMED',arrival_window_confirmed:'CONFIRMED',
- new_bid:'OFFER',new_question:'QUESTION',question_answered:'ANSWER',bid_accepted:'ACCEPTED',
+ new_bid:'OFFER',bid_updated:'OFFER',new_question:'QUESTION',question_answered:'ANSWER',bid_accepted:'ACCEPTED',
  new_booking:'BOOKING',booking_confirmed:'BOOKING',booking_declined:'BOOKING',booking_cancelled:'BOOKING',
  service_booking_withdrawn:'BOOKING',booking_ready:'BOOKING',booking_cancellation_requested:'BOOKING',
  service_quote_sent:'QUOTE',service_quote_accepted:'ACCEPTED',bid_rejected:'OFFER',

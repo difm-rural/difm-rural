@@ -540,7 +540,7 @@ Complete & Close Listing: ${GRAZING_COMPLETION.close}`, [
         {route.params?.justSent && viewerRole === 'requester' && booking.status === 'pending' && (
           <View style={styles.sentBanner} accessibilityRole="alert" accessibilityLiveRegion="polite">
             <Icon name="checkmark-circle" size={20} color={colors.primary} />
-            <Text style={styles.sentBannerText}>Booking sent. {otherFirst} will review your request and respond.</Text>
+            <Text style={styles.sentBannerText}>Booking request sent. Nothing is booked or paid yet: {otherFirst} will accept or decline, and you'll get a notification either way. You can message them below, or withdraw until it's accepted.</Text>
           </View>
         )}
         <NextMoveBanner nextMove={nextMove} style={{ marginBottom: 14 }} />

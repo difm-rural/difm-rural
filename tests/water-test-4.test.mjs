@@ -99,9 +99,9 @@ test('8. Undo "I\'ve paid"', () => {
 
 test('9–11. sidebar, Booking sent, network prompt quiet for 30 days', () => {
   assert.match(read('provider-web/src/app/browse/[id]/page.tsx'), /activeHref=\{own\?'\/listings':'\/browse'\}/)
-  assert.match(read('provider-web/src/components/app-shell.tsx'), /activeHref&&!pending\?href===activeHref/)
+  assert.match(read('provider-web/src/components/app-shell.tsx'), /activeHref&&\(!pending\|\|displayPath===pathname\)\?href===activeHref/)
   assert.match(read('src/screens/BookingConfirmScreen.js'), /navigation\.replace\('ServiceBookingDetail',\{booking,viewerRole:'requester',justSent:true\}\)/)
-  assert.match(read('src/screens/ServiceBookingDetailScreen.js'), /Booking sent\. \{otherFirst\} will review your request and respond\./)
+  assert.match(read('src/screens/ServiceBookingDetailScreen.js'), /Booking request sent\. Nothing is booked or paid yet: \{otherFirst\} will accept or decline/)
   const now = Date.parse('2026-12-04T00:00:00Z'), day = 86_400_000
   const shown = {prompted_at: new Date(now - 3 * day).toISOString(), work_key: 'booking:a'}
   assert.equal(PROPERTY_PROMPT_QUIET_DAYS, 30)

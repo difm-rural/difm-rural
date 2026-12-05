@@ -35,9 +35,9 @@ export function ManageActions({kind,id,actions,otherFirst,embedded=false,arrival
   if(!list.length)return null
   const Heading=embedded?'h3':'h2'
   return <section className={embedded?undefined:'card'} id="manage"><Heading>{kind==='job'?'Manage this job':'Manage this booking'}</Heading><p className="muted">Choose an action to see what will happen before confirming.</p>
-    {/* Mark complete is the usual next step, so it starts open, unless the booked time hasn't come yet:
-        then it starts closed so the early warning only shows once someone chooses to complete. */}
-    {list.map(intent=><details className="activity-action" key={intent} open={(intent==='complete'&&!early)||undefined}><summary>{ACTIONS[intent].label}</summary>
+    {/* Mark complete is the usual next step, so it starts open (tester feedback: it looked
+        collapsed before the booked time). Early, the warning and its extra tick show inside. */}
+    {list.map(intent=><details className="activity-action" key={intent} open={intent==='complete'||undefined}><summary>{ACTIONS[intent].label}</summary>
       <ActionForm action={manageArrangement} label={ACTIONS[intent].label} pendingLabel={PENDING[intent] || 'Saving…'}>
         <input type="hidden" name="id" value={id}/><input type="hidden" name="kind" value={kind}/><input type="hidden" name="intent" value={intent}/>
         <p>{intent==='complete'&&kind==='job'
@@ -49,7 +49,7 @@ export function ManageActions({kind,id,actions,otherFirst,embedded=false,arrival
           : ACTIONS[intent].detail}</p>
         {intent==='withdraw_job' && <><label className="lform-field">Reason *<select name="reason" required defaultValue=""><option value="" disabled>Choose a reason</option>{WITHDRAW_JOB_REASONS.map(r=><option key={r}>{r}</option>)}</select></label><label className="lform-field">Additional details (optional)<textarea name="note" rows={3} maxLength={300}/></label></>}
         {['cancel','withdraw','request_cancel'].includes(intent) && <><label className="lform-field">Reason *<select name="reason" required defaultValue=""><option value="" disabled>Choose a reason</option>{(kind==='job'&&intent==='cancel'?CANCEL_JOB_REASONS:CANCEL_REASONS).map(r=><option key={r}>{r}</option>)}</select></label><label className="lform-field">Additional details (optional)<textarea name="note" rows={3}/></label></>}
-        {intent==='complete'&&early&&<><p className="home-load-error" role="note">This was booked for {formatWorkDateTime(arrivalStart)}, which hasn&apos;t come yet.</p><label className="activity-confirm"><input type="checkbox" required/> The work is finished, even though that time hasn&apos;t come yet.</label></>}
+        {intent==='complete'&&early&&<><p className="home-load-error" role="note">Heads up: this was booked for {formatWorkDateTime(arrivalStart)}, which hasn&apos;t come yet. Only mark it complete if the work is already done.</p><label className="activity-confirm"><input type="checkbox" required/> Yes, the work is already done.</label></>}
         {intent!=='complete'&&<label className="activity-confirm"><input type="checkbox" required/> {(intent==='close_grazing'||intent==='relist_grazing')?'I confirm the selected grazing arrangement has finished.':`I want to ${CONFIRM_TEXT[intent] || ACTIONS[intent].label.toLowerCase()}.`}</label>}
         {['close_grazing','relist_grazing'].includes(intent)&&<button type="reset" className="lform-cancel">Cancel</button>}
       </ActionForm>

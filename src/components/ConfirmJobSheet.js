@@ -48,7 +48,8 @@ export default function ConfirmJobSheet({ visible, bidId, jobTitle, requesterFir
   const [daySelected, setDaySelected] = useState(!!initialDay)
   const [timeSelected, setTimeSelected] = useState(seed.timeKnown)
   const submitting = useRef(false)
-  const [choice, setChoice] = useState('agreed')
+  // Nothing preselected: payment is optional (tester feedback).
+  const [choice, setChoice] = useState('')
   const [acct, setAcct] = useState('')
   const [acctNo, setAcctNo] = useState('')
   const [reference, setReference] = useState('Payment for ' + (jobTitle || 'the job'))
@@ -62,7 +63,7 @@ export default function ConfirmJobSheet({ visible, bidId, jobTitle, requesterFir
     setStart(fresh.start)
     setDaySelected(!!fresh.day)
     setTimeSelected(fresh.timeKnown)
-    setChoice('agreed'); setAcct(''); setAcctNo('')
+    setChoice(''); setAcct(''); setAcctNo('')
     setReference('Payment for ' + (jobTitle || 'the job')); setNote(''); setError('')
   }, [visible, initialDay, jobTitle, availableTime])
 
@@ -99,7 +100,7 @@ export default function ConfirmJobSheet({ visible, bidId, jobTitle, requesterFir
       const { error: rpcError } = await supabase.rpc('confirm_job', {
         p_bid: bidId,
         p_arrival: arrival.toISOString(),
-        p_method: choice,
+        p_method: choice || 'agreed',
         p_message: paymentMessage,
         p_note: noteText || null,
       })
@@ -136,7 +137,7 @@ export default function ConfirmJobSheet({ visible, bidId, jobTitle, requesterFir
           <TouchableOpacity
             key={id}
             style={[styles.option, choice === id && styles.optionActive]}
-            onPress={() => setChoice(id)}
+            onPress={() => setChoice(choice === id ? '' : id)}
             accessibilityRole="button"
             accessibilityState={{ selected: choice === id }}
             accessibilityLabel={label}>
@@ -166,12 +167,10 @@ export default function ConfirmJobSheet({ visible, bidId, jobTitle, requesterFir
         placeholderTextColor={colors.textMuted}
         accessibilityLabel="Note (optional)"
       />
-      {choice ? (
-        <View style={styles.previewBox}>
-          <Text style={styles.previewHead}>Message to {requesterFirst}</Text>
-          <Text style={styles.previewText}>{preview}</Text>
-        </View>
-      ) : null}
+      <View style={styles.previewBox}>
+        <Text style={styles.previewHead}>Message to {requesterFirst}</Text>
+        <Text style={styles.previewText}>{preview}</Text>
+      </View>
       {!!error && <Text style={styles.error}>{error}</Text>}
     </FullScreenSheet>
   )

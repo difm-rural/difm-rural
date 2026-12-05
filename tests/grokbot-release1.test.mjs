@@ -158,9 +158,10 @@ test('new web arrival requires time; Change time retains the confirmed value',as
  const date=freshFields.find(node=>typeof node.type==='function'&&node.type.name==='DateInput')
  const time=freshFields.find(node=>node.type==='input'&&node.props.type==='time')
  assert.equal(date.props.value,'2099-03-07')
- assert.equal(time.props.value,'')
+ // A known day starts at 09:00 (tester feedback: an empty time left Confirm silently disabled).
+ assert.equal(time.props.value,'09:00')
  assert.equal(time.props.required,true)
- assert.ok(fresh.some(node=>node.type==='button'&&[node.props.children].flat().includes('Confirm job')&&node.props.disabled))
+ assert.ok(fresh.some(node=>node.type==='button'&&[node.props.children].flat().includes('Confirm job')&&!node.props.disabled))
  const saved=arrivalTime.parseArrivalInput('2099-03-07T11:35').toISOString()
  preselect=null
  state={error:'Could not confirm the job.'}
@@ -168,6 +169,8 @@ test('new web arrival requires time; Change time retains the confirmed value',as
  assert.equal(fields(failed).find(node=>typeof node.type==='function'&&node.type.name==='DateInput').props.value,'')
  assert.ok(failed.some(node=>node.props.role==='alert'&&node.props.children===state.error))
  assert.ok(!failed.some(node=>node.props.role==='status'&&node.props.children))
+ // No day yet: Confirm says what it is waiting for.
+ assert.ok(failed.some(node=>node.props.className==='muted confirm-missing'&&node.props.children==='Choose a day and an arrival time to confirm.'))
  state={error:'',success:'Job confirmed.',arrivalStart:saved}
  const confirmedFromAction=nodes(ConfirmJob({...props,arrivalStart:null}))
  assert.ok(confirmedFromAction.some(node=>node.props.role==='status'&&node.props.children==='Job confirmed.'))
@@ -339,7 +342,7 @@ test('posted job displays separate category and location labels and verified acc
   '@/lib/notification-read':{markNotificationsReadFor:async()=>{}},
   '@/lib/auth':{requireProvider:async()=>({user:{id:userId},supabase:{
    from(table){
-    return {select(){return this},eq(){return this},order(){return this},in(){return this},
+    return {select(){return this},eq(){return this},order(){return this},in(){return this},not(){return this},neq(){return this},
      async maybeSingle(){return {data:rows[table]??null}},
      then(resolve){return Promise.resolve({data:rows[table]??[]}).then(resolve)},
     }

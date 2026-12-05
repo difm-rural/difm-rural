@@ -88,7 +88,7 @@ export default async function BookingWorkspace({params,searchParams}:{params:Pro
     :accepted==='1'&&role==='provider'&&['confirmed','in_progress'].includes(work.status)?<>Booking accepted. {otherFirst==='the other person'?'The requester':otherFirst} has been notified. Set your arrival time below.</>
     :null
   const mainColumn=<>
-    {sent==='1'&&role==='requester'&&work.status==='pending'&&<BookingSentNotice id={id} provider={displayName(person?.full_name,'the provider')}/>}
+    {role==='requester'&&work.status==='pending'&&<BookingSentNotice id={id} justSent={sent==='1'} provider={displayName(person?.full_name,'the provider')}/>}
     {stepBanner&&<p className="status-banner job-success" role="status">{stepBanner}</p>}
     {work.listingKind==='grazing'&&work.status==='completed'&&<section className="card" role="status"><h2>Grazing booking completed</h2><p>{role==='requester'?'The provider has marked this arrangement complete.':grazingCompletionFeedback(!!b.service?.is_active&&!b.service?.closed_at).message}</p>{reviewError?<p>Refresh to load your review.</p>:ownReview?<p>Your review has been submitted. <a href="#reviews" className="card-link">View your review →</a></p>:actions.includes('review')&&<a className="lform-save" href="#reviews">{role==='requester'?'Leave a review':'Review requester'}</a>}</section>}
     {!stepBanner&&next&&work.listingKind!=='grazing'&&<div className={'work-nextstep'+(next.needsAction?' needs-action':'')}>{nextMoveHeading(next)&&<strong>{nextMoveHeading(next)}</strong>}<span>{next.detail}</span></div>}

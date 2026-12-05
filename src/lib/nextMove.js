@@ -3,6 +3,7 @@ import { BOOKING_ACTIVE_STATUSES, JOB_ACTIVE_STATUSES } from './lifecycle'
 import { jobNextMove, bookingNextMove } from '../../shared/nextMove'
 import { loadReviewPrompts } from '../../shared/reviewPrompts'
 import { BOOKING_COLUMNS, JOB_LIST_COLUMNS, JOB_PUBLIC_LIST_COLUMNS, LIST_LIMIT } from '../../shared/selectColumns'
+import { uninvitedRecommendationCounts } from '../../shared/recommendationCounts'
 
 // Pure next-step logic now lives in shared/nextMove.ts (UI-free, reused by
 // provider-web). Re-exported here so existing mobile imports from
@@ -91,7 +92,8 @@ export async function fetchActiveNextMoves(userId, isProvider, {strict=false}={}
     : { data: [] }
   otherIds.push(...(awardedBids || []).map(bid => bid.provider_id).filter(Boolean))
 
-  const [bidsResult, questionsResult, profilesResult] = await Promise.all([
+  const openIds = jobs.filter(job => job.status === 'open').map(job => job.id)
+  const [bidsResult, questionsResult, profilesResult, recommended] = await Promise.all([
     jobIds.length
       ? supabase.from('bids').select('job_id').in('job_id', jobIds).eq('status', 'pending')
       : Promise.resolve({ data: [] }),
@@ -101,6 +103,7 @@ export async function fetchActiveNextMoves(userId, isProvider, {strict=false}={}
     otherIds.length
       ? supabase.from('profiles_public').select('id, full_name').in('id', [...new Set(otherIds)])
       : Promise.resolve({ data: [] }),
+    uninvitedRecommendationCounts(supabase, openIds),
   ])
 
   const bidCounts = {}
@@ -124,6 +127,7 @@ export async function fetchActiveNextMoves(userId, isProvider, {strict=false}={}
       otherName: pay.provider ? names[pay.provider] : null,
       bidCount: bidCounts[job.id] || 0,
       unansweredQuestionCount: questionCounts[job.id] || 0,
+      recommendationCount: recommended.get(job.id) || 0,
       paymentMethod: pay.method,
       paymentSortedAt: pay.sorted,
     })

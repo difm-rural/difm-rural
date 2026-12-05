@@ -24,11 +24,11 @@ test('2. "For:" shows on the booking review form and posted reviews', () => {
   assert.match(read('provider-web/src/app/bookings/[id]/page.tsx'), /forTitle=\{work\.title\}/)
 })
 
-test('3. one banner at a time; Mark complete starts closed when it would be early', () => {
+test('3. one banner at a time; Mark complete starts open (early: warning + extra tick inside)', () => {
   const page = read('provider-web/src/app/bookings/[id]/page.tsx')
   assert.match(page, /\{!stepBanner&&next&&work\.listingKind!=='grazing'&&/)
   assert.equal((page.match(/className="status-banner job-success"/g) || []).length, 1)
-  assert.match(read('provider-web/src/components/work/manage-actions.tsx'), /open=\{\(intent==='complete'&&!early\)\|\|undefined\}/)
+  assert.match(read('provider-web/src/components/work/manage-actions.tsx'), /open=\{intent==='complete'\|\|undefined\}/)
 })
 
 test('5. public reviews say "a booking they made" for booking customers', () => {

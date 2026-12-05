@@ -19,7 +19,7 @@ test('1. a delivery slot counts as the booked time for the early-complete warnin
   assert.equal(agreedStartAt(null, null), null)
   assert.match(read('provider-web/src/app/bookings/[id]/page.tsx'), /arrivalStart=\{agreedStartAt\(arrival\?\.arrival_start_at,b\)\}/)
   assert.match(read('src/screens/ServiceBookingDetailScreen.js'), /const arrival = agreedStartAt\(workSchedule\?\.arrival_start_at, booking\)/)
-  assert.match(read('provider-web/src/components/work/manage-actions.tsx'), /This was booked for \{formatWorkDateTime\(arrivalStart\)\}/)
+  assert.match(read('provider-web/src/components/work/manage-actions.tsx'), /this was booked for \{formatWorkDateTime\(arrivalStart\)\}, which hasn&apos;t come yet\. Only mark it complete if the work is already done\./)
 })
 
 test('3. the confirm form starts on the requested day if still ahead, else today', () => {

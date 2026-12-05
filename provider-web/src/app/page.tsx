@@ -4,6 +4,7 @@ import {loadReviewPrompts} from '@shared/reviewPrompts'
 import {DismissReview} from '@/components/dismiss-review'
 import {HomeModes} from '@/components/home-modes'
 import {homeCustomerCount,homeAttentionSummary} from '@shared/homeSummary'
+import {uninvitedRecommendationCounts} from '@shared/recommendationCounts'
 import {attentionGroup,attentionLine,goLine,propertyNetworkRow,rankAttention,rankRecent,unpostedNeeds} from '@shared/homeCompact'
 import {loadPropertyJobs,propertyPostPath} from '@shared/propertyNetworkJobs'
 import {HOME_MODES} from '@shared/homeMode'
@@ -45,7 +46,7 @@ export default async function HomePage() {
   const ownJobs = jobs.data || []
   const ownIds = ownJobs.map(j => j.id), ownOpenIds = ownJobs.filter(j => j.status === 'open').map(j => j.id)
   const scheduledIds=[...new Set([...awardedJobIds,...ownJobs.filter(job=>job.status==='accepted').map(job=>job.id)])]
-  const [ownBids, ownQuestions, awardTimes, schedules] = await Promise.all([
+  const [ownBids, ownQuestions, awardTimes, schedules, recommended] = await Promise.all([
     ownIds.length ? supabase.from('bids').select('job_id,provider_id,status,created_at,payment_method,payment_sorted_at,payment_details_sent_at').in('job_id', ownIds).in('status', ['pending','accepted']) : Promise.resolve({data:[],error:null}),
     ownOpenIds.length ? supabase.from('job_questions').select('job_id').in('job_id', ownOpenIds).is('answer', null) : Promise.resolve({data:[],error:null}),
     // Keep all job display data on the masked view. Only the winning provider
@@ -53,6 +54,7 @@ export default async function HomePage() {
     awardedJobIds.length ? supabase.from('bids').select('job_id,job:jobs(accepted_at)')
       .eq('provider_id', user.id).eq('status', 'accepted').in('job_id', awardedJobIds) : Promise.resolve({data:[],error:null}),
     scheduledIds.length ? supabase.from('work_schedules').select('job_id,arrival_start_at').in('job_id',scheduledIds) : Promise.resolve({data:[],error:null}),
+    uninvitedRecommendationCounts(supabase, ownOpenIds),
   ])
   const arrivals=new Map((schedules.data||[]).map(row=>[row.job_id,row.arrival_start_at]))
   const confirmation=(id:string)=>schedules.error?{}:{hasArrival:!!arrivals.get(id),arrivalAt:arrivals.get(id)}
@@ -75,7 +77,7 @@ export default async function HomePage() {
   const goItems: GoItem[] = []
   for (const job of ownJobs) {
     const accepted = acceptedOnOwn.get(job.id)
-    const next = jobNextMove(job, 'requester', {...confirmation(job.id),otherName: accepted ? names.get(accepted.provider_id) : null, bidCount: pendingCount.get(job.id) || 0, unansweredQuestionCount: questionCount.get(job.id) || 0, paymentMethod: accepted?.payment_method, paymentSortedAt: accepted?.payment_sorted_at})
+    const next = jobNextMove(job, 'requester', {...confirmation(job.id),otherName: accepted ? names.get(accepted.provider_id) : null, bidCount: pendingCount.get(job.id) || 0, unansweredQuestionCount: questionCount.get(job.id) || 0, recommendationCount: recommended.get(job.id) || 0, paymentMethod: accepted?.payment_method, paymentSortedAt: accepted?.payment_sorted_at})
     if (next) goItems.push({viewerRole:'requester',arrivalAt:arrivals.get(job.id),key: 'job:' + job.id, side: 'job', own: true, title: job.title, href: '/jobs/' + job.id, next, needsAction: next.needsAction, updatedAt: [job.created_at, job.accepted_at, accepted?.payment_details_sent_at, accepted?.payment_sorted_at]})
   }
   for (const offer of offers.data || []) {

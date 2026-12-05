@@ -11,7 +11,7 @@ import {localityFromAddress} from '@shared/locality'
 import {CATEGORIES} from '@shared/categories'
 import {fillJobDraftFields} from '@shared/jobSuggestion'
 import {DateInput} from '@/components/date-input'
-import {formatMoney as nzMoney,formatDate as nzDate} from '@shared/formatting'
+import {formatMoney as nzMoney,formatWorkDate} from '@shared/formatting'
 import {publicAreaError} from '@shared/publicArea'
 import {POSTING_TITLE_MAX,POSTING_DESCRIPTION_MAX,postingTextError} from '@shared/postingText'
 import {hasJobDraftChanges,readJobDraft} from '@shared/jobDraft'
@@ -31,13 +31,15 @@ import { createClient } from '@/lib/supabase/client'
 import { postJob, editJob } from '../../work-actions'
 
 type Draft={primary_photo_required:boolean;also_public:boolean;category:string;title:string;description:string;price_type:string;price:string;location:string;area:string;location_note:string;hide_exact_location:boolean;latitude:string;longitude:string;schedule_type:string;scheduled_date:string;date_from:string;date_to:string;materials_type:string;access_conditions:string[];photos:string[]}
-export function JobForm({userId,seed,mode='new',offerCount=0,inviteProvider,privatePhotos,initialCategory,initialTitle,propertyOrigin}:{userId:string;seed?:JobSeed;mode?:'new'|'edit'|'repeat';offerCount?:number;inviteProvider?:{id:string;name:string};privatePhotos?:JobPrivatePhoto[];initialCategory?:string;initialTitle?:string;propertyOrigin?:PropertyJobOrigin|null}){
+export type LastJobLocation={location_name:string;location_area:string|null;location_note:string|null;hide_exact_location:boolean|null;latitude:number|null;longitude:number|null}
+export function JobForm({userId,seed,mode='new',offerCount=0,inviteProvider,privatePhotos,initialCategory,initialTitle,propertyOrigin,lastLocation}:{userId:string;seed?:JobSeed;mode?:'new'|'edit'|'repeat';offerCount?:number;inviteProvider?:{id:string;name:string};privatePhotos?:JobPrivatePhoto[];initialCategory?:string;initialTitle?:string;propertyOrigin?:PropertyJobOrigin|null;lastLocation?:LastJobLocation}){
+ const place=seed || lastLocation
  const [primaryPhoto,setPrimaryPhoto]=useState<File|null>(null)
  const privateGallery = !!privatePhotos || !!inviteProvider
  const [editPhotos,setEditPhotos]=useState<JobEditablePhoto[]>(privatePhotos??[])
  const [submitting,setSubmitting]=useState(false)
  const [attempted,setAttempted]=useState(false),[furthest,setFurthest]=useState(0)
- const initial:Draft={primary_photo_required:false,also_public:false,category:seed?.category || initialCategory || '',title:seed?.title || initialTitle || '',description:seed?.description || '',price_type:seed?.price_type || 'open',price:seed?.price==null?'':String(seed.price),location:seed?.location_name || '',area:seed?.location_area || '',location_note:seed?.location_note || '',hide_exact_location:seed?.hide_exact_location ?? true,latitude:seed?.latitude==null?'':String(seed.latitude),longitude:seed?.longitude==null?'':String(seed.longitude),schedule_type:editorScheduleType(seed||{}),scheduled_date:nzCalendarDay(seed?.scheduled_date) || '',date_from:seed?.date_from || '',date_to:seed?.date_to || '',materials_type:seed?.materials_type || 'none',access_conditions:seed?.access_conditions || [],photos:seed?.photos || []}
+ const initial:Draft={primary_photo_required:false,also_public:false,category:seed?.category || initialCategory || '',title:seed?.title || initialTitle || '',description:seed?.description || '',price_type:seed?.price_type || 'open',price:seed?.price==null?'':String(seed.price),location:place?.location_name || '',area:place?.location_area || '',location_note:place?.location_note || '',hide_exact_location:place?.hide_exact_location ?? true,latitude:place?.latitude==null?'':String(place.latitude),longitude:place?.longitude==null?'':String(place.longitude),schedule_type:editorScheduleType(seed||{}),scheduled_date:nzCalendarDay(seed?.scheduled_date) || '',date_from:seed?.date_from || '',date_to:seed?.date_to || '',materials_type:seed?.materials_type || 'none',access_conditions:seed?.access_conditions || [],photos:seed?.photos || []}
  const [baseline]=useState(initial)
  const [draft,setDraft]=useState(initial),[step,setStep]=useState(0),[error,setError]=useState(''),[busy,setBusy]=useState(false),[jobId,setJobId]=useState(mode==='edit'?seed!.id:''),[saved,setSaved]=useState<{draft:Draft;id:string}|null>(null),[ready,setReady]=useState(false),[postedDraft,setPostedDraft]=useState('')
  const [suggestion,setSuggestion]=useState<{title:string;description:string;category:string;fromDescription:boolean}|null>(null)
@@ -54,6 +56,8 @@ export function JobForm({userId,seed,mode='new',offerCount=0,inviteProvider,priv
   const controller=new AbortController()
   const fallback='General Rural Help'
   if(/house.?sit/i.test(title))apply('Property & House Sitting')
+  // The classifier filed trough cleaning under General (tester feedback).
+  else if(/\btroughs?\b/i.test(title))apply('Water & Drainage')
   else void createClient().functions.invoke('categorize-job',{body:{title,description},signal:controller.signal,timeout:8000})
     .then(({data,error})=>{
       if(!error&&CATEGORIES.includes(data?.category))apply(data.category,true)
@@ -177,7 +181,7 @@ export function JobForm({userId,seed,mode='new',offerCount=0,inviteProvider,priv
  const pickJobLocation = useCallback(({lat,lng}:{lat:number;lng:number}) => {
   setDraft(current => ({...current,latitude:String(lat),longitude:String(lng)}))
  }, [])
- const scheduleLabel=draft.schedule_type==='specific'?nzDate(draft.scheduled_date):draft.schedule_type==='range'?nzDate(draft.date_from)+' – '+nzDate(draft.date_to):SCHEDULES[draft.schedule_type as keyof typeof SCHEDULES]
+ const scheduleLabel=draft.schedule_type==='specific'?formatWorkDate(draft.scheduled_date):draft.schedule_type==='range'?formatWorkDate(draft.date_from)+' – '+formatWorkDate(draft.date_to):SCHEDULES[draft.schedule_type as keyof typeof SCHEDULES]
  const postingStatus=state.jobId?'Saved. Opening your job…':mode==='edit'?'Saving changes…':'Posting job…'
  async function reviewSubmit(e:FormEvent<HTMLFormElement>){
   e.preventDefault()
@@ -266,7 +270,7 @@ export function JobForm({userId,seed,mode='new',offerCount=0,inviteProvider,priv
    {draft.schedule_type==='specific'&&<label className="lform-field">Preferred date *<DateInput type="date" min={mode==='edit'&&draft.scheduled_date===seed?.scheduled_date?undefined:nzToday()} {...field('scheduled_date')} value={draft.scheduled_date} onChange={e=>set('scheduled_date',e.target.value)}/>{issue('scheduled_date')}</label>}
    {draft.schedule_type==='range'&&<div className="lform-repeat-grid"><label className="lform-field">From *<DateInput type="date" min={mode==='edit'&&draft.date_from===seed?.date_from?undefined:nzToday()} {...field('date_from')} value={draft.date_from} onChange={e=>set('date_from',e.target.value)}/>{issue('date_from')}</label><label className="lform-field">To *<DateInput type="date" min={mode==='edit'&&draft.date_to===seed?.date_to?undefined:draft.date_from>nzToday()?draft.date_from:nzToday()} value={draft.date_to} {...field('date_to')} onChange={e=>set('date_to',e.target.value)}/>{issue('date_to')}</label></div>}
   </div>}
-  {step===1&&<div className="lform-step"><JobAddressInput value={draft.location} onChange={changeJobAddress}/><label className="lform-field">Public town or area (optional)<input {...field('area')} value={draft.area} maxLength={150} autoComplete="off" onChange={e=>set('area',e.target.value)} placeholder="e.g. Cambridge, Waikato"/><TownSuggestions query={draft.area} onPick={town=>set('area',town)}/>{issue('area')}<small className="muted">Town or area only, e.g. Waitoki or Te Kūiti.</small></label>
+  {step===1&&<div className="lform-step">{lastLocation&&draft.location===lastLocation.location_name&&<p className="muted">Filled in from your last job. <button type="button" className="lform-review-edit" onClick={()=>setDraft(d=>({...d,location:'',area:'',location_note:'',latitude:'',longitude:''}))}>Clear</button></p>}<JobAddressInput value={draft.location} onChange={changeJobAddress}/><label className="lform-field">Public town or area (optional)<input {...field('area')} value={draft.area} maxLength={150} autoComplete="off" onChange={e=>set('area',e.target.value)} placeholder="e.g. Cambridge, Waikato"/><TownSuggestions query={draft.area} onPick={town=>set('area',town)}/>{issue('area')}<small className="muted">Town or area only, e.g. Waitoki or Te Kūiti.</small></label>
    <label className="account-setting"><input type="checkbox" checked={draft.hide_exact_location} onChange={e=>set('hide_exact_location',e.target.checked)}/><span><strong>Hide my approximate distance too</strong><small>{draft.hide_exact_location?'Providers see only the public area, not how far away it is.':'Providers see the public area and roughly how far away it is (to about 1 km).'} The exact location, GPS and location note go only to the provider you accept.</small></span></label>
    <JobLocationMap latitude={draft.latitude} longitude={draft.longitude} onPick={pickJobLocation}/>
    <div className="lform-actions"><button type="button" className="lform-cancel" onClick={useLocation}>Use my location</button>{draft.latitude&&<button type="button" className="lform-cancel" onClick={()=>{set('latitude','');set('longitude','')}}>Clear GPS</button>}</div><p className="muted">Use GPS only when you are at the job site. This adds coordinates without changing the address above.</p>

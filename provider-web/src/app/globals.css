@@ -703,6 +703,7 @@ a.row:hover { background: var(--sage); }
 .job-timing input[type="radio"] { margin: 0; flex: none; width: 18px; height: 18px; accent-color: var(--forest); }
 .job-photo-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%,160px),220px)); align-items:start; gap: 12px; }
 .job-photo-grid img { display: block; width: 100%; aspect-ratio: 4 / 3; object-fit: cover; border-radius: 10px; }
+.job-photo-button { display: block; padding: 0; border: 0; border-radius: 10px; background: var(--sage); cursor: zoom-in; overflow: hidden; }
 .listing-gallery { display: grid; gap: 12px; }
 .listing-photo-main { position: relative; padding: 0; border: 0; border-radius: 14px; background: var(--sage); overflow: hidden; cursor: zoom-in; }
 /* Fill the frame (no empty bands for square photos); the full photo opens on click. */
@@ -995,3 +996,5 @@ a.row:hover { background: var(--sage); }
 .upfront-methods label:has(input:checked) { border-color: var(--forest); background: var(--sage); color: var(--forest-deep); }
 .upfront-preview { background: var(--sage); border-radius: 10px; padding: 10px 12px; margin: 6px 0 10px; }
 .upfront-preview pre { margin: 6px 0 0; white-space: pre-wrap; font: inherit; font-size: 14px; }
+.booking-sent h2 { display: flex; align-items: center; gap: 8px; color: var(--forest-deep); }
+.booking-sent ul { margin: 4px 0 12px; padding-left: 20px; }
