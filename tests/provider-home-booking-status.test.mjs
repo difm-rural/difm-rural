@@ -95,15 +95,16 @@ async function home(initialMoves,{unreadCount=27,invites=[],mode='work'}={}){
 test('native Home ignores unread history after withdrawal and keeps its unread count independently',async()=>{
  const screen=await home([move('pending')])
  assert.match(screen.text(),/1 item needs your attention/)
- assert.match(screen.text(),/Confirm or decline the booking/)
- const title=screen.nodes().find(n=>n.type==='Text'&&n.props.children===booking('pending').service.title)
- assert.ok(title);assert.equal(title.props.numberOfLines,undefined)
- const row=screen.nodes().find(n=>n.props?.accessibilityLabel?.startsWith(booking('pending').service.title))
+ // Needs attention is a NavRow: the action is the subtitle (always fully visible).
+ const row=screen.nodes().find(n=>n.type==='NavRow'&&n.props.title===booking('pending').service.title)
+ assert.ok(row);assert.equal(row.props.subtitle,'Confirm or decline the booking');assert.equal(row.props.icon,'calendar-outline')
+ assert.equal(row.props.accessibilityLabel,booking('pending').service.title+'. Confirm or decline the booking')
  row.props.onPress();assert.equal(screen.navigation.at(-1)[0],'ServiceBookingDetail')
  screen.setMoves([]);screen.refresh();await screen.settle()
  assert.match(screen.text(),/Nothing needs your action. 27 unread updates in Notifications./)
  assert.match(screen.text(),/27 unread updates in Notifications/);assert.doesNotMatch(screen.text(),/All notifications/)
- assert.doesNotMatch(screen.text(),/Confirm or decline|Needs attention/)
+ assert.ok(!screen.nodes().some(n=>n.type==='NavRow'&&n.props.title===booking('pending').service.title))
+ assert.doesNotMatch(screen.text(),/Needs attention/)
  assert.ok(screen.inboxCalls.every(options=>options.limit===0))
 })
 test('a slower old native Home response cannot resurrect a withdrawn request',async()=>{
@@ -111,7 +112,8 @@ test('a slower old native Home response cannot resurrect a withdrawn request',as
  screen.deferNext(()=>new Promise(resolve=>{resolveOld=resolve}));screen.refresh();await screen.settle()
  screen.setMoves([]);screen.refresh();await screen.settle()
  resolveOld([move('pending')]);await screen.settle()
- assert.match(screen.text(),/Nothing needs your action. 27 unread updates in Notifications./);assert.doesNotMatch(screen.text(),/Confirm or decline/)
+ assert.match(screen.text(),/Nothing needs your action. 27 unread updates in Notifications./);assert.doesNotMatch(screen.text(),/Needs attention/)
+ assert.ok(!screen.nodes().some(n=>n.type==='NavRow'))
 })
 test('native Home shows a safe summary when lifecycle retrieval fails',async()=>{
  const screen=await home(null)
@@ -283,4 +285,18 @@ test('Skip this review: dismisses the prompt and Home drops the review item on i
  // loadReviewPrompts now leaves it out (review-prompt-dismissal tests), so the next load has no review.
  screen.setMoves([qItem]);screen.refresh();await screen.settle()
  assert.deepEqual(attentionRows(screen).map(r=>r.props.title),[qItem.title])
+})
+
+test('My Work Needs attention: NavRows with the action as subtitle; a review gets the star; See all only past 5',async()=>{
+ const review={id:'rev',entityId:'rev-b',entityType:'booking',viewerRole:'provider',item:booking('completed'),review:true,title:'Fence the paddock',
+  nextMove:{label:'Waiting on you to review',badge:'Waiting on you to review',detail:'Leave a review for Sam',tone:'attention',needsAction:true,icon:'star-outline'},needsAction:true}
+ const screen=await home([move('pending'),review])
+ const rows=screen.nodes().filter(n=>n.type==='NavRow'&&n.props.icon!=='people-outline')
+ assert.deepEqual(rows.map(r=>[r.props.title,r.props.icon,r.props.subtitle]),[
+  [booking('pending').service.title,'calendar-outline','Confirm or decline the booking'],['Fence the paddock','star-outline','Leave a review']])
+ assert.match(screen.text(),/Needs attention/);assert.doesNotMatch(screen.text(),/Not reviewing|See all/)
+ const many=Array.from({length:6},(_,i)=>({...move('pending'),id:'m'+i,entityId:'b'+i}))
+ const full=await home(many)
+ assert.equal(full.nodes().filter(n=>n.type==='NavRow').length,5)
+ assert.match(full.text(),/See all/)
 })

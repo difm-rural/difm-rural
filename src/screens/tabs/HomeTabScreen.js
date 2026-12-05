@@ -289,39 +289,22 @@ export default function HomeTabScreen({ navigation }) {
           </View>}
         </>}
 
-        {!propertyMode && attention.length > 0 && (
-          <>
-          {/* Current lifecycle actions; unread history is independent. */}
-          <View style={styles.section}>
-            <View style={styles.sectionHeader}>
-              <Text style={styles.sectionTitle}>Needs attention ({nextMoves.length})</Text>
-              <TouchableOpacity onPress={()=>navigation.getParent()?.navigate('Activity')} accessibilityRole="button" accessibilityLabel="View all activity">
-                <Text style={styles.sectionLink}>View activity</Text>
-              </TouchableOpacity>
-            </View>
-            {attention.map((item, i) => {
-              return (
-                <TouchableOpacity
-                  key={`${item.entityType}:${item.entityId}`}
-                  style={[styles.notifRow, i < attention.length - 1 && styles.notifRowBorder]}
-                  onPress={() => openAttentionItem(item)}
-                  activeOpacity={0.75}
-                  accessibilityRole="button"
-                  accessibilityLabel={`${item.title}. ${item.nextMove.label}. ${item.nextMove.detail}`}>
-                  <Icon name={item.nextMove.icon} size={20} color="#9a6700" />
-                  <View style={{flex:1,minWidth:0}}>
-                    <Text style={styles.nextMoveTitle}>{item.title}</Text>
-                    <Text style={styles.nextMoveLabel}>{item.nextMove.label}</Text>
-                    <Text style={styles.notifBody}>{item.nextMove.detail}</Text>
-                    <Text style={styles.sectionLink}>{item.nextMove.actionLabel || 'View details'} →</Text>
-                  </View>
-                  <View style={styles.notifDot} />
-                </TouchableOpacity>
-              )
+        {/* Needs attention (My Work): same label and NavRows as My Property;
+            title = job or listing, subtitle = the action needed. */}
+        {!propertyMode && attention.length > 0 && <View style={styles.goSection}>
+          <View style={styles.seasonalHeader}>
+            <Text style={[styles.activityHeading, { marginBottom: 0 }]}>Needs attention</Text>
+            {nextMoves.length > attention.length && <TouchableOpacity onPress={()=>navigation.getParent()?.navigate('Activity')} accessibilityRole="button" accessibilityLabel={`See all ${nextMoves.length} in Activity`}>
+              <Text style={styles.sectionLink}>See all</Text></TouchableOpacity>}
+          </View>
+          <View style={styles.seasonalList}>
+            {attention.map(item=>{
+              const row=attentionRow(item.nextMove)
+              return <NavRow key={`${item.entityType}:${item.entityId}`} icon={row.icon} title={item.title} subtitle={row.subtitle}
+                accessibilityLabel={`${item.title}. ${row.subtitle}`} onPress={()=>openAttentionItem(item)}/>
             })}
           </View>
-          </>
-        )}
+        </View>}
 
         {/* On the go — what's in flight, by name, with whose turn it is (replaces the count tiles) */}
         {!propertyMode && onTheGo.total > 0 && (
@@ -506,10 +489,7 @@ const styles = StyleSheet.create({
   notifIconCircle: { width: 30, height: 30, borderRadius: 15, alignItems: 'center', justifyContent: 'center' },
   sideTag: { fontSize: 10, fontWeight: '800', letterSpacing: 0.6, marginBottom: 2 },
   nextMoveTitle: { fontSize: 12, fontWeight: '600', color: colors.textSecondary },
-  nextMoveLabel: { fontSize: 14, lineHeight: 19, fontWeight: '800', color: '#8a5d00', marginTop: 1 },
-  notifBody: { fontSize: 14, color: colors.textPrimary, lineHeight: 20 },
   notifTime: { fontSize: 12, color: colors.textMuted, marginTop: 2 },
-  notifDot:  { width: 8, height: 8, borderRadius: 4, backgroundColor: colors.primary, marginTop: 6 },
 
   seasonalSection: { marginTop: 1 },
   seasonalHeader:  { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', marginBottom: 8 },
