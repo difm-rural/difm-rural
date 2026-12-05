@@ -21,7 +21,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context'
 import { supabase } from '../lib/supabase'
 import { isJobActive, isJobAwarded, jobStatusLabel } from '../lib/lifecycle'
 import { cancelJob, deleteJob, acceptBid as apiAcceptBid } from '../lib/jobActions'
-import { OFFER_MATERIALS_LABELS, formatOfferAmount } from '../lib/offers'
+import { OFFER_MATERIALS_LABELS, formatOfferAmount, isSeparateQuote, offerQuoteLine } from '../lib/offers'
 import { colors } from '../theme/tokens'
 import ReviewModal from '../components/ReviewModal'
 import PropertyNetworkSuggestion from '../components/PropertyNetworkSuggestion'
@@ -246,7 +246,7 @@ export default function ManageTaskScreen({ navigation, route }) {
   async function fetchAcceptedBid() {
     const { data: bidData } = await supabase
       .from('bids')
-      .select('id, provider_id, amount, pricing_type, estimated_duration, materials, payment_method, payment_sorted_at, payment_sorted_by')
+      .select('id, provider_id, amount, pricing_type, quote_sent_via, estimated_duration, materials, payment_method, payment_sorted_at, payment_sorted_by')
       .eq('job_id', job.id)
       .eq('status', 'accepted')
       .single()
@@ -263,6 +263,7 @@ export default function ManageTaskScreen({ navigation, route }) {
         avatarUrl: provProfile?.avatar_url || null,
         bidAmount: bidData.amount,
         pricingType: bidData.pricing_type,
+        quoteSentVia: bidData.quote_sent_via || null,
         duration: bidData.estimated_duration,
         materials: bidData.materials,
         paymentMethod: bidData.payment_method || null,
@@ -278,7 +279,7 @@ export default function ManageTaskScreen({ navigation, route }) {
     try {
       const { data: bidsData, error } = await supabase
         .from('bids')
-        .select('id, provider_id, amount, status, message, created_at, line_items, available_from, estimated_duration, pricing_type, materials, edited_at')
+        .select('id, provider_id, amount, status, message, created_at, line_items, available_from, estimated_duration, pricing_type, quote_sent_via, materials, edited_at')
         .eq('job_id', job.id)
         .not('status', 'eq', 'rejected')
         .order('created_at', { ascending: false })   // newest first, not cheapest — fit over price
@@ -319,7 +320,7 @@ export default function ManageTaskScreen({ navigation, route }) {
       'Accept offer?',
       // The exact address is revealed to the accepted provider by the database
       // (jobs_public / can_see_job_location) — say so before they accept.
-      `Accept ${provName}'s offer of ${nzMoney(bid.amount)}? All other offers will be declined.${job.location_name ? `
+      `Accept ${provName}'s offer of ${formatOfferAmount(bid.amount, bid.pricing_type)}? All other offers will be declined.${job.location_name ? `
 
 Accepting also shares your exact address with ${provName.split(' ')[0]}.` : ''}`,
       [
@@ -458,6 +459,12 @@ Accepting also shares your exact address with ${provName.split(' ')[0]}.` : ''}`
 
   const badge = getBadge()
   const budgetText = job.price_type === 'fixed' ? `${nzMoney(job.price)}` : 'Open to offers'
+  // "$450/hr", or for a separate quote "$1,200 · Quote provided separately · Email"
+  // ("See quote · …" without a total). Null when nothing is agreed yet.
+  const agreedText = !acceptedBid ? null
+    : isSeparateQuote(acceptedBid.pricingType)
+      ? `${formatOfferAmount(acceptedBid.bidAmount, acceptedBid.pricingType)} · ${offerQuoteLine({ pricing_type: acceptedBid.pricingType, quote_sent_via: acceptedBid.quoteSentVia })}`
+      : acceptedBid.bidAmount != null ? formatOfferAmount(acceptedBid.bidAmount, acceptedBid.pricingType) : null
   const isTaskOwner = !!currentUserId && job.requester_id === currentUserId
   const isAcceptedProvider = !!currentUserId && !!acceptedBid?.providerId && acceptedBid.providerId === currentUserId
   const jobConfirmed = !!workSchedule?.arrival_start_at
@@ -484,7 +491,7 @@ Accepting also shares your exact address with ${provName.split(' ')[0]}.` : ''}`
       <SummaryRow icon="pricetag-outline" label="Category" value={job.category} />
       <SummaryRow icon="location-outline" label="Location" value={job.location_name} />
       <SummaryRow icon="cash-outline" label="Budget" value={budgetText} />
-      {acceptedBid?.bidAmount != null && <SummaryRow icon="checkmark-circle-outline" label="Agreed" value={formatOfferAmount(acceptedBid.bidAmount, acceptedBid.pricingType)} />}
+      {agreedText && <SummaryRow icon="checkmark-circle-outline" label="Agreed" value={agreedText} />}
       <SummaryRow icon="calendar-outline" label="Posted" value={timeAgo(job.created_at)} />
       {!!job.description && <Text style={styles.waitBody}>{job.description}</Text>}
       {!!job.location_note && <Text style={styles.waitBody}>{job.location_note}</Text>}
@@ -874,8 +881,8 @@ Accepting also shares your exact address with ${provName.split(' ')[0]}.` : ''}`
             <SummaryRow icon="pricetag-outline" label="Category" value={job.category} />
             <SummaryRow icon="location-outline" label="Location"  value={job.location_name} />
             <SummaryRow icon="cash-outline" label="Budget"    value={budgetText} />
-            {acceptedBid?.bidAmount ? (
-              <SummaryRow icon="checkmark-circle-outline" label="Agreed" value={formatOfferAmount(acceptedBid.bidAmount, acceptedBid.pricingType)} />
+            {agreedText ? (
+              <SummaryRow icon="checkmark-circle-outline" label="Agreed" value={agreedText} />
             ) : null}
             <SummaryRow icon="calendar-outline" label="Posted" value={timeAgo(job.created_at)} last />
           </View>
@@ -1104,6 +1111,7 @@ Accepting also shares your exact address with ${provName.split(' ')[0]}.` : ''}`
                           {bid.stats?.jobsDone > 0 ? ` · ${bid.stats.jobsDone} done` : ''}
                         </Text>
                         <Text style={styles.bidAmount}>{formatOfferAmount(bid.amount, bid.pricing_type)}{bid.edited_at ? <Text style={styles.bidProviderMeta}>  · Edited</Text> : null}</Text>
+                        {isSeparateQuote(bid.pricing_type) && <Text style={styles.bidProviderMeta}>{offerQuoteLine(bid)}</Text>}
                       </View>
                     </TouchableOpacity>
                     {(() => {

@@ -32,7 +32,7 @@ async function openScreen({review=null,schedule=null,stats={},providerName=null,
  const supabase={auth:{getUser:async()=>({data:{user:{id:userId}}})},from(table){
   let single=false,write=null,filters=[];log.reads.push(table)
   const result=()=>{
-   if(write){log.updates.push({table,write,filters});if(table==='job_questions')db.questions=db.questions.map(q=>q.id===filters.find(([key])=>key==='id')?.[1]?{...q,...write}:q);return {data:null,error:null}}
+   if(write){log.updates.push({table,write,filters});if(table==='job_questions')db.questions=db.questions.map(q=>q.id===filters.find(([key])=>key==='id')?.[1]?{...q,...write}:q);return {data:table==='bids'&&single?{id:filters.find(([key])=>key==='id')?.[1]}:null,error:null}}
    const data=table==='jobs_public'?db.job:table==='profiles'?{id:userId,primary_role:'provider'}:table==='bids'?db.bids:table==='profiles_public'?(single?profiles[0]:profiles):table==='job_questions'?db.questions:single?null:[]
    return {data,error:null}
   }
@@ -312,4 +312,81 @@ test('provider: a closed job shows no answer prompt',async()=>{
   const app=await openScreen({userId:'p',params:{},job:{status},bids:[],questions:[mine('mq','Yes','2026-11-23T00:00:00Z')]})
   assert.ok(!app.all().some(n=>['Not making an offer','No change needed to your offer'].includes(n.props?.accessibilityLabel)),status)
  }
+})
+
+// ── "Quote provided separately" price basis ──────────────────────────────
+const chip=(app,label)=>app.all().find(n=>n.type==='TouchableOpacity'&&text(n)===label)
+const field=(app,label)=>app.all().find(n=>n.props?.accessibilityLabel===label)
+const offerFormHidden=app=>({lineItems:!field(app,'Line item 1 amount'),addLine:!/\+ Add line item/.test(app.text()),materials:!/how are they priced\?/.test(app.text())})
+test('offer form: "Quote provided separately" is the 5th chip after Estimate and hides price lines and materials',async()=>{
+ const app=await openScreen({userId:'p',params:{},job:{materials_type:'provider'},bids:[],questions:[]})
+ const labels=app.all().filter(n=>n.type==='TouchableOpacity'&&offers.OFFER_PRICING_TYPES.some(o=>o.label===text(n))).map(text)
+ assert.deepEqual(labels,['Fixed price','Hourly rate','Per unit','Estimate','Quote provided separately'])
+ assert.deepEqual(offerFormHidden(app),{lineItems:false,addLine:false,materials:false})
+ await chip(app,'Quote provided separately').props.onPress();await app.settle()
+ assert.deepEqual(offerFormHidden(app),{lineItems:true,addLine:true,materials:true})
+ assert.ok(field(app,'Quote total, optional'))
+ assert.match(app.text(),/How was it sent\?/)
+ assert.match(app.text(),new RegExp(offers.SEPARATE_QUOTE_HELP.replace(/[.?]/g,'\\$&')))
+ for(const label of ['Quote sent by email','Quote sent by in person','Quote sent by message'])assert.ok(field(app,label),label)
+ assert.ok(app.all().some(n=>n.type==='TextInput'&&n.props.placeholder==='e.g. As discussed on site, quote emailed to you'))
+ // Estimate is unchanged: price lines come back.
+ await chip(app,'Estimate').props.onPress();await app.settle()
+ assert.deepEqual(offerFormHidden(app),{lineItems:false,addLine:false,materials:false})
+})
+test('offer form: separate quote without a total inserts amount null, the sent-via and no price lines',async()=>{
+ const app=await openScreen({userId:'p',params:{},job:{materials_type:'provider'},bids:[],questions:[]})
+ await chip(app,'Quote provided separately').props.onPress();await app.settle()
+ await app.press('Quote sent by email')
+ await app.press('Submit offer')
+ const insert=app.log.updates.find(u=>u.insert).insert
+ assert.deepEqual({amount:insert.amount,pricing_type:insert.pricing_type,quote_sent_via:insert.quote_sent_via,line_items:insert.line_items,materials:insert.materials},{amount:null,pricing_type:'separate_quote',quote_sent_via:'email',line_items:null,materials:null})
+ assert.deepEqual(app.log.alerts,[])
+})
+test('offer form: separate quote with a total inserts the total',async()=>{
+ const app=await openScreen({userId:'p',params:{},bids:[],questions:[]})
+ await chip(app,'Quote provided separately').props.onPress();await app.settle()
+ field(app,'Quote total, optional').props.onChangeText('1200');await app.settle()
+ await app.press('Quote sent by in person')
+ await app.press('Submit offer')
+ const insert=app.log.updates.find(u=>u.insert).insert
+ assert.equal(insert.amount,1200);assert.equal(insert.quote_sent_via,'in_person')
+})
+test('offer form: separate quote needs "How was it sent?" and a positive total if one is given',async()=>{
+ const app=await openScreen({userId:'p',params:{},bids:[],questions:[]})
+ await chip(app,'Quote provided separately').props.onPress();await app.settle()
+ await app.press('Submit offer')
+ assert.deepEqual(app.log.alerts.at(-1),['Check your quote','Choose how the quote was sent.'])
+ await app.press('Quote sent by message')
+ field(app,'Quote total, optional').props.onChangeText('0');await app.settle()
+ await app.press('Submit offer')
+ assert.deepEqual(app.log.alerts.at(-1),['Check your quote','Enter a quote total above $0, or leave it blank.'])
+ assert.ok(!app.log.updates.some(u=>u.insert),'nothing saved')
+})
+test('editing an offer switches to a separate quote and back',async()=>{
+ const app=await openScreen({userId:'p',params:{},bids:[{...bid('p'),line_items:[{label:'Fixed price',amount:200}]}],questions:[]})
+ await app.press('Edit your offer')
+ await chip(app,'Quote provided separately').props.onPress();await app.settle()
+ await app.press('Quote sent by email')
+ await app.press('Update offer')
+ const toQuote=app.log.updates.filter(u=>u.write&&u.table==='bids').at(-1).write
+ assert.deepEqual({amount:toQuote.amount,pricing_type:toQuote.pricing_type,quote_sent_via:toQuote.quote_sent_via,line_items:toQuote.line_items},{amount:null,pricing_type:'separate_quote',quote_sent_via:'email',line_items:null})
+ assert.deepEqual(app.log.alerts.at(-1)[0],'Offer updated')
+
+ const back=await openScreen({userId:'p',params:{},bids:[{...bid('p'),amount:null,pricing_type:'separate_quote',quote_sent_via:'email',line_items:null}],questions:[]})
+ await back.press('Edit your offer')
+ assert.ok(field(back,'Quote sent by email').props.accessibilityState.checked,'saved sent-via is loaded')
+ await chip(back,'Fixed price').props.onPress();await back.settle()
+ field(back,'Line item 1 amount').props.onChangeText('300');await back.settle()
+ await back.press('Update offer')
+ const toFixed=back.log.updates.filter(u=>u.write&&u.table==='bids').at(-1).write
+ assert.equal(toFixed.amount,300);assert.equal(toFixed.pricing_type,'fixed');assert.equal(toFixed.quote_sent_via,null);assert.equal(toFixed.line_items.length,1)
+})
+test('job page shows a separate quote as "See quote" or its total, plus how it was sent',async()=>{
+ const mineNoTotal=await openScreen({userId:'p',params:{},bids:[{...bid('p'),amount:null,pricing_type:'separate_quote',quote_sent_via:'email'}],questions:[]})
+ assert.match(mineNoTotal.text(),/See quote/);assert.match(mineNoTotal.text(),/Quote provided separately · Email/)
+ const mineTotal=await openScreen({userId:'p',params:{},bids:[{...bid('p'),amount:1200,pricing_type:'separate_quote',quote_sent_via:'in_person'}],questions:[]})
+ assert.match(mineTotal.text(),/\$1,200/);assert.match(mineTotal.text(),/Quote provided separately · In person/);assert.doesNotMatch(mineTotal.text(),/See quote/)
+ const owner=await openScreen({questions:[],bids:[{...bid('p'),amount:null,pricing_type:'separate_quote',quote_sent_via:'message'},bid('q')]})
+ assert.match(owner.text(),/See quote/);assert.match(owner.text(),/Quote provided separately · Message/)
 })

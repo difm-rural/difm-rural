@@ -23,7 +23,7 @@ import { supabase } from '../lib/supabase'
 import { jobStatusLabel } from '../lib/lifecycle'
 import { jobNextMove } from '../lib/nextMove'
 import { markJobComplete, acceptBid } from '../lib/jobActions'
-import { HOURLY_OFFER_GUIDANCE, initialOfferLines, updateOfferPricingDescription, editOfferPriceDescription, OFFER_PRICING_TYPES, OFFER_MATERIALS_OPTIONS, OFFER_MATERIALS_LABELS, formatOfferAmount, offerStatusLabel } from '../lib/offers'
+import { HOURLY_OFFER_GUIDANCE, initialOfferLines, updateOfferPricingDescription, editOfferPriceDescription, OFFER_PRICING_TYPES, OFFER_MATERIALS_OPTIONS, QUOTE_SENT_VIA_OPTIONS, SEPARATE_QUOTE, SEPARATE_QUOTE_HELP, SEPARATE_QUOTE_MESSAGE_PLACEHOLDER, isSeparateQuote, offerQuoteLine, separateQuoteInput, OFFER_MATERIALS_LABELS, formatOfferAmount, offerStatusLabel } from '../lib/offers'
 import { jobReviewStatus } from '../../shared/jobReviewStatus'
 import ReceivedReview from '../components/ReceivedReview'
 import Icon from '../components/Icon'
@@ -163,6 +163,9 @@ export default function JobDetailScreen({ route, navigation }) {
   const [estimatedDuration, setEstimatedDuration] = useState('')
   const [bidPricingType,    setBidPricingType]    = useState('fixed')
   const [bidMaterials,      setBidMaterials]      = useState('included')
+  // "Quote provided separately": optional total + how it was sent.
+  const [quoteTotal,        setQuoteTotal]        = useState('')
+  const [quoteSentVia,      setQuoteSentVia]      = useState(null)
 
   function availabilityPickerOptions() {
     const today = new Date()
@@ -267,6 +270,8 @@ export default function JobDetailScreen({ route, navigation }) {
       setEstimatedDuration(existingBid.estimated_duration || '')
       setBidPricingType(existingBid.pricing_type || 'fixed')
       setBidMaterials(existingBid.materials || 'included')
+      setQuoteTotal(isSeparateQuote(existingBid.pricing_type) && existingBid.amount != null ? String(existingBid.amount) : '')
+      setQuoteSentVia(existingBid.quote_sent_via || null)
       setAvailableFrom(localDate(existingBid.available_from))
     } else {
       setAlreadyBid(false)
@@ -464,9 +469,23 @@ export default function JobDetailScreen({ route, navigation }) {
     )
   }
 
-  async function handlePlaceBid() {
+  // The price part of the offer: price lines, or (separate quote) an optional
+  // total + how it was sent. Null (after an alert) when something is missing.
+  function offerPricePayload() {
+    if (isSeparateQuote(bidPricingType)) {
+      const quote = separateQuoteInput(quoteTotal, quoteSentVia)
+      if (!quote.ok) { Alert.alert('Check your quote', quote.error); return null }
+      return { amount: quote.amount, line_items: null, pricing_type: SEPARATE_QUOTE, quote_sent_via: quote.quote_sent_via, materials: null }
+    }
     const total = getBidTotal()
-    if (!total || total <= 0) { Alert.alert('Missing Amount', 'Please enter an offer amount'); return }
+    if (!total || total <= 0) { Alert.alert('Missing Amount', 'Please enter an offer amount'); return null }
+    return { amount: total, line_items: buildLineItemsPayload(), pricing_type: bidPricingType, quote_sent_via: null,
+      materials: job.materials_type === 'provider' ? bidMaterials : null }
+  }
+
+  async function handlePlaceBid() {
+    const price = offerPricePayload()
+    if (!price) return
     // Claim the submit synchronously — setState is async, so without this a fast
     // double-tap can insert two offers (same bug that duplicated posted jobs).
     if (submittingBidRef.current) return
@@ -477,19 +496,16 @@ export default function JobDetailScreen({ route, navigation }) {
       const { data, error } = await supabase.from('bids').insert({
         job_id:             job.id,
         provider_id:        currentUser.id,
-        amount:             total,
+        ...price,
         message:            bidMessage,
         status:             'pending',
-        line_items:         buildLineItemsPayload(),
         available_from:     toLocalIsoDate(availableFrom),
         estimated_duration: estimatedDuration || null,
-        pricing_type:       bidPricingType,
-        materials:          job.materials_type === 'provider' ? bidMaterials : null,
-      }).select('id, amount, status, message, line_items, available_from, estimated_duration, pricing_type, materials').single()
+      }).select('id, amount, status, message, line_items, available_from, estimated_duration, pricing_type, quote_sent_via, materials').single()
       if (error || !data) {
         Alert.alert('Could not send offer', error?.message || 'Your details are kept. Please try again.')
       } else {
-        trackEvent('bid_placed', { job_id: job.id, amount: total })
+        trackEvent('bid_placed', { job_id: job.id, amount: price.amount, pricing_type: price.pricing_type })
         setMyBid(data)
         setOfferFeedback('Offer sent.')
         setAlreadyBid(true)
@@ -506,19 +522,16 @@ export default function JobDetailScreen({ route, navigation }) {
 
   async function handleUpdateBid() {
     if (!myBid || submittingBidRef.current) return
-    const total = getBidTotal()
-    if (!total || total <= 0) { Alert.alert('Missing Amount', 'Please enter an offer amount'); return }
+    const price = offerPricePayload()
+    if (!price) return
     submittingBidRef.current = true
     setLoading(true)
     try {
       const { data, error } = await supabase.from('bids').update({
-        amount:             total,
+        ...price,
         message:            bidMessage,
-        line_items:         buildLineItemsPayload(),
         available_from:     toLocalIsoDate(availableFrom),
         estimated_duration: estimatedDuration || null,
-        pricing_type:       bidPricingType,
-        materials:          job.materials_type === 'provider' ? bidMaterials : null,
       }).eq('id', myBid.id).eq('status', 'pending').select('id').maybeSingle()
       if (error || !data) {
         Alert.alert('Could not update offer', error?.message || 'This offer has changed. Check the job before trying again.')
@@ -574,7 +587,7 @@ export default function JobDetailScreen({ route, navigation }) {
 
   async function handleAcceptBid(bid) {
     if (acceptingOfferRef.current) return
-    Alert.alert('Accept Offer', `Accept offer of ${nzMoney(bid.amount)} from ${bid.profiles?.full_name}?${job.location_name ? `
+    Alert.alert('Accept Offer', `Accept offer of ${formatOfferAmount(bid.amount, bid.pricing_type)} from ${bid.profiles?.full_name}?${job.location_name ? `
 
 Accepting also shares your exact address with ${(bid.profiles?.full_name || 'them').split(' ')[0]}.` : ''}`, [
       { text: 'Cancel', style: 'cancel' },
@@ -942,7 +955,7 @@ Accepting also shares your exact address with ${(bid.profiles?.full_name || 'the
               <Text style={styles.summaryLine}>Requester: <Text style={styles.summaryLinkText}>{requesterProfile?.full_name || 'Requester'}</Text></Text>
               <Icon name="chevron-forward" size={16} color={colors.textMuted} />
             </TouchableOpacity>
-            <Text style={styles.summaryLine}>Agreed: {formatOfferAmount(myBid.amount, myBid.pricing_type)}</Text>
+            <Text style={styles.summaryLine}>Agreed: {formatOfferAmount(myBid.amount, myBid.pricing_type)}{isSeparateQuote(myBid.pricing_type) ? ` · ${offerQuoteLine(myBid)}` : ''}</Text>
             {workSchedule?.arrival_start_at && <Text style={styles.summaryLine}>Arrival: {formatArrivalWindow(workSchedule)}</Text>}
             {jobMapTarget(job) && !isCompleted
               ? <TouchableOpacity onPress={() => navigation.navigate('JobMap', { job, requesterName: requesterProfile?.full_name || 'Requester' })}
@@ -1010,6 +1023,7 @@ Accepting also shares your exact address with ${(bid.profiles?.full_name || 'the
               <Text style={styles.description}>{job.description}</Text>
               <Text style={styles.detailValue}>Budget: {budgetText}</Text>
               <Text style={styles.detailValue}>Agreed offer: {formatOfferAmount(myBid.amount, myBid.pricing_type)}</Text>
+              {isSeparateQuote(myBid.pricing_type) && <Text style={styles.detailValue}>{offerQuoteLine(myBid)}</Text>}
               {!!myBid.message && <Text style={styles.detailValue}>{myBid.message}</Text>}
               {myBid.line_items?.map((item, index) => <Text key={index} style={styles.detailValue}>{item.label}: {nzMoney(item.amount)}</Text>)}
               {!!myBid.estimated_duration && <Text style={styles.detailValue}>Estimated duration: {myBid.estimated_duration}</Text>}
@@ -1056,7 +1070,7 @@ Accepting also shares your exact address with ${(bid.profiles?.full_name || 'the
                 <Text style={styles.infoBoxGreenText}>
                   {isCompleted
                     ? `This job is complete. You can now review ${requesterFirstName}.`
-                    : `This job has been awarded to you for ${nzMoney(myBid.amount)}. Use chat to confirm timing and details with ${requesterFirstName}.`}
+                    : `This job has been awarded to you for ${formatOfferAmount(myBid.amount, myBid.pricing_type)}. Use chat to confirm timing and details with ${requesterFirstName}.`}
                 </Text>
               </View>
             )}
@@ -1118,7 +1132,7 @@ Accepting also shares your exact address with ${(bid.profiles?.full_name || 'the
             </View>
             <View style={styles.detailRow}>
               <Text style={styles.detailLabel}>Your offer</Text>
-              <Text style={[styles.detailValue, { color: colors.primary, fontWeight: '700' }]}>{formatOfferAmount(myBid.amount, myBid.pricing_type)}</Text>
+              <Text style={[styles.detailValue, { color: colors.primary, fontWeight: '700' }]}>{formatOfferAmount(myBid.amount, myBid.pricing_type)}{isSeparateQuote(myBid.pricing_type) ? ` · ${offerQuoteLine(myBid)}` : ''}</Text>
             </View>
             <View style={styles.detailRow}>
               <Text style={styles.detailLabel}>Requested</Text>
@@ -1279,6 +1293,33 @@ Accepting also shares your exact address with ${(bid.profiles?.full_name || 'the
       </View>
 
       {bidPricingType === 'hourly' && <Text style={styles.offersHint}>{HOURLY_OFFER_GUIDANCE}</Text>}
+      {/* Quote provided separately: no price lines or materials; optional total, how it was sent. */}
+      {isSeparateQuote(bidPricingType) ? <>
+        <Text style={styles.offersHint}>{SEPARATE_QUOTE_HELP}</Text>
+        <Text style={styles.offerLabel}>Quote total (optional)</Text>
+        <TextInput
+          style={[styles.input, styles.quoteTotalInput]}
+          placeholder="$0"
+          value={quoteTotal}
+          onChangeText={setQuoteTotal}
+          keyboardType="numeric"
+          accessibilityLabel="Quote total, optional"
+        />
+        <Text style={styles.offerLabel}>How was it sent?</Text>
+        <View style={styles.offerSegRow} accessibilityRole="radiogroup" accessibilityLabel="How was the quote sent?">
+          {QUOTE_SENT_VIA_OPTIONS.map(o => (
+            <TouchableOpacity
+              key={o.id}
+              style={[styles.offerSeg, quoteSentVia === o.id && styles.offerSegActive]}
+              onPress={() => setQuoteSentVia(o.id)}
+              accessibilityRole="radio"
+              accessibilityLabel={`Quote sent by ${o.label.toLowerCase()}`}
+              accessibilityState={{ checked: quoteSentVia === o.id }}>
+              <Text style={[styles.offerSegText, quoteSentVia === o.id && styles.offerSegTextActive]}>{o.label}</Text>
+            </TouchableOpacity>
+          ))}
+        </View>
+      </> : <>
       {lineItems.map((li, idx) => (
         <View key={idx} style={styles.lineItemRow}>
           <TextInput
@@ -1314,8 +1355,9 @@ Accepting also shares your exact address with ${(bid.profiles?.full_name || 'the
           <Text style={styles.bidTotalAmount}>{nzMoney(bidTotal.toFixed(2))}</Text>
         </View>
       )}
+      </>}
 
-      {job.materials_type === 'provider' && (
+      {job.materials_type === 'provider' && !isSeparateQuote(bidPricingType) && (
         <>
           <Text style={styles.offerLabel}>This job needs you to supply materials — how are they priced?</Text>
           <View style={styles.offerSegRow}>
@@ -1336,7 +1378,7 @@ Accepting also shares your exact address with ${(bid.profiles?.full_name || 'the
       <TextInput
         ref={bidMessageRef}
         style={[styles.input, styles.multiline]}
-        placeholder="Add a message (optional)"
+        placeholder={isSeparateQuote(bidPricingType) ? SEPARATE_QUOTE_MESSAGE_PLACEHOLDER : 'Add a message (optional)'}
         value={bidMessage}
         onChangeText={setBidMessage}
         multiline numberOfLines={3}
@@ -1513,6 +1555,7 @@ Accepting also shares your exact address with ${(bid.profiles?.full_name || 'the
   )
   const offerDetails = bid => (
     <>
+                {isSeparateQuote(bid.pricing_type) && <Text style={styles.quoteLine}>{offerQuoteLine(bid)}</Text>}
                 {bid.line_items?.length > 1 && (
                   <View style={styles.lineItemsBreakdown}>
                     {bid.line_items.map((li, i) => (
@@ -1836,7 +1879,8 @@ Accepting also shares your exact address with ${(bid.profiles?.full_name || 'the
               <>
                 <Text style={styles.sectionTitle}>Your offer</Text>
                 <View style={styles.myBidSummary}>
-                  <Text style={styles.myBidAmount}>{formatOfferAmount(Number(myBid?.amount || 0).toFixed(2), myBid?.pricing_type)}</Text>
+                  <Text style={styles.myBidAmount}>{formatOfferAmount(myBid?.amount, myBid?.pricing_type)}</Text>
+                  {isSeparateQuote(myBid?.pricing_type) && <Text style={styles.quoteLine}>{offerQuoteLine(myBid)}</Text>}
                   {myBid?.line_items?.length > 1 && (
                     <View style={styles.lineItemsBreakdown}>
                       {myBid.line_items.map((li, i) => (
@@ -2054,6 +2098,8 @@ const styles = StyleSheet.create({
   bidProviderMeta:   { fontSize: 12, color: colors.textMuted, marginTop: 2 },
   bidName:    { fontWeight: 'bold', fontSize: 16, color: colors.textPrimary },
   bidAmount:  { fontWeight: 'bold', fontSize: 16, color: colors.primary },
+  quoteLine:  { fontSize: 13, color: colors.textSecondary, marginTop: 2 },
+  quoteTotalInput: { maxWidth: 160 },
   bidMessage: { color: colors.textSecondary, fontSize: 14, marginBottom: 6 },
   bidMeta:    { fontSize: 13, color: colors.textMuted, marginBottom: 2 },
   bidStatus:  { color: colors.textMuted, fontSize: 13, marginBottom: 8, marginTop: 4 },

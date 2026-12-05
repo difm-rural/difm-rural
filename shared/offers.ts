@@ -19,7 +19,41 @@ export const OFFER_PRICING_TYPES = [
   { id: 'hourly',   label: 'Hourly rate' },
   { id: 'per_unit', label: 'Per unit' },
   { id: 'quote',    label: 'Estimate' },
+  { id: 'separate_quote', label: 'Quote provided separately' },
 ]
+
+// "Quote provided separately": the provider gave the requester a written quote
+// or estimate outside the app (bids.pricing_type 'separate_quote'). The total
+// is optional; how it was sent is required (bids.quote_sent_via).
+export const SEPARATE_QUOTE = 'separate_quote'
+export const isSeparateQuote = (pricingType: string | null | undefined) => pricingType === SEPARATE_QUOTE
+export const QUOTE_SENT_VIA_OPTIONS = [
+  { id: 'email',     label: 'Email' },
+  { id: 'in_person', label: 'In person' },
+  { id: 'message',   label: 'Message' },
+]
+export const SEPARATE_QUOTE_HELP = "Use this when you've given the requester a written quote or estimate outside the app. They can accept it here."
+export const SEPARATE_QUOTE_MESSAGE_PLACEHOLDER = 'e.g. As discussed on site, quote emailed to you'
+
+// "Quote provided separately · Email", or '' for any other basis.
+export function offerQuoteLine(offer: { pricing_type?: string | null; quote_sent_via?: string | null } | null | undefined): string {
+  if (!isSeparateQuote(offer?.pricing_type)) return ''
+  const via = QUOTE_SENT_VIA_OPTIONS.find(option => option.id === offer?.quote_sent_via)?.label
+  return via ? `Quote provided separately · ${via}` : 'Quote provided separately'
+}
+
+// Validates the separate-quote fields of the offer form (app and website):
+// an optional positive total, and how it was sent.
+export function separateQuoteInput(total: unknown, sentVia: unknown):
+  { ok: true; amount: number | null; quote_sent_via: string } | { ok: false; error: string } {
+  const text = String(total ?? '').replace(/[$,\s]/g, '')
+  const amount = text ? Math.round(Number(text) * 100) / 100 : null
+  if (amount !== null && (!Number.isFinite(amount) || amount <= 0 || amount > 10000000))
+    return { ok: false, error: 'Enter a quote total above $0, or leave it blank.' }
+  if (!QUOTE_SENT_VIA_OPTIONS.some(option => option.id === sentVia))
+    return { ok: false, error: 'Choose how the quote was sent.' }
+  return { ok: true, amount, quote_sent_via: String(sentVia) }
+}
 
 // Materials handling — only relevant when the job asks the provider to supply
 // materials (jobs.materials_type === 'provider').
@@ -47,8 +81,13 @@ export function offerStatusLabel(status:string|null|undefined) {
   }
 }
 
-// Formats an offer amount according to its pricing basis (for display).
-export function formatOfferAmount(amount:number, pricingType:string|null|undefined) {
+// Formats an offer amount according to its pricing basis (for display). A
+// separate quote shows its total if given, else "See quote".
+export function formatOfferAmount(amount:number|string|null|undefined, pricingType:string|null|undefined) {
+  if (isSeparateQuote(pricingType)) {
+    const value = Number(amount)
+    return amount !== null && amount !== undefined && amount !== '' && Number.isFinite(value) && value > 0 ? nzMoney(value) : 'See quote'
+  }
   switch (pricingType) {
     case 'hourly':   return `${nzMoney(amount)}/hr`
     case 'per_unit': return `${nzMoney(amount)}/unit`

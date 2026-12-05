@@ -20,7 +20,7 @@ import { LiveRefresh } from '@/components/live-refresh'
 import { acceptOffer, changeOffer, jobQuestion, removeJob } from '../../work-actions'
 import { statusLabel, jobBoardStatusLabel } from '@/lib/work'
 import { SCHEDULES, MATERIALS, ACCESS, jobOwnerActions } from '@/lib/job-input'
-import { formatOfferAmount, formatOfferAvailability, OFFER_MATERIALS_LABELS } from '@shared/offers'
+import { formatOfferAmount, formatOfferAvailability, OFFER_MATERIALS_LABELS, isSeparateQuote, offerQuoteLine } from '@shared/offers'
 import { OfferForm } from './offer-form'
 import { SaveJobButton } from '@/components/save-job-button'
 import { ShareJob } from './share-job'
@@ -46,7 +46,7 @@ export default async function JobPage({params,searchParams}:{params:Promise<{id:
  if(error)throw new Error('Could not load this job. Refresh to try again.');if(!job)notFound()
  const own=job.requester_id===user.id
  const canAskQuestion=!own&&job.status==='open'
- let offerQuery=supabase.from('bids').select('id,provider_id,amount,message,status,available_from,available_time,estimated_duration,line_items,pricing_type,materials,payment_method,payment_sorted_at,payment_sorted_by,edited_at').eq('job_id',id).order('created_at',{ascending:false})
+ let offerQuery=supabase.from('bids').select('id,provider_id,amount,message,status,available_from,available_time,estimated_duration,line_items,pricing_type,quote_sent_via,materials,payment_method,payment_sorted_at,payment_sorted_by,edited_at').eq('job_id',id).order('created_at',{ascending:false})
  if(!own)offerQuery=offerQuery.eq('provider_id',user.id)
  // Everything that only needs the job: one round of parallel reads, not a chain.
  // Count a provider view, as the app's job screen does (best effort, in the same round).
@@ -154,7 +154,7 @@ export default async function JobPage({params,searchParams}:{params:Promise<{id:
  if(job.status==='completed')timeline.push('Completed')
 
  const detailsCard=<article className="card work-detail">{job.category&&<p>Category: {job.category}</p>}<p>Location: {job.location_area || job.location_name || 'To be arranged'}</p><p className="work-description">{job.description}</p>{acceptedOffer&&job.status!=='cancelled'
-   ? <><strong>{'Agreed: '+(acceptedOffer.amount?formatOfferAmount(acceptedOffer.amount,acceptedOffer.pricing_type):'price to be confirmed')}</strong><p className="muted">{'Posted as: '+(job.price_type==='fixed'?'fixed price '+nzMoney(job.price):'open to offers')}</p></>
+   ? <><strong>{'Agreed: '+(isSeparateQuote(acceptedOffer.pricing_type)?formatOfferAmount(acceptedOffer.amount,acceptedOffer.pricing_type)+' · '+offerQuoteLine(acceptedOffer):acceptedOffer.amount?formatOfferAmount(acceptedOffer.amount,acceptedOffer.pricing_type):'price to be confirmed')}</strong><p className="muted">{'Posted as: '+(job.price_type==='fixed'?'fixed price '+nzMoney(job.price):'open to offers')}</p></>
    : <strong>{job.price_type==='fixed'?'Fixed price: '+nzMoney(job.price):'Open to offers'}</strong>}{agreed?.arrival?<><p>Start: {agreed.arrival}</p><p className="muted">Requested: {schedule}</p></>
    :agreed?.proposedStart?<><p>Start: {startPending}</p><p className="muted">Requested: {schedule}</p></>
    :<p>{schedule}</p>}<p className="muted">Posted by <Link href={'/people/'+job.requester_id} className="card-link">{names.get(job.requester_id) || 'a community member'}</Link></p>
@@ -173,7 +173,7 @@ export default async function JobPage({params,searchParams}:{params:Promise<{id:
 
  const offersSection=offerError?<p role="alert" className="card">Could not load offers. Refresh to try again.</p>:<section className="card" id="offer"><h2>{own?'Offers':myOffer?'Your offer':'Send an offer'}</h2>
    {own&&!offers?.length&&<p className="muted">Offers will appear here when people respond.</p>}
-   {offers?.map(b=><article className="work-offer" key={b.id} id={'offer-'+b.id} style={{scrollMarginTop:96}}><h3>{own?<><Link href={'/people/'+b.provider_id} className="card-link">{names.get(b.provider_id) || 'Provider'}</Link> · </>:null}{formatOfferAmount(b.amount,b.pricing_type)}{b.pricing_type==='fixed'?' · Fixed price':''}{b.edited_at&&b.status==='pending'?<span className="muted"> · Edited {nzDate(new Date(b.edited_at))}</span>:null}</h3><p className="work-description">{b.message}</p><p>{b.status==='pending'?'Awaiting response':b.status==='rejected'?'Not selected':statusLabel(b.status)}</p>{(b.line_items?.length>1||b.line_items?.some((item:{label:string})=>item.label))&&<ul>{b.line_items.map((item:{label:string;amount:number},i:number)=><li key={i}>{item.label}{b.line_items.length>1?': '+nzMoney(item.amount):''}</li>)}</ul>}{b.materials&&<p>{OFFER_MATERIALS_LABELS[b.materials as keyof typeof OFFER_MATERIALS_LABELS] || b.materials}</p>}{b.available_from&&<p>Available from: {formatOfferAvailability(b.available_from,b.available_time)}</p>}{b.estimated_duration&&<p>Estimated duration: {b.estimated_duration}</p>}
+   {offers?.map(b=><article className="work-offer" key={b.id} id={'offer-'+b.id} style={{scrollMarginTop:96}}><h3>{own?<><Link href={'/people/'+b.provider_id} className="card-link">{names.get(b.provider_id) || 'Provider'}</Link> · </>:null}{formatOfferAmount(b.amount,b.pricing_type)}{b.pricing_type==='fixed'?' · Fixed price':''}{b.edited_at&&b.status==='pending'?<span className="muted"> · Edited {nzDate(new Date(b.edited_at))}</span>:null}</h3>{isSeparateQuote(b.pricing_type)&&<p className="muted">{offerQuoteLine(b)}</p>}<p className="work-description">{b.message}</p><p>{b.status==='pending'?'Awaiting response':b.status==='rejected'?'Not selected':statusLabel(b.status)}</p>{(b.line_items?.length>1||b.line_items?.some((item:{label:string})=>item.label))&&<ul>{b.line_items.map((item:{label:string;amount:number},i:number)=><li key={i}>{item.label}{b.line_items.length>1?': '+nzMoney(item.amount):''}</li>)}</ul>}{b.materials&&<p>{OFFER_MATERIALS_LABELS[b.materials as keyof typeof OFFER_MATERIALS_LABELS] || b.materials}</p>}{b.available_from&&<p>Available from: {formatOfferAvailability(b.available_from,b.available_time)}</p>}{b.estimated_duration&&<p>Estimated duration: {b.estimated_duration}</p>}
     {own&&job.status==='open'&&b.status!=='rejected'&&<Link className="card-link" href={'/jobs/'+id+'?thread='+b.provider_id+'#offer-'+b.id}>Message {names.get(b.provider_id)?.trim().split(/\s+/)[0] || 'this provider'}</Link>}
     {job.status==='open'&&b.status==='pending'&&(own?<details className="activity-action"><summary className="lform-save">Accept this offer</summary><ActionForm action={acceptOffer} label="Confirm acceptance"><input type="hidden" name="offer_id" value={b.id}/><p>Accepting awards this job to {names.get(b.provider_id) || 'this provider'} and declines the other pending offers. The accepted provider can see the exact location.</p></ActionForm></details>:<>
      <details className="activity-action"><summary>Edit your offer</summary><OfferForm jobId={id} offer={b} providerMaterials={job.materials_type==='provider'} schedule={jobSchedule}/></details>

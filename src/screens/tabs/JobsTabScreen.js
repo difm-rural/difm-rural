@@ -302,7 +302,7 @@ export default function JobsTabScreen({ navigation }) {
   const visibleJobs = nearbyResult.items
 
   // Board jobs the viewing provider has already offered on → surfaced on the card.
-  const myOfferByJobId = new Map(myBidJobs.map(b => [b.job_id, b.amount]))
+  const myOfferByJobId = new Map(myBidJobs.map(b => [b.job_id, b]))
 
   // On the go: agreed jobs you're doing or that someone is doing for you. Open
   // jobs and pending offers already have their own rows above, so only
@@ -605,7 +605,8 @@ export default function JobsTabScreen({ navigation }) {
               isWatched={watchedIds.has(job.id)}
               onWatchToggle={userId ? handleWatchToggle : undefined}
               offered={myOfferByJobId.has(job.id)}
-              offerAmount={myOfferByJobId.get(job.id) ?? null}
+              offerAmount={myOfferByJobId.get(job.id)?.amount ?? null}
+              offerPricingType={myOfferByJobId.get(job.id)?.pricing_type ?? null}
               onPress={() => navigation.navigate('JobDetail', { job })}
             />
           </View>

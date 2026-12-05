@@ -10,10 +10,11 @@ import { categoryVisual } from './JobServiceCard'
 import Icon from './Icon'
 import ThumbImage from './ThumbImage'
 import { OPEN_TO_RECOMMENDATIONS_LABEL } from '../../shared/referrals'
+import { formatOfferAmount, isSeparateQuote } from '../lib/offers'
 
 // Compact horizontal board card: category thumbnail + title + a single meta line
 // + budget, with the watchlist bookmark tucked top-right.
-export default function JobCard({ job, onPress, style, isWatched, onWatchToggle, distanceKm = null, offered = false, offerAmount = null }) {
+export default function JobCard({ job, onPress, style, isWatched, onWatchToggle, distanceKm = null, offered = false, offerAmount = null, offerPricingType = null }) {
   const isOpen     = job.status === 'open'
   const paidAmount = job.completedAmount ?? job.acceptedBidAmount
   const budgetText = job.status === 'completed' && paidAmount != null
@@ -73,7 +74,7 @@ export default function JobCard({ job, onPress, style, isWatched, onWatchToggle,
           <Text style={styles.budget}>{budgetText}</Text>
           {offered ? (
             <View style={styles.offerPill}>
-              <Text style={styles.offerPillText}>Offer sent{offerAmount != null ? ` · ${nzMoney(offerAmount)}` : ''}</Text>
+              <Text style={styles.offerPillText}>Offer sent{offerAmount != null || isSeparateQuote(offerPricingType) ? ` · ${formatOfferAmount(offerAmount, offerPricingType)}` : ''}</Text>
             </View>
           ) : !isOpen ? (
             <View style={styles.statusPill}>

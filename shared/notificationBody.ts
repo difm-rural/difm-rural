@@ -16,5 +16,8 @@ export function notificationBody(notification:{type?:string;body?:string|null}):
   return `New message from ${match[1]} about '${match[2]}'.`
  if(notification.type==='new_bid'&&(match=body.match(/^New offer of \$([\d.]+) NZD on "(.+)"\.?$/)))
   return `New ${formatMoney(match[1])} offer for '${match[2]}'.`
+ // "Quote provided separately" offers (migration 20261211090000).
+ if(notification.type==='new_bid'&&(match=body.match(/^New offer on "(.+)": (?:\$([\d.]+) NZD, )?quote provided separately( by email| in person| by message)?\.$/)))
+  return `New offer for '${match[1]}'${match[2]?` · ${formatMoney(match[2])}`:''} · quote provided separately${match[3]||''}.`
  return body
 }

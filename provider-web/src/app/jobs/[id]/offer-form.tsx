@@ -4,13 +4,13 @@ import {LoaderCircle} from 'lucide-react'
 import {useState,useEffect,useRef,useActionState} from 'react'
 import {useRouter} from 'next/navigation'
 import Link from '@/components/navigation-link'
-import {OFFER_PRICING_TYPES,OFFER_MATERIALS_OPTIONS,HOURLY_OFFER_GUIDANCE,initialOfferLines,updateOfferPricingDescription,editOfferPriceDescription,formatOfferAmount} from '@shared/offers'
+import {OFFER_PRICING_TYPES,OFFER_MATERIALS_OPTIONS,HOURLY_OFFER_GUIDANCE,initialOfferLines,updateOfferPricingDescription,editOfferPriceDescription,formatOfferAmount,isSeparateQuote,QUOTE_SENT_VIA_OPTIONS,SEPARATE_QUOTE_HELP,SEPARATE_QUOTE_MESSAGE_PLACEHOLDER} from '@shared/offers'
 import {nzToday,type JobSchedule} from '@shared/postingDates'
 import {offerDefaultDay,requestedLabel} from '@shared/requestedDate'
 import {sendOffer,changeOffer} from '../../work-actions'
 import {DateInput} from '@/components/date-input'
 import {PendingNote} from '@/components/pending-note'
-type Offer={id:string;amount:number;message:string|null;line_items:{label:string;amount:number}[]|null;pricing_type:string|null;materials:string|null;available_from:string|null;available_time?:string|null;estimated_duration:string|null}
+type Offer={id:string;amount:number|null;message:string|null;line_items:{label:string;amount:number}[]|null;pricing_type:string|null;quote_sent_via?:string|null;materials:string|null;available_from:string|null;available_time?:string|null;estimated_duration:string|null}
 export function OfferForm({jobId,offer,providerMaterials,schedule}:{jobId:string;offer?:Offer;providerMaterials:boolean;schedule:JobSchedule}){
  const router=useRouter()
  // A new offer starts "Available from" on the requested (first) date when it is today or later.
@@ -22,6 +22,10 @@ export function OfferForm({jobId,offer,providerMaterials,schedule}:{jobId:string
  const [items,setItems]=useState(()=>initialOfferLines(offer)),[pricing,setPricing]=useState(offer?.pricing_type || 'fixed')
  const [message,setMessage]=useState(offer?.message || '')
  const [materials,setMaterials]=useState(offer?.materials || 'included')
+ // "Quote provided separately": optional total + how it was sent.
+ const [quoteTotal,setQuoteTotal]=useState(()=>isSeparateQuote(offer?.pricing_type)&&offer?.amount!=null?String(offer.amount):'')
+ const [quoteVia,setQuoteVia]=useState(offer?.quote_sent_via || '')
+ const separate=isSeparateQuote(pricing)
  const [available,setAvailable]=useState(availableDefault)
  const [availableTime,setAvailableTime]=useState(()=>offer?.available_time?.slice(0,5) || '')
  const [duration,setDuration]=useState(offer?.estimated_duration || '')
@@ -43,11 +47,17 @@ export function OfferForm({jobId,offer,providerMaterials,schedule}:{jobId:string
  return <form action={submit} className="lform" aria-busy={pending} onSubmit={guardSubmit}><fieldset disabled={pending} className="work-fieldset">
   <input name="job_id" type="hidden" value={jobId}/>{offer&&<><input name="offer_id" type="hidden" value={offer.id}/><input name="intent" type="hidden" value="edit"/></>}
   <p className="muted">Your offer is private to you and the requester.</p><label className="lform-field">Pricing basis<select name="pricing_type" value={pricing} onChange={e=>changePricing(e.target.value)}>{OFFER_PRICING_TYPES.map(p=><option key={p.id} value={p.id}>{p.label}</option>)}</select></label>
+  {separate?<>
+   <p className="muted">{SEPARATE_QUOTE_HELP}</p>
+   <label className="lform-field">Quote total (optional)<input name="quote_total" type="number" min="0.01" max="10000000" step="0.01" value={quoteTotal} onChange={e=>setQuoteTotal(e.target.value)} placeholder="$0"/></label>
+   <fieldset className="upfront-methods"><legend>How was it sent?</legend>{QUOTE_SENT_VIA_OPTIONS.map(o=><label key={o.id} className={quoteVia===o.id?'selected':undefined}><input type="radio" name="quote_sent_via" value={o.id} required checked={quoteVia===o.id} onChange={()=>setQuoteVia(o.id)}/>{o.label}</label>)}</fieldset>
+  </>:<>
   {items.map((item,i)=><div className="lform-repeat" key={i}><div className="lform-repeat-grid"><label className="lform-field">Price line {i+1}<input name="item_label" maxLength={120} placeholder="e.g. Labour" value={item.label} required onChange={e=>setItems(items.map((v,n)=>n===i?editOfferPriceDescription(v,e.target.value):v))}/></label><label className="lform-field">Amount ($)<input name="item_amount" type="number" min="0" max="10000000" step="0.01" required value={item.amount} onChange={e=>setItems(items.map((v,n)=>n===i?{...v,amount:e.target.value}:v))}/></label></div>{items.length>1&&<button type="button" className="lform-repeat-remove" onClick={()=>setItems(items.filter((_,n)=>n!==i))}>Remove line {i+1}</button>}</div>)}
   {items.length<12&&<button type="button" className="lform-add" onClick={()=>setItems([...items,{label:'',amount:''}])}>Add price line</button>}
   <strong>Offer: {formatOfferAmount(total,pricing)}</strong>{pricing==='hourly'&&<p className="muted">{HOURLY_OFFER_GUIDANCE}</p>}
-  {providerMaterials&&<label className="lform-field">Materials pricing<select name="materials" value={materials} onChange={e=>setMaterials(e.target.value)}>{OFFER_MATERIALS_OPTIONS.map(m=><option value={m.id} key={m.id}>{m.label}</option>)}</select></label>}
-  <label className="lform-field">Message (optional)<textarea name="message" maxLength={5000} rows={4} value={message} onChange={e=>setMessage(e.target.value)} placeholder="Explain how you can help and what your price includes."/></label>
+  </>}
+  {providerMaterials&&!separate&&<label className="lform-field">Materials pricing<select name="materials" value={materials} onChange={e=>setMaterials(e.target.value)}>{OFFER_MATERIALS_OPTIONS.map(m=><option value={m.id} key={m.id}>{m.label}</option>)}</select></label>}
+  <label className="lform-field">Message (optional)<textarea name="message" maxLength={5000} rows={4} value={message} onChange={e=>setMessage(e.target.value)} placeholder={separate?SEPARATE_QUOTE_MESSAGE_PLACEHOLDER:"Explain how you can help and what your price includes."}/></label>
   <p className="muted requested-date">Requested: <strong>{requestedLabel(schedule,today)}</strong></p>
   <div className="lform-repeat-grid"><label className="lform-field">Available from (optional)<DateInput name="available_from" min={today} value={available} onChange={e=>setAvailable(e.target.value)}/>{pastDate&&<span className="form-error" role="alert">Available from can&apos;t be in the past. Choose today or later.</span>}</label><label className="lform-field">Start time (optional)<input name="available_time" type="time" step={900} value={availableTime} disabled={!available} onChange={e=>setAvailableTime(e.target.value)}/><small className="muted">{available?'You’ll confirm the exact arrival after acceptance.':'Choose an Available from date first.'}</small></label></div><label className="lform-field">Estimated duration (optional)<input name="estimated_duration" maxLength={150} value={duration} onChange={e=>setDuration(e.target.value)} placeholder="e.g. Half a day"/></label>
   <p className="muted">The requester will review your offer. Work is agreed when they accept.</p>

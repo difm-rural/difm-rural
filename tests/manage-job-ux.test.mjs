@@ -3,6 +3,7 @@ import assert from 'node:assert/strict'
 import {readFileSync} from 'node:fs'
 import {createRequire} from 'node:module'
 import {jobNextMove} from '../shared/nextMove.ts'
+import * as offers from '../shared/offers.ts'
 const require=createRequire(import.meta.url)
 const source=readFileSync(new URL('../src/screens/ManageTaskScreen.js',import.meta.url),'utf8')
 const code=require('@babel/core').transformSync(source,{configFile:false,babelrc:false,plugins:['@babel/plugin-transform-react-jsx','@babel/plugin-transform-modules-commonjs']}).code
@@ -15,7 +16,7 @@ function screen(overrides={}) {
  const log={navigate:[],alerts:[],share:[],updates:[],reads:[],badge:0,scroll:[]}
  const supabase={from(table){const q=new Proxy({},{get:(_,key)=>key==='then'?(resolve)=>resolve({data:[{id:'q1'}],error:null}):(...args)=>{if(key==='update')log.updates.push({table,write:args[0]});return q}});return q}}
  const react={createElement:(type,props,...children)=>{if(type==='ScrollView'&&props?.ref)props.ref.current={scrollTo:v=>log.scroll.push(v)};return typeof type==='function'?type({...props,children}):({type,props:{...props,children}})},useState:init=>{const name=stateNames[at++];return [name in values?values[name]:init,next=>values[name]=typeof next==='function'?next(values[name]):next]},useRef:init=>({current:init}),useEffect(){},useCallback:fn=>fn}
- const mocks={react,'react-native':{StyleSheet:{create:v=>v},Alert:{alert:(...v)=>log.alerts.push(v)},Share:{share:v=>log.share.push(v)},Platform:{OS:'android'},...Object.fromEntries(['Text','View','ScrollView','Image','TouchableOpacity','TextInput','KeyboardAvoidingView'].map(v=>[v,v]))},'../lib/supabase':{supabase},'../lib/notifications':{markNotificationsReadFor:(...v)=>log.reads.push(v)},'../lib/badgeEvents':{requestBadgeRefresh:()=>log.badge++},'@react-navigation/native':{useIsFocused:()=>true,useFocusEffect(){}},'react-native-safe-area-context':{useSafeAreaInsets:()=>({top:0,bottom:0})},'../lib/lifecycle':{isJobAwarded:status=>['accepted','in_progress','awaiting_completion'].includes(status),isJobActive:status=>['open','accepted','in_progress'].includes(status),jobStatusLabel:status=>status},'../lib/nextMove':{jobNextMove},'../theme/tokens':{colors:{}},'../../shared/formatting.js':{formatMoney:v=>`$${v}`,formatDate:v=>v},'../lib/offers':{formatOfferAmount:v=>`$${v}`},'../../shared/jobReviewStatus':{jobReviewStatus:()=>[]},'../../shared/paymentAcknowledgement':{paymentAcknowledgementAvailable:()=>true}}
+ const mocks={react,'react-native':{StyleSheet:{create:v=>v},Alert:{alert:(...v)=>log.alerts.push(v)},Share:{share:v=>log.share.push(v)},Platform:{OS:'android'},...Object.fromEntries(['Text','View','ScrollView','Image','TouchableOpacity','TextInput','KeyboardAvoidingView'].map(v=>[v,v]))},'../lib/supabase':{supabase},'../lib/notifications':{markNotificationsReadFor:(...v)=>log.reads.push(v)},'../lib/badgeEvents':{requestBadgeRefresh:()=>log.badge++},'@react-navigation/native':{useIsFocused:()=>true,useFocusEffect(){}},'react-native-safe-area-context':{useSafeAreaInsets:()=>({top:0,bottom:0})},'../lib/lifecycle':{isJobAwarded:status=>['accepted','in_progress','awaiting_completion'].includes(status),isJobActive:status=>['open','accepted','in_progress'].includes(status),jobStatusLabel:status=>status},'../lib/nextMove':{jobNextMove},'../theme/tokens':{colors:{}},'../../shared/formatting.js':{formatMoney:v=>`$${v}`,formatDate:v=>v},'../lib/offers':{formatOfferAmount:(v,t)=>offers.isSeparateQuote(t)?offers.formatOfferAmount(v,t):`$${v}`,isSeparateQuote:offers.isSeparateQuote,offerQuoteLine:offers.offerQuoteLine},'../../shared/jobReviewStatus':{jobReviewStatus:()=>[]},'../../shared/paymentAcknowledgement':{paymentAcknowledgementAvailable:()=>true}}
  const module={exports:{}}
  new Function('require','module','exports',code)(name=>mocks[name]??(name.includes('components/')?{__esModule:true,default:name.split('/').at(-1),JobArrangementSummary:'JobArrangementSummary',JobStatusNotice:'JobStatusNotice'}:{}),module,module.exports)
  const render=()=>{at=0;tree=module.exports.default({route:{params:{job:values.job,bidCount:values.bids.length,...overrides.params}},navigation:{navigate:(...v)=>log.navigate.push(v),goBack(){}}});return nodes(tree)}
@@ -163,4 +164,20 @@ test('Review offers opens Manage job at the offers (focus=offers scrolls there, 
  // The live "Review offers" entries (Home Needs attention, new-offer notices) say focus: 'offers' too.
  assert.match(readFileSync(new URL('../src/screens/tabs/HomeTabScreen.js',import.meta.url),'utf8'),/item\.item\.bidCount > 0 \? \{ focus: 'offers' \}/)
  assert.match(readFileSync(new URL('../src/lib/notifications.js',import.meta.url),'utf8'),/\['new_bid', 'bid_updated'\]\.includes\(notification\.type\) \? \{ focus: 'offers' \}/)
+})
+
+// "Quote provided separately" offers: amount or "See quote", plus how it was sent.
+test('offer card shows a separate quote as "See quote" (no total) or its total, plus the quote line',()=>{
+ const s=screen({bids:[{...bid('a'),amount:null,pricing_type:'separate_quote',quote_sent_via:'email'},{...bid('b'),amount:1200,pricing_type:'separate_quote',quote_sent_via:'in_person'}]})
+ const t=s.text()
+ assert.match(t,/See quote/);assert.match(t,/\$1,200/)
+ assert.match(t,/Quote provided separately · Email/);assert.match(t,/Quote provided separately · In person/)
+ s.press(s.render().find(v=>v.props?.accessibilityLabel?.startsWith('Accept offer from')).props.accessibilityLabel)
+ assert.match(s.log.alerts.at(-1)[1],/See quote/,'accept confirmation names the price')
+})
+test('Agreed line for an accepted separate quote, with and without a total',()=>{
+ for(const [amount,price] of [[null,'See quote'],[950,'$950']]){
+  const s=screen({job:{status:'accepted'},detailsExpanded:true,acceptedBid:{providerId:'a',providerName:'Sam',bidAmount:amount,pricingType:'separate_quote',quoteSentVia:'message'}})
+  assert.ok(s.text().includes(`${price} · Quote provided separately · Message`),s.text())
+ }
 })

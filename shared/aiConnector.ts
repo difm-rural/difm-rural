@@ -134,6 +134,22 @@ function firstName(name: unknown): string | null {
   return value ? value.split(/\s+/)[0] : null
 }
 
+// "Quote provided separately" offers (bids.pricing_type 'separate_quote'):
+// the total is optional, so say "See quote" and how the quote was sent.
+// (Same wording as shared/offers.ts offerQuoteLine; not imported here so the
+// edge function's Deno build keeps to explicit .ts imports.)
+const QUOTE_SENT_VIA: Record<string, string> = { email: 'Email', in_person: 'In person', message: 'Message' }
+function offerPrice(b: { amount: unknown; pricing_type?: string | null; quote_sent_via?: string | null }) {
+  if (b.pricing_type !== 'separate_quote') return { amount_nzd: money(b.amount), price_basis: b.pricing_type ?? null }
+  const via = QUOTE_SENT_VIA[String(b.quote_sent_via)]
+  return {
+    amount_nzd: money(b.amount),
+    price_basis: 'separate_quote',
+    ...(money(b.amount) === null ? { price: 'See quote' } : {}),
+    quote: via ? `Quote provided separately · ${via}` : 'Quote provided separately',
+  }
+}
+
 function money(value: unknown): number | null {
   const n = Number(value)
   return value === null || value === undefined || value === '' || !Number.isFinite(n) ? null : n
@@ -473,10 +489,10 @@ export async function getJob(client: SupabaseLike, userId: string, args: { job_i
   if (!job) return { found: false as const, job_id: id }
   const isOwner = job.requester_id === userId
   const [myBids, names] = await Promise.all([
-    client.from('bids').select('id,status,amount,created_at').eq('job_id', id).eq('provider_id', userId).limit(5),
+    client.from('bids').select('id,status,amount,pricing_type,quote_sent_via,created_at').eq('job_id', id).eq('provider_id', userId).limit(5),
     publicNames(client, [job.requester_id]),
   ])
-  const mine = (check<{ status: string; amount: unknown; created_at: string }[]>(myBids) || [])
+  const mine = (check<{ status: string; amount: unknown; pricing_type?: string | null; quote_sent_via?: string | null; created_at: string }[]>(myBids) || [])
   let offerCount: number | null = null
   if (isOwner) {
     const offers = check<{ id: string }[]>(await client.from('bids').select('id').eq('job_id', id).eq('status', 'pending').limit(200)) || []
@@ -494,7 +510,7 @@ export async function getJob(client: SupabaseLike, userId: string, args: { job_i
       description: clip(job.description, 2000),
       requester: isOwner ? 'you' : firstName(names.get(String(job.requester_id))),
       your_role: role,
-      your_offers: mine.map(b => ({ status: b.status, amount_nzd: money(b.amount), offered_at: b.created_at })),
+      your_offers: mine.map(b => ({ status: b.status, ...offerPrice(b), offered_at: b.created_at })),
       pending_offer_count: offerCount,
       next_move: next ? moveSummary(next) : null,
     },
