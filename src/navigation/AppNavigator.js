@@ -41,6 +41,7 @@ import PostJobStep5Review   from '../screens/postjob/PostJobStep5Review'
 import JobPostedScreen      from '../screens/postjob/JobPostedScreen'
 import { PostJobProvider }  from '../context/PostJobContext'
 import { useUser }          from '../context/UserContext'
+import { useModeTheme }     from '../theme/modeTheme'
 
 // ─── Shared screens pushed within tab stacks ──────────────────────────────────
 import ManageTaskScreen     from '../screens/ManageTaskScreen'
@@ -257,14 +258,15 @@ const TAB_ICONS = {
   Activity: ['list-outline', 'list'],
 }
 
-function TabIcon({ name, active, avatarUrl }) {
-  const c = active ? colors.primary : colors.textMuted
+function TabIcon({ name, active, avatarUrl, theme }) {
+  // Active Home/Activity/Account icon and the avatar ring follow the mode (useModeTheme).
+  const c = active ? theme.primary : colors.textMuted
   if (name === 'Account') {
     if (avatarUrl) {
       return (
         <View style={[
           tabStyles.avatarThumb,
-          active ? tabStyles.avatarThumbActive : tabStyles.avatarThumbInactive,
+          active ? [tabStyles.avatarThumbActive, { borderColor: theme.primary }] : tabStyles.avatarThumbInactive,
         ]}>
           <Image source={{ uri: avatarUrl }} style={tabStyles.avatarThumbImg} />
         </View>
@@ -284,6 +286,7 @@ function TabIcon({ name, active, avatarUrl }) {
 function CustomTabBar({ state, navigation, activityBadge, jobsBadge, servicesBadge, clearJobsBadge, clearServicesBadge }) {
   const insets = useSafeAreaInsets()
   const { avatarUrl } = useUser()
+  const theme = useModeTheme()
 
   // Hide tab bar on pushed detail/workflow screens, keep it on tab roots and
   // job management. getFocusedRouteNameFromRoute reliably reports the focused
@@ -319,10 +322,10 @@ function CustomTabBar({ state, navigation, activityBadge, jobsBadge, servicesBad
             accessibilityLabel={tab.label}
             accessibilityState={{ selected: isFocused }}>
             <View style={tabStyles.iconWrap}>
-              <TabIcon name={tab.name} active={isFocused} avatarUrl={tab.name === 'Account' ? avatarUrl : null} />
+              <TabIcon name={tab.name} active={isFocused} theme={theme} avatarUrl={tab.name === 'Account' ? avatarUrl : null} />
               {badge > 0 && <View style={tabStyles.badge} />}
             </View>
-            <Text style={[tabStyles.label, isFocused && tabStyles.labelActive]}>
+            <Text style={[tabStyles.label, isFocused && [tabStyles.labelActive, { color: theme.primary }]]}>
               {tab.label}
             </Text>
           </TouchableOpacity>
@@ -358,7 +361,7 @@ const tabStyles = StyleSheet.create({
     borderColor: '#ffffff',
   },
   label:       { fontSize: 11, color: '#999999', fontWeight: '500' },
-  labelActive: { color: colors.primary, fontWeight: '700' },
+  labelActive: { fontWeight: '700' },   // colour: mode primary, inline
 
   avatarThumb: {
     width: 26,
@@ -366,7 +369,7 @@ const tabStyles = StyleSheet.create({
     borderRadius: 13,
     overflow: 'hidden',
   },
-  avatarThumbActive:   { borderWidth: 2,   borderColor: colors.primary },
+  avatarThumbActive:   { borderWidth: 2 },   // colour: mode primary, inline
   avatarThumbInactive: { borderWidth: 1.5, borderColor: '#ccc' },
   avatarThumbImg: { width: 26, height: 26 },
 })

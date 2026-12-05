@@ -19,6 +19,7 @@ import { useFocusEffect, useScrollToTop } from '@react-navigation/native'
 import { useSafeAreaInsets } from 'react-native-safe-area-context'
 import { supabase } from '../../lib/supabase'
 import { colors } from '../../theme/tokens'
+import { useModeTheme } from '../../theme/modeTheme'
 import { useUser } from '../../context/UserContext'
 import { canProvide } from '../../lib/roles'
 import { fetchActiveNextMoves, jobNextMove } from '../../lib/nextMove'
@@ -95,6 +96,8 @@ function OptionPill({ label, icon, options, value, onChange }) {
 
 export default function JobsTabScreen({ navigation }) {
   const insets = useSafeAreaInsets()
+  // Root background follows the Home mode (MODE layer); nothing else here does.
+  const modePage = { backgroundColor: useModeTheme().page }
   const { profile } = useUser()
   const isRequester = true
   const isProvider  = canProvide(profile)
@@ -340,7 +343,7 @@ export default function JobsTabScreen({ navigation }) {
   // on each render or the keyboard closes after every letter.
   const listHeader = (
     <View>
-      <View style={[styles.header, { paddingTop: 0 }]}>
+      <View style={[styles.header, modePage, { paddingTop: 0 }]}>
         <Text style={styles.headerTitle} accessibilityRole="header">Jobs</Text>
         <Text style={styles.headerSub}>The community job board</Text>
         <View style={styles.searchWrap}>
@@ -511,9 +514,9 @@ export default function JobsTabScreen({ navigation }) {
 
   if (loading) {
     return (
-      <View style={styles.screen}>
+      <View style={[styles.screen, modePage]}>
         <SideHeader kind="job" label="JOBS · WANTED" topInset={insets.top} />
-        <View style={[styles.header, { paddingTop: 0 }]}>
+        <View style={[styles.header, modePage, { paddingTop: 0 }]}>
           <Text style={styles.headerTitle} accessibilityRole="header">Jobs</Text>
         </View>
         <View style={{ padding: 16 }}>
@@ -524,7 +527,7 @@ export default function JobsTabScreen({ navigation }) {
   }
 
   return (
-    <View style={styles.screen}>
+    <View style={[styles.screen, modePage]}>
       <Modal visible={saveOpen} transparent animationType="slide" onRequestClose={() => setSaveOpen(false)}>
         <View style={styles.saveBackdrop}>
           <View style={[styles.saveSheet, { paddingBottom: Math.max(insets.bottom, 18) }]}>
@@ -666,7 +669,11 @@ const styles = StyleSheet.create({
   railSection: { marginTop: 14 },
   goHeader:    { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', paddingHorizontal: 16, marginBottom: 8 },
   goSeeAll:    { fontSize: 13, fontWeight: '600', color: colors.primary },
-  goList:      { marginHorizontal: 16, gap: 12 },
+  goList:      { marginHorizontal: 16, gap: 12 },
+
+
+
+
 
   railTitle: {
     fontSize: 16,

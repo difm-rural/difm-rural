@@ -1,6 +1,6 @@
 export const HOME_MODES = [
- {id:'property',label:'My Property',heading:'What needs doing?'},
- {id:'work',label:'My Work',heading:'What can you offer?'},
+ {id:'property',label:'My Property',heading:'What needs doing?',eyebrow:'YOUR PROPERTY · GETTING HELP'},
+ {id:'work',label:'My Work',heading:'What can you offer?',eyebrow:'YOUR BUSINESS · OFFERING HELP'},
 ] as const
 
 export type HomeMode = typeof HOME_MODES[number]['id']

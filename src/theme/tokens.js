@@ -56,6 +56,44 @@ export const colors = {
   listingIconOnDark: '#8db8f0',
 }
 
+// ─── Mode colours ─────────────────────────────────────────────────────────
+// The app has two colour layers:
+//  • MODE layer (the app frame): follows the Home mode, My Property or My
+//    Work, so members always know which one they're in. Read it with
+//    useModeTheme() (src/theme/modeTheme.js). Used for: Home's page, mode
+//    toggle, primary/secondary actions and its NavRow cards; the bottom tab
+//    bar's active icon/label and avatar ring; the tab screens' page colour.
+//  • TYPE layer (unchanged, `colors.job*` / `colors.listing*` above): jobs
+//    (wanted, amber) and listings (offered, blue) keep their colours on every
+//    screen, whatever the mode. Brand green (`colors.primary`) stays on
+//    buttons and controls outside Home.
+// Roles: dark = deepest shade, primary = filled buttons/active states,
+// tint = light card fill, tintBorder = card border, ink = text/icons on tint,
+// page = screen background.
+//
+// Change mode colours here only. onPrimary = text/icon colour on primary (use
+// dark text for light colours like yellow). Keep every text pair ≥4.5:1.
+export const MODE_THEMES = {
+  property: {
+    dark:       '#1E4E33',
+    primary:    '#2E6B47',
+    onPrimary:  '#FFFFFF',
+    tint:       '#E8F2EA',
+    tintBorder: '#CDE2D3',
+    ink:        '#173D28',
+    page:       '#F7FAF7',
+  },
+  work: {
+    dark:       '#432454',
+    primary:    '#6B3A87',
+    onPrimary:  '#FFFFFF',
+    tint:       '#F2EBF6',
+    tintBorder: '#DCCBE6',
+    ink:        '#3F1F52',
+    page:       '#FBF8FC',
+  },
+}
+
 export const spacing = {
   xs:   4,
   sm:   8,

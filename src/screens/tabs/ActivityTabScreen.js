@@ -24,6 +24,7 @@ import {
   cancelBookingByRequester as apiCancelBookingByRequester,
 } from '../../lib/bookingActions'
 import { colors } from '../../theme/tokens'
+import { useModeTheme } from '../../theme/modeTheme'
 import Icon from '../../components/Icon'
 import JobServiceCard, { CARD_WIDTH } from '../../components/JobServiceCard'
 import ReviewModal from '../../components/ReviewModal'
@@ -177,6 +178,8 @@ function BookingWorkCard({
 
 export default function ActivityTabScreen({ navigation,route }) {
   const insets = useSafeAreaInsets()
+  // Root background follows the Home mode (MODE layer); nothing else here does.
+  const modePage = { backgroundColor: useModeTheme().page }
   const [profile, setProfile] = useState(null)
   const [unreadCount, setUnreadCount] = useState(0)
 
@@ -595,8 +598,8 @@ export default function ActivityTabScreen({ navigation,route }) {
 
   if (loading) {
     return (
-      <View style={styles.screen}>
-        <View style={[styles.header, { paddingTop: insets.top + 18 }]}>
+      <View style={[styles.screen, modePage]}>
+        <View style={[styles.header, modePage, { paddingTop: insets.top + 18 }]}>
           <Text style={styles.brandLabel}>RURAL CONNECTIONS</Text>
           <Text style={styles.headerTitle}>Activity</Text>
         </View>
@@ -606,8 +609,8 @@ export default function ActivityTabScreen({ navigation,route }) {
   }
 
   return (
-    <View style={styles.screen}>
-      <View style={[styles.header, { paddingTop: insets.top + 18 }]}>
+    <View style={[styles.screen, modePage]}>
+      <View style={[styles.header, modePage, { paddingTop: insets.top + 18 }]}>
         <View style={styles.headerRow}>
           <View style={{ flex: 1 }}>
             <Text style={styles.brandLabel}>RURAL CONNECTIONS</Text>

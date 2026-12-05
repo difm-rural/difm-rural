@@ -24,6 +24,8 @@ function native(file,{viewer=true,rows=[]}={}){
   if(name.endsWith('/nearbyBrowsing'))return {filterNearby:()=>({items:[],missingLocationCount:0})}
   if(name.includes('/components/'))return {__esModule:true,default:name.split('/').at(-1)}
   if(name.includes('/lib/')||name.startsWith('../../shared/')||name.startsWith('../../../shared/'))return {}
+  if(name.endsWith('/theme/modeTheme'))return {modeTheme:()=>({}),useModeTheme:()=>({})}
+  if(name.endsWith('/context/ModeContext'))return {useMode:()=>({mode:'work',setMode(){}})}
   throw Error('Missing '+name)
  })
  const nav={navigate:(...args)=>calls.push(args),getParent:()=>({navigate:(...args)=>calls.push(args)})}

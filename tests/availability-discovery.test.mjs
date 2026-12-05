@@ -60,6 +60,8 @@ function mobile({services=fixture(),kind='',search='',availability='',sort='defa
   if(name.includes('/components/'))return {__esModule:true,default:name.split('/').at(-1)}
   if(name.endsWith('/providerAvailability'))return {availabilityDisplay:()=>({})}
   if(name.includes('/lib/'))return {}
+  if(name.endsWith('/theme/modeTheme'))return {modeTheme:()=>({}),useModeTheme:()=>({})}
+  if(name.endsWith('/context/ModeContext'))return {useMode:()=>({mode:'property',setMode(){}})}
   throw Error('Missing '+name)
  })
  const nodes=n=>!n||typeof n!=='object'?[]:Array.isArray(n)?n.flatMap(nodes):[n,...nodes(n.props?.children)]

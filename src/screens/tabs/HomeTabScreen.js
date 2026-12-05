@@ -16,8 +16,10 @@ import { colors, spacing } from '../../theme/tokens'
 import NavRow from '../../components/NavRow'
 import {fetchNotificationInbox} from '../../lib/notifications'
 import Loading from '../../components/Loading'
-import AsyncStorage from '@react-native-async-storage/async-storage'
-import {HOME_MODES,homeMode,homeModeKey,homeRole} from '../../../shared/homeMode'
+import Icon from '../../components/Icon'
+import {HOME_MODES,homeRole} from '../../../shared/homeMode'
+import {useMode} from '../../context/ModeContext'
+import {modeTheme,useModeTheme} from '../../theme/modeTheme'
 import {homeCustomerCount,homeAttentionSummary} from '../../../shared/homeSummary'
 import {loadPropertyNetwork,propertyNetworkPeopleCount} from '../../../shared/propertyNetwork'
 import {loadPropertyJobs} from '../../../shared/propertyNetworkJobs'
@@ -31,19 +33,23 @@ import useNearbyBrowsing from '../../hooks/useNearbyBrowsing'
 import { fetchActiveNextMoves } from '../../lib/nextMove'
 import { takeRestartingFlag } from '../../lib/restartFlag'
 
+// House = My Property (getting help), wrench = My Work (offering help).
+const MODE_ICONS={property:'home',work:'build'}
+
 function PrimaryAction({ title, subtitle, onPress, variant = 'primary' }) {
   const isPrimary = variant === 'primary'
+  const theme = useModeTheme()
   return (
     <TouchableOpacity
-      style={[styles.actionCard, !subtitle && styles.actionCardCompact, isPrimary ? styles.primaryAction : styles.secondaryAction]}
+      style={[styles.actionCard, !subtitle && styles.actionCardCompact, isPrimary ? { backgroundColor: theme.primary } : [styles.secondaryAction, { borderColor: theme.tintBorder }]]}
       onPress={onPress}
       activeOpacity={0.85}
       accessibilityRole="button"
       accessibilityLabel={title}>
-      <Text style={[styles.actionTitle, isPrimary ? styles.primaryActionText : styles.secondaryActionText]}>
+      <Text style={[styles.actionTitle, isPrimary ? { color: theme.onPrimary } : styles.secondaryActionText]}>
         {title}
       </Text>
-      {!!subtitle && <Text style={[styles.actionSubtitle, isPrimary ? styles.primaryActionSub : styles.secondaryActionSub]}>
+      {!!subtitle && <Text style={[styles.actionSubtitle, isPrimary ? [styles.primaryActionSub, { color: theme.onPrimary }] : styles.secondaryActionSub]}>
         {subtitle}
       </Text>}
     </TouchableOpacity>
@@ -53,20 +59,13 @@ function PrimaryAction({ title, subtitle, onPress, variant = 'primary' }) {
 export default function HomeTabScreen({ navigation }) {
   const insets = useSafeAreaInsets()
   const nearby = useNearbyBrowsing()
-  const [userId, setUserId]             = useState(null)
-  const [mode,setMode]=useState('property')
+  const {mode,setMode}=useMode()
+  const theme=useModeTheme()
   const [network,setNetwork]=useState(null)
   const [propertyJobs,setPropertyJobs]=useState(null)
   const [restarting,setRestarting]=useState(false)
   useEffect(()=>{takeRestartingFlag().then(setRestarting)},[])
-  const preferenceOwner=useRef(null)
-  const preferenceRevision=useRef(0)
   const loadRevision=useRef(0)
-  function chooseMode(value){
-    preferenceRevision.current++
-    setMode(value)
-    if(userId)void AsyncStorage.setItem(homeModeKey(userId),value).catch(()=>{})
-  }
   const [unreadCount, setUnreadCount] = useState(null)
   const [invitedJobs, setInvitedJobs]   = useState(null)
   const [customerCount,setCustomerCount]=useState(null)
@@ -96,15 +95,6 @@ export default function HomeTabScreen({ navigation }) {
     const { data: { user } } = await supabase.auth.getUser()
     if (revision!==loadRevision.current)return
     if (!user){setActiveMoves(null);setUnreadCount(null);return}
-    setUserId(user.id)
-    if(preferenceOwner.current!==user.id){
-      preferenceOwner.current=user.id
-      const revision=++preferenceRevision.current
-      setMode('property')
-      void AsyncStorage.getItem(homeModeKey(user.id)).then(value=>{
-        if(preferenceRevision.current===revision)setMode(homeMode(value))
-      }).catch(()=>{})
-    }
 
     const [notifs, invited, reminders, active, propertyNetwork, customers, ownJobs] = await Promise.all([
       fetchNotificationInbox({limit:0,countMessages:true}).catch(()=>null),
@@ -202,9 +192,9 @@ export default function HomeTabScreen({ navigation }) {
 
   if (loading) {
     return (
-      <View style={styles.screen}>
+      <View style={[styles.screen,{backgroundColor:theme.page}]}>
         {/* One centred block: "Restarting…" right after an update restart, else "Loading…". */}
-        <View style={[styles.startup, { paddingTop: insets.top }]}>
+        <View style={[styles.startup, { paddingTop: insets.top, backgroundColor: theme.page }]}>
           <Text style={styles.kicker}>Rural Connections</Text>
           <Loading label={restarting ? 'Restarting…' : 'Loading…'} style={{ flex: 0, paddingTop: 12 }} />
         </View>
@@ -213,16 +203,21 @@ export default function HomeTabScreen({ navigation }) {
   }
 
   return (
-    <View style={styles.screen}>
+    <View style={[styles.screen,{backgroundColor:theme.page}]}>
       {/* Fixed header — stays put while content scrolls (matches the other tabs) */}
-      <View style={[styles.header, { paddingTop: insets.top + 18 }]}>
+      <View style={[styles.header, { paddingTop: insets.top + 18, backgroundColor: theme.page }]}>
         <View style={{ flex: 1 }}>
           <Text style={styles.kicker}>Rural Connections <DevelopmentBadge/></Text>
           <View style={styles.modeSwitch} accessibilityRole="radiogroup" accessibilityLabel="Home mode">
-            {HOME_MODES.map(item=><TouchableOpacity key={item.id} style={[styles.modeButton,mode===item.id&&styles.modeSelected]}
-              accessibilityRole="radio" accessibilityState={{checked:mode===item.id}} onPress={()=>chooseMode(item.id)}>
-              <Text style={[styles.modeLabel,mode===item.id&&styles.modeLabelSelected]}>{item.label}{modeAttention[item.id]>0?` (${modeAttention[item.id]})`:''}</Text>
-            </TouchableOpacity>)}
+            {/* Each tab always wears its own mode's colours: solid when active, tint when not. */}
+            {HOME_MODES.map(item=>{
+              const own=modeTheme(item.id),active=mode===item.id,ink=active?own.onPrimary:own.ink
+              return <TouchableOpacity key={item.id} style={[styles.modeButton,{backgroundColor:active?own.primary:own.tint,borderColor:active?own.primary:own.tintBorder}]}
+                accessibilityRole="radio" accessibilityState={{checked:active}} onPress={()=>setMode(item.id)}>
+                <Icon name={MODE_ICONS[item.id]} size={18} color={ink}/>
+                <Text style={[styles.modeLabel,{color:ink}]}>{item.label}{modeAttention[item.id]>0?` (${modeAttention[item.id]})`:''}</Text>
+              </TouchableOpacity>
+            })}
           </View>
         </View>
       </View>
@@ -230,9 +225,10 @@ export default function HomeTabScreen({ navigation }) {
       <ScrollView
         style={{ flex: 1 }}
         contentContainerStyle={{ paddingHorizontal: 20, paddingTop: 4, paddingBottom: insets.bottom + 88 }}
-        refreshControl={<RefreshControl refreshing={refreshing} onRefresh={onRefresh} tintColor={colors.primary} />}
+        refreshControl={<RefreshControl refreshing={refreshing} onRefresh={onRefresh} tintColor={theme.primary} colors={[theme.primary]} />}
         showsVerticalScrollIndicator={false}>
 
+        <Text style={[styles.eyebrow,{color:theme.primary}]}>{HOME_MODES.find(item=>item.id===mode).eyebrow}</Text>
         <Text style={[styles.title, styles.homeHeading]} accessibilityRole="header">{HOME_MODES.find(item=>item.id===mode).heading}</Text>
         {(loadError||!activeMoves)&&<Text style={styles.subtitle} accessibilityRole="alert">Some activity could not be loaded. Pull down to try again.</Text>}
         {propertyMode ? <>
@@ -266,7 +262,7 @@ export default function HomeTabScreen({ navigation }) {
                 <Text style={styles.sectionLink}>See all</Text></TouchableOpacity>}
             </View>
             <View style={styles.seasonalList}>
-              {propertyAttention.shown.map(item=><NavRow key={item.kind==='need'?item.key:item.id} icon={item.row.icon}
+              {propertyAttention.shown.map(item=><NavRow theme={theme} key={item.kind==='need'?item.key:item.id} icon={item.row.icon}
                 title={item.title} subtitle={item.row.subtitle} accessibilityLabel={item.line}
                 onPress={()=>item.kind==='need'?navigation.navigate('PropertyNetwork',{area:item.area.id}):openAttentionItem(item)}/>)}
             </View>
@@ -279,7 +275,7 @@ export default function HomeTabScreen({ navigation }) {
                 <Text style={styles.sectionLink}>See all</Text></TouchableOpacity>}
             </View>
             <View style={styles.seasonalList}>
-              {propertyGo.shown.map(item=><NavRow key={item.id} icon={item.entityType==='booking'?'calendar-outline':'hammer-outline'}
+              {propertyGo.shown.map(item=><NavRow theme={theme} key={item.id} icon={item.entityType==='booking'?'calendar-outline':'hammer-outline'}
                 title={item.title} subtitle={item.status} accessibilityLabel={item.line} onPress={()=>openAttentionItem(item)}/>)}
             </View>
           </View>}
@@ -296,7 +292,7 @@ export default function HomeTabScreen({ navigation }) {
           <View style={styles.seasonalList}>
             {attention.map(item=>{
               const row=attentionRow(item.nextMove)
-              return <NavRow key={`${item.entityType}:${item.entityId}`} icon={row.icon} title={item.title} subtitle={row.subtitle}
+              return <NavRow theme={theme} key={`${item.entityType}:${item.entityId}`} icon={row.icon} title={item.title} subtitle={row.subtitle}
                 accessibilityLabel={`${item.title}. ${row.subtitle}`} onPress={()=>openAttentionItem(item)}/>
             })}
           </View>
@@ -310,19 +306,19 @@ export default function HomeTabScreen({ navigation }) {
               <Text style={styles.sectionLink}>See all</Text></TouchableOpacity>}
           </View>
           <View style={styles.seasonalList}>
-            {onTheGo.shown.map(item=><NavRow key={`${item.entityType}:${item.entityId}`} icon={item.row.icon} title={item.title} subtitle={item.row.subtitle}
+            {onTheGo.shown.map(item=><NavRow theme={theme} key={`${item.entityType}:${item.entityId}`} icon={item.row.icon} title={item.title} subtitle={item.row.subtitle}
               accessibilityLabel={`${item.title}. ${item.row.subtitle}`} onPress={()=>openAttentionItem(item)}/>)}
           </View>
         </View>}
 
         {/* My Work: customers, like the My Property Network row. */}
-        {!propertyMode && <NavRow style={styles.networkRow} icon="people-outline" title={customersRow(customerCount)}
+        {!propertyMode && <NavRow theme={theme} style={styles.networkRow} icon="people-outline" title={customersRow(customerCount)}
           onPress={()=>navigation.navigate('Connections',{side:'customers'})}/>}
 
         {propertyMode&&<>
           {/* Below the day-to-day work: My Property Network isn't the main v0.1 feature.
               Always shown on My Property, as Home's way into My Network (and My People). */}
-          <NavRow style={styles.networkRow} icon="people-outline" title={propertyNetworkRow(propertyNetworkPeopleCount(network))}
+          <NavRow theme={theme} style={styles.networkRow} icon="people-outline" title={propertyNetworkRow(propertyNetworkPeopleCount(network))}
             onPress={()=>navigation.navigate('PropertyNetwork')}/>
         </>}
 
@@ -367,7 +363,7 @@ const styles = StyleSheet.create({
   startup: { flex: 1, alignItems: 'center', justifyContent: 'center', backgroundColor: colors.background },
   // Room under the headline now that there is no subtitle (web has the same gap).
   // flexShrink 0: the heading must never give up height to content below it (Android clipped it).
-  homeHeading: { marginTop: spacing.sm, marginBottom: spacing.xl, flexShrink: 0 },
+  homeHeading: { marginTop: 4, marginBottom: spacing.xl, flexShrink: 0 },
   header: {
     flexDirection: 'row',
     alignItems: 'flex-start',
@@ -383,11 +379,11 @@ const styles = StyleSheet.create({
   actionCard:  { flex: 1, borderRadius: 12, padding: 16, minHeight: 84 },
   actionCardCompact: { minHeight: 56, paddingVertical: 14, justifyContent: 'center', alignItems: 'center' },
 
-  modeSwitch:{flexDirection:'row',backgroundColor:colors.primaryLight,padding:4,borderRadius:14,gap:4},
-  modeButton:{flex:1,minHeight:44,alignItems:'center',justifyContent:'center',borderRadius:10},
-  modeSelected:{backgroundColor:colors.primaryDark},
-  modeLabel:{color:colors.primaryDark,fontWeight:'700'},
-  modeLabelSelected:{color:colors.white},
+  // Toggle colours come from each mode's own palette (MODE_THEMES), inline.
+  modeSwitch:{flexDirection:'row',gap:8},
+  modeButton:{flex:1,minHeight:48,flexDirection:'row',gap:6,alignItems:'center',justifyContent:'center',borderRadius:10,borderWidth:1},
+  modeLabel:{fontWeight:'700'},
+  eyebrow:{fontSize:12,fontWeight:'700',letterSpacing:0.8,textTransform:'uppercase',marginTop:spacing.sm},
   networkRow:   { marginVertical: 12 },   // the row itself is NavRow
   goSection:    { marginBottom: 12 },
   networkPreview:{flexDirection:'row',alignItems:'center',gap:14,padding:14,backgroundColor:colors.primaryLight,borderRadius:16,marginVertical:12},
@@ -400,12 +396,11 @@ const styles = StyleSheet.create({
   workMetric:{width:'50%',padding:12,minHeight:55},
   metricNumber:{fontSize:19,fontWeight:'800',color:colors.primaryDark},
   metricLabel:{fontSize:13,color:colors.textPrimary},
-  primaryAction:   { backgroundColor: colors.primary },
-  secondaryAction: { backgroundColor: colors.white },
+  // Mode colours (bg, border, text) are applied inline from useModeTheme().
+  secondaryAction: { backgroundColor: colors.white, borderWidth: 1.5 },
   actionTitle:    { fontSize: 17, fontWeight: '700', marginBottom: 4 },
   actionSubtitle: { fontSize: 12, lineHeight: 17 },
-  primaryActionText:   { color: colors.white },
-  primaryActionSub:    { color: 'rgba(255,255,255,0.85)' },
+  primaryActionSub:    { opacity: 0.85 },
   secondaryActionText: { color: colors.textPrimary },
   secondaryActionSub:  { color: colors.textSecondary },
 

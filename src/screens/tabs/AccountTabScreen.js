@@ -31,6 +31,7 @@ import { supabase } from '../../lib/supabase'
 import { showConnectedAssistants } from '../../../shared/connectedAssistants'
 import { localityFromAddress } from '../../../shared/locality'
 import { colors } from '../../theme/tokens'
+import { useModeTheme } from '../../theme/modeTheme'
 import Icon from '../../components/Icon'
 import Loading from '../../components/Loading'
 import Button from '../../components/Button'
@@ -140,6 +141,8 @@ function SettingSwitchRow({ icon, label, sub, value, onChange, last }) {
 
 export default function AccountTabScreen({ navigation, route }) {
   const insets = useSafeAreaInsets()
+  // Root background follows the Home mode (MODE layer); nothing else here does.
+  const modePage = { backgroundColor: useModeTheme().page }
   const { refreshProfile } = useUser()
 
   const [section, setSection]               = useState('hub')
@@ -646,8 +649,8 @@ export default function AccountTabScreen({ navigation, route }) {
 
   if (loading) {
     return (
-      <View style={styles.screen}>
-        <View style={[styles.header, { paddingTop: insets.top + 12 }]}>
+      <View style={[styles.screen, modePage]}>
+        <View style={[styles.header, modePage, { paddingTop: insets.top + 12 }]}>
           <Text style={styles.brandLabel}>Rural Connections</Text>
           <Text style={styles.headerLabel} accessibilityRole="header">Account</Text>
         </View>
@@ -1232,9 +1235,9 @@ export default function AccountTabScreen({ navigation, route }) {
   )
 
   return (
-    <View style={styles.screen}>
+    <View style={[styles.screen, modePage]}>
       {/* ── Fixed header ────────────────────────────────────────────────────── */}
-      <View style={[styles.header, { paddingTop: insets.top + 12 }]}>
+      <View style={[styles.header, modePage, { paddingTop: insets.top + 12 }]}>
         {/* The hub is the tab's root: no Back there, only in its sections. */}
         {section === 'hub' ? (
           <Text style={styles.brandLabel}>Rural Connections</Text>

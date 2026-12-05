@@ -15,6 +15,7 @@ import { useFocusEffect, useScrollToTop } from '@react-navigation/native'
 import { useSafeAreaInsets } from 'react-native-safe-area-context'
 import { supabase } from '../../lib/supabase'
 import { colors } from '../../theme/tokens'
+import { useModeTheme } from '../../theme/modeTheme'
 import Icon from '../../components/Icon'
 import ServiceListCard from '../../components/ServiceListCard'
 import EmptyState from '../../components/EmptyState'
@@ -59,6 +60,8 @@ export default function BrowseTabScreen({ navigation, route }) {
     setSignIn({ title: 'Sign in to post a job', message: 'Create a free account or sign in. Nothing is posted until you review and send it.', save: () => saveGuestIntent(AsyncStorage, 'post-job') })
   }
   const insets = useSafeAreaInsets()
+  // Root background follows the Home mode (MODE layer); nothing else here does.
+  const modePage = { backgroundColor: useModeTheme().page }
   const [currentUserId, setCurrentUserId] = useState(null)
   const [services,    setServices]    = useState([])
   const nearby = useNearbyBrowsing()
@@ -176,7 +179,7 @@ export default function BrowseTabScreen({ navigation, route }) {
   const isEmpty = filtered.length === 0
 
   return (
-    <View style={styles.screen}>
+    <View style={[styles.screen, modePage]}>
 
       <SideHeader
         kind="listing"
@@ -202,7 +205,7 @@ export default function BrowseTabScreen({ navigation, route }) {
         refreshControl={<RefreshControl refreshing={refreshing} onRefresh={onRefresh} tintColor={colors.primary} />}>
       {/* Title, search, chips and Manage scroll with the list; only the
           LISTINGS label above stays fixed. */}
-      <View style={[styles.header, { paddingTop: 0 }]}>
+      <View style={[styles.header, modePage, { paddingTop: 0 }]}>
         <Text style={styles.title}>Find local help</Text>
         <Text style={styles.subtitle}>Services, grazing, equipment and rural goods</Text>
         <View style={styles.searchRow}>
