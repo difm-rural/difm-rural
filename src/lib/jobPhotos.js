@@ -1,19 +1,5 @@
 import { supabase } from './supabase'
-import { uploadThumbnail } from './photoThumbs'
-
-// Decodes a base64 image string to an ArrayBuffer for Supabase storage upload.
-function base64ToArrayBuffer(base64) {
-  const chars = 'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/'
-  const clean = base64.replace(/=+$/, '')
-  const bytes = []; let buffer = 0; let bits = 0
-  for (let i = 0; i < clean.length; i++) {
-    const value = chars.indexOf(clean[i])
-    if (value < 0) continue
-    buffer = (buffer << 6) | value; bits += 6
-    if (bits >= 8) { bits -= 8; bytes.push((buffer >> bits) & 0xff) }
-  }
-  return new Uint8Array(bytes).buffer
-}
+import { uploadPhoto } from './photoThumbs'
 
 export function getPhotoUri(photo) {
   return typeof photo === 'string' ? photo : photo?.uri
@@ -47,21 +33,10 @@ export async function uploadJobPhotos(jobId, photos = []) {
       const photo    = localPhotos[i]
       const uri      = getPhotoUri(photo)
       if (!uri) continue
-      const mimeType = typeof photo === 'string' ? 'image/jpeg' : (photo.mimeType || 'image/jpeg')
-      const ext      = (photo.fileName || uri)?.split('.').pop()?.split('?')[0]?.toLowerCase() || 'jpg'
-      const path     = `${userId}/${jobId}/${Date.now()}_${i}.${ext}`
-      const fileData = photo.base64
-        ? base64ToArrayBuffer(photo.base64)
-        : await (await fetch(uri)).arrayBuffer()
-      const { error } = await supabase.storage
-        .from('job-photos')
-        .upload(path, fileData, { contentType: mimeType, upsert: false })
-      if (!error) {
-        const { data: { publicUrl } } = supabase.storage.from('job-photos').getPublicUrl(path)
-        urls.push(publicUrl)
-        // 400px card thumbnail next to it; a failure never blocks the job.
-        await uploadThumbnail(supabase, 'job-photos', path, typeof photo === 'string' ? { uri } : photo)
-      }
+      // 1600px JPEG + 400px thumbnail, a new name each time (shared/photos.ts).
+      const path     = `${userId}/${jobId}/${Date.now()}_${i}.jpg`
+      const { publicUrl } = await uploadPhoto(supabase, 'job-photos', path, typeof photo === 'string' ? { uri } : photo)
+      if (publicUrl) urls.push(publicUrl)
     } catch { /* skip failed photo */ }
   }
   return urls

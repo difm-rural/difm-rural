@@ -14,6 +14,7 @@ import { bookingOptionLabel, optionPrice } from '@shared/listingPricing'
 import type { ActionState } from '@/components/action-form'
 import { offerInput } from '@/lib/offer-input'
 import { pricingRevision, pricingSnapshot,selectedRate,durationFields,validateGrazingQuantity, bookingResponseActions } from '@/lib/booking-detail'
+import { BOOKING_COLUMNS } from '@shared/selectColumns'
 
 const text = (data: FormData, name: string) => String(data.get(name) || '').trim()
 const failed = (): ActionState => ({ error: 'Could not save. Check your connection, refresh this page and try again.' })
@@ -324,7 +325,7 @@ export async function requestBooking(_:ActionState,data:FormData):Promise<Action
 
 export async function respondBooking(_:ActionState,data:FormData):Promise<ActionState>{
   const {supabase,user}=await requireProvider(),id=text(data,'booking_id'),intent=text(data,'intent')
-  const {data:b,error}=await supabase.from('bookings').select('*,service:services_public(pricing_type)').eq('id',id).single()
+  const {data:b,error}=await supabase.from('bookings').select(`${BOOKING_COLUMNS},service:services_public(pricing_type)` as unknown as '*,service:services_public(pricing_type)').eq('id',id).single()
   if(error||!b)return failed()
   if(!bookingResponseActions(b,user.id,b.service?.pricing_type || '').includes(intent))return {error:'This request has changed or the action is unavailable to you. Refresh to see its current state.'}
   let patch:Record<string,unknown>={}

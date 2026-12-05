@@ -12,9 +12,8 @@ import {listingDateError,nzToday} from '@shared/postingDates'
 import {cleanPaymentMethods, normaliseListingWebsite, paymentMethodsLabel, PAYMENT_METHOD_OPTIONS, websiteDomain, websitePriceLabel, WEBSITE_LISTING_PRICING, WEBSITE_STILL_MESSAGE} from '@shared/listingWebsite'
 import {availabilityDraft, AVAILABILITY_OPT_IN_HELP, DISABLE_PAUSED_AVAILABILITY_MESSAGE, listingAvailabilityEditPatch, listingAvailabilityEnabled, listingBookingsPaused, type ListingAvailability} from '@shared/listingAvailability'
 import {createPublicAreaCache,lookupPublicArea} from '@shared/publicJobArea'
-import {PHOTO_MAX,resizePhoto} from '@/lib/resize-photo'
-import {removeThumbnails,uploadThumbnail} from '@/lib/photo-thumbs'
-import {removedThumbPaths} from '@shared/photos'
+import {removeThumbnails,uploadPhoto} from '@/lib/photo-thumbs'
+import {removedThumbPaths,storagePathFromPublicUrl} from '@shared/photos'
 import {usePublishingLocationWarning} from '@/components/publishing-location-warning'
 import {buildWebsiteCardOptions,functionErrorMessage,websiteDraftCategory,websiteDraftFields,websiteDraftImages,WEBSITE_ADDRESS_ERROR,WEBSITE_DRAFT_FUNCTION,WEBSITE_READ_ERROR,type WebsiteCardOption,type WebsiteDraft} from '@shared/websiteDraft'
 
@@ -100,13 +99,6 @@ type PhotoItem = string | { file: File; url: string } | { website: string }
 const photoSrc = (p: PhotoItem) => (typeof p === 'string' ? p : 'website' in p ? p.website : p.url)
 function revokePreviews(items: PhotoItem[]) {
   for (const p of items) if (typeof p !== 'string' && 'file' in p) URL.revokeObjectURL(p.url)
-}
-
-function fileExt(file: File): string {
-  const byType: Record<string, string> = {
-    'image/jpeg': 'jpg', 'image/png': 'png', 'image/webp': 'webp', 'image/gif': 'gif',
-  }
-  return byType[file.type] || file.name.split('.').pop()?.toLowerCase() || 'jpg'
 }
 
 // Listing-card appearance options — labels match the RN create flow. Bottom first:
@@ -663,21 +655,20 @@ export function ListingForm({
           body: { copy_website_image: true, service_id: serviceId, website_image_url: item.website },
         })
         if (copyError || !data?.photo_url) { failed += 1; continue }
-        finalUrls.push(data.photo_url)
+        // It stores the website's file as it is: resize it and add a thumbnail
+        // like any other photo, then remove that copy.
+        const copied = storagePathFromPublicUrl(data.photo_url, 'service-photos')
+        const source = await fetch(data.photo_url).then(r => (r.ok ? r.blob() : null)).catch(() => null)
+        const result = source ? await uploadPhoto(supabase, 'service-photos', `${serviceId}/${crypto.randomUUID()}_${i}.jpg`, source) : null
+        if (copied) await removeThumbnails(supabase, 'service-photos', [copied])
+        if (!result?.publicUrl) { failed += 1; continue }
+        finalUrls.push(result.publicUrl)
         continue
       }
-      const p = item.file
-      // Scaled down first (longest side 1600px) — quicker to upload and to browse.
-      const photo = await resizePhoto(p, PHOTO_MAX)
-      const path = `${serviceId}/${crypto.randomUUID()}_${i}.${photo === p ? fileExt(p) : 'jpg'}`
-      const { error: upErr } = await supabase.storage
-        .from('service-photos')
-        .upload(path, photo, { contentType: photo.type || p.type || 'image/jpeg', upsert: false })
-      if (upErr) { failed += 1; continue }
-      const { data: { publicUrl } } = supabase.storage.from('service-photos').getPublicUrl(path)
-      finalUrls.push(publicUrl)
-      // 400px card thumbnail next to it; a failure never blocks the listing.
-      await uploadThumbnail(supabase, 'service-photos', path, p)
+      // 1600px JPEG + 400px thumbnail, a new name each time (shared/photos.ts).
+      const result = await uploadPhoto(supabase, 'service-photos', `${serviceId}/${crypto.randomUUID()}_${i}.jpg`, item.file)
+      if (!result.publicUrl) { failed += 1; continue }
+      finalUrls.push(result.publicUrl)
     }
 
     // 3. Write services.photos. For an existing row (edit, or a NEW row already created on

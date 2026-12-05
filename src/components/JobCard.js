@@ -48,7 +48,8 @@ export default function JobCard({ job, onPress, style, isWatched, onWatchToggle,
           built-in size (960x720) can't set the card's height. */}
       <View style={styles.media} accessible={false}>
         {photoUrl ? (
-          <ThumbImage uri={photoUrl} style={styles.mediaFill} resizeMode="cover" />
+          <ThumbImage uri={photoUrl} style={styles.mediaFill} resizeMode="cover"
+            fallback={catImg ? <Image source={catImg} style={styles.mediaFill} resizeMode="cover" /> : null} />
         ) : catImg ? (
           <Image source={catImg} style={styles.mediaFill} resizeMode="cover" />
         ) : (

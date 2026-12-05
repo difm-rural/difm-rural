@@ -1,8 +1,9 @@
+import { BOOKING_COLUMNS } from '../../shared/selectColumns'
 // Cross-user identity must come from profiles_public: the base profiles table
 // only exposes the viewer's own private profile under RLS.
 export async function fetchBookingDetail(client, bookingId) {
   const { data: booking, error } = await client.from('bookings')
-    .select('*, service:services_public(*)').eq('id', bookingId).single()
+    .select(`${BOOKING_COLUMNS}, service:services_public(*)`).eq('id', bookingId).single()
   if (error) throw error
   if (!booking) throw new Error('This booking is unavailable.')
   const ids = [...new Set([booking.requester_id, booking.provider_id].filter(Boolean))]

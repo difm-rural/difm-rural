@@ -8,6 +8,7 @@ import Button from '../components/Button'
 import { ConnectionAvatar } from '../components/ConnectionAvatar'
 import { formatLastWorked, timesWorkedLabel } from '../lib/connections'
 import { completedRelationshipJobs, relationshipColumn, relationshipSide } from '../../shared/relationshipHistory'
+import { JOB_PUBLIC_COLUMNS } from '../../shared/selectColumns'
 
 export default function ConnectionDetailScreen({ navigation, route }) {
   const insets = useSafeAreaInsets()
@@ -62,7 +63,7 @@ export default function ConnectionDetailScreen({ navigation, route }) {
     if(opening)return
     setOpening(true)
     try{
-      const {data,error}=await supabase.from('jobs_public').select('*').eq('id',item.id)
+      const {data,error}=await supabase.from('jobs_public').select(JOB_PUBLIC_COLUMNS).eq('id',item.id)
         .eq('requester_id',connection.requester_id).eq('status','completed').maybeSingle()
       if(error||!data)throw new Error('Unavailable')
       if(navigation.getState().routeNames.includes('JobDetail'))navigation.navigate('JobDetail',{job:data})

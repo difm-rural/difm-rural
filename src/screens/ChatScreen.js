@@ -14,7 +14,7 @@ import {
 } from 'react-native'
 import { useSafeAreaInsets } from 'react-native-safe-area-context'
 import * as ImagePicker from 'expo-image-picker'
-import { PHOTO_MAX, shrinkPhoto } from '../lib/shrinkPhoto'
+import { uploadPhoto } from '../lib/photoThumbs'
 import { supabase } from '../lib/supabase'
 import { colors } from '../theme/tokens'
 import Icon from '../components/Icon'
@@ -230,21 +230,11 @@ export default function ChatScreen({ route, navigation }) {
       return
     }
     const coords  = await getCurrentLocation()
-    // Scaled to 1600px and saved as JPEG (it is uploaded as image/jpeg).
-    const uri     = (await shrinkPhoto(result.assets[0], PHOTO_MAX, { jpeg: true })).uri
     // Under the sender's own folder — storage only allows uploads there.
+    // 1600px JPEG + 400px thumbnail (shared/photos.ts).
     const path    = `${currentUserId}/${chatId}/progress_${Date.now()}.jpg`
-
-    let photoUrl = ''
-    try {
-      const ab = await (await fetch(uri)).arrayBuffer()
-      const { data: uploaded, error: upErr } = await supabase.storage
-        .from('job-photos').upload(path, ab, { contentType: 'image/jpeg', upsert: false })
-      if (!upErr && uploaded) {
-        const { data: { publicUrl } } = supabase.storage.from('job-photos').getPublicUrl(path)
-        photoUrl = publicUrl
-      }
-    } catch { /* handled below */ }
+    const { publicUrl } = await uploadPhoto(supabase, 'job-photos', path, result.assets[0])
+    const photoUrl = publicUrl || ''
 
     // Don't send a local file:// uri the recipient can never load — fail clearly.
     if (!photoUrl) {

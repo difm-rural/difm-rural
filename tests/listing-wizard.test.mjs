@@ -25,7 +25,7 @@ function harness(patch={},{defer=false,supabase,mode='edit',confirm=()=>true}={}
  const state=[],refs=[],calls=[],pending=[];let index=0,refIndex=0,tree
  const react={useState(initial){const i=index++;if(!(i in state))state[i]=typeof initial==='function'?initial():initial;const apply=value=>{state[i]=typeof value==='function'?value(state[i]):value};return [state[i],value=>defer?pending.push(()=>apply(value)):apply(value)]},useRef(initial){const i=refIndex++;return refs[i]??(refs[i]={current:initial})},useEffect(){},useMemo:fn=>fn(),useSyncExternalStore:(subscribe,get,server)=>server()}
  const module={exports:{}}
- const modules={'@shared/listingPricing':pricing,'@shared/categories':categories,'@shared/categorySuggestion':categorySuggestion,'@shared/listingWebsite':listingWebsite,'@shared/websiteDraft':websiteDraft,'@shared/postingDates':dates,'@shared/postingMoney':money,'@shared/travelRange':travel,'@shared/submission':submission,'@shared/publicArea':publicArea,'@shared/publicJobArea':{createPublicAreaCache:()=>async()=>null,lookupPublicArea:async()=>null},'@/lib/resize-photo':{resizePhoto:async file=>file},'@/lib/photo-thumbs':{uploadThumbnail:async()=>true,removeThumbnails:async()=>{}},'@shared/categoryArtwork':{categoryArtwork:()=>'/images/general.png'},'@shared/photos':{removedThumbPaths:()=>[],thumbUrl:url=>url,fallbackImageSrc:()=>null}}
+ const modules={'@shared/listingPricing':pricing,'@shared/categories':categories,'@shared/categorySuggestion':categorySuggestion,'@shared/listingWebsite':listingWebsite,'@shared/websiteDraft':websiteDraft,'@shared/postingDates':dates,'@shared/postingMoney':money,'@shared/travelRange':travel,'@shared/submission':submission,'@shared/publicArea':publicArea,'@shared/publicJobArea':{createPublicAreaCache:()=>async()=>null,lookupPublicArea:async()=>null},'@/lib/resize-photo':{resizePhoto:async file=>file},'@/lib/photo-thumbs':{uploadPhoto:async(_client,bucket,path,blob)=>({publicUrl:'https://store/'+bucket+'/rehosted/'+blob.from.split('/').pop()}),removeThumbnails:async(_client,_bucket,paths)=>{calls.push('remove:'+paths.join(','))}},'@shared/categoryArtwork':{categoryArtwork:()=>'/images/general.png'},'@shared/photos':{removedThumbPaths:()=>[],thumbUrl:url=>url,storagePathFromPublicUrl:url=>url.split('/store/')[1]??null}}
  vm.runInNewContext(compiled,{exports:module.exports,require(name){
  if(name==='@shared/postingText')return postingText
  if(name==='@shared/listingAvailability')return availability
@@ -41,7 +41,7 @@ function harness(patch={},{defer=false,supabase,mode='edit',confirm=()=>true}={}
  if(name==='./listing-card')return {ListingCard:()=>null,CardImage:()=>null}
  if(name==='lucide-react')return new Proxy({},{get:()=>()=>null})
  throw Error(name)
- },URL,Date,console,window:{confirm},crypto:{randomUUID:()=>'new-listing-id'}})
+ },URL,Date,console,window:{confirm},fetch:async url=>({ok:true,blob:async()=>({from:url})}),crypto:{randomUUID:()=>'new-listing-id'}})
  const props=mode==='new'
   ? {mode:'new',userId:'test-user'}
   : {mode:'edit',userId:'test-user',listing:{id:'test-listing',kind:'service',title:'Move a container',category:'Transport & Delivery',description:'Local test',location_name:'Waitoki',pricing_type:'fixed',rate:50,photos:[],pricing_add_ons:[],pricing_variants:[],...patch}}
@@ -333,7 +333,8 @@ test('a new Service can start from the provider website and publishes with the w
  assert.equal(insert.card_headline,'Gorse gone, fast');assert.equal(insert.card_style,'bold')
  assert.equal(insert.website_url,'https://smithspray.co.nz');assert.equal(insert.pricing_type,'quote_required')
  plain(invokes[1],['create-service-draft-from-photo',{copy_website_image:true,service_id:'new-listing-id',website_image_url:'https://smithspray.co.nz/hero.jpg'}])
- plain(stub.calls.find(c=>c[0]==='update')[1],{photos:['https://store/service-photos/new-listing-id/website.jpg']})
+ plain(stub.calls.find(c=>c[0]==='update')[1],{photos:['https://store/service-photos/rehosted/website.jpg']})
+ assert.ok(h.calls.includes('remove:service-photos/new-listing-id/website.jpg'),'the unresized copy is removed')
  assert.ok(h.calls.includes('navigate:/listings?published=1'))
 })
 
@@ -389,5 +390,5 @@ test('website photos: up to four go into Photos, minus any the provider unticks'
  h.click('Next');h.click('Review listing')
  await press('Publish listing')
  assert.deepEqual(invokes.filter(b=>b.copy_website_image).map(b=>b.website_image_url),[urls[0],urls[2],urls[3]])
- assert.deepEqual(JSON.parse(JSON.stringify(stub.calls.find(c=>c[0]==='update')[1])),{photos:['https://store/1.jpg','https://store/3.jpg','https://store/4.jpg']})
+ assert.deepEqual(JSON.parse(JSON.stringify(stub.calls.find(c=>c[0]==='update')[1])),{photos:['https://store/service-photos/rehosted/1.jpg','https://store/service-photos/rehosted/3.jpg','https://store/service-photos/rehosted/4.jpg']})
 })

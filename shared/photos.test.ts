@@ -1,7 +1,7 @@
 // Run with: npm test   (whole suite), or on its own:
 //   node --import ./tests/support/ts-resolve.mjs shared/photos.test.ts
 import assert from 'node:assert/strict'
-import { fallbackImageSrc, removedThumbPaths, storagePathFromPublicUrl, thumbPath, thumbUrl, THUMB_MAX, THUMB_QUALITY } from './photos.ts'
+import { newPhotoPath, PHOTO_CACHE_SECONDS, PHOTO_MAX, PHOTO_QUALITY, PHOTO_UPLOAD_OPTIONS, removedThumbPaths, storagePathFromPublicUrl, thumbPath, thumbUrl, THUMB_MAX, THUMB_QUALITY } from './photos.ts'
 
 let passed = 0
 function check(name: string, got: unknown, expected: unknown) {
@@ -24,15 +24,12 @@ check('thumbUrl · local file unchanged', thumbUrl('file:///data/photo.jpg'), 'f
 check('thumbUrl · relative artwork unchanged', thumbUrl('/categories/fencing.jpg'), '/categories/fencing.jpg')
 check('thumbUrl · empty', [thumbUrl(null), thumbUrl(undefined), thumbUrl('')], ['', '', ''])
 check('thumbPath', [thumbPath('a/b.jpg'), thumbPath('a/b'), thumbPath('a/.hidden'), thumbPath('b.jpeg')], ['a/b_thumb.jpg', null, null, 'b_thumb.jpeg'])
-check('thumbnail size + quality', [THUMB_MAX, THUMB_QUALITY], [400, 0.75])
+check('sizes + quality', [PHOTO_MAX, PHOTO_QUALITY, THUMB_MAX, THUMB_QUALITY], [1600, 0.8, 400, 0.8])
 
-// ---- Fallback: thumbnail → full image once → stop ----
-const full = `${base}/job-photos/j/a.jpg`
-let src: string | null = thumbUrl(full)
-const shown: (string | null)[] = [src]
-for (let failures = 0; failures < 5 && src; failures++) { src = fallbackImageSrc(src, full); shown.push(src) }
-check('fallback · thumbnail, then the full image, then stop', shown, [`${base}/job-photos/j/a_thumb.jpg`, full, null])
-check('fallback · a photo with no thumbnail form never loops', fallbackImageSrc('blob:x', 'blob:x'), null)
+// ---- Uploads: JPEG, a year of cache, never overwrite ----
+check('upload options', { ...PHOTO_UPLOAD_OPTIONS }, { contentType: 'image/jpeg', cacheControl: '31536000', upsert: false })
+check('cache seconds', PHOTO_CACHE_SECONDS, 365 * 24 * 60 * 60)
+check('new path', [newPhotoPath('svc/', 'abc'), thumbPath(newPhotoPath('u/j', 'x'))], ['svc/abc.jpg', 'u/j/x_thumb.jpg'])
 
 // ---- Deleting thumbnails of removed photos ----
 check('storage path · from a public URL', storagePathFromPublicUrl(`${base}/service-photos/svc/a%20b.jpg?t=1`, 'service-photos'), 'svc/a b.jpg')

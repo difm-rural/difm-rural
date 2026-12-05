@@ -1,0 +1,24 @@
+// Explicit columns for reads of jobs, jobs_public, bids and bookings, instead
+// of select('*'). Shared by the app and the websites.
+//
+// - The full lists are what a detail screen reads (every column the clients use).
+// - The *_LIST_COLUMNS drop what no card or list shows (a job's mapped area,
+//   its repeat rule); detail screens read the job again with the full list.
+// - Lists are capped at LIST_LIMIT rows, newest first.
+// A new column only reaches the clients once it is added here.
+
+// Plain string literals (not built at runtime) so the typed Supabase client can
+// read them.
+export const LIST_LIMIT = 200
+
+// jobs: the owner's own reads (base table).
+export const JOB_LIST_COLUMNS = 'id, requester_id, title, description, category, price_type, price, status, visibility, hide_exact_location, location_area, location_name, latitude, longitude, location_note, schedule_type, scheduled_date, date_from, date_to, materials_type, access_conditions, photos, area_hectares, cancellation_reason, cancellation_note, created_at, open_to_recommendations, scheduled_time, required_capabilities, equipment_requirements, licence_requirements, repeated_from_job_id, recurrence_frequency, accepted_at, completed_at'
+export const JOB_COLUMNS = `${JOB_LIST_COLUMNS}, area_polygon, recurrence_rule` as const
+
+// jobs_public: everyone else's reads (exact location masked by the view).
+export const JOB_PUBLIC_LIST_COLUMNS = 'id, requester_id, title, description, category, price_type, price, status, visibility, hide_exact_location, location_area, location_name, latitude, longitude, location_note, schedule_type, scheduled_date, date_from, date_to, materials_type, access_conditions, photos, area_hectares, cancellation_reason, cancellation_note, created_at, open_to_recommendations, location_exact'
+export const JOB_PUBLIC_COLUMNS = `${JOB_PUBLIC_LIST_COLUMNS}, area_polygon` as const
+
+export const BID_COLUMNS = 'id, job_id, provider_id, amount, message, status, created_at, line_items, available_from, available_time, estimated_duration, pricing_type, materials, payment_method, payment_details_sent_at, payment_marked_sent_at, payment_message_id, payment_sorted_at, payment_sorted_by'
+
+export const BOOKING_COLUMNS = 'id, service_id, requester_id, provider_id, quantity, total_amount, payment_timing, status, scheduled_date, scheduled_time, location_name, latitude, longitude, location_note, notes, created_at, quote_amount, quote_notes, quote_sent_at, quote_accepted_at, provider_archive_at, cancellation_reason, cancellation_note, pricing_snapshot, expected_duration, expected_duration_unit, payment_method, payment_details_sent_at, payment_message_id, requester_paid_at, delivery_date, delivery_window, option_label, option_price, completed_at'

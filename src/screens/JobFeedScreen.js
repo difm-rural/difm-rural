@@ -12,6 +12,7 @@ import { fetchWatchlistIds, addToWatchlist, removeFromWatchlist } from '../lib/w
 import JobCard from '../components/JobCard'
 import SkeletonCard from '../components/SkeletonCard'
 import EmptyState from '../components/EmptyState'
+import { JOB_PUBLIC_LIST_COLUMNS, LIST_LIMIT } from '../../shared/selectColumns'
 
 export default function JobFeedScreen({ navigation }) {
   const insets = useSafeAreaInsets()
@@ -43,10 +44,10 @@ export default function JobFeedScreen({ navigation }) {
   async function fetchJobs(uid = userIdRef.current) {
     const { data: jobsData, error } = await supabase
       .from('jobs_public')
-      .select('*')
+      .select(JOB_PUBLIC_LIST_COLUMNS)
       .eq('status', 'open')
       .eq('visibility', 'public')
-      .order('created_at', { ascending: false })
+      .order('created_at', { ascending: false }).limit(LIST_LIMIT)
 
     if (error) throw error
 

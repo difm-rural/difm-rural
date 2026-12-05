@@ -270,16 +270,19 @@ export async function discoverPropertyProviders(client:unknown,owner:string,cate
 }
 
 export async function setPropertyArea(client:unknown,owner:string,area:AreaId,active:boolean){
+ forgetPropertyNetworkCache()
  const {error}=await (client as Client).from('property_network_areas').upsert({owner_id:owner,area,active})
  if(error)throw error
 }
 
 export async function savePropertyService(client:unknown,owner:string,service:PropertyService,createOnly=false){
+ forgetPropertyNetworkCache()
  const {error}=await (client as Client).from('property_network_services').upsert({...service,owner_id:owner},{ignoreDuplicates:createOnly})
  if(error)throw error
 }
 
 export async function setPropertyProvider(client:unknown,owner:string,service:PropertyService,providerId:string,link:boolean){
+ forgetPropertyNetworkCache()
  const db=client as Client
  const {error}=link
   ?await db.rpc('link_property_network_provider',{p_area:service.area,p_service:service.service_key,p_name:service.name,p_provider:providerId})
@@ -290,21 +293,25 @@ export async function setPropertyProvider(client:unknown,owner:string,service:Pr
 
 // `id` comes from the caller so a retried save cannot create a duplicate.
 export async function createPropertyContact(client:unknown,owner:string,id:string,input:PropertyContactInput){
+ forgetPropertyNetworkCache()
  const {error}=await (client as Client).from('property_network_contacts').upsert({id,owner_id:owner,...contactRow(input)},{ignoreDuplicates:true})
  if(error)throw error
 }
 
 export async function updatePropertyContact(client:unknown,owner:string,id:string,input:PropertyContactInput){
+ forgetPropertyNetworkCache()
  const {error}=await (client as Client).from('property_network_contacts').update(contactRow(input)).eq('owner_id',owner).eq('id',id)
  if(error)throw error
 }
 
 export async function deletePropertyContact(client:unknown,owner:string,id:string){
+ forgetPropertyNetworkCache()
  const {error}=await (client as Client).from('property_network_contacts').delete().eq('owner_id',owner).eq('id',id)
  if(error)throw error
 }
 
 export async function setPropertyContact(client:unknown,owner:string,service:PropertyService,contactId:string,link:boolean){
+ forgetPropertyNetworkCache()
  const db=client as Client
  const {error}=link
   ?await db.rpc('link_property_network_contact',{p_area:service.area,p_service:service.service_key,p_name:service.name,p_contact:contactId})
@@ -316,6 +323,7 @@ export async function setPropertyContact(client:unknown,owner:string,service:Pro
 // "They've joined": the member takes over every service the contact covers and
 // the contact is deleted, in one transaction.
 export async function replacePropertyContact(client:unknown,contactId:string,providerId:string){
+ forgetPropertyNetworkCache()
  const {error}=await (client as Client).rpc('replace_property_network_contact',{p_contact:contactId,p_provider:providerId})
  if(error)throw error
 }
@@ -359,6 +367,7 @@ export const propertySetupStarted=(data:Pick<NetworkData,'preferences'>)=>(data.
 // Saves every area in one call: the chosen ones active, the rest hidden (their
 // services and links are kept for when they come back).
 export async function savePropertyAreas(client:unknown,owner:string,active:readonly string[]){
+ forgetPropertyNetworkCache()
  const rows=SUPPORT_AREAS.map(area=>({owner_id:owner,area:area.id,active:active.includes(area.id)}))
  const {error}=await (client as Client).from('property_network_areas').upsert(rows)
  if(error)throw error
@@ -380,6 +389,7 @@ export function propertyBulkMessage(updated:number,kept:number,status:ServiceSta
  return updated+' '+(updated===1?'service':'services')+' marked '+label+'.'+kept_
 }
 export async function savePropertyServices(client:unknown,owner:string,services:readonly PropertyService[]){
+ forgetPropertyNetworkCache()
  if(!services.length)return
  const {error}=await (client as Client).from('property_network_services').upsert(services.map(service=>({...service,owner_id:owner})))
  if(error)throw error
@@ -504,7 +514,27 @@ export function propertySuggestion(data:Pick<NetworkData,'links'>,dismissals:rea
 export const propertySuggestionText=(providerName:string,suggestion:Pick<PropertySuggestion,'areaLabel'>)=>
  'Add '+providerName+' to your property network for '+suggestion.areaLabel+'?'
 
-export async function loadPropertySuggestionState(client:unknown,owner:string){
+// The "add to your property network?" prompt on booking and job pages needs 7
+// property_network_* reads. In the browser and the app they are read once per
+// member and kept for 5 minutes (so moving between pages doesn't repeat them);
+// any change to the network clears it. Never cached on the server, where one
+// process serves many requests.
+export const PROPERTY_SUGGESTION_CACHE_MS=5*60_000
+type SuggestionState=Awaited<ReturnType<typeof fetchPropertySuggestionState>>
+const suggestionCache=new Map<string,{at:number;state:Promise<SuggestionState>}>()
+const canCache=()=>typeof window!=='undefined'
+export function forgetPropertyNetworkCache(){suggestionCache.clear()}
+export function loadPropertySuggestionState(client:unknown,owner:string,now=Date.now()):Promise<SuggestionState>{
+ if(!canCache())return fetchPropertySuggestionState(client,owner)
+ const hit=suggestionCache.get(owner)
+ if(hit&&now-hit.at<PROPERTY_SUGGESTION_CACHE_MS)return hit.state
+ const state=fetchPropertySuggestionState(client,owner)
+ suggestionCache.set(owner,{at:now,state})
+ // A failed read isn't kept: the next page tries again.
+ state.catch(()=>{if(suggestionCache.get(owner)?.state===state)suggestionCache.delete(owner)})
+ return state
+}
+async function fetchPropertySuggestionState(client:unknown,owner:string){
  const db=client as Client
  const [network,dismissals,prompts]=await Promise.all([
   loadPropertyNetwork(client,owner),
@@ -530,6 +560,9 @@ export function propertyPromptSuppressed(state:PromptState|null,workKey:string,n
 async function savePromptState(client:unknown,owner:string,row:{prompted_at:string;work_key:string|null}){
  const {error}=await (client as Client).from('property_network_prompt_state').upsert({owner_id:owner,...row})
  if(error)throw error
+ // Keep the cached state in step instead of reading it all again.
+ const hit=suggestionCache.get(owner)
+ if(hit)hit.state=hit.state.then(state=>({...state,prompt:{prompted_at:row.prompted_at,work_key:row.work_key}}))
 }
 // Shown on this work: starts the quiet period (unless it's already running for this work).
 export async function notePropertyPromptShown(client:unknown,owner:string,workKey:string,state:PromptState|null,now=Date.now()){
@@ -544,12 +577,14 @@ export const notePropertyPromptAccepted=(client:unknown,owner:string)=>
  savePromptState(client,owner,{prompted_at:new Date(0).toISOString(),work_key:null})
 // Accepting switches the area on if needed and links the provider (has_provider), in one transaction.
 export async function acceptPropertySuggestion(client:unknown,suggestion:PropertySuggestion){
+ forgetPropertyNetworkCache()
  const {error}=await (client as Client).rpc('accept_property_network_suggestion',
   {p_area:suggestion.area,p_service:suggestion.service_key,p_name:suggestion.name,p_provider:suggestion.providerId})
  if(error)throw error
 }
 // "Not now": never ask again for this provider and area.
 export async function dismissPropertySuggestion(client:unknown,owner:string,suggestion:Pick<PropertySuggestion,'providerId'|'area'>){
+ forgetPropertyNetworkCache()
  const {error}=await (client as Client).from('property_network_suggestion_dismissals')
   .upsert({owner_id:owner,provider_id:suggestion.providerId,area:suggestion.area},{ignoreDuplicates:true})
  if(error)throw error

@@ -76,7 +76,7 @@ const openSource=nativeSource.slice(nativeSource.indexOf('export async function 
 for(const leave of [false,true])test(`mobile slow lookup ${leave?'does not reopen after leaving':'opens and acknowledges'}`,async()=>{
  let resolve,blur,reads=0;const navigations=[]
  const query={select(){return query},eq(){return query},maybeSingle(){return new Promise(r=>resolve=r)},update(){reads++;return query},then(fn){return Promise.resolve({}).then(fn)}}
- const context={supabase:{from:()=>query},requestBadgeRefresh(){},Alert:{alert(){}}}
+ const context={JOB_PUBLIC_COLUMNS:'*',BOOKING_COLUMNS:'*',supabase:{from:()=>query},requestBadgeRefresh(){},Alert:{alert(){}}}
  vm.createContext(context);vm.runInContext(openSource+';this.open=openNotificationTarget',context)
  const pending=context.open({addListener:(name,fn)=>{blur=fn;return ()=>{}},navigate:(...args)=>{navigations.push(args);blur()}},'viewer',{id:'n',type:'job_update',metadata:{job_id:'j'}})
  if(leave)blur()

@@ -1,26 +1,26 @@
 import React, { useState } from 'react'
 import { Image } from 'react-native'
-import { fallbackImageSrc, thumbUrl } from '../../shared/photos'
+import { thumbUrl } from '../../shared/photos'
 
-// A card / list photo: loads the small "_thumb" copy of an uploaded photo and,
-// if that fails (photos uploaded before thumbnails existed have none), falls
-// back to the full photo once — never loops. Detail screens and galleries use
-// a plain <Image> with the full photo instead.
+// A card / list photo: loads only the small "_thumb" copy of an uploaded photo.
+// If it fails (e.g. no thumbnail yet) it shows `fallback` (default: nothing),
+// never the full 1600px photo. Detail screens and galleries use a plain
+// <Image> with the full photo instead.
 export default function ThumbImage({ uri, ...props }) {
-  // Keyed by uri so a different photo starts again from its thumbnail.
+  // Keyed by uri so a different photo starts again.
   return <ThumbImageFor key={uri} uri={uri} {...props} />
 }
 
-function ThumbImageFor({ uri, onError, ...props }) {
-  const [src, setSrc] = useState(() => thumbUrl(uri))
-  if (!src) return null
+function ThumbImageFor({ uri, onError, fallback = null, ...props }) {
+  const [failed, setFailed] = useState(false)
+  const src = thumbUrl(uri)
+  if (!src || failed) return fallback
   return (
     <Image
       {...props}
       source={{ uri: src }}
       onError={event => {
-        const next = fallbackImageSrc(src, uri)
-        if (next) setSrc(next)
+        setFailed(true)
         onError?.(event)
       }}
     />

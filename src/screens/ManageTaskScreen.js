@@ -46,6 +46,7 @@ import {
   arrivalErrorMessage,
   sendRunningLate,
 } from '../lib/workSchedule'
+import { JOB_COLUMNS } from '../../shared/selectColumns'
 
 function timeAgo(isoString) {
   if (!isoString) return 'Unknown'
@@ -138,7 +139,7 @@ export default function ManageTaskScreen({ navigation, route }) {
       setAuthChecked(true)
       const { data: latestJob } = await supabase
         .from('jobs')
-        .select('*')
+        .select(JOB_COLUMNS)
         .eq('id', initialJob.id)
         .single()
       if (latestJob) setJob(latestJob)
@@ -152,7 +153,7 @@ export default function ManageTaskScreen({ navigation, route }) {
     let active = true
     ;(async () => {
       const { data: latestJob } = await supabase
-        .from('jobs').select('*').eq('id', initialJob.id).maybeSingle()
+        .from('jobs').select(JOB_COLUMNS).eq('id', initialJob.id).maybeSingle()
       if (active && latestJob) setJob(latestJob)
       const inv = await fetchInvitesForJob(initialJob.id)
       if (active) setInvites(inv)
@@ -255,7 +256,7 @@ export default function ManageTaskScreen({ navigation, route }) {
 
   // Pull the latest job row so a raced action re-syncs this screen in place.
   async function resyncJob() {
-    const { data: latestJob } = await supabase.from('jobs').select('*').eq('id', job.id).maybeSingle()
+    const { data: latestJob } = await supabase.from('jobs').select(JOB_COLUMNS).eq('id', job.id).maybeSingle()
     if (latestJob) setJob(latestJob)
   }
 

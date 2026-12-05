@@ -57,6 +57,7 @@ import {
   arrivalErrorMessage,
   sendRunningLate,
 } from '../lib/workSchedule'
+import { BID_COLUMNS, JOB_PUBLIC_COLUMNS, LIST_LIMIT } from '../../shared/selectColumns'
 
 const MATERIALS_LABELS = {
   none:      'No materials needed',
@@ -207,7 +208,7 @@ export default function JobDetailScreen({ route, navigation }) {
 
     // Read through jobs_public so the exact address stays masked for viewers who
     // aren't the owner or the accepted provider (can_see_job_location decides).
-    const { data: latestJob } = await supabase.from('jobs_public').select('*').eq('id', initialJob.id).single()
+    const { data: latestJob } = await supabase.from('jobs_public').select(JOB_PUBLIC_COLUMNS).eq('id', initialJob.id).single()
     if (!latestJob) { setJobUnavailable(true); setMyInvite(null); return }
     setJobUnavailable(false)
     const currentJob = latestJob
@@ -223,9 +224,9 @@ export default function JobDetailScreen({ route, navigation }) {
       fetchWorkSchedule({ jobId: currentJob.id }),
       supabase
         .from('bids')
-        .select('*, line_items, available_from, estimated_duration')
+        .select(BID_COLUMNS)
         .eq('job_id', currentJob.id)
-        .order('created_at', { ascending: false }),
+        .order('created_at', { ascending: false }).limit(LIST_LIMIT),
       supabase.from('profiles_public').select('id, full_name, avatar_url').eq('id', currentJob.requester_id).single(),
     ])
     setProfile(profileData)

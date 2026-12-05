@@ -42,7 +42,9 @@ export function CardImage({
   return (
     <div className="lcard-img">
       {photoUrl ? (
-        <ThumbImg src={photoUrl} alt={category ? category+' photo' : 'Listing photo'} />
+        <ThumbImg src={photoUrl} alt={category ? category+' photo' : 'Listing photo'}
+          // eslint-disable-next-line @next/next/no-img-element -- local category artwork.
+          fallback={<img src={categoryArtwork(category??null)} alt="" />} />
       ) : jobId&&process.env.NEXT_PUBLIC_JOB_PRIMARY_MEDIA==='true' ? (
         <JobPrimaryImage key={jobId} jobId={jobId} fallback={categoryArtwork(category??null)}/>
       ) : (

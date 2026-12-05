@@ -8,6 +8,7 @@ import { bookingNextMove, jobNextMove, nextMoveHeading, type NextMove } from '@s
 import { activityIsActive } from '@/lib/activity-policy'
 import { loadInbox, unreadNotices } from '@/lib/messaging-data'
 import {homeUpcoming,homeWorkFocus,homeWorkLabel} from '@shared/homeSummary'
+import { BOOKING_COLUMNS, LIST_LIMIT } from '@shared/selectColumns'
 export const dynamic='force-dynamic'
 // Top label on an activity card: whose turn + what's next ("Waiting on you to
 // confirm") when there is a next move; otherwise the status word, which is what
@@ -26,7 +27,7 @@ export default async function ActivityPage({searchParams}:{searchParams:Promise<
   const [jobs,offers,bookings]=await Promise.all([
     supabase.from('jobs').select('id,title,status,created_at,scheduled_date,date_from').eq('requester_id',user.id).order('created_at',{ascending:false}),
     supabase.from('bids').select('id,job_id,amount,status,payment_method,payment_sorted_at').eq('provider_id',user.id),
-    supabase.from('bookings').select('*,service:services_public(title,kind,pricing_type)').or('requester_id.eq.'+user.id+',provider_id.eq.'+user.id).order('created_at',{ascending:false}),
+    supabase.from('bookings').select(`${BOOKING_COLUMNS},service:services_public(title,kind,pricing_type)` as unknown as '*,service:services_public(title,kind,pricing_type)').or('requester_id.eq.'+user.id+',provider_id.eq.'+user.id).order('created_at',{ascending:false}).limit(LIST_LIMIT),
   ])
   const jobIds=[...new Set((offers.data || []).map(o=>o.job_id))]
   const offerJobs=jobIds.length?await supabase.from('jobs_public').select('id,title,status,requester_id,scheduled_date,date_from').in('id',jobIds):{data:[],error:null}

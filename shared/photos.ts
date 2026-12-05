@@ -1,14 +1,33 @@
-// Photo thumbnails for cards. Shared by the mobile app and provider-web.
+// Uploaded photos: sizes, upload options and thumbnails. Shared by the mobile
+// app and provider-web.
 //
-// Listing and job photos are uploaded twice: the full image (longest side at
-// most 1600px) and a small JPEG thumbnail at the same path with "_thumb" before
-// the extension — e.g. job-photos/<job>/<file>.jpg and .../<file>_thumb.jpg.
-// Cards and lists show the thumbnail; detail pages and galleries show the full
-// image. Photos uploaded before thumbnails existed have none, so a card falls
-// back to the full image once if the thumbnail fails to load.
+// Every photo stored in service-photos or job-photos is uploaded twice, both
+// re-encoded as JPEG (which also strips EXIF, e.g. GPS): the full image
+// (longest side at most 1600px) and a 400px thumbnail at the same path with
+// "_thumb" before the extension — e.g. job-photos/<user>/<job>/<file>.jpg and
+// .../<file>_thumb.jpg. Cards and lists show the thumbnail; detail pages and
+// galleries show the full image. A missing thumbnail is not replaced by the
+// full image (that would download the 1600px photo into every card):
+// scripts/backfill-photo-thumbs.mjs makes them for photos stored before.
 
+export const PHOTO_MAX = 1600      // longest side, px
+export const PHOTO_QUALITY = 0.8   // JPEG quality
 export const THUMB_MAX = 400       // longest side, px
-export const THUMB_QUALITY = 0.75  // JPEG quality
+export const THUMB_QUALITY = 0.8   // JPEG quality
+
+// Paths are never reused (each upload gets a new unique name), so browsers and
+// the CDN may keep a photo for a year.
+export const PHOTO_CACHE_SECONDS = 31536000
+export const PHOTO_UPLOAD_OPTIONS = Object.freeze({
+  contentType: 'image/jpeg',
+  cacheControl: String(PHOTO_CACHE_SECONDS),
+  upsert: false,
+})
+
+// "<folder>/<unique>.jpg": a new photo's storage path. Uploads are always JPEG.
+export function newPhotoPath(folder: string, unique: string): string {
+  return folder.replace(/\/+$/, '') + '/' + unique + '.jpg'
+}
 
 // ".../abc.jpg" → ".../abc_thumb.jpg". Null when there is no extension or the
 // path is already a thumbnail.
@@ -32,12 +51,6 @@ export function thumbUrl(url: string | null | undefined): string {
   const rest = cut < 0 ? '' : value.slice(cut)
   const thumb = thumbPath(base)
   return thumb ? thumb + rest : value
-}
-
-// The image fallback rule for cards: show the thumbnail first; if it fails,
-// switch to the full image once; if that fails too, stop (null) — never loop.
-export function fallbackImageSrc(current: string, full: string): string | null {
-  return current !== full ? full : null
 }
 
 // "https://x.supabase.co/storage/v1/object/public/job-photos/a/b.jpg?t=1" →

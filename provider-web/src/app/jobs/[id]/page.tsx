@@ -33,13 +33,14 @@ import { ConfirmJob } from './confirm-job'
 import { PaymentSorted } from './payment-requester'
 import { agreedPaymentMethodLabels, paymentAcknowledgementActor, paymentAcknowledgementAvailable } from '@shared/paymentAcknowledgement'
 import { workActions, workRole, type ActivityWork } from '@/lib/activity-policy'
+import { JOB_PUBLIC_COLUMNS } from '@shared/selectColumns'
 
 export default async function JobPage({params,searchParams}:{params:Promise<{id:string}>;searchParams:Promise<{thread?:string|string[];reviewed?:string;posted?:string;edited?:string;accepted?:string;offered?:string;propertyLinkFailed?:string;propertyArea?:string}>}){
  const {id}=await params
  const {thread,reviewed,posted,edited,accepted,offered,propertyLinkFailed,propertyArea}=await searchParams
  const threadParam=Array.isArray(thread)?thread[0]:thread
  const {supabase,user,profile}=await requireProvider('/jobs/'+id)
- const [{data:job,error}]=await Promise.all([supabase.from('jobs_public').select('*').eq('id',id).maybeSingle(),markNotificationsReadFor(supabase,user.id,{jobId:id})])
+ const [{data:job,error}]=await Promise.all([supabase.from('jobs_public').select(JOB_PUBLIC_COLUMNS).eq('id',id).maybeSingle(),markNotificationsReadFor(supabase,user.id,{jobId:id})])
  if(error)throw new Error('Could not load this job. Refresh to try again.');if(!job)notFound()
  const own=job.requester_id===user.id
  const canAskQuestion=!own&&job.status==='open'

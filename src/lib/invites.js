@@ -2,6 +2,7 @@
 import { supabase } from './supabase'
 import { allRows } from '../../shared/relationshipHistory'
 import { ACTIVE_JOB_INVITATIONS, invitationLabel } from '../../shared/jobInvitations'
+import { JOB_PUBLIC_LIST_COLUMNS } from '../../shared/selectColumns'
 
 export function sendJobInvitation(jobId,providerId,revision){
   return revision==null
@@ -24,7 +25,7 @@ export async function fetchInvitedJobsForProvider(uid, {strict=false}={}) {
       .order('sent_at',{ascending:false}).order('id'))
     const jobs=new Map()
     for(let i=0;i<invites.length;i+=200){
-      const {data,error}=await supabase.from('jobs_public').select('*')
+      const {data,error}=await supabase.from('jobs_public').select(JOB_PUBLIC_LIST_COLUMNS)
         .in('id',invites.slice(i,i+200).map(item=>item.job_id)).eq('status','open')
       if(error)throw error
       data?.forEach(job=>jobs.set(job.id,job))

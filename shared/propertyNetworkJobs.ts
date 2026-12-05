@@ -1,5 +1,5 @@
 import {allRows} from './relationshipHistory'
-import {SUPPORT_AREAS,propertyAreaProgress,propertyJobCategory,type PropertyService,type AreaId} from './propertyNetwork'
+import {SUPPORT_AREAS,forgetPropertyNetworkCache,propertyAreaProgress,propertyJobCategory,type PropertyService,type AreaId} from './propertyNetwork'
 import {formatDate} from './formatting.js'
 
 type Query<T>=PromiseLike<{data:T[]|null;error:unknown}>&{eq:(key:string,value:string)=>Query<T>;in:(key:string,values:string[])=>Query<T>;order:(key:string,options?:{ascending:boolean})=>Query<T>;range:(start:number,end:number)=>PromiseLike<{data:T[]|null;error:unknown}>}
@@ -41,6 +41,7 @@ export async function loadPropertyJobs(client:unknown,owner:string){
  return {jobs:owned.map(job=>({...job,provider:people.find(person=>person.id===bids.find(bid=>bid.job_id===job.id)?.provider_id)?.full_name||undefined})),links}
 }
 export async function setPropertyJob(client:unknown,owner:string,area:string,job:Pick<AreaJob,'id'|'requester_id'|'status'>,link:boolean){
+ forgetPropertyNetworkCache()
  if(job.requester_id!==owner||!SUPPORT_AREAS.some(row=>row.id===area)||link&&!PROPERTY_JOB_STATUSES.includes(job.status))throw new Error('Choose one of your active or completed jobs.')
  const db=client as Client
  const {error}=link?await db.from('property_network_jobs').upsert({owner_id:owner,area,job_id:job.id},{ignoreDuplicates:true})
@@ -54,6 +55,7 @@ export function propertyPostPath(area:{id:string;label:string;category:string},s
 }
 
 export async function replacePropertyProvider(client:unknown,service:Pick<PropertyService,'area'|'service_key'>,previous:string,provider:string){
+ forgetPropertyNetworkCache()
  const {error}=await (client as {rpc:(name:string,args:Record<string,string>)=>PromiseLike<{error:unknown}>}).rpc('replace_property_network_provider',{
   p_area:service.area,p_service:service.service_key,p_previous:previous,p_provider:provider,
  })
@@ -71,6 +73,7 @@ export function propertyJobOrigin(value:unknown,ownerId?:string):PropertyJobOrig
  return {ownerId:origin.ownerId,area:origin.area as AreaId}
 }
 export async function linkPostedPropertyJob(client:unknown,value:unknown,ownerId:string,jobId:string){
+ forgetPropertyNetworkCache()
  const origin=propertyJobOrigin(value,ownerId)
  if(!origin)return
  await setPropertyJob(client,ownerId,origin.area,{id:jobId,requester_id:ownerId,status:'open'},true)

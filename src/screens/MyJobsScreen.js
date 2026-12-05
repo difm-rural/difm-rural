@@ -18,6 +18,7 @@ import EmptyState from '../components/EmptyState'
 import Loading from '../components/Loading'
 import JobServiceCard from '../components/JobServiceCard'
 import { jobNextMove } from '../lib/nextMove'
+import { BID_COLUMNS, JOB_LIST_COLUMNS, JOB_PUBLIC_LIST_COLUMNS, LIST_LIMIT } from '../../shared/selectColumns'
 
 export default function MyJobsScreen({ navigation, route }) {
   const insets = useSafeAreaInsets()
@@ -44,9 +45,9 @@ export default function MyJobsScreen({ navigation, route }) {
   async function fetchPostedJobs(uid) {
     const { data: jobsData } = await supabase
       .from('jobs')
-      .select('*')
+      .select(JOB_LIST_COLUMNS)
       .eq('requester_id', uid)
-      .order('created_at', { ascending: false })
+      .order('created_at', { ascending: false }).limit(LIST_LIMIT)
 
     const rawJobs = jobsData || []
     if (rawJobs.length === 0) { setPostedJobs([]); return }
@@ -139,9 +140,9 @@ export default function MyJobsScreen({ navigation, route }) {
   async function fetchMyBids(uid) {
     const { data: bidsData } = await supabase
       .from('bids')
-      .select('*')
+      .select(BID_COLUMNS)
       .eq('provider_id', uid)
-      .order('created_at', { ascending: false })
+      .order('created_at', { ascending: false }).limit(LIST_LIMIT)
 
     const bidList = bidsData || []
     if (bidList.length === 0) { setMyBids([]); return }
@@ -149,7 +150,7 @@ export default function MyJobsScreen({ navigation, route }) {
     // Read jobs via the masking view (hides a hidden job's exact address on
     // pending bids; the accepted provider still sees it).
     const jobIds = [...new Set(bidList.map(b => b.job_id).filter(Boolean))]
-    const { data: jobsData } = await supabase.from('jobs_public').select('*').in('id', jobIds)
+    const { data: jobsData } = await supabase.from('jobs_public').select(JOB_PUBLIC_LIST_COLUMNS).in('id', jobIds)
     const jobMap = {}
     ;(jobsData || []).forEach(j => { jobMap[j.id] = j })
 

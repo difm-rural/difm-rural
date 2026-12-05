@@ -36,6 +36,7 @@ import Icon from '../../components/Icon'
 import NearbyControls from '../../components/NearbyControls'
 import useNearbyBrowsing from '../../hooks/useNearbyBrowsing'
 import { filterNearby } from '../../lib/nearbyBrowsing'
+import { BID_COLUMNS, JOB_LIST_COLUMNS, JOB_PUBLIC_LIST_COLUMNS, LIST_LIMIT } from '../../../shared/selectColumns'
 
 
 const SORT_OPTIONS = [
@@ -151,10 +152,10 @@ export default function JobsTabScreen({ navigation }) {
   async function fetchBoard(uid) {
     const { data: jobsData, error } = await supabase
       .from('jobs_public')
-      .select('*')
+      .select(JOB_PUBLIC_LIST_COLUMNS)
       .eq('status', 'open')
       .eq('visibility', 'public')
-      .order('created_at', { ascending: false })
+      .order('created_at', { ascending: false }).limit(LIST_LIMIT)
 
     if (error) throw error
     const raw = await resolvePublicJobLocations((jobsData || []).filter(j => j.requester_id !== uid))
@@ -174,10 +175,10 @@ export default function JobsTabScreen({ navigation }) {
   async function fetchMyOpenJobs(uid) {
     const { data: jobsData } = await supabase
       .from('jobs')
-      .select('*')
+      .select(JOB_LIST_COLUMNS)
       .eq('requester_id', uid)
       .eq('status', 'open')
-      .order('created_at', { ascending: false })
+      .order('created_at', { ascending: false }).limit(LIST_LIMIT)
 
     const jobs = jobsData || []
     if (jobs.length === 0) { setMyOpenJobs([]); return }
@@ -196,17 +197,17 @@ export default function JobsTabScreen({ navigation }) {
   async function fetchMyBids(uid) {
     const { data: bidsData } = await supabase
       .from('bids')
-      .select('*')
+      .select(BID_COLUMNS)
       .eq('provider_id', uid)
       .eq('status', 'pending')
-      .order('created_at', { ascending: false })
+      .order('created_at', { ascending: false }).limit(LIST_LIMIT)
 
     const bids = bidsData || []
     if (bids.length === 0) { setMyBidJobs([]); return }
     // Read jobs via the masking view so a pending bid can't reveal a hidden
     // job's exact address before the provider is accepted.
     const jobIds = [...new Set(bids.map(b => b.job_id).filter(Boolean))]
-    const { data: jobsData } = await supabase.from('jobs_public').select('*').in('id', jobIds)
+    const { data: jobsData } = await supabase.from('jobs_public').select(JOB_PUBLIC_LIST_COLUMNS).in('id', jobIds)
     const jobMap = {}
     ;(jobsData || []).forEach(j => { jobMap[j.id] = j })
     // Posters' names for "Waiting on <name>"; if the read fails, jobNextMove says "the requester".

@@ -3,6 +3,7 @@ import { NOTIFICATION_ICON_KEYS } from '../../shared/notificationIcons'
 import { Alert } from 'react-native'
 import { supabase } from './supabase'
 import { requestBadgeRefresh } from './badgeEvents'
+import { BOOKING_COLUMNS, JOB_PUBLIC_COLUMNS } from '../../shared/selectColumns'
 
 // Semantic icon keys are shared with provider-web (shared/notificationIcons.ts);
 // this maps them onto Ionicons for the app.
@@ -188,7 +189,7 @@ export async function openNotificationTarget(navigation, userId, notification) {
     if (meta.booking_id) {
       const { data: booking, error } = await supabase
         .from('bookings')
-        .select('*, service:services_public(*), requester:requester_id(id, full_name, avatar_url), provider:provider_id(id, full_name, avatar_url)')
+        .select(`${BOOKING_COLUMNS}, service:services_public(*), requester:requester_id(id, full_name, avatar_url), provider:provider_id(id, full_name, avatar_url)`)
         .eq('id', meta.booking_id)
         .maybeSingle()
       if (!isCurrent()) return false
@@ -203,7 +204,7 @@ export async function openNotificationTarget(navigation, userId, notification) {
     if (meta.job_id) {
       const { data: job, error } = await supabase
         .from('jobs_public')
-        .select('*')
+        .select(JOB_PUBLIC_COLUMNS)
         .eq('id', meta.job_id)
         .maybeSingle()
       if (!isCurrent()) return false

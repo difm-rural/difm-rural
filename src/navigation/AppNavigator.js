@@ -75,6 +75,7 @@ import LandingScreen          from '../screens/LandingScreen'
 import LoginScreen            from '../screens/LoginScreen'
 import GuestJobFeedScreen     from '../screens/GuestJobFeedScreen'
 import GuestJobDetailScreen   from '../screens/GuestJobDetailScreen'
+import { JOB_PUBLIC_COLUMNS } from '../../shared/selectColumns'
 
 const GuestStack     = createNativeStackNavigator()
 const OnboardingNav  = createNativeStackNavigator()
@@ -674,7 +675,7 @@ export default function AppNavigator() {
         Alert.alert('Recommendation link', referralErrorMessage(error, 'This link couldn’t be opened. Ask the person who sent it for a new one.'))
         return
       }
-      const { data: job } = await supabase.from('jobs_public').select('*').eq('id', jobId).maybeSingle()
+      const { data: job } = await supabase.from('jobs_public').select(JOB_PUBLIC_COLUMNS).eq('id', jobId).maybeSingle()
       if (cancelled) return
       if (!job || job.status !== 'open') { Alert.alert('No longer available', 'This job has been filled or closed.'); return }
       for (let attempt = 0; attempt < 40; attempt++) {

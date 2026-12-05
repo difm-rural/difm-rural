@@ -26,6 +26,7 @@ import EmptyState from '../components/EmptyState'
 import { SkeletonList } from '../components/SkeletonCard'
 import JobCard from '../components/JobCard'
 import { CATEGORY_FILTERS } from '../lib/categories'
+import { JOB_PUBLIC_LIST_COLUMNS, LIST_LIMIT } from '../../shared/selectColumns'
 
 const FILTERS = CATEGORY_FILTERS
 
@@ -70,10 +71,10 @@ export default function GuestJobFeedScreen({ navigation }) {
   async function fetchJobs() {
     const { data: jobsData, error } = await supabase
       .from('jobs_public')
-      .select('*')
+      .select(JOB_PUBLIC_LIST_COLUMNS)
       .eq('status', 'open')
       .eq('visibility', 'public')
-      .order('created_at', { ascending: false })
+      .order('created_at', { ascending: false }).limit(LIST_LIMIT)
 
     if (error) throw error
     const raw = await resolvePublicJobLocations(jobsData || [])

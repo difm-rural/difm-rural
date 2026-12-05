@@ -2,6 +2,7 @@ import { supabase } from './supabase'
 import { BOOKING_ACTIVE_STATUSES, JOB_ACTIVE_STATUSES } from './lifecycle'
 import { jobNextMove, bookingNextMove } from '../../shared/nextMove'
 import { loadReviewPrompts } from '../../shared/reviewPrompts'
+import { BOOKING_COLUMNS, JOB_LIST_COLUMNS, JOB_PUBLIC_LIST_COLUMNS, LIST_LIMIT } from '../../shared/selectColumns'
 
 // Pure next-step logic now lives in shared/nextMove.ts (UI-free, reused by
 // provider-web). Re-exported here so existing mobile imports from
@@ -23,30 +24,30 @@ export async function fetchActiveNextMoves(userId, isProvider, {strict=false}={}
   const [jobsResult, requesterBookingsResult, providerBookingsResult, providerJobBidsResult] = await Promise.all([
     supabase
       .from('jobs')
-      .select('*')
+      .select(JOB_LIST_COLUMNS)
       .eq('requester_id', userId)
       .in('status', JOB_ACTIVE_STATUSES)
-      .order('created_at', { ascending: false }),
+      .order('created_at', { ascending: false }).limit(LIST_LIMIT),
     supabase
       .from('bookings')
-      .select('*, services:services_public(*)')
+      .select(`${BOOKING_COLUMNS}, services:services_public(*)`)
       .eq('requester_id', userId)
       .in('status', BOOKING_ACTIVE_STATUSES)
-      .order('created_at', { ascending: false }),
+      .order('created_at', { ascending: false }).limit(LIST_LIMIT),
     isProvider
       ? supabase
           .from('bookings')
-          .select('*, services:services_public(*)')
+          .select(`${BOOKING_COLUMNS}, services:services_public(*)`)
           .eq('provider_id', userId)
           .in('status', BOOKING_ACTIVE_STATUSES)
-          .order('created_at', { ascending: false })
+          .order('created_at', { ascending: false }).limit(LIST_LIMIT)
       : Promise.resolve({ data: [] }),
     // Jobs the user is the accepted provider on. The embed reads base jobs, which
     // is allowed here because it's filtered to the viewer's own accepted bids.
     // Anyone can make an offer, so this isn't limited to provider accounts.
     supabase
       .from('bids')
-      .select('id, job_id, created_at, payment_method, payment_sorted_at, payment_details_sent_at, jobs!inner(*)')
+      .select(`id, job_id, created_at, payment_method, payment_sorted_at, payment_details_sent_at, jobs!inner(${JOB_LIST_COLUMNS})`)
       .eq('provider_id', userId)
       .eq('status', 'accepted')
       .eq('jobs.status', 'accepted'),
@@ -59,7 +60,7 @@ export async function fetchActiveNextMoves(userId, isProvider, {strict=false}={}
     .from('bids').select('id, job_id, created_at').eq('provider_id', userId).eq('status', 'pending')
   const pendingJobIds = [...new Set((pendingBids || []).map(bid => bid.job_id).filter(Boolean))]
   const { data: pendingJobsData,error: pendingJobsError } = pendingJobIds.length
-    ? await supabase.from('jobs_public').select('*').in('id', pendingJobIds).eq('status', 'open')
+    ? await supabase.from('jobs_public').select(JOB_PUBLIC_LIST_COLUMNS).in('id', pendingJobIds).eq('status', 'open')
     : { data: [] }
   const pendingJobs = new Map((pendingJobsData || []).map(job => [job.id, job]))
   const requesterBookings = requesterBookingsResult.data || []

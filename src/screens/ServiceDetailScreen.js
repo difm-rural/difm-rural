@@ -36,6 +36,7 @@ import { KIND_ENQUIRY, KIND_ENQUIRY_ONLY } from '../../shared/listingPricing'
 import { listingChatParams, PENDING_LISTING_ENQUIRY_KEY } from '../lib/listingEnquiry'
 import SignInPrompt from '../components/SignInPrompt'
 import { listingEstimate, reviewBookingQuantity, formatExtraCharge, BASE_ESTIMATE_EXPLANATION, EXTRA_CHARGES_EXPLANATION, bookingQuantityLimits, clampBookingQuantity, canIncreaseBookingQuantity } from '../lib/listingEstimate'
+import { BOOKING_COLUMNS } from '../../shared/selectColumns'
 
 function getInitials(name) {
   if (!name) return '?'
@@ -213,7 +214,7 @@ export default function ServiceDetailScreen({ route, navigation }) {
     }
     const { data } = await supabase
       .from('bookings')
-      .select('*')
+      .select(BOOKING_COLUMNS)
       .eq('service_id', service.id)
       .eq('requester_id', user.id)
       .in('status', BOOKING_ACTIVE_STATUSES)

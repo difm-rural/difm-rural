@@ -35,6 +35,7 @@ import { canProvide } from '../../lib/roles'
 import { markNotificationsReadFor } from '../../lib/notifications'
 import { onBadgeRefresh } from '../../lib/badgeEvents'
 import { bookingNextMove, jobNextMove } from '../../lib/nextMove'
+import { BID_COLUMNS, BOOKING_COLUMNS, JOB_LIST_COLUMNS, JOB_PUBLIC_LIST_COLUMNS, LIST_LIMIT } from '../../../shared/selectColumns'
 
 function BookingWorkCard({
   booking,
@@ -244,10 +245,10 @@ export default function ActivityTabScreen({ navigation,route }) {
     // Active posted jobs
     const { data: jobsData } = await supabase
       .from('jobs')
-      .select('*')
+      .select(JOB_LIST_COLUMNS)
       .eq('requester_id', uid)
       .in('status', JOB_ACTIVE_STATUSES)
-      .order('created_at', { ascending: false })
+      .order('created_at', { ascending: false }).limit(LIST_LIMIT)
 
     const rawJobs = jobsData || []
     if (rawJobs.length > 0) {
@@ -302,10 +303,10 @@ export default function ActivityTabScreen({ navigation,route }) {
     // Booked services as requester
     const { data: bookingsData } = await supabase
       .from('bookings')
-      .select('*, services:services_public(*)')
+      .select(`${BOOKING_COLUMNS}, services:services_public(*)`)
       .eq('requester_id', uid)
       .in('status', BOOKING_ACTIVE_STATUSES)
-      .order('created_at', { ascending: false })
+      .order('created_at', { ascending: false }).limit(LIST_LIMIT)
 
     const rawBookings = bookingsData || []
     if (rawBookings.length > 0) {
@@ -325,13 +326,13 @@ export default function ActivityTabScreen({ navigation,route }) {
   }
 
   async function fetchProviderData(uid) {
-    const { data: bids } = await supabase.from('bids').select('*')
+    const { data: bids } = await supabase.from('bids').select(BID_COLUMNS)
       .eq('provider_id', uid).in('status', ['pending', 'accepted'])
-      .order('created_at', { ascending: false })
+      .order('created_at', { ascending: false }).limit(LIST_LIMIT)
     const ids = [...new Set((bids || []).map(bid => bid.job_id))]
     const jobsById = new Map()
     for (let offset = 0; offset < ids.length; offset += 200) {
-      const { data: jobs } = await supabase.from('jobs_public').select('*').in('id', ids.slice(offset, offset + 200))
+      const { data: jobs } = await supabase.from('jobs_public').select(JOB_PUBLIC_LIST_COLUMNS).in('id', ids.slice(offset, offset + 200))
       for (const job of jobs || []) jobsById.set(job.id, job)
     }
     const bidsData = (bids || []).map(bid => ({ ...bid, jobs: jobsById.get(bid.job_id) }))
@@ -365,10 +366,10 @@ export default function ActivityTabScreen({ navigation,route }) {
     // Bookings as provider
     const { data: bookingsData } = await supabase
       .from('bookings')
-      .select('*, services:services_public(*)')
+      .select(`${BOOKING_COLUMNS}, services:services_public(*)`)
       .eq('provider_id', uid)
       .in('status', [...BOOKING_ACTIVE_STATUSES, 'withdrawn', 'cancelled'])
-      .order('created_at', { ascending: false })
+      .order('created_at', { ascending: false }).limit(LIST_LIMIT)
 
     const rawBookings = bookingsData || []
     if (rawBookings.length > 0) {
@@ -398,15 +399,15 @@ export default function ActivityTabScreen({ navigation,route }) {
     // Everyone can request, so always include completed requester history.
     {
       promises.push(
-        supabase.from('jobs').select('*')
+        supabase.from('jobs').select(JOB_LIST_COLUMNS)
           .eq('requester_id', uid).eq('status', 'completed')
-          .order('created_at', { ascending: false })
+          .order('created_at', { ascending: false }).limit(LIST_LIMIT)
           .then(({ data }) => { jobs.push(...((data || []).map(j => ({ ...j, _viewerRole: 'requester', bidCount: 0 })))) })
       )
       promises.push(
-        supabase.from('bookings').select('*, services:services_public(*)')
+        supabase.from('bookings').select(`${BOOKING_COLUMNS}, services:services_public(*)`)
           .eq('requester_id', uid).eq('status', 'completed')
-          .order('created_at', { ascending: false })
+          .order('created_at', { ascending: false }).limit(LIST_LIMIT)
           .then(async ({ data }) => {
             const raw = data || []
             const providerIds = [...new Set(raw.map(b => b.provider_id).filter(Boolean))]
@@ -427,9 +428,9 @@ export default function ActivityTabScreen({ navigation,route }) {
 
     if (role === 'provider' || role === 'both') { // provider history is additive
       promises.push(
-        supabase.from('bids').select('*, jobs(*)')
+        supabase.from('bids').select(`${BID_COLUMNS}, jobs(${JOB_LIST_COLUMNS})`)
           .eq('provider_id', uid).eq('status', 'accepted')
-          .order('created_at', { ascending: false })
+          .order('created_at', { ascending: false }).limit(LIST_LIMIT)
           .then(({ data }) => {
             jobs.push(...((data || [])
               .filter(b => b.jobs?.status === 'completed')
@@ -437,9 +438,9 @@ export default function ActivityTabScreen({ navigation,route }) {
           })
       )
       promises.push(
-        supabase.from('bookings').select('*, services:services_public(*)')
+        supabase.from('bookings').select(`${BOOKING_COLUMNS}, services:services_public(*)`)
           .eq('provider_id', uid).eq('status', 'completed')
-          .order('created_at', { ascending: false })
+          .order('created_at', { ascending: false }).limit(LIST_LIMIT)
           .then(async ({ data }) => {
             const raw = data || []
             const requesterIds = [...new Set(raw.map(b => b.requester_id).filter(Boolean))]

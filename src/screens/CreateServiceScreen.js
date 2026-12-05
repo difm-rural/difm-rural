@@ -45,8 +45,8 @@ import AddressAutocomplete from '../components/AddressAutocomplete'
 import { existingListingPin, listingLocationFields } from '../lib/listingLocation'
 import { lookUpListingPin } from '../lib/listingPin'
 import { PHOTO_MAX, shrinkPhoto } from '../lib/shrinkPhoto'
-import { removeThumbnails, uploadThumbnail } from '../lib/photoThumbs'
-import { removedThumbPaths } from '../../shared/photos'
+import { removeThumbnails, uploadPhoto } from '../lib/photoThumbs'
+import { removedThumbPaths, storagePathFromPublicUrl } from '../../shared/photos'
 import { newJobId } from '../lib/draftId'
 import { CATEGORIES, LISTING_CATEGORIES } from '../lib/categories'
 import { categoryImage } from '../lib/categoryImages'
@@ -128,26 +128,6 @@ function formatMissingField(field) {
   return value.charAt(0).toUpperCase() + value.slice(1)
 }
 
-function base64ToArrayBuffer(base64) {
-  const chars = 'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/'
-  const clean = base64.replace(/=+$/, '')
-  const bytes = []
-  let buffer = 0
-  let bits = 0
-
-  for (let i = 0; i < clean.length; i++) {
-    const value = chars.indexOf(clean[i])
-    if (value < 0) continue
-    buffer = (buffer << 6) | value
-    bits += 6
-    if (bits >= 8) {
-      bits -= 8
-      bytes.push((buffer >> bits) & 0xff)
-    }
-  }
-
-  return new Uint8Array(bytes).buffer
-}
 
 async function edgeFunctionErrorMessage(error, fallback) {
   try {
@@ -899,8 +879,8 @@ export default function CreateServiceScreen({ navigation, route }) {
           urls.push(photo)
           continue
         }
-        let contentType = photo.mimeType || 'image/jpeg'
-        let fileData
+        let source = photo
+        let copied = null
         if (photo.fromWebsite) {
           const { data, error } = await supabase.functions.invoke(AI_FUNCTION_NAME, {
             body: {
@@ -911,27 +891,20 @@ export default function CreateServiceScreen({ navigation, route }) {
           })
           if (error) throw new Error(await edgeFunctionErrorMessage(error, 'Could not copy the website image.'))
           if (!data?.photo_url) throw new Error('The website image copy did not return a stored photo.')
-          urls.push(data.photo_url)
-          continue
-        } else {
-          fileData = photo.base64
-            ? base64ToArrayBuffer(photo.base64)
-            : await (await fetch(photo.uri)).arrayBuffer()
+          // The function stores the website's file as it is: resize it and add
+          // a thumbnail like any other photo, then remove that copy.
+          copied = storagePathFromPublicUrl(data.photo_url, 'service-photos')
+          source = { uri: data.photo_url }
         }
-        const extensionByType = { 'image/jpeg': 'jpg', 'image/png': 'png', 'image/webp': 'webp', 'image/gif': 'gif' }
-        const ext = extensionByType[contentType] || (photo.fileName || photo.uri || 'jpg').split('.').pop()?.split('?')[0]?.toLowerCase() || 'jpg'
-        const path = `${serviceId}/${Date.now()}_${i}.${ext}`
-        const { error } = await supabase.storage
-          .from('service-photos')
-          .upload(path, fileData, { contentType, upsert: false })
+        // 1600px JPEG + 400px thumbnail, a new name each time (shared/photos.ts).
+        const path = `${serviceId}/${Date.now()}_${i}.jpg`
+        const { publicUrl, error } = await uploadPhoto(supabase, 'service-photos', path, source)
+        if (copied) await removeThumbnails(supabase, 'service-photos', [copied])
         if (error) {
           failed += 1
           if (!firstError) firstError = error.message || 'Storage upload failed.'
         } else {
-          const { data: { publicUrl } } = supabase.storage.from('service-photos').getPublicUrl(path)
           urls.push(publicUrl)
-          // 400px card thumbnail next to it; a failure never blocks the listing.
-          await uploadThumbnail(supabase, 'service-photos', path, photo)
         }
       } catch (error) {
         failed += 1

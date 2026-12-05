@@ -26,6 +26,7 @@ import ServiceListCard from '../components/ServiceListCard'
 import Button from '../components/Button'
 import { KindTag } from '../components/SideHeader'
 import SignInPrompt from '../components/SignInPrompt'
+import { JOB_PUBLIC_LIST_COLUMNS, LIST_LIMIT } from '../../shared/selectColumns'
 
 // Browse cards (layout A), first 3 of each, then "See all →" (docs/UI_PATTERNS.md).
 const PREVIEW_COUNT = 3
@@ -74,10 +75,10 @@ export default function LandingScreen({ navigation }) {
   async function fetchJobs() {
     const { data: jobsData, error } = await supabase
       .from('jobs_public')
-      .select('*')
+      .select(JOB_PUBLIC_LIST_COLUMNS)
       .eq('status', 'open')
       .eq('visibility', 'public')
-      .order('created_at', { ascending: false })
+      .order('created_at', { ascending: false }).limit(LIST_LIMIT)
 
     if (error) throw error
     const raw = await resolvePublicJobLocations(jobsData || [])
