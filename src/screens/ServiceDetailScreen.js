@@ -32,7 +32,7 @@ import { paymentMethodsLabel, websiteDomain, websiteLinkWithUtm, websitePriceLab
 import SideHeader from '../components/SideHeader'
 import { listingShareText } from '../../shared/referrals'
 import Button from '../components/Button'
-import { KIND_ENQUIRY, KIND_ENQUIRY_ONLY } from '../../shared/listingPricing'
+import { KIND_ENQUIRY, KIND_ENQUIRY_ONLY, STANDARD_RATE_LABEL } from '../../shared/listingPricing'
 import { listingChatParams, PENDING_LISTING_ENQUIRY_KEY } from '../lib/listingEnquiry'
 import SignInPrompt from '../components/SignInPrompt'
 import { listingEstimate, reviewBookingQuantity, formatExtraCharge, BASE_ESTIMATE_EXPLANATION, EXTRA_CHARGES_EXPLANATION, bookingQuantityLimits, clampBookingQuantity, canIncreaseBookingQuantity } from '../lib/listingEstimate'
@@ -485,7 +485,7 @@ export default function ServiceDetailScreen({ route, navigation }) {
           {websiteUrl ? <DetailRow label="Price" value={websitePriceLabel(websiteUrl)} /> : <>
           <DetailRow label="Pricing type" value={formatPricingType(service.pricing_type)} />
           <DetailRow
-              label="Rate"
+              label={variants.length ? STANDARD_RATE_LABEL : 'Rate'}
               value={service.pricing_type === 'quote_required'
               ? 'Quote required'
               : service.pricing_type === 'hourly'

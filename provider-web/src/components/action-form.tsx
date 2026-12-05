@@ -1,5 +1,6 @@
 'use client'
 import { useActionState, useEffect, useRef, type FormEvent, type ReactNode } from 'react'
+import { LoaderCircle } from 'lucide-react'
 import { PendingNote } from './pending-note'
 export type ActionState = { error: string; success?: string }
 
@@ -20,7 +21,7 @@ export function ActionForm({ action, label, children, disabled=false, submitDisa
   return <form action={submit} onSubmit={guardSubmit} aria-busy={pending} className="lform"><fieldset disabled={pending || disabled} className="work-fieldset">{children}</fieldset>
     {state.error && <p className="form-error" role="alert">{state.error}</p>}
     {state.success && <p className="home-clear" role="status">{state.success}</p>}
-    <button className="lform-save" disabled={pending || disabled || submitDisabled}>{pending ? pendingLabel : label}</button>
+    <button className="lform-save" disabled={pending || disabled || submitDisabled}>{pending ? <><LoaderCircle className="spin" size={15} aria-hidden="true"/>{pendingLabel}</> : label}</button>
     {pendingMessage ? <p className="muted" role="status">{pending ? pendingMessage : ''}</p> : <PendingNote pending={pending}/>}
   </form>
 }

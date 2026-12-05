@@ -966,6 +966,9 @@ a.row:hover { background: var(--sage); }
 .work-completed-banner h2 { margin: 0; font-size: 24px; font-weight: 800; color: #fff; }
 .work-completed-banner p { margin: 4px 0 0; font-size: 15px; }
 .work-completed-banner a { color: #fff; text-decoration: underline; }
+.work-cancelled-banner { display: flex; align-items: center; gap: 14px; margin: 0 0 12px; padding: 18px 20px; border-radius: 14px; background: #fef2f2; border: 1px solid #fecaca; color: #7f1d1d; }
+.work-cancelled-banner h2 { margin: 0; font-size: 22px; font-weight: 800; color: #991b1b; }
+.work-cancelled-banner p { margin: 4px 0 0; font-size: 15px; }
 
 /* My Property, compact (round 2): title-only buttons, one-line items */
 .home-actions.compact .home-action { min-height: 0; padding-top: 14px; padding-bottom: 14px; }

@@ -3,6 +3,8 @@ import {GRAZING_WEEKS,durationPolicy,durationEstimate,durationLabel,DURATION_AGR
 import {bookingLocationPolicy,bookingPublicArea} from '@shared/bookingLocation'
 import {readableRate} from '@shared/findLocalHelp'
 import {DateInput} from '@/components/date-input'
+import {nzToday} from '@shared/postingDates'
+import {addDays} from '@shared/requestedDate'
 import {formatMoney as nzMoney} from '@shared/formatting'
 import {useState} from 'react'
 import {ActionForm} from '@/components/action-form'
@@ -32,7 +34,7 @@ export function RequestForm({listing,requestId,initialVariant='',initialQuantity
  <div className="lform-actions"><button type="button" className="lform-cancel" disabled={!locationPolicy.required&&!location.trim()} onClick={gps}>Use current GPS location</button>{coords&&<button type="button" className="lform-cancel" onClick={()=>setCoords(null)}>Clear GPS</button>}</div>{coords&&<p className="muted">GPS: {coords.latitude.toFixed(5)}, {coords.longitude.toFixed(5)}</p>}<p className="muted">Use current GPS only if you are at the booking location. This does not change the address above.</p>{locating&&<p role="status">Finding location…</p>}{error&&<p role="alert">{error}</p>}
  <label className="lform-field">{listing.kind==='hire'?'Delivery/access details (optional)':'Arrival directions (optional)'}<textarea name="location_note" rows={2} maxLength={2000} value={locationNote} onChange={e=>setLocationNote(e.target.value)}/></label>
  </>}
- <label className="lform-field">Preferred timing<select name="schedule_type" value={schedule} onChange={e=>setSchedule(e.target.value)}><option value="asap">As soon as possible</option><option value="flexible">Flexible</option><option value="specific">On a specific date</option></select></label>{schedule==='specific'&&<label className="lform-field">Preferred date *<DateInput name="date" type="date" required value={date} onChange={e=>setDate(e.target.value)}/></label>}
+ <label className="lform-field">Preferred timing<select name="schedule_type" value={schedule} onChange={e=>{setSchedule(e.target.value);if(e.target.value==='specific'&&!date)setDate(addDays(nzToday(),1))}}><option value="asap">As soon as possible</option><option value="flexible">Flexible</option><option value="specific">On a specific date</option></select></label>{schedule==='specific'&&<label className="lform-field">Preferred date *<DateInput name="date" type="date" required min={nzToday()} value={date} onChange={e=>setDate(e.target.value)}/></label>}
  {rules.enabled&&<label className="lform-field">Expected duration{listing.kind==='grazing'?'':` (${rules.unit}s, optional)`}
  {listing.kind==='grazing'?<select name="expected_duration" value={duration} onChange={e=>setDuration(e.target.value)}><option value="">Not sure yet</option>{GRAZING_WEEKS.map(v=><option key={v} value={v}>{durationLabel(v,'week')}</option>)}</select>:<input name="expected_duration" type="number" min={0.01} max={10000} step="0.01" value={duration} onChange={e=>setDuration(e.target.value)} placeholder="Not sure yet"/>}
  <input type="hidden" name="expected_duration_unit" value={duration?rules.unit||'':''}/><small>Optional request, not a binding agreement.</small></label>}

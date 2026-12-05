@@ -725,7 +725,7 @@ Complete & Close Listing: ${GRAZING_COMPLETION.close}`, [
         )}
       </View>
 
-      <CancelModal visible={cancelVisible} type="booking" title={isBookingWithdrawable(booking.status)?'Withdraw request':'Request cancellation'} subtitle={service.title} onClose={()=>setCancelVisible(false)} onConfirm={async(reason,note)=>{
+      <CancelModal visible={cancelVisible} type="booking" title={isBookingWithdrawable(booking.status)?'Withdraw request':'Request cancellation'} subtitle={workTitle} onClose={()=>setCancelVisible(false)} onConfirm={async(reason,note)=>{
         if(cancelling)return
         setCancelling(true)
         try{const {data:{user}}=await supabase.auth.getUser();if(!user)throw new Error('Sign in to manage your booking.');const {error}=await cancelBookingByRequester(booking,user.id,{reason,note});if(error)throw error;setCancelVisible(false);await fetchBooking()}
@@ -746,7 +746,7 @@ Complete & Close Listing: ${GRAZING_COMPLETION.close}`, [
         visible={paymentSheetVisible}
         bookingId={booking.id}
         providerId={booking.provider_id}
-        title={service.title}
+        title={workTitle}
         requesterFirst={otherFirst}
         onClose={() => setPaymentSheetVisible(false)}
         onSent={fields => { setPaymentSheetVisible(false); setBooking(prev => ({ ...prev, ...fields })); Alert.alert('Payment details sent', otherFirst + " can see them in the chat. Confirm the booking once you've been paid.") }}

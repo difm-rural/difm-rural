@@ -17,6 +17,8 @@ import Button from './Button'
 const REASONS = {
   job_open: [
     'Job no longer needed',
+    'Already done another way',
+    'Just testing',
     'Found someone locally',
     'Budget has changed',
     'Posted by mistake',
@@ -25,6 +27,7 @@ const REASONS = {
   ],
   job_accepted: [
     'Job no longer needed',
+    'Already done another way',
     'Provider not responding',
     'Provider cancelled on me',
     'Budget has changed',

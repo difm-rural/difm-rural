@@ -892,7 +892,7 @@ Accepting also shares your exact address with ${(bid.profiles?.full_name || 'the
               accessibilityLabel={requesterReview ? 'Edit requester review' : 'Review requester'} />
             {/* The banner already says whether you've reviewed. Their review of you
                 shows once you've left yours, so it doesn't read as a leftover. */}
-            {requesterReview && <ReceivedReview review={receivedReview} fromLabel="requester" />}
+            {requesterReview && <ReceivedReview review={receivedReview} fromLabel={requesterProfile?.full_name?.trim() || 'the requester'} forTitle={job.title} />}
           </View>}
           {/* One main action per stage; Chat and Directions sit side by side. */}
           {!isCompleted && (() => {
@@ -1029,7 +1029,7 @@ Accepting also shares your exact address with ${(bid.profiles?.full_name || 'the
 
           {isCompleted && <>
             {jobReviewStatus(requesterReview === undefined ? undefined : !!requesterReview, receivedReview === undefined ? undefined : !!receivedReview, 'Requester').filter(Boolean).map(label => <Text key={label} style={styles.detailLabel}>{label}</Text>)}
-            <ReceivedReview review={receivedReview} fromLabel="requester" />
+            <ReceivedReview review={receivedReview} fromLabel={requesterProfile?.full_name?.trim() || 'the requester'} forTitle={job.title} />
           </>}
 
           <View style={styles.section}>
@@ -1732,7 +1732,7 @@ Accepting also shares your exact address with ${(bid.profiles?.full_name || 'the
           <View style={styles.section}>
             <Text style={styles.sectionTitle}>Reviews</Text>
             {/* Their review of you shows once you've left yours (same as the provider side). */}
-            {providerReview && <ReceivedReview review={receivedReview} fromLabel="provider" />}
+            {providerReview && <ReceivedReview review={receivedReview} fromLabel={acceptedProviderName || 'the provider'} forTitle={job.title} />}
             <Button
               title={providerReview ? `Edit review (${providerReview.rating}/5)` : `Review ${acceptedProviderName}`}
               onPress={() => setProviderReviewVisible(true)}

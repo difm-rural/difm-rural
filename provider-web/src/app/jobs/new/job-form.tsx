@@ -44,8 +44,11 @@ export function JobForm({userId,seed,mode='new',offerCount=0,inviteProvider,priv
  const {title,description,category}=draft
  const suggestedCategory=suggestion?.title===title&&suggestion.description===description?suggestion.category:''
  const selectedCategory=category||suggestedCategory
+ const detailsDone=step>2   // title and description are both in after 'Details & photos'
  useEffect(()=>{
-  if(step!==4||category||suggestedCategory)return
+  // Starts once the title and description are in (the Budget step), not on Review, so
+  // Post job isn't left disabled while the category is chosen.
+  if(!detailsDone||!title.trim()||category||suggestedCategory)return
   let active=true
   const apply=(category:string,fromDescription=false)=>{if(active)setSuggestion({title,description,category,fromDescription})}
   const controller=new AbortController()
@@ -57,7 +60,7 @@ export function JobForm({userId,seed,mode='new',offerCount=0,inviteProvider,priv
       else apply(fallback)
     },()=>apply(fallback))
   return ()=>{active=false;controller.abort()}
- },[step,category,suggestedCategory,title,description])
+ },[detailsDone,category,suggestedCategory,title,description])
  const [state,action,pending]=useActionState(async (previous:{error:string;jobId?:string},data:FormData)=>{
   // A successful save redirects from the server, which can resolve without a
   // result — keep the previous state so the form stays locked until it unmounts.
@@ -291,6 +294,6 @@ export function JobForm({userId,seed,mode='new',offerCount=0,inviteProvider,priv
   </fieldset>
   {(error||(!submitting&&state.error))&&<p role="alert" className="form-error">{error||state.error}</p>}{busy&&<p role="status">Working… Please wait.</p>}
   <p className="muted" role="status">{submitting||pending?postingStatus:null}</p>
-  <div className="lform-actions lform-wizard-actions"><Link href={seed?'/jobs/'+seed.id:'/jobs'} className="lform-cancel" aria-disabled={submitting||pending} onClick={e=>{if(submitting||pending)e.preventDefault()}}>{mode==='edit'?'Cancel editing':'Cancel'}</Link>{step>0&&<button type="button" className="lform-cancel" disabled={pending||busy||submitting||!!saved} onClick={()=>{setError('');setStep(s=>s-1)}}>Back</button>}{step<4?<button type="button" className="lform-save" disabled={pending||busy||submitting||!ready||!!saved} key="next" onClick={next}>{step===0?'Next — Location':'Next'}</button>:<button key="review-submit" id="job-review-submit" type="submit" className="lform-save" disabled={pending||busy||submitting||!ready||!!saved||!selectedCategory}>{(pending||submitting)&&<LoaderCircle size={16} className="spin" aria-hidden="true"/>}{pending||submitting?(mode==='edit'?'Saving changes…':'Posting job…'):mode==='edit'?'Save changes':inviteProvider?'Post job & send invitation':mode==='repeat'?'Post repeated job':'Post job'}</button>}</div><p className="muted">Drafts are stored in this tab when browser storage is available. Closing the tab may remove them.</p>
+  <div className="lform-actions lform-wizard-actions"><Link href={seed?'/jobs/'+seed.id:'/jobs'} className="lform-cancel" aria-disabled={submitting||pending} onClick={e=>{if(submitting||pending)e.preventDefault()}}>{mode==='edit'?'Cancel editing':'Cancel'}</Link>{step>0&&<button type="button" className="lform-cancel" disabled={pending||busy||submitting||!!saved} onClick={()=>{setError('');setStep(s=>s-1)}}>Back</button>}{step<4?<button type="button" className="lform-save" disabled={pending||busy||submitting||!ready||!!saved} key="next" onClick={next}>{step===0?'Next — Location':'Next'}</button>:<button key="review-submit" id="job-review-submit" type="submit" className="lform-save" disabled={pending||busy||submitting||!ready||!!saved||!selectedCategory}>{(pending||submitting||!selectedCategory)&&<LoaderCircle size={16} className="spin" aria-hidden="true"/>}{!selectedCategory&&!pending&&!submitting?'Choosing a category…':pending||submitting?(mode==='edit'?'Saving changes…':'Posting job…'):mode==='edit'?'Save changes':inviteProvider?'Post job & send invitation':mode==='repeat'?'Post repeated job':'Post job'}</button>}</div><p className="muted">Drafts are stored in this tab when browser storage is available. Closing the tab may remove them.</p>
  </form>
 }

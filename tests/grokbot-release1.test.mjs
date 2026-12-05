@@ -23,7 +23,7 @@ const source=path=>readFile(new URL(path,import.meta.url),'utf8')
 function compile(source, imports){
  const code=ts.transpileModule(source,{compilerOptions:{jsx:ts.JsxEmit.ReactJSX,module:ts.ModuleKind.CommonJS,target:ts.ScriptTarget.ES2022}}).outputText
  const exports={}
- vm.runInNewContext(code,{exports,process,performance,require(name){if(name==='react/jsx-runtime')return jsx;if(name==='@shared/selectColumns')return selectColumns;if(name in imports)return imports[name];if(name==='@/components/pending-note'||name==='./pending-note')return {PendingNote:()=>null};if(name==='@/components/date-input')return {DateInput:'input'};throw Error(name)}})
+ vm.runInNewContext(code,{exports,process,performance,require(name){if(name==='react/jsx-runtime')return jsx;if(name==='@shared/selectColumns')return selectColumns;if(name in imports)return imports[name];if(name==='@/components/pending-note'||name==='./pending-note')return {PendingNote:()=>null};if(name==='@/components/date-input')return {DateInput:'input'};if(name==='lucide-react')return {LoaderCircle:()=>null};throw Error(name)}})
  return exports
 }
 function nodes(node){

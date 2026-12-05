@@ -26,6 +26,7 @@ import {
   ADDON_BASES, addOnDisplay, VARIANT_PRICING_TYPES, variantDisplay, isValidVariant,
   pricingTypeLabel, normalizePricingType, formatRate, KIND_COPY,
   type ListingKind,
+  STANDARD_RATE_LABEL,
 } from '@shared/listingPricing'
 import { LISTING_CATEGORIES } from '@shared/categories'
 import { suggestServiceCategory } from '@shared/categorySuggestion'
@@ -1450,7 +1451,7 @@ export function ListingForm({
           {cfg?.showPayment && websiteHandoff && normaliseListingWebsite(listingWebsite).url && <><dt>Booking</dt><dd>Book and pay on {websiteDomain(normaliseListingWebsite(listingWebsite).url)}</dd></>}
           {cfg?.showMaterials && <><dt>Materials</dt><dd>{MATERIALS_OPTIONS.find(option => option.id === materials)?.label || materials}</dd></>}
           {pricingAddOns.some(a => a.label.trim() && a.amount.trim()) && <><dt>Extra charges</dt><dd>{pricingAddOns.filter(a => a.label.trim() && a.amount.trim()).map((a,i) => <p key={i}>{a.label}: {addOnDisplay(a)}</p>)}</dd></>}
-          {pricingVariants.some(isValidVariant) && <><dt>Rate options</dt><dd>{pricingVariants.filter(isValidVariant).map((v,i) => <p key={i}>{variantDisplay({ ...v, unit_label: v.unit_label || unitLabel })}</p>)}</dd></>}
+          {pricingVariants.some(isValidVariant) && <><dt>Rate options</dt><dd><p>{STANDARD_RATE_LABEL}: {pricingType === 'quote_required' ? 'Quote required' : formatRate(pricingType,rate,unitLabel,minCharge)}</p>{pricingVariants.filter(isValidVariant).map((v,i) => <p key={i}>{variantDisplay({ ...v, unit_label: v.unit_label || unitLabel })}</p>)}</dd></>}
           {pricingTerms.trim() && <><dt>Pricing terms</dt><dd className="lform-review-description">{pricingTerms}</dd></>}
           </dl>}<p className="muted">Customers arrange payment directly with you. Rural Connections does not handle payments.</p>
         </section>

@@ -7,7 +7,7 @@ import {jobMapTarget} from '@shared/jobMapTarget'
 import {formatMoney as nzMoney,formatDate as nzDate,formatWorkDate} from '@shared/formatting'
 import {jobNextMove,nextMoveHeading} from '@shared/nextMove'
 import Link from '@/components/navigation-link'
-import { CheckCircle2 } from 'lucide-react'
+import { CheckCircle2, XCircle } from 'lucide-react'
 import { notFound } from 'next/navigation'
 import { AppShell } from '@/components/app-shell'
 import { SideKicker } from '@/components/side-kicker'
@@ -160,7 +160,7 @@ export default async function JobPage({params,searchParams}:{params:Promise<{id:
    {!paymentCard&&<p className="muted">Arrange payment directly with the other person. Rural Connections doesn&apos;t handle or verify payments.</p>}
   </article>
 
- const qaSection=<section className="card"><h2 id="questions" tabIndex={-1} style={{scrollMarginTop:96}}>Questions & answers</h2><p className="muted">Questions and answers are public. Keep phone numbers, exact addresses and other private details out of them.</p>{questionError?<p role="alert">Could not load questions. Refresh to try again.</p>:<>{!questions?.length&&<p>No questions yet.</p>}{questions?.map(q=><article className="work-offer" key={q.id} id={'question-'+q.id} tabIndex={-1} style={{scrollMarginTop:96}}><h3>{names.get(q.asker_id) || 'Community member'} asks</h3><p className="work-description">{q.question}</p>{q.answer&&<div className="account-current"><strong>Requester&apos;s answer</strong><p className="work-description">{q.answer}</p></div>}{own&&job.status==='open'&&<details className="activity-action"><summary>{q.answer?'Edit answer':'Answer question'}</summary><ActionForm action={jobQuestion} label="Save answer"><input type="hidden" name="job_id" value={id}/><input type="hidden" name="question_id" value={q.id}/><label className="lform-field">Public answer<textarea name="answer" rows={3} maxLength={2000} required defaultValue={q.answer || ''}/></label></ActionForm></details>}</article>)}{canAskQuestion&&<ActionForm action={jobQuestion} label="Post question"><input type="hidden" name="job_id" value={id}/><label className="lform-field">Your question{job.visibility==='public'&&<small id="question-visibility" className="muted">Your question and the reply are visible to anyone who can view this job</small>}<textarea aria-describedby={job.visibility==='public'?'question-visibility':undefined} name="question" rows={3} maxLength={2000} required/></label></ActionForm>}</>}</section>
+ const qaSection=<section className="card"><h2 id="questions" tabIndex={-1} style={{scrollMarginTop:96}}>Questions & answers</h2><p className="muted">Questions and answers are public. Keep phone numbers, exact addresses and other private details out of them.</p>{questionError?<p role="alert">Could not load questions. Refresh to try again.</p>:<>{!questions?.length&&<p>No questions yet.</p>}{questions?.map(q=><article className="work-offer" key={q.id} id={'question-'+q.id} tabIndex={-1} style={{scrollMarginTop:96}}><h3>{names.get(q.asker_id) || 'Community member'} asks</h3><p className="work-description">{q.question}</p>{q.answer&&<div className="account-current"><strong>Requester&apos;s answer</strong><p className="work-description">{q.answer}</p></div>}{own&&job.status==='open'&&<details className="activity-action"><summary>{q.answer?'Edit answer':'Answer question'}</summary><ActionForm action={jobQuestion} label="Save answer" pendingLabel="Saving answer…"><input type="hidden" name="job_id" value={id}/><input type="hidden" name="question_id" value={q.id}/><label className="lform-field">Public answer<textarea name="answer" rows={3} maxLength={2000} required defaultValue={q.answer || ''}/></label></ActionForm></details>}</article>)}{canAskQuestion&&<ActionForm action={jobQuestion} label="Post question" pendingLabel="Posting question…"><input type="hidden" name="job_id" value={id}/><label className="lform-field">Your question{job.visibility==='public'&&<small id="question-visibility" className="muted">Your question and the reply are visible to anyone who can view this job</small>}<textarea aria-describedby={job.visibility==='public'?'question-visibility':undefined} name="question" rows={3} maxLength={2000} required/></label></ActionForm>}</>}</section>
 
  const offersSection=offerError?<p role="alert" className="card">Could not load offers. Refresh to try again.</p>:<section className="card" id="offer"><h2>{own?'Offers':myOffer?'Your offer':'Send an offer'}</h2>
    {own&&!offers?.length&&<p className="muted">Offers will appear here when people respond.</p>}
@@ -225,6 +225,14 @@ export default async function JobPage({params,searchParams}:{params:Promise<{id:
    <CheckCircle2 size={34} aria-hidden="true"/>
    <div><h2>Work completed</h2>
     <p>{ownReview?'Thanks — your review is in.':actions.includes('review')?<>Leave a review for {otherFirst} <a href="#reviews">below</a>.</>:'This job is finished.'} <Link href="/activity?view=history">View History</Link></p>
+   </div>
+  </section>}
+  {/* Cancelled: a banner with the reason, for the requester and the provider who had it. */}
+  {job.status==='cancelled'&&manageRole&&<section className="work-cancelled-banner" role="status">
+   <XCircle size={34} aria-hidden="true"/>
+   <div><h2>Job cancelled</h2>
+    <p>{own?'You cancelled this job.':(names.get(job.requester_id)||'The requester')+' cancelled this job.'}{job.cancellation_reason?' Reason: '+job.cancellation_reason+'.':''}</p>
+    {job.cancellation_note&&<p>“{job.cancellation_note}”</p>}
    </div>
   </section>}
   {offered==='1'&&!own&&myOffer?.status==='pending'&&<p className="status-banner job-success" role="status">Offer sent.</p>}

@@ -29,7 +29,18 @@ const PAYMENT_EVENTS: Record<string, {mine: string; theirs: (name: string) => st
     mine: 'You marked the booking complete ✓',
     theirs: name => name + ' marked the booking complete ✓',
   },
+  // Jobs: posted when the provider completes (post_job_status_chat_line).
+  'Job marked complete ✓': {
+    mine: 'You marked the job complete ✓',
+    theirs: name => name + ' marked the job complete ✓',
+  },
 }
+
+// Cancel / withdraw / decline lines (post_job_status_chat_line,
+// post_booking_status_chat_line): "Cancelled this job. Reason: …" with the note on a second line.
+// Shown as "<who> cancelled this job. Reason: …", note on the next line.
+const STATUS_PREFIXES = ['Cancelled this job.', 'Withdrew this booking request.', 'Asked to cancel this booking.', 'Confirmed the cancellation.', 'Declined this booking request.']
+const isStatusLine = (text: string) => STATUS_PREFIXES.some(prefix => text.startsWith(prefix))
 
 // Paid-in-advance bookings (send_booking_payment_details / confirm_upfront_booking).
 const PAYMENT_DETAILS_PREFIX = 'Payment details for this booking:'
@@ -52,6 +63,7 @@ export function isChatEvent(content: unknown): boolean {
   if (typeof content !== 'string') return false
   return Object.prototype.hasOwnProperty.call(PAYMENT_EVENTS, content.trim()) || content.startsWith(CONFIRMED_PREFIX)
     || content.startsWith(PAYMENT_DETAILS_PREFIX) || content.startsWith(BOOKING_CONFIRMED_PREFIX) || isScheduledLine(content)
+    || isStatusLine(content)
 }
 
 // The status text for an automatic note (may span lines), or null for an
@@ -76,6 +88,7 @@ export function chatEventText(content: unknown, mine: boolean, otherName?: strin
     const at = text.lastIndexOf(SCHEDULED_FOR)
     return who + ' confirmed ' + text.slice(BOOKING_SCHEDULED_PREFIX.length, at) + text.slice(at)
   }
+  if (isStatusLine(text)) return who + ' ' + text.charAt(0).toLowerCase() + text.slice(1)
   const event = PAYMENT_EVENTS[text.trim()]
   return mine ? event.mine : event.theirs(who)
 }

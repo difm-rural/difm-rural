@@ -399,7 +399,7 @@ Accepting also shares your exact address with ${provName.split(' ')[0]}.` : ''}`
       <SummaryRow icon="calendar-outline" label="Posted" value={timeAgo(job.created_at)} />
       {!!job.description && <Text style={styles.waitBody}>{job.description}</Text>}
       {!!job.location_note && <Text style={styles.waitBody}>{job.location_note}</Text>}
-      {!!(job.scheduled_date || job.date_from) && <SummaryRow icon="calendar-outline" label="Schedule" value={[job.scheduled_date || job.date_from, job.date_to].filter(Boolean).map(value => nzDate(value)).join(' � ')} />}
+      {!!(job.scheduled_date || job.date_from) && <SummaryRow icon="calendar-outline" label="Schedule" value={[job.scheduled_date || job.date_from, job.date_to].filter(Boolean).map(value => nzDate(value)).join(' – ')} />}
     </>}
   </View>
 
@@ -1035,6 +1035,12 @@ Accepting also shares your exact address with ${provName.split(' ')[0]}.` : ''}`
           <SummaryRow icon="location-outline" label="Location"  value={job.location_name} />
           <SummaryRow icon="cash-outline" label="Budget"    value={budgetText} />
           <SummaryRow icon="calendar-outline" label="Posted"    value={timeAgo(job.created_at)} last />
+          {/* Cancelled: say so, with the reason given (tester: the reason vanished afterwards). */}
+          {job.status === 'cancelled' && <View style={styles.cancelBox}>
+            <Text style={styles.cancelBoxTitle}>{isTaskOwner ? 'You cancelled this job' : 'This job was cancelled by the requester'}</Text>
+            {!!job.cancellation_reason && <Text style={styles.cancelBoxText}>Reason: {job.cancellation_reason}</Text>}
+            {!!job.cancellation_note && <Text style={styles.cancelBoxNote}>“{job.cancellation_note}”</Text>}
+          </View>}
           {showCompletedActions && isTaskOwner && jobReviewStatus(providerReview === undefined ? undefined : !!providerReview, receivedReview, 'Provider')
             .filter(Boolean).map(label => <Text key={label} style={styles.waitBody}>{label}</Text>)}
         </View>
@@ -1196,6 +1202,10 @@ const styles = StyleSheet.create({
 
   // ─── Status badge ───────────────────────────────────────────────
   statusBadge: { borderRadius: 20, paddingHorizontal: 10, paddingVertical: 4 },
+  cancelBox: { backgroundColor: '#fef2f2', borderRadius: 8, padding: 12, marginTop: 10, borderWidth: 1, borderColor: '#fecaca' },
+  cancelBoxTitle: { fontSize: 14, fontWeight: '700', color: '#991b1b', marginBottom: 4 },
+  cancelBoxText: { fontSize: 14, color: '#7f1d1d', lineHeight: 20, marginTop: 2 },
+  cancelBoxNote: { fontSize: 14, color: '#7f1d1d', lineHeight: 20, marginTop: 4, fontStyle: 'italic' },
   statusBadgeText: { fontSize: 13, fontWeight: '700' },
 
   // ─── Summary rows ───────────────────────────────────────────────

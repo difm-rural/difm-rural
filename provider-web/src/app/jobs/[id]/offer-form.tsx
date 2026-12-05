@@ -1,5 +1,6 @@
 'use client'
 import {useSubmitGuard} from '@/components/action-form'
+import {LoaderCircle} from 'lucide-react'
 import {useState,useEffect,useRef,useActionState} from 'react'
 import {useRouter} from 'next/navigation'
 import Link from '@/components/navigation-link'
@@ -52,7 +53,7 @@ export function OfferForm({jobId,offer,providerMaterials,schedule}:{jobId:string
   <p className="muted">The requester will review your offer. Work is agreed when they accept.</p>
  </fieldset>
  {state.error&&<p className="form-error" role="alert">{state.error}</p>}
- <button className="lform-save" disabled={pending||pastDate}>{pending?'Saving…':(offer?'Save offer changes':'Send offer')}</button>
+ <button className="lform-save" disabled={pending||pastDate}>{pending?<><LoaderCircle className="spin" size={15} aria-hidden="true"/>{offer?'Saving changes…':'Sending offer…'}</>:(offer?'Save offer changes':'Send offer')}</button>{pending&&<PendingNote pending/>}
  <PendingNote pending={pending}/>
  </form>
 }

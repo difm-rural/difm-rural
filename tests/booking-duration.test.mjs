@@ -95,7 +95,7 @@ function webForm(listing,value='',initialQuantity=2){
  const imports={'react/jsx-runtime':jsx,react:{useState:v=>[index++===6?value:v,()=>{}]},'@shared/bookingDuration':duration,'@shared/listingEstimate':awaitedListingEstimate,'@shared/bookingQuantity':awaitedQuantity,
   '@shared/bookingLocation':requireModules.location,'@shared/findLocalHelp':requireModules.help,'@shared/formatting':requireModules.formatting,'@shared/listingPricing':requireModules.pricing,
   '@/lib/booking-detail':requireModules.detail,'@/lib/booking-estimate':requireModules.estimate,
-  '@/components/date-input':{DateInput:()=>null},'../../../work-actions':{requestBooking(){throw Error('No form submission during render')}},
+  '@/components/date-input':{DateInput:()=>null},'@shared/postingDates':{nzToday:()=>'2026-12-08'},'@shared/requestedDate':{addDays:(d,n)=>d},'../../../work-actions':{requestBooking(){throw Error('No form submission during render')}},
   '@/components/action-form':{ActionForm:({children,label})=>jsx.jsxs('form',{children:[children,jsx.jsx('button',{children:label})]})}}
  const code=ts.transpileModule(readFileSync(new URL('../provider-web/src/app/browse/[id]/request/request-form.tsx',import.meta.url),'utf8'),{compilerOptions:{jsx:ts.JsxEmit.ReactJSX,module:ts.ModuleKind.CommonJS}}).outputText,exports={}
  new Function('exports','require',code)(exports,name=>{assert.ok(name in imports,name);return imports[name]})

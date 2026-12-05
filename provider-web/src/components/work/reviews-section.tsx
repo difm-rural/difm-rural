@@ -21,8 +21,8 @@ export function ReviewsSection({kind,id,actions,personName,personId,received,own
   received?:WorkReview;ownReview?:WorkReview;reviewError:boolean;justReviewed?:boolean;otherReviewRole?:string;viewerRole?:'requester'|'provider'|null;dismissed?:boolean;embedded?:boolean;forTitle?:string|null}){
   // "For: <listing or job title>", as on the public reviews page.
   const forLine=forTitle?<p className="review-job">For: {forTitle}</p>:null
-  // Bookings name people in full; jobs keep the first name.
-  const firstName=kind==='booking'?displayName(personName,'the other person'):personName?personName.trim().split(/\s+/)[0]:'the other person'
+  // People are named in full on jobs and bookings alike (tester: "Pat" alone read as a nickname).
+  const firstName=displayName(personName,'the other person')
   const reviewForm=kind==='job'
     ? <JobReviewForm key={ownReview?.id || 'new'} id={id} rating={ownReview?.rating} comment={ownReview?.comment} editing={!!ownReview}/>
     : (

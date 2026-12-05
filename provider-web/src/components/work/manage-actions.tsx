@@ -9,6 +9,12 @@ import { formatWorkDateTime } from '@shared/formatting'
 // either already marked as taken care of, or an optional, never pre-ticked box.
 // Cancel, withdraw, cancellation and close-arrangement actions keep their
 // required confirm tick.
+const CANCEL_REASONS=['No longer needed','Found someone else','Budget has changed','Posted by mistake','Provider not responding','Other']
+// Jobs also: already done another way, or a test post (tester feedback).
+const CANCEL_JOB_REASONS=['No longer needed','Already done another way','Just testing','Found someone else','Budget has changed','Posted by mistake','Provider not responding','Other']
+// The confirm tick reads "I want to cancel this job", not "I want to cancel job".
+const CONFIRM_TEXT:Partial<Record<WorkAction,string>>={cancel:'cancel this job',withdraw:'withdraw this request',withdraw_job:'withdraw from this job',request_cancel:'request cancellation',confirm_cancel:'confirm the cancellation'}
+const PENDING:Partial<Record<WorkAction,string>>={complete:'Marking complete…',cancel:'Cancelling…',withdraw:'Withdrawing…',withdraw_job:'Withdrawing…',request_cancel:'Sending request…',confirm_cancel:'Confirming…'}
 export const WITHDRAW_JOB_REASONS=['I can no longer do it','The timing no longer works','The job is different from what was described','Other']
 const ACTIONS: Record<Exclude<WorkAction,'review'>,{label:string;detail:string}>={
   complete:{label:'Mark complete',detail:'Mark this work complete when it has finished. Both people can then leave a review.'},
@@ -32,7 +38,7 @@ export function ManageActions({kind,id,actions,otherFirst,embedded=false,arrival
     {/* Mark complete is the usual next step, so it starts open, unless the booked time hasn't come yet:
         then it starts closed so the early warning only shows once someone chooses to complete. */}
     {list.map(intent=><details className="activity-action" key={intent} open={(intent==='complete'&&!early)||undefined}><summary>{ACTIONS[intent].label}</summary>
-      <ActionForm action={manageArrangement} label={ACTIONS[intent].label}>
+      <ActionForm action={manageArrangement} label={ACTIONS[intent].label} pendingLabel={PENDING[intent] || 'Saving…'}>
         <input type="hidden" name="id" value={id}/><input type="hidden" name="kind" value={kind}/><input type="hidden" name="intent" value={intent}/>
         <p>{intent==='complete'&&kind==='job'
           ? `Marking complete closes this job and invites ${otherFirst} to leave a review.`
@@ -42,9 +48,9 @@ export function ManageActions({kind,id,actions,otherFirst,embedded=false,arrival
           ? `Complete grazing arrangement? Confirm that the grazing arrangement has finished. Payment is arranged directly between requester and provider. Completing the booking does not collect or record payment. ${ACTIONS[intent].detail}`
           : ACTIONS[intent].detail}</p>
         {intent==='withdraw_job' && <><label className="lform-field">Reason *<select name="reason" required defaultValue=""><option value="" disabled>Choose a reason</option>{WITHDRAW_JOB_REASONS.map(r=><option key={r}>{r}</option>)}</select></label><label className="lform-field">Additional details (optional)<textarea name="note" rows={3} maxLength={300}/></label></>}
-        {['cancel','withdraw','request_cancel'].includes(intent) && <><label className="lform-field">Reason *<select name="reason" required defaultValue=""><option value="" disabled>Choose a reason</option>{['No longer needed','Found someone else','Budget has changed','Posted by mistake','Provider not responding','Other'].map(r=><option key={r}>{r}</option>)}</select></label><label className="lform-field">Additional details (optional)<textarea name="note" rows={3}/></label></>}
+        {['cancel','withdraw','request_cancel'].includes(intent) && <><label className="lform-field">Reason *<select name="reason" required defaultValue=""><option value="" disabled>Choose a reason</option>{(kind==='job'&&intent==='cancel'?CANCEL_JOB_REASONS:CANCEL_REASONS).map(r=><option key={r}>{r}</option>)}</select></label><label className="lform-field">Additional details (optional)<textarea name="note" rows={3}/></label></>}
         {intent==='complete'&&early&&<><p className="home-load-error" role="note">This was booked for {formatWorkDateTime(arrivalStart)}, which hasn&apos;t come yet.</p><label className="activity-confirm"><input type="checkbox" required/> The work is finished, even though that time hasn&apos;t come yet.</label></>}
-        {intent!=='complete'&&<label className="activity-confirm"><input type="checkbox" required/> {(intent==='close_grazing'||intent==='relist_grazing')?'I confirm the selected grazing arrangement has finished.':`I confirm I want to ${ACTIONS[intent].label.toLowerCase()}.`}</label>}
+        {intent!=='complete'&&<label className="activity-confirm"><input type="checkbox" required/> {(intent==='close_grazing'||intent==='relist_grazing')?'I confirm the selected grazing arrangement has finished.':`I want to ${CONFIRM_TEXT[intent] || ACTIONS[intent].label.toLowerCase()}.`}</label>}
         {['close_grazing','relist_grazing'].includes(intent)&&<button type="reset" className="lform-cancel">Cancel</button>}
       </ActionForm>
     </details>)}
