@@ -4,6 +4,7 @@ import { jobNextMove, bookingNextMove } from '../../shared/nextMove'
 import { loadReviewPrompts } from '../../shared/reviewPrompts'
 import { BOOKING_COLUMNS, JOB_LIST_COLUMNS, JOB_PUBLIC_LIST_COLUMNS, LIST_LIMIT } from '../../shared/selectColumns'
 import { uninvitedRecommendationCounts } from '../../shared/recommendationCounts'
+import { providerQuestionStates, questionNextMove, questionFocus } from '../../shared/providerQuestions'
 
 // Pure next-step logic now lives in shared/nextMove.ts (UI-free, reused by
 // provider-web). Re-exported here so existing mobile imports from
@@ -57,13 +58,30 @@ export async function fetchActiveNextMoves(userId, isProvider, {strict=false}={}
   const jobs = jobsResult.data || []
   // Pending offers: ids first, then the public job view (never embed base jobs
   // for offers that haven't been accepted — see CLAUDE.md location privacy).
-  const { data: pendingBids,error: pendingOffersError } = await supabase
-    .from('bids').select('id, job_id, created_at').eq('provider_id', userId).eq('status', 'pending')
+  // Your own questions on jobs (best-effort): asked → On the go, answered after
+  // your offer → Needs attention (shared/providerQuestions).
+  const [{ data: pendingBids,error: pendingOffersError }, myQuestions] = await Promise.all([
+    supabase.from('bids').select('id, job_id, created_at, edited_at').eq('provider_id', userId).eq('status', 'pending'),
+    Promise.resolve(supabase.from('job_questions').select('id, job_id, answer, answered_at, created_at').eq('asker_id', userId))
+      .then(({ data, error }) => (error ? [] : data || []), () => []),
+  ])
   const pendingJobIds = [...new Set((pendingBids || []).map(bid => bid.job_id).filter(Boolean))]
-  const { data: pendingJobsData,error: pendingJobsError } = pendingJobIds.length
-    ? await supabase.from('jobs_public').select(JOB_PUBLIC_LIST_COLUMNS).in('id', pendingJobIds).eq('status', 'open')
+  const questionJobIds = [...new Set(myQuestions.map(q => q.job_id).filter(Boolean))]
+  const openJobIds = [...new Set([...pendingJobIds, ...questionJobIds])]
+  const { data: pendingJobsData,error: pendingJobsError } = openJobIds.length
+    ? await supabase.from('jobs_public').select(JOB_PUBLIC_LIST_COLUMNS).in('id', openJobIds).eq('status', 'open')
     : { data: [] }
   const pendingJobs = new Map((pendingJobsData || []).map(job => [job.id, job]))
+  const questionJobs = [...pendingJobs.values()].filter(job => job.requester_id !== userId && questionJobIds.includes(job.id))
+  const [questionBids, answerChecks] = questionJobs.length ? await Promise.all([
+    Promise.resolve(supabase.from('bids').select('job_id, status, created_at, edited_at').eq('provider_id', userId).in('job_id', questionJobs.map(job => job.id)))
+      .then(({ data, error }) => (error ? [] : data || []), () => []),
+    // "No change needed" (job_answer_checks); none yet if the table isn't there.
+    Promise.resolve(supabase.from('job_answer_checks').select('job_id, checked_at').eq('provider_id', userId))
+      .then(({ data, error }) => (error ? [] : data || []), () => []),
+  ]) : [[], []]
+  const questionStates = providerQuestionStates(myQuestions, questionJobs.map(job => job.id), questionBids, answerChecks)
+  const questionJobIdsShown = new Set(questionStates.map(state => state.jobId))
   const requesterBookings = requesterBookingsResult.data || []
   const providerBookings = providerBookingsResult.data || []
   const providerJobs = (providerJobBidsResult.data || [])
@@ -147,13 +165,35 @@ export async function fetchActiveNextMoves(userId, isProvider, {strict=false}={}
     }
   })
 
+  // One row per job: a question state replaces the plain "offer sent" row.
+  questionStates.forEach(state => {
+    const job = pendingJobs.get(state.jobId)
+    items.push({
+      id: `next-question-${job.id}`,
+      kind: 'question',
+      focus: questionFocus(state.state),
+      questionId: state.questionId,
+      otherName: names[job.requester_id] || null,
+      entityType: 'job',
+      entityId: job.id,
+      viewerRole: 'provider',
+      title: job.title,
+      item: { ...job, _viewerRole: 'provider' },
+      nextMove: questionNextMove(state.state, names[job.requester_id]),
+      createdAt: state.at || job.created_at,
+      updatedAt: [state.at],
+    })
+  })
+
   ;(pendingBids || []).forEach(bid => {
     const job = pendingJobs.get(bid.job_id)
-    if (!job) return
+    if (!job || questionJobIdsShown.has(job.id)) return
     const nextMove = jobNextMove(job, 'provider', { otherName: names[job.requester_id], hasPendingBid: true })
     if (nextMove) {
       items.push({
         id: `next-offer-${bid.id}`,
+        kind: 'offer',
+        otherName: names[job.requester_id] || null,
         entityType: 'job',
         entityId: job.id,
         viewerRole: 'provider',
@@ -161,7 +201,7 @@ export async function fetchActiveNextMoves(userId, isProvider, {strict=false}={}
         item: { ...job, _viewerRole: 'provider' },
         nextMove,
         createdAt: bid.created_at,
-        updatedAt: [bid.created_at],
+        updatedAt: [bid.created_at, bid.edited_at],
       })
     }
   })

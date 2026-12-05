@@ -4,6 +4,7 @@ import {readFileSync} from 'node:fs'
 import {createRequire} from 'node:module'
 import * as offers from '../shared/offers.ts'
 import * as selectColumns from '../shared/selectColumns.ts'
+import * as providerQuestions from '../shared/providerQuestions.ts'
 import * as formatting from '../shared/formatting.js'
 import * as dates from '../shared/dates.ts'
 import * as requested from '../shared/requestedDate.ts'
@@ -35,11 +36,11 @@ async function openScreen({review=null,schedule=null,stats={},providerName=null,
    const data=table==='jobs_public'?db.job:table==='profiles'?{id:userId,primary_role:'provider'}:table==='bids'?db.bids:table==='profiles_public'?(single?profiles[0]:profiles):table==='job_questions'?db.questions:single?null:[]
    return {data,error:null}
   }
-  const query=new Proxy({},{get:(_,key)=>key==='then'?(resolve,reject)=>Promise.resolve(result()).then(resolve,reject):(...args)=>{if(key==='single'||key==='maybeSingle')single=true;if(key==='update')write=args[0];if(key==='eq')filters.push(args);return query}})
+  const query=new Proxy({},{get:(_,key)=>key==='then'?(resolve,reject)=>Promise.resolve(result()).then(resolve,reject):(...args)=>{if(key==='upsert')log.updates.push({table,upsert:args});if(key==='insert')log.updates.push({table,insert:args[0]});if(key==='single'||key==='maybeSingle')single=true;if(key==='update')write=args[0];if(key==='eq')filters.push(args);return query}})
   return query
  }}
  const component=name=>({__esModule:true,default:name})
- const mocks={'../../shared/selectColumns':selectColumns,react,'react-native':{StyleSheet:{create:v=>v},Platform:{OS:'android'},Alert:{alert:(...v)=>log.alerts.push(v)},...Object.fromEntries(['View','Text','TextInput','TouchableOpacity','ScrollView','Image','KeyboardAvoidingView'].map(v=>[v,v]))},'@react-navigation/native':{useIsFocused:()=>focused},'react-native-safe-area-context':{useSafeAreaInsets:()=>({top:0,bottom:0})},'../context/UserContext':{useUser:()=>({refreshProfile(){}})},'../theme/tokens':tokens,'../lib/supabase':{supabase},'../lib/roles':{canProvide:()=>true},'../lib/offers':offers,'../../shared/offers':offers,'../../shared/formatting.js':formatting,'../../shared/dates':dates,'../../shared/postingDates':postingDates,'../../shared/requestedDate':requested,'../../shared/jobMapTarget':mapTarget,'../lib/quickPickDates':{localDate:()=>null},'../lib/analytics':{trackEvent(){}},'../lib/listingPerformance':{recordJobProviderView(){}},'../lib/providerStats':{fetchProviderStats:async()=>stats},'../lib/workSchedule':{fetchWorkSchedule:async()=>schedule,saveArrivalWindow:async args=>{log.arrival.push(args);schedule={arrival_start_at:args.start,arrival_end_at:args.end};return {data:schedule,error:null}},sendRunningLate:async args=>{log.late.push(args);return {error:null}},addWorkToPhoneCalendar:async args=>{log.calendar.push(args)},formatArrivalWindow:schedule=>schedule.arrival_start_at},'../lib/location':{stripPlusCode:v=>v,coarseSuburb:v=>v},'../lib/maps':{staticMapUrl:()=>'/map.png',staticMapPolygonUrl:()=>'/polygon.png'},'../lib/jobActions':{markJobComplete:async id=>{log.completed.push(id);db.job={...db.job,status:'completed'};return {error:null}},acceptBid:async(job,offer)=>{log.accept.push({job,offer});db.job={...db.job,status:'accepted'};db.bids=db.bids.map(b=>({...b,status:b.id===offer.id?'accepted':'rejected'}));return {error:null}}},'../lib/watchlist':{},'../lib/reviews':{loadReview:async()=>review},'../../shared/jobReviewStatus':{jobReviewStatus:()=>[]},'../../shared/paymentAcknowledgement':{paymentAcknowledgementAvailable:()=>true},'../lib/lifecycle':{jobStatusLabel:status=>status},'../lib/nextMove':{jobNextMove},'../../shared/jobInvitations':{ACTIVE_JOB_INVITATIONS:[]},'../lib/invites':{respondToJobInvitation:async()=>({})},'../lib/referrals':{fetchMyReferral:async()=>null,updateReferralStatus:async()=>({})},'../../shared/referrals':{firstName:(name,fallback='Someone')=>String(name??'').trim().split(/\s+/)[0]||fallback},'../components/JobPrimaryImage':{JobPrivateGallery:'JobPrivateGallery'},'../components/JobArrangementSummary':{JobArrangementSummary:'JobArrangementSummary',JobStatusNotice:'JobStatusNotice'}}
+ const mocks={'../../shared/selectColumns':selectColumns,'../../shared/providerQuestions':providerQuestions,'../lib/badgeEvents':{requestBadgeRefresh(){}},react,'react-native':{StyleSheet:{create:v=>v},Platform:{OS:'android'},Alert:{alert:(...v)=>log.alerts.push(v)},...Object.fromEntries(['View','Text','TextInput','TouchableOpacity','ScrollView','Image','KeyboardAvoidingView'].map(v=>[v,v]))},'@react-navigation/native':{useIsFocused:()=>focused},'react-native-safe-area-context':{useSafeAreaInsets:()=>({top:0,bottom:0})},'../context/UserContext':{useUser:()=>({refreshProfile(){}})},'../theme/tokens':tokens,'../lib/supabase':{supabase},'../lib/roles':{canProvide:()=>true},'../lib/offers':offers,'../../shared/offers':offers,'../../shared/formatting.js':formatting,'../../shared/dates':dates,'../../shared/postingDates':postingDates,'../../shared/requestedDate':requested,'../../shared/jobMapTarget':mapTarget,'../lib/quickPickDates':{localDate:()=>null},'../lib/analytics':{trackEvent(){}},'../lib/listingPerformance':{recordJobProviderView(){}},'../lib/providerStats':{fetchProviderStats:async()=>stats},'../lib/workSchedule':{fetchWorkSchedule:async()=>schedule,saveArrivalWindow:async args=>{log.arrival.push(args);schedule={arrival_start_at:args.start,arrival_end_at:args.end};return {data:schedule,error:null}},sendRunningLate:async args=>{log.late.push(args);return {error:null}},addWorkToPhoneCalendar:async args=>{log.calendar.push(args)},formatArrivalWindow:schedule=>schedule.arrival_start_at},'../lib/location':{stripPlusCode:v=>v,coarseSuburb:v=>v},'../lib/maps':{staticMapUrl:()=>'/map.png',staticMapPolygonUrl:()=>'/polygon.png'},'../lib/jobActions':{markJobComplete:async id=>{log.completed.push(id);db.job={...db.job,status:'completed'};return {error:null}},acceptBid:async(job,offer)=>{log.accept.push({job,offer});db.job={...db.job,status:'accepted'};db.bids=db.bids.map(b=>({...b,status:b.id===offer.id?'accepted':'rejected'}));return {error:null}}},'../lib/watchlist':{},'../lib/reviews':{loadReview:async()=>review},'../../shared/jobReviewStatus':{jobReviewStatus:()=>[]},'../../shared/paymentAcknowledgement':{paymentAcknowledgementAvailable:()=>true},'../lib/lifecycle':{jobStatusLabel:status=>status},'../lib/nextMove':{jobNextMove},'../../shared/jobInvitations':{ACTIVE_JOB_INVITATIONS:[]},'../lib/invites':{respondToJobInvitation:async()=>({})},'../lib/referrals':{fetchMyReferral:async()=>null,updateReferralStatus:async()=>({})},'../../shared/referrals':{firstName:(name,fallback='Someone')=>String(name??'').trim().split(/\s+/)[0]||fallback},'../components/JobPrimaryImage':{JobPrivateGallery:'JobPrivateGallery'},'../components/JobArrangementSummary':{JobArrangementSummary:'JobArrangementSummary',JobStatusNotice:'JobStatusNotice'}}
  const module={exports:{}}
  new Function('setTimeout','clearTimeout','require','module','exports',code)((fn,ms)=>{const timer={fn,ms};log.timers.push(timer);return timer},()=>{},name=>{if(name in mocks)return mocks[name];if(name.includes('/components/'))return component(name.split('/').at(-1));throw new Error('Unexpected import '+name)},module,module.exports)
  const render=()=>{at=0;dirty=false;tree=module.exports.default({route:{params:{job:db.job,...params}},navigation:{navigate:(...args)=>log.navigate.push(args),replace:(...args)=>log.replace.push(args),goBack(){}}});const queue=effects;effects=[];queue.forEach(fn=>fn());return nodes(tree)}
@@ -261,4 +262,54 @@ test('on the arrival day, Mark as completed becomes the main action',async()=>{
  const buttons=app.all().filter(n=>n.type==='Button')
  assert.equal(buttons[0].props.title,'Mark as completed');assert.notEqual(buttons[0].props.variant,'secondary')
  assert.deepEqual(buttons.slice(1,4).map(b=>b.props.title),['Chat','Directions','More'])
+})
+
+// Provider side: their own question answered after their offer.
+const mine=(id,answer=null,answeredAt=null)=>({id,job_id:'job',asker_id:'p',question:'Question '+id,answer,answered_at:answeredAt,created_at:'2026-11-22T01:00:00Z'})
+test('provider: an answer after your offer shows "No change needed" next to Edit offer; tapping it saves and clears',async()=>{
+ const app=await openScreen({userId:'p',params:{},bids:[{...bid('p'),created_at:'2026-11-22T00:00:00Z'}],questions:[mine('mq','Yes, gate is open','2026-11-23T00:00:00Z')]})
+ assert.ok(app.all().some(n=>n.props?.accessibilityLabel==='Edit your offer'))
+ assert.match(app.text(),/Your question was answered/)
+ await app.press('No change needed to your offer')
+ assert.deepEqual(app.log.updates.filter(u=>u.upsert).map(u=>[u.table,u.upsert[0],u.upsert[1]]),[['job_answer_checks',{provider_id:'p',job_id:'job',choice:'no_change'},{onConflict:'provider_id,job_id'}]])
+ assert.ok(!app.all().some(n=>n.props?.accessibilityLabel==='No change needed to your offer'))
+})
+test('provider: an offer edited after the answer needs no check',async()=>{
+ const app=await openScreen({userId:'p',params:{},bids:[{...bid('p'),created_at:'2026-11-22T00:00:00Z',edited_at:'2026-11-24T00:00:00Z'}],questions:[mine('mq','Yes','2026-11-23T00:00:00Z')]})
+ assert.ok(!app.all().some(n=>n.props?.accessibilityLabel==='No change needed to your offer'))
+})
+test('provider: focus=answer scrolls to your answered question and highlights it',async()=>{
+ const app=await openScreen({userId:'p',params:{focus:'answer',questionId:'mq'},bids:[],questions:[mine('other'),mine('mq','Yes','2026-11-23T00:00:00Z')]})
+ const section=app.all().find(n=>n.type==='View'&&n.props?.onLayout&&text(n).startsWith('Questions & Answers'))
+ section.props.onLayout({nativeEvent:{layout:{y:400}}})
+ const cards=app.all().filter(n=>n.type==='View'&&n.props?.onLayout&&n!==section&&/Question (other|mq)/.test(text(n)))
+ cards.forEach((card,i)=>card.props.onLayout({nativeEvent:{layout:{y:100*(i+1)}}}))
+ app.log.timers.filter(t=>t.ms===50).forEach(t=>t.fn())
+ assert.deepEqual(app.log.scroll,[{y:400+200-12,animated:true}])
+})
+
+test('provider, no offer: "Not making an offer" under the answer saves not_offering and clears; making an offer afterwards still works',async()=>{
+ const app=await openScreen({userId:'p',params:{},bids:[],questions:[mine('mq','Yes','2026-11-23T00:00:00Z')]})
+ assert.ok(app.all().some(n=>n.props?.accessibilityLabel==='Make an offer'))
+ await app.press('Not making an offer')
+ assert.deepEqual(app.log.updates.filter(u=>u.upsert).map(u=>u.upsert[0]),[{provider_id:'p',job_id:'job',choice:'not_offering'}])
+ assert.ok(!app.all().some(n=>n.props?.accessibilityLabel==='Not making an offer'))
+ // The offer form is still there and submits as usual.
+ app.all().find(n=>n.props?.accessibilityLabel==='Line item 1 amount').props.onChangeText('180');await app.settle()
+ await app.press('Submit offer')
+ const insert=app.log.updates.find(u=>u.insert)
+ assert.equal(insert.table,'bids');assert.equal(insert.insert.amount,180);assert.equal(insert.insert.provider_id,'p')
+ assert.deepEqual(app.log.alerts,[])
+})
+test('provider: "No change needed" saves choice no_change',async()=>{
+ const app=await openScreen({userId:'p',params:{},bids:[{...bid('p'),created_at:'2026-11-22T00:00:00Z'}],questions:[mine('mq','Yes','2026-11-23T00:00:00Z')]})
+ assert.ok(!app.all().some(n=>n.props?.accessibilityLabel==='Not making an offer'),'only without an offer')
+ await app.press('No change needed to your offer')
+ assert.equal(app.log.updates.find(u=>u.upsert).upsert[0].choice,'no_change')
+})
+test('provider: a closed job shows no answer prompt',async()=>{
+ for(const status of ['accepted','cancelled','completed']){
+  const app=await openScreen({userId:'p',params:{},job:{status},bids:[],questions:[mine('mq','Yes','2026-11-23T00:00:00Z')]})
+  assert.ok(!app.all().some(n=>['Not making an offer','No change needed to your offer'].includes(n.props?.accessibilityLabel)),status)
+ }
 })

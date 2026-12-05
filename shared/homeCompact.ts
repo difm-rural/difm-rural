@@ -77,6 +77,24 @@ export function goStatus(move: Pick<MoveLike, 'label' | 'badge' | 'tone'>, arriv
   return move.badge || move.label
 }
 
+// My Work "On the go" as a NavRow (provider side): your question waiting for
+// an answer, your offer waiting on a decision, then agreed work by status/date.
+type WorkGoItem = { kind?: string; entityType: string; otherName?: string | null; arrivalAt?: string | null;
+  item?: { scheduled_date?: string | null } | null; nextMove: Pick<MoveLike, 'label' | 'badge' | 'tone' | 'detail'> }
+export function workGoRow(item: WorkGoItem): { icon: string; subtitle: string } {
+  if (item.kind === 'question') return { icon: 'chatbubble-ellipses-outline', subtitle: item.nextMove.detail }
+  if (item.kind === 'offer') {
+    const name = String(item.otherName ?? '').trim().split(/\s+/)[0] || 'the requester'
+    return { icon: 'pricetag-outline', subtitle: `Offer sent · waiting on ${name}` }
+  }
+  const at = item.arrivalAt || (item.entityType === 'booking' ? item.item?.scheduled_date : null)
+  return { icon: item.entityType === 'booking' ? 'calendar-outline' : 'hammer-outline', subtitle: goStatus(item.nextMove, at) }
+}
+
+// My Work's customers row, like the My Property Network row.
+export const customersRow = (people: number | null | undefined) =>
+  people && people > 0 ? `My Customers · ${plural(people, 'person', 'people')}` : 'My Customers'
+
 // Sort into priority groups, newest within each, and cap.
 export function rankAttention<T extends { group: AttentionGroup; updatedAt?: unknown }>(items: T[], limit = HOME_COMPACT_LIMIT) {
   const ranked = items

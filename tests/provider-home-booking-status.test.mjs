@@ -1,6 +1,7 @@
 import * as bookingPayment from '../shared/bookingPayment.ts'
 import * as profileName from '../shared/profileName.ts'
 import * as homeCompact from '../shared/homeCompact.ts'
+import {questionNextMove} from '../shared/providerQuestions.ts'
 import * as lifecycleUx from '../shared/bookingLifecycleUx.ts'
 import * as bookingDuration from '../shared/bookingDuration.ts'
 import test from 'node:test'
@@ -58,7 +59,7 @@ test('grazing location copy follows the viewer role; other listing policies are 
 
 // Exercise the real native Home loading and badge callbacks, with only network,
 // native UI and React hooks replaced. No notification is read or deleted.
-async function home(initialMoves,{unreadCount=27,invites=[],mode='work'}={}){
+async function home(initialMoves,{unreadCount=27,invites=[],mode='work',customers=0}={}){
  const slots=[],effects=[],navigation=[],inboxCalls=[];let index=0,tree,currentMoves=initialMoves,badge,loadNext
  const jsx=(type,props)=>({type,props})
  const react={useState(v){const at=index++;if(!(at in slots))slots[at]=typeof v==='function'?v():v;return [slots[at],v=>{slots[at]=typeof v==='function'?v(slots[at]):v}]},useRef(v){const at=index++;slots[at]??={current:v};return slots[at]},useCallback:f=>f,useEffect(){}}
@@ -70,7 +71,7 @@ async function home(initialMoves,{unreadCount=27,invites=[],mode='work'}={}){
   '@react-native-async-storage/async-storage':{__esModule:true,default:{getItem:async()=> mode,setItem:async()=>{}}},
   '../../../shared/homeMode':modes,'../../../shared/homeSummary':summary,'../../../shared/onTheGo':{rankOnTheGo},
   '../../../shared/propertyNetwork':{loadPropertyNetwork:async()=>null,propertyNetworkHomeLines:()=>[],propertyNetworkHelpCount:()=>0,propertyNetworkPeopleCount:()=>0},'../../../shared/homeCompact':homeCompact,'../../../shared/propertyNetworkJobs':{loadPropertyJobs:async()=>null,propertyPostParams:()=>({}),propertyPostPath:()=>'/jobs/new'},
-  '../../lib/supabase':{supabase:{auth:{getUser:async()=>({data:{user:{id:'viewer'}}})},from:()=>({select:()=>({eq:()=>({neq:async()=>({count:0})})})})}},
+  '../../lib/supabase':{supabase:{auth:{getUser:async()=>({data:{user:{id:'viewer'}}})},from:()=>({select:()=>({eq:()=>({neq:async()=>({count:customers})})})})}},
   '../../lib/notifications':{fetchNotificationInbox:async options=>{inboxCalls.push(options);return {items:[],unreadCount}}},
   '../../lib/invites':{fetchInvitedJobsForProvider:async()=>invites},
   '../../lib/seasonalReminders':{fetchSeasonalReminders:async()=>[],recordSeasonalEvent(){}},
@@ -113,7 +114,7 @@ test('a slower old native Home response cannot resurrect a withdrawn request',as
  screen.setMoves([]);screen.refresh();await screen.settle()
  resolveOld([move('pending')]);await screen.settle()
  assert.match(screen.text(),/Nothing needs your action. 27 unread updates in Notifications./);assert.doesNotMatch(screen.text(),/Needs attention/)
- assert.ok(!screen.nodes().some(n=>n.type==='NavRow'))
+ assert.ok(!screen.nodes().some(n=>n.type==='NavRow'&&n.props.icon!=='people-outline'))
 })
 test('native Home shows a safe summary when lifecycle retrieval fails',async()=>{
  const screen=await home(null)
@@ -297,6 +298,50 @@ test('My Work Needs attention: NavRows with the action as subtitle; a review get
  assert.match(screen.text(),/Needs attention/);assert.doesNotMatch(screen.text(),/Not reviewing|See all/)
  const many=Array.from({length:6},(_,i)=>({...move('pending'),id:'m'+i,entityId:'b'+i}))
  const full=await home(many)
- assert.equal(full.nodes().filter(n=>n.type==='NavRow').length,5)
+ assert.equal(full.nodes().filter(n=>n.type==='NavRow'&&n.props.icon!=='people-outline').length,5)
  assert.match(full.text(),/See all/)
+})
+
+// My Work Home mirrors My Property: Needs attention → On the go → My Customers.
+const openJob={id:'oj',status:'open',requester_id:'req',title:'Mend the water trough'}
+const workQuestion=(state,title=openJob.title,id='oj')=>({id:'next-question-'+id,kind:'question',focus:state==='answered'?'answer':'question',questionId:'q-'+id,otherName:'Sam Brown',
+ entityType:'job',entityId:id,viewerRole:'provider',title,item:{...openJob,id,title},nextMove:questionNextMove(state,'Sam Brown'),updatedAt:['2026-12-01']})
+const workOffer={id:'next-offer-b1',kind:'offer',otherName:'Sam Brown',entityType:'job',entityId:'oj2',viewerRole:'provider',title:'Split firewood',item:{...openJob,id:'oj2',title:'Split firewood'},
+ nextMove:{label:'Waiting on Sam',badge:'Waiting on Sam to choose',detail:'Your offer is being considered',tone:'waiting',needsAction:false,icon:'time-outline'},updatedAt:['2026-12-02']}
+const workRows=screen=>screen.nodes().filter(n=>n.type==='NavRow')
+test('My Work: question asked and offer sent are On the go rows; answered question is in Needs attention',async()=>{
+ const screen=await home([workQuestion('asked'),workOffer,workQuestion('answered','Fix the gate','oj3')],{customers:4})
+ const by=Object.fromEntries(workRows(screen).map(r=>[r.props.title,r.props]))
+ assert.deepEqual([by['Mend the water trough'].icon,by['Mend the water trough'].subtitle],['chatbubble-ellipses-outline','Question asked · waiting on Sam'])
+ assert.deepEqual([by['Split firewood'].icon,by['Split firewood'].subtitle],['pricetag-outline','Offer sent · waiting on Sam'])
+ assert.deepEqual([by['Fix the gate'].icon,by['Fix the gate'].subtitle],['chatbubble-ellipses-outline','Question answered · make or update your offer'])
+ // Order: Needs attention, On the go, My Customers; no old pill or JOB label.
+ const titles=workRows(screen).map(r=>r.props.title)
+ assert.ok(titles.indexOf('Fix the gate')<titles.indexOf('Split firewood')&&titles.indexOf('Split firewood')<titles.indexOf('My Customers · 4 people'))
+ const text=screen.text()
+ assert.ok(text.indexOf('Needs attention')<text.indexOf('On the go'))
+ assert.doesNotMatch(text,/JOB|'s turn|previous customer/)
+ // Taps: job page at your question / at the answer; customers list.
+ by['Mend the water trough'].onPress();assert.deepEqual(screen.navigation.at(-1),['JobDetail',{job:workQuestion('asked').item,focus:'question',questionId:'q-oj'}])
+ by['Fix the gate'].onPress();assert.deepEqual(screen.navigation.at(-1),['JobDetail',{job:workQuestion('answered','Fix the gate','oj3').item,focus:'answer',questionId:'q-oj3'}])
+ by['Split firewood'].onPress();assert.deepEqual(screen.navigation.at(-1),['JobDetail',{job:workOffer.item}])
+ by['My Customers · 4 people'].onPress();assert.deepEqual(screen.navigation.at(-1),['Connections',{side:'customers'}])
+})
+test('My Work: My Customers row without a count, and the My Work (N) badge and summary count answered questions',async()=>{
+ const screen=await home([workQuestion('answered')])
+ assert.ok(workRows(screen).some(r=>r.props.title==='My Customers'&&r.props.icon==='people-outline'))
+ assert.match(screen.text(),/1 item needs your attention/)
+ assert.match(screen.text(),/My Work\s+\(1\)/)
+ const property=await home([workQuestion('answered')],{mode:'property'})
+ // The summary line lives on My Work; My Property shows the My Work (N) badge.
+ assert.match(property.text(),/My Work\s+\(1\)/)
+ // Asked (waiting on the requester) does not count.
+ const asked=await home([workQuestion('asked')])
+ assert.doesNotMatch(asked.text(),/My Work\s+\(/)
+})
+test('workGoRow and customersRow',()=>{
+ assert.deepEqual(homeCompact.workGoRow({kind:'offer',otherName:null,entityType:'job',nextMove:{}}),{icon:'pricetag-outline',subtitle:'Offer sent · waiting on the requester'})
+ assert.deepEqual(homeCompact.workGoRow({entityType:'booking',item:{scheduled_date:'2026-12-09'},nextMove:{label:'x',badge:'Booked',tone:'scheduled'}}),{icon:'calendar-outline',subtitle:'Booked · Wed 9 Dec'})
+ assert.deepEqual(homeCompact.workGoRow({entityType:'job',nextMove:{label:'x',badge:'Waiting on Pat',tone:'waiting'}}),{icon:'hammer-outline',subtitle:'Waiting on Pat'})
+ assert.equal(homeCompact.customersRow(1),'My Customers · 1 person');assert.equal(homeCompact.customersRow(0),'My Customers');assert.equal(homeCompact.customersRow(null),'My Customers')
 })

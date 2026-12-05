@@ -43,7 +43,8 @@ const TITLES: Record<string, string> = {
 }
 
 // Notification types shown in the app's bell only, never pushed.
-const IN_APP_ONLY = new Set(['payment_received'])
+// question_asked: your own question, recorded in Activity (already read).
+const IN_APP_ONLY = new Set(['payment_received', 'question_asked'])
 
 Deno.serve(async (req) => {
   if (req.method !== 'POST') return new Response('Method not allowed', { status: 405 })

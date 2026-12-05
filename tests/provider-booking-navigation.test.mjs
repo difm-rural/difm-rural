@@ -58,9 +58,10 @@ test('Needs attention, On the go and focused Active work all lead to the same bo
  const nextMove=bookingNextMove(booking,'provider'),active={id:'next',entityId:booking.id,entityType:'booking',viewerRole:'provider',title:booking.service.title,item:booking,nextMove,needsAction:true}
  const home=screen('tabs/HomeTabScreen.js',{states:{0:'provider',1:'work',5:0,6:[],10:[active],11:false}})
  const bookingLinks=home.all.filter(n=>(n.type==='TouchableOpacity'||n.type==='NavRow')&&n.props.accessibilityLabel?.startsWith(booking.service.title))
- assert.equal(bookingLinks.length,2);bookingLinks.forEach(n=>n.props.onPress())
+ // Work that needs you is in Needs attention only (On the go is waiting on others).
+ assert.equal(bookingLinks.length,1);bookingLinks.forEach(n=>n.props.onPress())
  const expected=['ServiceBookingDetail',{booking,viewerRole:'provider'}]
- assert.deepEqual(home.calls,[expected,expected]);assert.deepEqual(home.writes,[])
+ assert.deepEqual(home.calls,[expected]);assert.deepEqual(home.writes,[])
  // The work-stage count row was removed from Home; On the go lists the work.
  assert.equal(home.all.find(n=>n.props?.accessibilityLabel==='1 Active work'),undefined)
  const activity=screen('tabs/ActivityTabScreen.js',{states:{0:{role:'provider'},5:[booking],11:false},route:{homeFocus:'work'}})

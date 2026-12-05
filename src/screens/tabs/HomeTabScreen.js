@@ -13,7 +13,6 @@ import { useFocusEffect } from '@react-navigation/native'
 import { useSafeAreaInsets } from 'react-native-safe-area-context'
 import { supabase } from '../../lib/supabase'
 import { colors, spacing } from '../../theme/tokens'
-import Icon from '../../components/Icon'
 import NavRow from '../../components/NavRow'
 import {fetchNotificationInbox} from '../../lib/notifications'
 import Loading from '../../components/Loading'
@@ -22,7 +21,7 @@ import {HOME_MODES,homeMode,homeModeKey,homeRole} from '../../../shared/homeMode
 import {homeCustomerCount,homeAttentionSummary} from '../../../shared/homeSummary'
 import {loadPropertyNetwork,propertyNetworkPeopleCount} from '../../../shared/propertyNetwork'
 import {loadPropertyJobs} from '../../../shared/propertyNetworkJobs'
-import {attentionGroup,attentionLine,attentionRow,goLine,goStatus,propertyNetworkRow,rankAttention,rankRecent,unpostedNeeds,NEED_ROW} from '../../../shared/homeCompact'
+import {attentionGroup,attentionLine,attentionRow,customersRow,goLine,goStatus,propertyNetworkRow,rankAttention,rankRecent,unpostedNeeds,workGoRow,NEED_ROW} from '../../../shared/homeCompact'
 import { onBadgeRefresh } from '../../lib/badgeEvents'
 import { fetchInvitedJobsForProvider } from '../../lib/invites'
 import { fetchSeasonalReminders, recordSeasonalEvent } from '../../lib/seasonalReminders'
@@ -178,13 +177,17 @@ export default function HomeTabScreen({ navigation }) {
     propertyMode?{label:'My Work',count:modeAttention.work}:{label:'My Property',count:modeAttention.property},unreadMessages)
   const nextMoves=actionSummary.items
   // Review prompts live in Needs attention only; On the go is work still in flight.
-  const onTheGo=rankOnTheGo(modeItems.filter(item=>!item.review).map(item=>({...item,needsAction:item.nextMove.needsAction})))
+  // My Work On the go: waiting on someone else or in progress (what needs you is
+  // in Needs attention), one NavRow each (shared/homeCompact workGoRow).
+  const onTheGo=rankOnTheGo(modeItems.filter(item=>!item.review&&!item.nextMove.needsAction).map(item=>({...item,needsAction:false,row:workGoRow(item)})))
   const attention=nextMoves.slice(0,5)
   // Review prompts are skipped from the review itself ("Skip this review" in
   // ReviewModal); Home drops them on its next focus reload.
   function openAttentionItem(item) {
     if (item.entityType === 'job') {
-      if (item.viewerRole === 'provider') navigation.navigate('JobDetail', { job: item.item })
+      // Your question items open the job at your question, or at the answer.
+      if (item.viewerRole === 'provider') navigation.navigate('JobDetail', { job: item.item,
+        ...(item.kind === 'question' ? { focus: item.focus, questionId: item.questionId } : {}) })
       // "N questions" items open Manage job at the questions to answer;
       // "Review offers" items at the offers.
       else navigation.navigate('ManageTask', { job: item.item, bidCount: item.item.bidCount || 0,
@@ -251,13 +254,6 @@ export default function HomeTabScreen({ navigation }) {
             <PrimaryAction title="My listings" subtitle="Manage or create listings" variant="secondary"
               onPress={()=>navigation.navigate('MyServices')}/>
           </View>
-          <TouchableOpacity style={styles.connCard} accessibilityRole="button" onPress={()=>navigation.navigate('Connections',{side:'customers'})}>
-            <Icon name="people-outline" size={22} color={colors.primary}/>
-            <View style={{flex:1}}><Text style={styles.connCardTitle}>My Customers</Text>
-              {customerCount>0&&<Text style={styles.subtitle}>{customerCount} previous {customerCount===1?'customer':'customers'}</Text>}
-            </View>
-            <Icon name="chevron-forward" size={17} color={colors.textMuted}/>
-          </TouchableOpacity>
         </>}
 
         {propertyMode && <>
@@ -306,52 +302,22 @@ export default function HomeTabScreen({ navigation }) {
           </View>
         </View>}
 
-        {/* On the go — what's in flight, by name, with whose turn it is (replaces the count tiles) */}
-        {!propertyMode && onTheGo.total > 0 && (
-          <View style={styles.section}>
-            <View style={styles.sectionHeader}>
-              <Text style={styles.sectionTitle}>On the go</Text>
-              <TouchableOpacity
-                onPress={() => navigation.getParent()?.navigate('Activity')}
-                accessibilityRole="button"
-                accessibilityLabel={`View all ${onTheGo.total} in Activity`}>
-                <Text style={styles.sectionLink}>View all ›</Text>
-              </TouchableOpacity>
-            </View>
-            {onTheGo.shown.map((item, i) => {
-              const side = item.entityType === 'job' ? 'job' : 'listing'
-              const mine = item.viewerRole === (side === 'job' ? 'requester' : 'provider')
-              const urgent = item.nextMove.badgeTone === 'attention'
-              return (
-                <TouchableOpacity
-                  key={`${item.entityType}:${item.entityId}`}
-                  style={[styles.notifRow, i < onTheGo.shown.length - 1 && styles.notifRowBorder]}
-                  onPress={() => openAttentionItem({ ...item, _kind: 'nextMove' })}
-                  activeOpacity={0.75}
-                  accessibilityRole="button"
-                  accessibilityLabel={`${item.title}. ${item.nextMove.badge}`}>
-                  <View style={[styles.notifIconCircle, { backgroundColor: side === 'job' ? colors.jobFill : colors.listingFill }]}>
-                    <Icon name={side === 'job' ? 'briefcase-outline' : 'pricetag-outline'} size={17} color={side === 'job' ? colors.jobIcon : colors.listingIcon} />
-                  </View>
-                  <View style={{ flex: 1 }}>
-                    <Text style={[styles.sideTag, { color: side === 'job' ? colors.jobInk : colors.listingInk }]}>
-                      {(mine ? 'YOUR ' : '') + (side === 'job' ? 'JOB' : 'LISTING')}
-                    </Text>
-                    <Text style={styles.nextMoveTitle} numberOfLines={1}>{item.title}</Text>
-                  </View>
-                  <View style={[styles.turnBadge, urgent && styles.turnBadgeUrgent]}>
-                    <Text style={[styles.turnBadgeText, urgent && styles.turnBadgeTextUrgent]} numberOfLines={1}>
-                      {item.nextMove.badgeShort || item.nextMove.badge}
-                    </Text>
-                  </View>
-                </TouchableOpacity>
-              )
-            })}
-            {onTheGo.more > 0 && (
-              <Text style={styles.onTheGoMore}>+{onTheGo.more} more in Activity</Text>
-            )}
+        {/* On the go (My Work): same label and NavRows as My Property. */}
+        {!propertyMode && onTheGo.total > 0 && <View style={styles.goSection}>
+          <View style={styles.seasonalHeader}>
+            <Text style={[styles.activityHeading, { marginBottom: 0 }]}>On the go</Text>
+            {onTheGo.more > 0 && <TouchableOpacity onPress={()=>navigation.getParent()?.navigate('Activity')} accessibilityRole="button" accessibilityLabel={`See all ${onTheGo.total} in Activity`}>
+              <Text style={styles.sectionLink}>See all</Text></TouchableOpacity>}
           </View>
-        )}
+          <View style={styles.seasonalList}>
+            {onTheGo.shown.map(item=><NavRow key={`${item.entityType}:${item.entityId}`} icon={item.row.icon} title={item.title} subtitle={item.row.subtitle}
+              accessibilityLabel={`${item.title}. ${item.row.subtitle}`} onPress={()=>openAttentionItem(item)}/>)}
+          </View>
+        </View>}
+
+        {/* My Work: customers, like the My Property Network row. */}
+        {!propertyMode && <NavRow style={styles.networkRow} icon="people-outline" title={customersRow(customerCount)}
+          onPress={()=>navigation.navigate('Connections',{side:'customers'})}/>}
 
         {propertyMode&&<>
           {/* Below the day-to-day work: My Property Network isn't the main v0.1 feature.
@@ -396,11 +362,6 @@ export default function HomeTabScreen({ navigation }) {
 }
 
 const styles = StyleSheet.create({
-  turnBadge:           { flexShrink: 0, maxWidth: 150, borderRadius: 999, paddingHorizontal: 10, paddingVertical: 4, backgroundColor: '#f5f5f5' },
-  turnBadgeUrgent:     { backgroundColor: '#fff3e0' },
-  turnBadgeText:       { fontSize: 12, fontWeight: '800', color: '#616161' },
-  turnBadgeTextUrgent: { color: '#9a5b00' },
-  onTheGoMore:         { fontSize: 12, color: colors.textMuted, marginTop: 8 },
   screen: { flex: 1, backgroundColor: colors.background },
 
   startup: { flex: 1, alignItems: 'center', justifyContent: 'center', backgroundColor: colors.background },
@@ -465,30 +426,7 @@ const styles = StyleSheet.create({
   sectionTitle: { fontSize: 16, fontWeight: '700', color: colors.textPrimary },
   sectionLink:  { fontSize: 13, fontWeight: '600', color: colors.primary },
 
-  connCard: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 12,
-    backgroundColor: colors.white,
-    borderRadius: 12,
-    padding: 16,
-    marginBottom: 12,
-    borderWidth: 1,
-    borderColor: colors.border,
-  },
-  connCardTitle: { fontSize: 16, fontWeight: '700', color: colors.textPrimary },
 
-  notifRow: {
-    flexDirection: 'row',
-    alignItems: 'flex-start',
-    gap: 10,
-    paddingVertical: 12,
-  },
-  notifRowBorder: { borderBottomWidth: 0.5, borderBottomColor: colors.border },
-  notifIcon: { fontSize: 18, lineHeight: 22 },
-  notifIconCircle: { width: 30, height: 30, borderRadius: 15, alignItems: 'center', justifyContent: 'center' },
-  sideTag: { fontSize: 10, fontWeight: '800', letterSpacing: 0.6, marginBottom: 2 },
-  nextMoveTitle: { fontSize: 12, fontWeight: '600', color: colors.textSecondary },
   notifTime: { fontSize: 12, color: colors.textMuted, marginTop: 2 },
 
   seasonalSection: { marginTop: 1 },

@@ -216,7 +216,7 @@ export async function openNotificationTarget(navigation, userId, notification) {
       if (!job) return targetGone('job')
       // The owner answers questions inline on Manage job (scrolled to them);
       // an answer to your own question opens the job, at its Q&A.
-      const isQuestion = notification.type === 'new_question' || notification.type === 'question_answered'
+      const isQuestion = ['new_question', 'question_asked', 'question_answered'].includes(notification.type)
       const ownerQuestion = job.requester_id === userId && notification.type === 'new_question'
       // Recommendations: the owner's go to their job screen, scrolled to
       // "Recommended"; the recommended person's open the job itself.
@@ -224,7 +224,9 @@ export async function openNotificationTarget(navigation, userId, notification) {
       if (ownerQuestion) navigation.navigate('ManageTask', { job, bidCount: 0, focus: 'questions', ...(meta.question_id ? { questionId: meta.question_id } : {}) })
       else if (job.requester_id === userId && ['referral_suggested', 'referral_joined'].includes(notification.type)) navigation.navigate('ManageTask', { job, bidCount: 0, focus: 'recommended' })
       else if (job.requester_id === userId && !isQuestion && !isReferral) navigation.navigate('ManageTask', { job, bidCount: 0, ...(['new_bid', 'bid_updated'].includes(notification.type) ? { focus: 'offers' } : {}) })
-      else navigation.navigate('JobDetail', { job, ...(isQuestion?{focusQuestions:true}: {}) })
+      // Your own question: open at it, or at the answer (offer action below).
+      else navigation.navigate('JobDetail', { job, ...(isQuestion ? { focusQuestions: true,
+        focus: notification.type === 'question_answered' ? 'answer' : 'question', ...(meta.question_id ? { questionId: meta.question_id } : {}) } : {}) })
       if(notification.type!=='new_message')markRead()
       return true
     }

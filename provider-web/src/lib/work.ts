@@ -32,7 +32,7 @@ export function notificationHref(notification: {type:string;metadata?:Record<str
   if(m.booking_id)return '/bookings/'+encodeURIComponent(String(m.booking_id))+(['booking_completed','review_received'].includes(notification.type)?'#reviews':'#manage')
   if(m.job_id){
     const job='/jobs/'+encodeURIComponent(String(m.job_id))
-    if(['new_question','question_answered'].includes(notification.type))return job+'#questions'
+    if(['new_question','question_asked','question_answered'].includes(notification.type))return job+'#questions'
     if(notification.type==='new_bid')return job+'#offer'
     if(['job_completed','review_received'].includes(notification.type))return job+'#reviews'
     return job

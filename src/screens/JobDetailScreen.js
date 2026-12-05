@@ -59,6 +59,8 @@ import {
   sendRunningLate,
 } from '../lib/workSchedule'
 import { BID_COLUMNS, JOB_PUBLIC_COLUMNS, LIST_LIMIT } from '../../shared/selectColumns'
+import { providerQuestionStates } from '../../shared/providerQuestions'
+import { requestBadgeRefresh } from '../lib/badgeEvents'
 
 const MATERIALS_LABELS = {
   none:      'No materials needed',
@@ -175,6 +177,10 @@ export default function JobDetailScreen({ route, navigation }) {
   // Q&A state (Feature 2)
   const [questions,    setQuestions]    = useState([])
   const [askText,      setAskText]      = useState('')
+  // "No change needed" after an answer to your question (job_answer_checks).
+  const [answerCheckedAt, setAnswerCheckedAt] = useState(null)
+  const [savingAnswerCheck, setSavingAnswerCheck] = useState(false)
+  const [highlightQuestionId, setHighlightQuestionId] = useState(null)
   const [showAskInput, setShowAskInput] = useState(false)
   const [answeringId,  setAnsweringId]  = useState(null)
   const [answerText,   setAnswerText]   = useState('')
@@ -306,6 +312,15 @@ export default function JobDetailScreen({ route, navigation }) {
     const { data: watchData } = await supabase
       .from('watchlist').select('id').eq('user_id', user.id).eq('job_id', currentJob.id).maybeSingle()
     setIsWatched(!!watchData)
+
+    // Best-effort: none yet if the table isn't there.
+    if (currentJob.requester_id !== user.id) {
+      try {
+        const { data: check } = await supabase.from('job_answer_checks').select('checked_at')
+          .eq('provider_id', user.id).eq('job_id', currentJob.id).maybeSingle()
+        setAnswerCheckedAt(check?.checked_at || null)
+      } catch { /* ignore */ }
+    }
 
     // Q&A fetch (Feature 2)
     try {
@@ -658,6 +673,54 @@ Accepting also shares your exact address with ${(bid.profiles?.full_name || 'the
     const timer = setTimeout(() => setOfferFeedback(''), 4000)
     return () => clearTimeout(timer)
   }, [requesterAccepted, offerFeedback])
+  // Your own question on this job: answered after your offer (or with no offer
+  // yet) → make or update the offer, or "No change needed" (shared/providerQuestions).
+  const myQuestionState = !isJobOwner && currentUser?.id && job.status === 'open'
+    ? providerQuestionStates(questions.filter(q => q.asker_id === currentUser.id), [job.id],
+        myBid ? [{ ...myBid, job_id: job.id }] : [], answerCheckedAt ? [{ job_id: job.id, checked_at: answerCheckedAt }] : [])[0] || null
+    : null
+  const answerNeedsCheck = myQuestionState?.state === 'answered'
+  // choice: 'no_change' ("No change needed", you have an offer) or
+  // 'not_offering' ("Not making an offer", you have none). Either clears Home's
+  // "Question answered" item; making an offer later still works as usual.
+  async function saveAnswerChoice(choice) {
+    if (savingAnswerCheck) return
+    setSavingAnswerCheck(true)
+    try {
+      const { data, error } = await supabase.from('job_answer_checks')
+        .upsert({ provider_id: currentUser.id, job_id: job.id, choice }, { onConflict: 'provider_id,job_id' })
+        .select('checked_at').single()
+      if (error) throw error
+      setAnswerCheckedAt(data?.checked_at || new Date().toISOString())
+      requestBadgeRefresh()
+    } catch {
+      Alert.alert('Could not save', 'Check your connection and try again.')
+    } finally {
+      setSavingAnswerCheck(false)
+    }
+  }
+
+  // From Home / a notice: scroll to your question (focus=question) or its answer
+  // (focus=answer, the offer action is just below), highlighted briefly.
+  const focusQuestionParam = ['question', 'answer'].includes(route.params?.focus) || route.params?.focusQuestions === true
+  const qaSectionY = useRef(0)
+  const questionCardY = useRef({})
+  const questionScrollPending = useRef(focusQuestionParam)
+  function onQuestionCardLayout(id, event) {
+    questionCardY.current[id] = event.nativeEvent.layout.y
+    if (!questionScrollPending.current || isJobOwner || !currentUser?.id) return
+    const mine = questions.filter(q => q.asker_id === currentUser.id)
+    const target = mine.some(q => q.id === route.params?.questionId) ? route.params.questionId
+      : (route.params?.focus === 'answer' ? mine.filter(q => q.answer).at(-1) : mine.at(-1))?.id
+    if (id !== target) return
+    questionScrollPending.current = false
+    setTimeout(() => {
+      openJobScrollRef.current?.scrollTo({ y: Math.max(0, qaSectionY.current + questionCardY.current[id] - 12), animated: true })
+      setHighlightQuestionId(id)
+      setTimeout(() => setHighlightQuestionId(current => (current === id ? null : current)), 1500)
+    }, 50)
+  }
+
   const unansweredQuestions = questions.filter(question => !question.answer)
   const answeredQuestions = questions.filter(question => !!question.answer)
   const focusQuestions = route.params?.focusQuestions === true
@@ -1328,7 +1391,8 @@ Accepting also shares your exact address with ${(bid.profiles?.full_name || 'the
 
   const renderQuestion = q => (
 
-              <View key={q.id} style={styles.questionCard}>
+              <View key={q.id} style={[styles.questionCard, highlightQuestionId === q.id && styles.questionHighlight]}
+                onLayout={event => onQuestionCardLayout(q.id, event)}>
                 <View style={styles.questionRow}>
                   <Text style={styles.questionAsker}>{q.askerName}</Text>
                   <Text style={styles.questionDate}>
@@ -1340,6 +1404,19 @@ Accepting also shares your exact address with ${(bid.profiles?.full_name || 'the
                   <View style={styles.answerBlock}>
                     <Text style={styles.answerLabel}>Answer:</Text>
                     <Text style={styles.answerText}>{q.answer}</Text>
+                    {/* Your answered question with no offer yet: make one, or say you won't. */}
+                    {answerNeedsCheck && myQuestionState.questionId === q.id && canBid && !alreadyBid && (
+                      <View style={styles.offerActionRow}>
+                        <TouchableOpacity style={styles.noChangeBtn} accessibilityRole="button" accessibilityLabel="Make an offer"
+                          onPress={() => openJobScrollRef.current?.scrollToEnd({ animated: true })}>
+                          <Text style={styles.makeOfferLink}>Make an offer</Text>
+                        </TouchableOpacity>
+                        <TouchableOpacity style={styles.noChangeBtn} onPress={() => saveAnswerChoice('not_offering')} disabled={savingAnswerCheck}
+                          accessibilityRole="button" accessibilityLabel="Not making an offer" accessibilityState={{ disabled: savingAnswerCheck }}>
+                          <Text style={styles.noChangeText}>Not making an offer</Text>
+                        </TouchableOpacity>
+                      </View>
+                    )}
                   </View>
                 ) : isJobOwner ? (
                   answeringId === q.id ? (
@@ -1382,7 +1459,7 @@ Accepting also shares your exact address with ${(bid.profiles?.full_name || 'the
     <>
         {/* Feature 2: Q&A section */}
         {job.status === 'open' && (
-          <View style={styles.section}>
+          <View style={styles.section} onLayout={event => { qaSectionY.current = event.nativeEvent.layout.y }}>
             <Text style={styles.sectionTitle}>Questions & Answers</Text>
             {questions.length === 0 && (
               <EmptyState
@@ -1782,15 +1859,28 @@ Accepting also shares your exact address with ${(bid.profiles?.full_name || 'the
                   )}
                   <Text style={styles.myBidStatus}>{offerStatusLabel(myBid?.status)}</Text>
                 </View>
+                {myBid?.status === 'pending' && answerNeedsCheck && (
+                  <Text style={styles.answerCheckHint}>Your question was answered. Update your offer if anything changes.</Text>
+                )}
                 {myBid?.status === 'pending' && (
-                  <Button
-                    variant="secondary"
-                    size="sm"
-                    title="Edit offer"
-                    onPress={() => setEditingBid(true)}
-                    style={{ marginTop: 4 }}
-                    accessibilityLabel="Edit your offer"
-                  />
+                  <View style={styles.offerActionRow}>
+                    <Button
+                      variant="secondary"
+                      size="sm"
+                      title="Edit offer"
+                      onPress={() => setEditingBid(true)}
+                      style={{ marginTop: 4 }}
+                      accessibilityLabel="Edit your offer"
+                    />
+                    {/* Clears Home's "Question answered" item without changing the offer. */}
+                    {answerNeedsCheck && (
+                      <TouchableOpacity style={styles.noChangeBtn} onPress={() => saveAnswerChoice('no_change')} disabled={savingAnswerCheck}
+                        accessibilityRole="button" accessibilityLabel="No change needed to your offer"
+                        accessibilityState={{ disabled: savingAnswerCheck }}>
+                        <Text style={styles.noChangeText}>No change needed</Text>
+                      </TouchableOpacity>
+                    )}
+                  </View>
                 )}
               </>
             ) : (
@@ -1991,6 +2081,12 @@ const styles = StyleSheet.create({
 
   // Feature 2: Q&A
   questionCard:    { backgroundColor: '#f9f9f9', borderRadius: 10, padding: 12, marginBottom: 10, borderWidth: 1, borderColor: '#e8e8e8' },
+  questionHighlight: { backgroundColor: colors.warningLight },
+  offerActionRow:  { flexDirection: 'row', alignItems: 'center', gap: 12, flexWrap: 'wrap' },
+  noChangeBtn:     { minHeight: 44, justifyContent: 'center', paddingHorizontal: 8, marginTop: 4 },
+  noChangeText:    { fontSize: 14, color: colors.textSecondary, textDecorationLine: 'underline' },
+  makeOfferLink:   { fontSize: 14, fontWeight: '700', color: colors.primary },
+  answerCheckHint: { fontSize: 13, color: colors.textSecondary, marginBottom: 6 },
   questionRow:     { flexDirection: 'row', justifyContent: 'space-between', marginBottom: 4 },
   questionAsker:   { fontSize: 13, fontWeight: '700', color: colors.textPrimary },
   questionDate:    { fontSize: 12, color: colors.textMuted },

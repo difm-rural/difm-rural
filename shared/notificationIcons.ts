@@ -25,6 +25,7 @@ export const NOTIFICATION_ICON_KEYS: Record<string, NotificationIconKey> = {
   job_completed:                   'done',
   review_received:                 'star',
   new_question:                    'question',
+  question_asked:                  'question',
   question_answered:               'chat',
   new_message:                     'chat',
   service_quote_sent:              'document',
