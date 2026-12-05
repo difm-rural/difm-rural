@@ -10,6 +10,13 @@ export type DiscoveryJob={photos?:string[]|null;id:string;title:string;descripti
 export type DiscoveryListing=ListingAvailability & {id:string;title:string;description:string|null;category:string|null;kind:string|null;location_name:string|null;latitude:number|null;longitude:number|null;created_at:string;pricing_type:string;rate:number|null;unit_label:string|null;min_charge:number|null;website_url?:string|null;photos:string[]|null;card_headline:string|null;card_supporting_text:string|null;card_style:'bold'|'bottom'|'clean'|null}
 export async function loadDiscoveryJobs(client:SupabaseClient){return resolvePublicJobLocations(await allRows<DiscoveryJob>(()=>client.from('jobs_public').select('id,title,description,category,location_name,location_area,latitude,longitude,created_at,price_type,price,status,requester_id,photos').eq('status','open').eq('visibility','public').order('created_at',{ascending:false}).order('id')))}
 export async function loadDiscoveryListings(client:SupabaseClient){return allRows<DiscoveryListing>(()=>client.from('services_public').select(`id,title,description,category,kind,location_name,latitude,longitude,discovery_latitude,discovery_longitude,discovery_location_approximate,created_at,pricing_type,rate,unit_label,min_charge,website_url,photos,card_headline,card_supporting_text,card_style,availability,${LISTING_AVAILABILITY_COLUMNS}`).eq('is_active',true).is('closed_at',null).order('created_at',{ascending:false}).order('id'))}
+// Which of these jobs have a private primary photo, so cards ask /job-media only
+// for those (asking for every card meant a 404 per job without one). On any
+// error, none: the card shows its category artwork.
+export async function primaryPhotoJobs(client:SupabaseClient,ids:string[]):Promise<Set<string>>{
+ if(process.env.NEXT_PUBLIC_JOB_PRIMARY_MEDIA!=='true'||!ids.length)return new Set()
+ try{const {data,error}=await client.rpc('jobs_with_primary_photo',{p_jobs:ids.slice(0,200)});return error||!Array.isArray(data)?new Set():new Set(data.map(String))}catch{return new Set()}
+}
 export async function watchedJobs(client:SupabaseClient,userId:string){return allRows<{job_id:string}>(()=>client.from('watchlist').select('job_id').eq('user_id',userId).order('job_id'))}
 export async function privateOrigin(client:SupabaseClient,userId:string):Promise<Coordinates|null>{const {data,error}=await client.from('profiles').select('latitude,longitude').eq('id',userId).maybeSingle();if(error)throw error;return coordinates(data?.latitude,data?.longitude)}
 export async function ownedInterest(client:SupabaseClient,userId:string,id:string){const {data,error}=await client.from('saved_interests').select('*').eq('id',id).eq('user_id',userId).maybeSingle();if(error)throw error;return data}

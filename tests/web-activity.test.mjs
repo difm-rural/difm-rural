@@ -6,7 +6,7 @@ const work=(patch={})=>({id:'arrangement',kind:'booking',status:'confirmed',requ
 test('providers complete work; requesters request cancellation after acceptance',()=>{
   assert.deepEqual(workActions(work(),'peter'),['complete'])
   assert.deepEqual(workActions(work(),'paul'),['request_cancel'])
-  assert.deepEqual(workActions(work({kind:'job',status:'accepted'}),'peter'),['complete'])
+  assert.deepEqual(workActions(work({kind:'job',status:'accepted'}),'peter'),['complete','withdraw_job'])
   assert.deepEqual(workActions(work({kind:'job',status:'accepted'}),'paul'),['cancel'])
   // Jobs are one-step (open → accepted → completed); the retired job states offer nothing.
   for(const status of ['in_progress','awaiting_completion'])for(const who of ['peter','paul'])assert.deepEqual(workActions(work({kind:'job',status}),who),[])

@@ -73,7 +73,7 @@ export default async function JobPage({params,searchParams}:{params:Promise<{id:
  const isAcceptedProvider=!!acceptedProviderId && acceptedProviderId===user.id
  const awarded=job.status!=='open'   // accepted / completed / cancelled
  // ActivityWork for the shared manage + review policy (reuses workActions/workRole).
- const work:ActivityWork={id:job.id,kind:'job',status:job.status,requesterId:job.requester_id,providerId:acceptedProviderId,title:job.title,location:job.location_name,notes:job.description,cancellationReason:job.cancellation_reason,cancellationNote:job.cancellation_note}
+ const work:ActivityWork={id:job.id,kind:'job',status:job.status,requesterId:job.requester_id,providerId:acceptedProviderId,title:job.title,location:job.location_name,notes:job.description,cancellationReason:job.cancellation_reason,cancellationNote:job.cancellation_note,confirmed:!!workSchedule?.arrival_start_at}
  const manageRole=workRole(work,user.id)   // requester | provider | null
  const actions=workActions(work,user.id)
  const otherId=manageRole==='provider'?job.requester_id:acceptedProviderId

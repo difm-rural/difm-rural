@@ -45,7 +45,7 @@ async function dashboard({viewError=false,awardError=false,awardHidden=false,onl
     }
     if(table==='work_schedules')data=[{job_id:'awarded',arrival_start_at:'2099-11-30T21:00:00Z'}]
     if(table==='bookings')data=bookingRows
-    return Promise.resolve({data,error,count:table==='notifications'?notificationEvents.filter(n=>!n.read).length:0}).then(resolve)
+    return Promise.resolve({data,error,count:table==='notifications'?notificationEvents.filter(n=>!n.read&&call.filters.every(([op,key,value])=>op!=='eq'||key!=='type'||n.type===value)).length:0}).then(resolve)
    },
   }
   return query

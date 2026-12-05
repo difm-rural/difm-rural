@@ -7,8 +7,11 @@ export type ActivityWork = {
   cancellationReason?: string | null; cancellationNote?: string | null;
   booking?:BookingRecord;
   serviceId?: string; listingKind?: string; closedAt?: string | null;
+  // Jobs: false until the provider has confirmed (set an arrival time). Mark
+  // complete waits for it. Undefined (not looked up) keeps the old behaviour.
+  confirmed?: boolean;
 }
-export type WorkAction = 'complete' | 'cancel' | 'withdraw' | 'request_cancel' | 'confirm_cancel' | 'close_grazing' | 'relist_grazing' | 'relist' | 'review'
+export type WorkAction = 'complete' | 'cancel' | 'withdraw' | 'withdraw_job' | 'request_cancel' | 'confirm_cancel' | 'close_grazing' | 'relist_grazing' | 'relist' | 'review'
 export function workRole(work: ActivityWork, userId: string): WorkRole | null {
   if (work.requesterId === userId) return 'requester'
   if (work.providerId === userId) return 'provider'
@@ -23,7 +26,8 @@ export function workActions(work: ActivityWork, userId: string): WorkAction[] {
   ]
   if (work.kind === 'job') {
     if (role === 'requester' && ['open', 'accepted'].includes(work.status)) return ['cancel']
-    if (role === 'provider' && work.status === 'accepted') return ['complete']
+    // The accepted provider can always back out (the job reopens for offers).
+    if (role === 'provider' && work.status === 'accepted') return work.confirmed === false ? ['withdraw_job'] : ['complete', 'withdraw_job']
   } else {
     if (role === 'requester') {
       if (['pending', 'quote_sent'].includes(work.status)) return ['withdraw']

@@ -21,8 +21,11 @@ export async function manageArrangement(_:ActionState,data:FormData):Promise<Act
     checked=written=performance.now()
     if(!work || intent==='review' || !workActions(work,user.id).includes(intent))return {error:'This arrangement has changed or this action is unavailable to you. Refresh and try again.'}
     const reason=value(data,'reason'),note=value(data,'note')
-    if(['cancel','withdraw','request_cancel'].includes(intent) && !reason)return {error:'Choose a reason before continuing.'}
-    if(['close_grazing','relist_grazing'].includes(intent)){
+    if(['cancel','withdraw','request_cancel','withdraw_job'].includes(intent) && !reason)return {error:'Choose a reason before continuing.'}
+    if(intent==='withdraw_job'){
+      const {error}=await supabase.rpc('withdraw_from_accepted_job',{p_job_id:id,p_reason:note?reason+' ('+note.slice(0,300)+')':reason})
+      if(error)throw error
+    }else if(['close_grazing','relist_grazing'].includes(intent)){
       const {error}=await supabase.rpc('complete_grazing_arrangement',{p_booking_id:id,p_relist:intent==='relist_grazing'})
       if(error)throw error
     }else if(intent==='relist'){
@@ -41,7 +44,7 @@ export async function manageArrangement(_:ActionState,data:FormData):Promise<Act
     revalidatePath('/');revalidatePath('/activity');revalidatePath('/listings');revalidatePath('/browse')
     revalidatePath('/activity/'+kind+'/'+id+'/manage');revalidatePath(kind==='job'?'/jobs/'+id:'/bookings/'+id)
     if(completedBooking)return {error:'',success:'Booking completed.'}
-    return {error:'',success:kind==='job'&&intent==='complete'?'Job completed.':intent==='request_cancel'?'Cancellation requested. The provider needs to confirm.':intent==='relist'?'Your listing is live again.':intent==='relist_grazing'?'Grazing booking completed. The booking is complete and your listing is available for new requests. Both parties can leave reviews.':intent==='close_grazing'?'Grazing booking completed. The booking is complete and your listing is now closed. Both parties can leave reviews.':'Saved. The arrangement has been updated.'}
+    return {error:'',success:intent==='withdraw_job'?'You have withdrawn. The job is open for offers again.':kind==='job'&&intent==='complete'?'Job completed.':intent==='request_cancel'?'Cancellation requested. The provider needs to confirm.':intent==='relist'?'Your listing is live again.':intent==='relist_grazing'?'Grazing booking completed. The booking is complete and your listing is available for new requests. Both parties can leave reviews.':intent==='close_grazing'?'Grazing booking completed. The booking is complete and your listing is now closed. Both parties can leave reviews.':'Saved. The arrangement has been updated.'}
   }catch{return {error:'Could not save this change. Check your connection, refresh and try again.'}}
   finally{
     // Same shape as the review action's log: find where a slow save spends its time in Vercel logs.

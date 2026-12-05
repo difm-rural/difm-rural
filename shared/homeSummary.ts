@@ -29,13 +29,20 @@ export function homeWorkSummary(counts:Record<Indicator['id'],number|null>){
 // unread updates reads as a contradiction, so say what is actually true.
 // `otherMode` names the other Home mode when it has items waiting, so an empty
 // mode doesn't claim "nothing needs your action" overall.
-export function homeAttentionSummary<T extends {needsAction:boolean}>(moves:readonly T[]|null, additional:number|null=0, unread:number|null=0, otherMode?:{label:string;count:number}|null){
+// `messages` (unread 'new_message' notifications: job and booking chat) are named on their own: a message waiting
+// for a reply is never "nothing to do", even though it isn't a lifecycle step.
+export function homeAttentionSummary<T extends {needsAction:boolean}>(moves:readonly T[]|null, additional:number|null=0, unread:number|null=0, otherMode?:{label:string;count:number}|null, messages:number|null=0){
  const items=(moves||[]).filter(item=>item.needsAction)
  const count=moves===null||additional===null?null:items.length+additional
  const updates=unread&&unread>0?unread:0
- const elsewhere=otherMode&&otherMode.count>0?` ${otherMode.count} ${otherMode.count===1?'item needs':'items need'} you in ${otherMode.label}.`:''
+ const unreadMessages=messages&&messages>0?messages:0
+ const messageLine=unreadMessages?`${unreadMessages} unread ${unreadMessages===1?'message':'messages'} in Notifications.`:''
+ const elsewhere=otherMode&&otherMode.count>0?`${otherMode.count} ${otherMode.count===1?'item needs':'items need'} you in ${otherMode.label}.`:''
+ const join=(...parts:string[])=>parts.filter(Boolean).join(' ')
  return {items,count,text:count===null?'Activity summary unavailable. Refresh to try again.':
-  count===0?(elsewhere?`Nothing needs your action here.${elsewhere}`:updates?`Nothing needs your action. ${updates} unread ${updates===1?'update':'updates'} in Notifications.`:"You're all caught up."):`${count} ${count===1?'item needs':'items need'} your attention.`}
+  count>0?join(`${count} ${count===1?'item needs':'items need'} your attention.`,messageLine):
+  elsewhere||messageLine?join(elsewhere,messageLine):
+  updates?`Nothing needs your action. ${updates} unread ${updates===1?'update':'updates'} in Notifications.`:"You're all caught up."}
 }
 
 type CountQuery={eq:(key:string,value:string)=>CountQuery;neq:(key:string,value:string)=>PromiseLike<{count:number|null;error:unknown}>}

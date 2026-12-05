@@ -80,6 +80,7 @@ export default function HomeTabScreen({ navigation }) {
   const [loading, setLoading]           = useState(true)
   const [loadError,setLoadError]=useState(false)
   const [refreshing, setRefreshing]     = useState(false)
+  const [unreadMessages, setUnreadMessages] = useState(0)
 
   useFocusEffect(useCallback(() => { load() }, []))
   useFocusEffect(useCallback(() => {
@@ -108,7 +109,7 @@ export default function HomeTabScreen({ navigation }) {
     }
 
     const [notifs, invited, reminders, active, propertyNetwork, customers, ownJobs] = await Promise.all([
-      fetchNotificationInbox({limit:0}).catch(()=>null),
+      fetchNotificationInbox({limit:0,countMessages:true}).catch(()=>null),
       fetchInvitedJobsForProvider(user.id,{strict:true}).catch(()=>null),
       fetchSeasonalReminders(),
       fetchActiveNextMoves(user.id,true,{strict:true}).catch(()=>null),
@@ -118,6 +119,7 @@ export default function HomeTabScreen({ navigation }) {
     ])
     if (revision!==loadRevision.current)return
     setUnreadCount(notifs?.unreadCount??null)
+    setUnreadMessages(notifs?.unreadMessageCount||0)
     setInvitedJobs(invited)
     setSeasonalReminders(reminders)
     setActiveMoves(active)
@@ -172,7 +174,7 @@ export default function HomeTabScreen({ navigation }) {
   }
   const actionSummary=homeAttentionSummary(loadError||activeMoves===null?null:modeItems.map(item=>({...item,needsAction:item.nextMove.needsAction})),
     propertyMode?0:invitedJobs?.filter(invite=>invite.status==='pending'||invite.status==='seen').length??null,unreadCount,
-    propertyMode?{label:'My Work',count:modeAttention.work}:{label:'My Property',count:modeAttention.property})
+    propertyMode?{label:'My Work',count:modeAttention.work}:{label:'My Property',count:modeAttention.property},unreadMessages)
   const nextMoves=actionSummary.items
   // Review prompts live in Needs attention only; On the go is work still in flight.
   const onTheGo=rankOnTheGo(modeItems.filter(item=>!item.review).map(item=>({...item,needsAction:item.nextMove.needsAction})))

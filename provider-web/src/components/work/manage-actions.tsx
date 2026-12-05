@@ -9,9 +9,11 @@ import { formatWorkDateTime } from '@shared/formatting'
 // either already marked as taken care of, or an optional, never pre-ticked box.
 // Cancel, withdraw, cancellation and close-arrangement actions keep their
 // required confirm tick.
+export const WITHDRAW_JOB_REASONS=['I can no longer do it','The timing no longer works','The job is different from what was described','Other']
 const ACTIONS: Record<Exclude<WorkAction,'review'>,{label:string;detail:string}>={
   complete:{label:'Mark complete',detail:'Mark this work complete when it has finished. Both people can then leave a review.'},
   cancel:{label:'Cancel job',detail:'This closes the job. If an offer has been accepted, the provider will be notified.'},
+  withdraw_job:{label:'Withdraw from this job',detail:'Your offer is removed and the job opens for offers again. The requester sees your reason.'},
   withdraw:{label:'Withdraw request',detail:'This request has not been accepted. You can withdraw it now; the provider will be notified.'},
   request_cancel:{label:'Request cancellation',detail:'The provider needs to confirm cancellation. The arrangement remains active until they do.'},
   confirm_cancel:{label:'Confirm cancellation',detail:'The requester has asked to cancel. Confirming ends this arrangement.'},
@@ -39,6 +41,7 @@ export function ManageActions({kind,id,actions,otherFirst,embedded=false,arrival
           : (intent==='close_grazing'||intent==='relist_grazing')
           ? `Complete grazing arrangement? Confirm that the grazing arrangement has finished. Payment is arranged directly between requester and provider. Completing the booking does not collect or record payment. ${ACTIONS[intent].detail}`
           : ACTIONS[intent].detail}</p>
+        {intent==='withdraw_job' && <><label className="lform-field">Reason *<select name="reason" required defaultValue=""><option value="" disabled>Choose a reason</option>{WITHDRAW_JOB_REASONS.map(r=><option key={r}>{r}</option>)}</select></label><label className="lform-field">Additional details (optional)<textarea name="note" rows={3} maxLength={300}/></label></>}
         {['cancel','withdraw','request_cancel'].includes(intent) && <><label className="lform-field">Reason *<select name="reason" required defaultValue=""><option value="" disabled>Choose a reason</option>{['No longer needed','Found someone else','Budget has changed','Posted by mistake','Provider not responding','Other'].map(r=><option key={r}>{r}</option>)}</select></label><label className="lform-field">Additional details (optional)<textarea name="note" rows={3}/></label></>}
         {intent==='complete'&&early&&<><p className="home-load-error" role="note">This was booked for {formatWorkDateTime(arrivalStart)}, which hasn&apos;t come yet.</p><label className="activity-confirm"><input type="checkbox" required/> The work is finished, even though that time hasn&apos;t come yet.</label></>}
         {intent!=='complete'&&<label className="activity-confirm"><input type="checkbox" required/> {(intent==='close_grazing'||intent==='relist_grazing')?'I confirm the selected grazing arrangement has finished.':`I confirm I want to ${ACTIONS[intent].label.toLowerCase()}.`}</label>}

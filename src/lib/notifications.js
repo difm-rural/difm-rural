@@ -44,18 +44,22 @@ export async function fetchNotifications(limit = 50) {
 }
 
 // Inbox filtering happens before limiting, and the count covers all unread events.
-export async function fetchNotificationInbox({unreadOnly=false,limit=100}={}) {
+// countMessages: also count unread chat messages (Home names them on their own).
+export async function fetchNotificationInbox({unreadOnly=false,limit=100,countMessages=false}={}) {
   const {data:{session},error:authError}=await supabase.auth.getSession()
   if(authError)throw authError
-  if(!session?.user)return {items:[],unreadCount:0}
+  if(!session?.user)return {items:[],unreadCount:0,unreadMessageCount:0}
   let rows=supabase.from('notifications').select('*').eq('user_id',session.user.id)
   if(unreadOnly)rows=rows.eq('read',false)
-  const [list,count]=await Promise.all([
+  const [list,count,messages]=await Promise.all([
     rows.order('created_at',{ascending:false}).order('id',{ascending:false}).limit(limit),
     supabase.from('notifications').select('id',{count:'exact',head:true}).eq('user_id',session.user.id).eq('read',false),
+    countMessages
+      ?supabase.from('notifications').select('id',{count:'exact',head:true}).eq('user_id',session.user.id).eq('read',false).eq('type','new_message')
+      :Promise.resolve({count:0}),
   ])
   if(list.error||count.error)throw list.error||count.error
-  return {items:list.data||[],unreadCount:count.count||0}
+  return {items:list.data||[],unreadCount:count.count||0,unreadMessageCount:messages.error?0:messages.count||0}
 }
 
 // Marks the current user's unread notifications for a given job or booking as

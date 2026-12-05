@@ -48,6 +48,7 @@ import ArrivalWindowModal from '../components/ArrivalWindowModal'
 import JobPaymentHandoff from '../components/JobPaymentHandoff'
 import { paymentAcknowledgementAvailable } from '../../shared/paymentAcknowledgement'
 import MarkCompleteSheet from '../components/MarkCompleteSheet'
+import CancelModal from '../components/CancelModal'
 import ConfirmJobSheet from '../components/ConfirmJobSheet'
 import {
   formatArrivalWindow,
@@ -181,6 +182,7 @@ export default function JobDetailScreen({ route, navigation }) {
 
   const [detailsExpanded, setDetailsExpanded] = useState(false)
   const [moreOpen, setMoreOpen] = useState(false)
+  const [withdrawVisible, setWithdrawVisible] = useState(false)
   const openJobScrollRef = useRef(null)
   const questionFocusPending = useRef(false)
   const bidMessageRef = useRef(null)
@@ -729,6 +731,17 @@ Accepting also shares your exact address with ${(bid.profiles?.full_name || 'the
       })
     }
 
+    // The job reopens for offers; the requester sees the reason (withdraw_from_accepted_job).
+    async function withdrawFromJob(reason, note) {
+      const { error } = await supabase.rpc('withdraw_from_accepted_job', {
+        p_job_id: job.id, p_reason: note ? `${reason} (${note.slice(0, 300)})` : reason,
+      })
+      if (error) { Alert.alert('Could not withdraw', 'Check your connection and try again.'); return }
+      setWithdrawVisible(false)
+      Alert.alert('You have withdrawn', 'The job is open for offers again.')
+      navigation.goBack()
+    }
+
     function handleMarkComplete() {
       setCompleteError('')
       setCompleteVisible(true)
@@ -905,7 +918,10 @@ Accepting also shares your exact address with ${(bid.profiles?.full_name || 'the
                 <Button title="Add to phone calendar" variant="secondary" onPress={() => addWorkToPhoneCalendar({
                   title: job.title, schedule: workSchedule, location: jobLocation(job), otherPartyName: requesterProfile?.full_name,
                 })} />
+                <Button title="Withdraw from this job" variant="secondary" onPress={() => setWithdrawVisible(true)} accessibilityLabel="Withdraw from this job" />
               </View>}
+              {!jobConfirmed && job.status === 'accepted' && <Button title="Withdraw from this job" variant="secondary" size="sm" style={{ marginTop: 10 }}
+                onPress={() => setWithdrawVisible(true)} accessibilityLabel="Withdraw from this job" />}
             </View>
           })()}
           {/* Payment is set when you confirm; until then, just say so. */}
@@ -1058,7 +1074,8 @@ Accepting also shares your exact address with ${(bid.profiles?.full_name || 'the
                 style={{ marginBottom: 10 }}
               />
             )}
-            {(!isCompleted && !isCancelled) ? (
+            {/* Only once the job is confirmed (arrival time set), as in the main layout. */}
+            {(!isCompleted && !isCancelled && jobConfirmed) ? (
               <Button
                 icon="checkmark"
                 title="Mark as completed"
@@ -1113,6 +1130,15 @@ Accepting also shares your exact address with ${(bid.profiles?.full_name || 'the
           saving={savingArrival}
           onClose={() => setArrivalModalVisible(false)}
           onSave={handleSaveArrivalWindow}
+        />
+        <CancelModal
+          visible={withdrawVisible}
+          type="job_withdraw"
+          title="Withdraw from this job"
+          subtitle={job.title}
+          providerName={requesterFirstName}
+          onClose={() => setWithdrawVisible(false)}
+          onConfirm={withdrawFromJob}
         />
         <MarkCompleteSheet
           visible={completeVisible}

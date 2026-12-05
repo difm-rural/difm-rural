@@ -30,6 +30,13 @@ const REASONS = {
     'Budget has changed',
     'Other',
   ],
+  // The accepted provider backing out (the job reopens). Same list as the website.
+  job_withdraw: [
+    'I can no longer do it',
+    'The timing no longer works',
+    'The job is different from what was described',
+    'Other',
+  ],
   booking: [
     'Service no longer needed',
     'Found someone else',
@@ -74,8 +81,9 @@ export default function CancelModal({
 
   const reasons    = REASONS[type] || REASONS.job_open
   const isJob      = type !== 'booking'
-  const keepLabel  = isJob ? 'Keep job' : 'Keep booking'
-  const confirmLabel = isJob ? 'Cancel job' : 'Cancel booking'
+  const withdrawing = type === 'job_withdraw'
+  const keepLabel  = withdrawing ? 'Stay on this job' : isJob ? 'Keep job' : 'Keep booking'
+  const confirmLabel = withdrawing ? 'Withdraw' : isJob ? 'Cancel job' : 'Cancel booking'
   const canConfirm = !!selectedReason && !submitting
 
   let warningText  = null
@@ -87,6 +95,9 @@ export default function CancelModal({
     isRedWarning = true
   } else if (type === 'booking') {
     warningText = 'The provider will be notified of your cancellation.'
+  } else if (withdrawing) {
+    const who = providerName || 'The requester'
+    warningText = `${who.charAt(0).toUpperCase() + who.slice(1)} will see your reason, and the job opens for offers again.`
   }
 
   async function handleConfirm() {
