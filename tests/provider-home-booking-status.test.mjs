@@ -58,7 +58,7 @@ test('grazing location copy follows the viewer role; other listing policies are 
 
 // Exercise the real native Home loading and badge callbacks, with only network,
 // native UI and React hooks replaced. No notification is read or deleted.
-async function home(initialMoves,{unreadCount=27,invites=[]}={}){
+async function home(initialMoves,{unreadCount=27,invites=[],mode='work'}={}){
  const slots=[],effects=[],navigation=[],inboxCalls=[];let index=0,tree,currentMoves=initialMoves,badge,loadNext
  const jsx=(type,props)=>({type,props})
  const react={useState(v){const at=index++;if(!(at in slots))slots[at]=typeof v==='function'?v():v;return [slots[at],v=>{slots[at]=typeof v==='function'?v(slots[at]):v}]},useRef(v){const at=index++;slots[at]??={current:v};return slots[at]},useCallback:f=>f,useEffect(){}}
@@ -67,7 +67,7 @@ async function home(initialMoves,{unreadCount=27,invites=[]}={}){
   react:{...react,__esModule:true},'react/jsx-runtime':{jsx,jsxs:jsx,Fragment:'Fragment'},
   'react-native':{StyleSheet:{create:v=>v},...Object.fromEntries(['View','Text','TouchableOpacity','ScrollView','RefreshControl'].map(n=>[n,n]))},
   '@react-navigation/native':{useFocusEffect:f=>{if(!tree)effects.push(f)}},'react-native-safe-area-context':{useSafeAreaInsets:()=>({top:0,bottom:0})},
-  '@react-native-async-storage/async-storage':{__esModule:true,default:{getItem:async()=> 'work',setItem:async()=>{}}},
+  '@react-native-async-storage/async-storage':{__esModule:true,default:{getItem:async()=> mode,setItem:async()=>{}}},
   '../../../shared/homeMode':modes,'../../../shared/homeSummary':summary,'../../../shared/onTheGo':{rankOnTheGo},
   '../../../shared/propertyNetwork':{loadPropertyNetwork:async()=>null,propertyNetworkHomeLines:()=>[],propertyNetworkHelpCount:()=>0,propertyNetworkPeopleCount:()=>0},'../../../shared/homeCompact':homeCompact,'../../../shared/propertyNetworkJobs':{loadPropertyJobs:async()=>null,propertyPostParams:()=>({}),propertyPostPath:()=>'/jobs/new'},
   '../../lib/supabase':{supabase:{auth:{getUser:async()=>({data:{user:{id:'viewer'}}})},from:()=>({select:()=>({eq:()=>({neq:async()=>({count:0})})})})}},
@@ -199,4 +199,36 @@ test('non-grazing mobile booking retains its base estimate',()=>{
 
 test('web pricing explanation uses a small normal-weight left-aligned style',()=>{
  assert.match(source('provider-web/src/app/globals.css'),/\.work-detail \.booking-pricing-explanation\s*\{[^}]*font-size: 13px;[^}]*font-weight: 400;[^}]*text-align: left;/)
+})
+
+// My Property "On the go": one NavRow per item, like the My Property Network row.
+const goJob={id:'go-job',entityId:'j1',entityType:'job',viewerRole:'requester',title:'Fix my letter box',item:{id:'j1',status:'accepted'},
+ nextMove:{label:'Job confirmed',badge:'Booked',tone:'scheduled',needsAction:false},arrivalAt:'2026-12-07T21:00:00Z',needsAction:false}
+const goBooking={id:'go-booking',entityId:'b1',entityType:'booking',viewerRole:'requester',title:'Water delivery 10,000 L',item:{id:'b1',status:'confirmed',scheduled_date:'2026-12-09'},
+ nextMove:{label:'Booking confirmed',badge:'Booked',tone:'scheduled',needsAction:false},needsAction:false}
+const goRows=screen=>screen.nodes().filter(n=>n.type==='NavRow'&&n.props.icon!=='people-outline')
+test('My Property On the go: one item is a tappable NavRow with icon, title and status',async()=>{
+ const screen=await home([goJob],{mode:'property'})
+ const rows=goRows(screen)
+ assert.equal(rows.length,1)
+ assert.equal(rows[0].props.icon,'hammer-outline');assert.equal(rows[0].props.title,'Fix my letter box');assert.equal(rows[0].props.subtitle,'Booked · Tue 8 Dec')
+ assert.match(screen.text(),/On the go/)
+ rows[0].props.onPress();assert.equal(screen.navigation.at(-1)[0],'ManageTask')
+ // The network row is the same component.
+ assert.ok(screen.nodes().some(n=>n.type==='NavRow'&&n.props.icon==='people-outline'))
+})
+test('My Property On the go: two items stack as rows; bookings get the calendar icon',async()=>{
+ const screen=await home([goJob,goBooking],{mode:'property'})
+ const rows=goRows(screen)
+ assert.equal(rows.length,2)
+ const byTitle=Object.fromEntries(rows.map(r=>[r.props.title,r.props]))
+ assert.equal(byTitle['Water delivery 10,000 L'].icon,'calendar-outline');assert.equal(byTitle['Water delivery 10,000 L'].subtitle,'Booked · Wed 9 Dec')
+ assert.equal(byTitle['Fix my letter box'].icon,'hammer-outline')
+ const list=screen.nodes().find(n=>n.type==='View'&&[n.props.children].flat(2).filter(c=>c?.type==='NavRow').length===2)
+ assert.ok(list,'rows share one stacked list')
+})
+test('goStatus: the status without the title',()=>{
+ assert.equal(homeCompact.goStatus({label:'Waiting for offers',badge:'Open'}),'Waiting for offers')
+ assert.equal(homeCompact.goStatus({label:'x',badge:'Waiting on Pat'}),'Waiting on Pat')
+ assert.equal(homeCompact.goStatus({label:'x',badge:'Booked',tone:'scheduled'},'2026-12-07'),'Booked · Mon 7 Dec')
 })

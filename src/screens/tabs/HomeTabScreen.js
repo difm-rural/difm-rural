@@ -15,6 +15,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context'
 import { supabase } from '../../lib/supabase'
 import { colors, spacing } from '../../theme/tokens'
 import Icon from '../../components/Icon'
+import NavRow from '../../components/NavRow'
 import {fetchNotificationInbox} from '../../lib/notifications'
 import Loading from '../../components/Loading'
 import AsyncStorage from '@react-native-async-storage/async-storage'
@@ -22,7 +23,7 @@ import {HOME_MODES,homeMode,homeModeKey,homeRole} from '../../../shared/homeMode
 import {homeCustomerCount,homeAttentionSummary} from '../../../shared/homeSummary'
 import {loadPropertyNetwork,propertyNetworkPeopleCount} from '../../../shared/propertyNetwork'
 import {loadPropertyJobs,propertyPostParams} from '../../../shared/propertyNetworkJobs'
-import {attentionGroup,attentionLine,goLine,propertyNetworkRow,rankAttention,rankRecent,unpostedNeeds} from '../../../shared/homeCompact'
+import {attentionGroup,attentionLine,goLine,goStatus,propertyNetworkRow,rankAttention,rankRecent,unpostedNeeds} from '../../../shared/homeCompact'
 import { onBadgeRefresh } from '../../lib/badgeEvents'
 import { fetchInvitedJobsForProvider } from '../../lib/invites'
 import { fetchSeasonalReminders, recordSeasonalEvent } from '../../lib/seasonalReminders'
@@ -164,8 +165,10 @@ export default function HomeTabScreen({ navigation }) {
     ...modeItems.filter(item=>item.nextMove.needsAction).map(item=>({...item,kind:'move',group:attentionGroup(item.nextMove),line:attentionLine(item.title,item.nextMove)})),
     ...needs.map(need=>({...need,kind:'need',group:'need',line:need.text})),
   ])
-  const propertyGo=rankRecent(modeItems.filter(item=>!item.review&&!item.nextMove.needsAction).map(item=>({...item,
-    line:goLine(item.title,item.nextMove,item.arrivalAt||(item.entityType==='booking'?item.item?.scheduled_date:null))})))
+  const propertyGo=rankRecent(modeItems.filter(item=>!item.review&&!item.nextMove.needsAction).map(item=>{
+    const at=item.arrivalAt||(item.entityType==='booking'?item.item?.scheduled_date:null)
+    return {...item,line:goLine(item.title,item.nextMove,at),status:goStatus(item.nextMove,at)}
+  }))
   // Items needing action per mode, so the mode Home didn't open on still shows them.
   const modeAttention={
     property:(activeMoves||[]).filter(item=>item.viewerRole==='requester'&&item.nextMove.needsAction).length,
@@ -286,16 +289,17 @@ export default function HomeTabScreen({ navigation }) {
                 <Text style={styles.compactDismissText}>Not reviewing</Text></TouchableOpacity>}
             </View>)}
           </View>}
-          {propertyGo.total > 0 && <View style={styles.section}>
-            <View style={styles.sectionHeader}>
-              <Text style={styles.sectionTitle}>On the go</Text>
+          {/* On the go: one tappable row each, like the My Property Network row (NavRow). */}
+          {propertyGo.total > 0 && <View style={styles.goSection}>
+            <View style={styles.seasonalHeader}>
+              <Text style={[styles.activityHeading, { marginBottom: 0 }]}>On the go</Text>
               {propertyGo.more > 0 && <TouchableOpacity onPress={()=>navigation.getParent()?.navigate('Jobs',{screen:'JobsBoard'})} accessibilityRole="button" accessibilityLabel={`See all ${propertyGo.total} in Jobs`}>
                 <Text style={styles.sectionLink}>See all</Text></TouchableOpacity>}
             </View>
-            {propertyGo.shown.map((item,i)=><TouchableOpacity key={item.id} style={[styles.compactRow, i<propertyGo.shown.length-1&&styles.notifRowBorder]}
-              accessibilityRole="button" accessibilityLabel={item.line} onPress={()=>openAttentionItem(item)}>
-              <Text style={styles.compactText} numberOfLines={1}>{item.line}</Text>
-            </TouchableOpacity>)}
+            <View style={styles.seasonalList}>
+              {propertyGo.shown.map(item=><NavRow key={item.id} icon={item.entityType==='booking'?'calendar-outline':'hammer-outline'}
+                title={item.title} subtitle={item.status} accessibilityLabel={item.line} onPress={()=>openAttentionItem(item)}/>)}
+            </View>
           </View>}
         </>}
 
@@ -387,12 +391,8 @@ export default function HomeTabScreen({ navigation }) {
         {propertyMode&&<>
           {/* Below the day-to-day work: My Property Network isn't the main v0.1 feature.
               Always shown on My Property, as Home's way into My Network (and My People). */}
-          <TouchableOpacity style={styles.networkRow} accessibilityRole="button"
-            accessibilityLabel={propertyNetworkRow(propertyNetworkPeopleCount(network))} onPress={()=>navigation.navigate('PropertyNetwork')}>
-            <Icon name="people-outline" size={20} color={colors.primary}/>
-            <Text style={styles.networkRowText} numberOfLines={1}>{propertyNetworkRow(propertyNetworkPeopleCount(network))}</Text>
-            <Icon name="chevron-forward" size={18} color={colors.primary}/>
-          </TouchableOpacity>
+          <NavRow style={styles.networkRow} icon="people-outline" title={propertyNetworkRow(propertyNetworkPeopleCount(network))}
+            onPress={()=>navigation.navigate('PropertyNetwork')}/>
         </>}
 
         {seasonalReminders.length > 0 && (
@@ -467,8 +467,8 @@ const styles = StyleSheet.create({
   compactAction:{ paddingHorizontal: 10, paddingVertical: 6, minHeight: 36, justifyContent: 'center' },
   compactActionText: { fontSize: 14, fontWeight: '700', color: colors.primary },
   compactDismissText:{ fontSize: 13, color: colors.textSecondary, textDecorationLine: 'underline' },
-  networkRow:   { flexDirection: 'row', alignItems: 'center', gap: 12, paddingVertical: 14, paddingHorizontal: 14, backgroundColor: colors.primaryLight, borderRadius: 12, marginVertical: 12 },
-  networkRowText: { flex: 1, fontSize: 15, fontWeight: '700', color: colors.textPrimary },
+  networkRow:   { marginVertical: 12 },   // the row itself is NavRow
+  goSection:    { marginBottom: 12 },
   networkPreview:{flexDirection:'row',alignItems:'center',gap:14,padding:14,backgroundColor:colors.primaryLight,borderRadius:16,marginVertical:12},
   networkArt:{width:96,height:106,position:'relative'},
   miniNode:{position:'absolute',width:23,height:23,marginLeft:-11.5,marginTop:-11.5,borderRadius:12,backgroundColor:colors.white,alignItems:'center',justifyContent:'center'},

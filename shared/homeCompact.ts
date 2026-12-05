@@ -46,6 +46,17 @@ export function goLine(title: string, move: Pick<MoveLike, 'label' | 'badge' | '
   return `${title} · ${badge.charAt(0).toLowerCase()}${badge.slice(1)}`
 }
 
+// The status on its own, for a row that shows the title separately:
+// "Booked · Mon 7 Dec", "Waiting for offers", "Waiting on Pat".
+export function goStatus(move: Pick<MoveLike, 'label' | 'badge' | 'tone'>, arrivalAt?: string | null): string {
+  if (move.label === 'Waiting for offers') return 'Waiting for offers'
+  if (move.tone === 'scheduled' && arrivalAt) {
+    const day = formatWorkDate(arrivalAt)
+    if (day && day !== '—') return `Booked · ${day.replace(/ \d{4}$/, '')}`
+  }
+  return move.badge || move.label
+}
+
 // Sort into priority groups, newest within each, and cap.
 export function rankAttention<T extends { group: AttentionGroup; updatedAt?: unknown }>(items: T[], limit = HOME_COMPACT_LIMIT) {
   const ranked = items
