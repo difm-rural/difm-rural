@@ -37,7 +37,8 @@ import { trackEvent } from '../lib/analytics'
 import { addToWatchlist, removeFromWatchlist } from '../lib/watchlist'
 import { loadReview, saveReview, skipReviewPrompt } from '../lib/reviews'
 import { fetchProviderStats } from '../lib/providerStats'
-import { staticMapUrl, staticMapPolygonUrl } from '../lib/maps'
+import LocationMap from '../components/LocationMap'
+import { jobDisplayLocation } from '../../shared/displayLocation'
 import { coarseSuburb, stripPlusCode } from '../lib/location'
 import { canProvide } from '../lib/roles'
 import { useUser } from '../context/UserContext'
@@ -74,13 +75,6 @@ const ACCESS_LABELS = {
   livestock_nearby: 'Livestock nearby',
   electric_fences: 'Electric fences',
   contact_before_arrival: 'Contact before arrival',
-}
-
-function jobStaticMapUrl(job) {
-  if (job.area_polygon?.length >= 3) {
-    return staticMapPolygonUrl(job.area_polygon, { zoom: 13, width: 700, height: 200 })
-  }
-  return staticMapUrl(parseFloat(job.latitude), parseFloat(job.longitude), { zoom: 13, width: 700, height: 200 })
 }
 
 function jobBudget(job) {
@@ -760,6 +754,10 @@ Accepting also shares your exact address with ${(bid.profiles?.full_name || 'the
   const discreetHouseSit = job.hide_exact_location && !isJobOwner && !isAcceptedProvider
   // jobs_public gives non-participants a locality and ~1 km coordinates only.
   const approximateLocation = job.location_exact === false && !isJobOwner && !isAcceptedProvider
+  // Exact pin only when jobs_public says this viewer may see the location
+  // (owner / awarded provider / admin); otherwise the public area or polygon.
+  const displayLocation = jobDisplayLocation(job)
+  const openJobMap = () => navigation.navigate('JobMap', { job, requesterName: requesterProfile?.full_name || 'Requester' })
 
   const headerJSX = (
     <View>
@@ -1032,11 +1030,13 @@ Accepting also shares your exact address with ${(bid.profiles?.full_name || 'the
               {!!job.access_conditions?.length && <Text style={styles.detailValue}>{job.access_conditions.map(value => ACCESS_LABELS[value] || value).join(', ')}</Text>}
               <Text style={styles.detailValue}>{jobLocation(job)}</Text>
               {!!job.location_note && <Text style={styles.detailValue}>{job.location_note}</Text>}
-              {jobMapTarget(job) && <TouchableOpacity accessibilityRole="button" accessibilityLabel="View job location pin on map"
-                onPress={() => navigation.navigate('JobMap', { job, requesterName: requesterProfile?.full_name || 'Requester' })}>
-                <Image source={{ uri: jobStaticMapUrl(job) }} style={styles.mapThumbImg} />
-                {!!job.area_hectares && <Text style={styles.detailValue}>{job.area_hectares} ha</Text>}
-              </TouchableOpacity>}
+              <LocationMap
+                location={displayLocation}
+                kind="job"
+                badge={job.area_hectares && displayLocation?.polygon ? `${job.area_hectares} ha` : null}
+                onPress={displayLocation?.mode === 'exact' ? openJobMap : undefined}
+                accessibilityLabel={displayLocation?.mode === 'exact' ? 'View job location pin on map' : undefined}
+              />
               <JobPrivateGallery key={job.id} jobId={job.id} revision={focused} style={{ width: '100%', height: 200 }} />
               {job.photos?.map((url, index) => <Image key={index} source={{ uri: url }} style={styles.mapThumbImg} />)}
             </>}
@@ -1710,21 +1710,13 @@ Accepting also shares your exact address with ${(bid.profiles?.full_name || 'the
             </ScrollView>
           )}
 
-          {!!jobMapTarget(job) && !discreetHouseSit && (
-            <TouchableOpacity style={styles.mapThumbWrap}
-              onPress={() => navigation.navigate('JobMap', { job, requesterName: requesterProfile?.full_name || 'Requester' })}
-              activeOpacity={0.9} accessibilityRole="button" accessibilityLabel="View job location pin on map">
-              <Image source={{ uri: jobStaticMapUrl(job) }} style={styles.mapThumbImg} resizeMode="cover" />
-              {job.area_hectares ? (
-                <View style={styles.mapAreaBadge}>
-                  <Text style={styles.mapAreaBadgeText}>{job.area_hectares} ha</Text>
-                </View>
-              ) : null}
-              <View style={styles.mapTapHint}>
-                <Text style={styles.mapTapHintText}>Tap to navigate <Icon name="arrow-forward" size={12} color={colors.white} /></Text>
-              </View>
-            </TouchableOpacity>
-          )}
+          <LocationMap
+            location={displayLocation}
+            kind="job"
+            badge={job.area_hectares && displayLocation?.polygon ? `${job.area_hectares} ha` : null}
+            onPress={displayLocation?.mode === 'exact' ? openJobMap : undefined}
+            accessibilityLabel={displayLocation?.mode === 'exact' ? 'View job location pin on map' : undefined}
+          />
 
           <Text style={styles.location}><Icon name="location-outline" size={13} color={colors.textMuted} /> Location: {discreetHouseSit ? (coarseSuburb(job.location_area || job.location_name) || job.location_area || 'Area shared privately') : jobLocation(job)}</Text>
           {(discreetHouseSit || approximateLocation || (job.hide_exact_location && !job.location_name)) ? (
@@ -2110,12 +2102,7 @@ const styles = StyleSheet.create({
   photoStripImg:  { width: 100, height: 100, borderRadius: 8, backgroundColor: '#f0f0f0' },
 
   // Map thumbnail
-  mapThumbWrap:      { borderRadius: 10, overflow: 'hidden', marginBottom: 10, position: 'relative', height: 130 },
   mapThumbImg:       { width: '100%', height: 130, backgroundColor: '#e0e0e0' },
-  mapAreaBadge:      { position: 'absolute', top: 8, left: 8, backgroundColor: colors.primary, borderRadius: 8, paddingHorizontal: 8, paddingVertical: 3 },
-  mapAreaBadgeText:  { fontSize: 11, fontWeight: '700', color: colors.white },
-  mapTapHint:        { position: 'absolute', bottom: 0, left: 0, right: 0, backgroundColor: 'rgba(0,0,0,0.45)', paddingVertical: 6, alignItems: 'center' },
-  mapTapHintText:    { fontSize: 12, fontWeight: '600', color: colors.white },
   locationNote:      { color: colors.textMuted, fontSize: 13, marginBottom: 6, lineHeight: 18 },
 
   acceptedTitle: { fontSize: typography.sizeXxl, lineHeight: spacing.xxxl },

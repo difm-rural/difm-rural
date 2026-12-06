@@ -54,6 +54,10 @@ export const colors = {
   // --job-icon-on-dark / --listing-icon-on-dark.
   jobIconOnDark:     '#e9a23b',
   listingIconOnDark: '#8db8f0',
+  // Translucent fills for an approximate area / work area on a map preview
+  // (jobIcon / listingIcon at low opacity; their strokes use the solid icon).
+  jobAreaFill:       'rgba(186,117,23,0.18)',
+  listingAreaFill:   'rgba(21,101,192,0.16)',
 }
 
 // ─── Mode colours ─────────────────────────────────────────────────────────

@@ -1,0 +1,179 @@
+import React, { useEffect, useState } from 'react'
+import { Platform, Pressable, StyleSheet, Text, View } from 'react-native'
+import MapView, { Circle, Marker, Polygon } from 'react-native-maps'
+import Icon from './Icon'
+import { colors, radius, spacing } from '../theme/tokens'
+import { areaCentre, areaLabel } from '../../shared/displayLocation'
+import { lookUpListingPin } from '../lib/listingPin'
+
+// Same lookup (maps-proxy places → centre) and cache as listing discovery.
+// Only ever given a public place name, never an address.
+const lookUpAreaCentre = lookUpListingPin
+
+const EXACT_DELTA = 0.012
+const MAP_HEIGHT = 180
+
+function regionAround(centre, radiusM) {
+  const latitudeDelta = radiusM ? (radiusM * 2.6) / 111000 : EXACT_DELTA
+  const longitudeDelta = latitudeDelta / Math.max(Math.cos((centre.latitude * Math.PI) / 180), 0.2)
+  return { latitude: centre.latitude, longitude: centre.longitude, latitudeDelta, longitudeDelta }
+}
+
+function regionForPolygon(points) {
+  const lats = points.map(p => p.latitude), lngs = points.map(p => p.longitude)
+  const minLat = Math.min(...lats), maxLat = Math.max(...lats)
+  const minLng = Math.min(...lngs), maxLng = Math.max(...lngs)
+  return {
+    latitude: (minLat + maxLat) / 2,
+    longitude: (minLng + maxLng) / 2,
+    latitudeDelta: Math.max((maxLat - minLat) * 1.6, 0.004),
+    longitudeDelta: Math.max((maxLng - minLng) * 1.6, 0.004),
+  }
+}
+
+// Resolves an area's locality centroid; `undefined` while still looking.
+function useAreaCentroid(query) {
+  const [state, setState] = useState({ query: null, point: undefined })
+  useEffect(() => {
+    if (!query) return undefined
+    let live = true
+    lookUpAreaCentre(query).then(point => { if (live) setState({ query, point: point || null }) })
+    return () => { live = false }
+  }, [query])
+  if (!query) return null
+  return state.query === query ? state.point : undefined
+}
+
+// Non-interactive location preview for a detail screen.
+//  location: from jobDisplayLocation / listingDisplayLocation (shared/displayLocation)
+//  kind:     'job' | 'listing' (type colour for the area / work area)
+//  onPress:  exact mode only; omitted → the preview is not tappable
+//  badge:    optional short text over the map (e.g. a work area's hectares)
+//  accessibilityLabel: optional label for the tappable (exact) preview
+// Renders nothing when there is nothing to show (no empty box).
+export default function LocationMap({ location, kind = 'job', onPress, badge, accessibilityLabel, style }) {
+  const isArea = location?.mode === 'area'
+  const centroid = useAreaCentroid(isArea && !location.polygon ? location.areaQuery : null)
+  if (!location) return null
+  if (isArea && centroid === undefined) return null
+
+  const fill = kind === 'listing' ? colors.listingAreaFill : colors.jobAreaFill
+  const stroke = kind === 'listing' ? colors.listingIcon : colors.jobIcon
+  const polygon = location.polygon
+  let region, centre = null
+  if (isArea) {
+    centre = areaCentre(location, centroid)
+    if (!polygon && !centre) return null
+    region = polygon ? regionForPolygon(polygon) : regionAround(centre, location.radiusM)
+  } else {
+    centre = { latitude: location.lat, longitude: location.lng }
+    region = polygon ? regionForPolygon([...polygon, centre]) : regionAround(centre)
+  }
+  const label = isArea ? areaLabel(location) : location.label
+  const tappable = !isArea && typeof onPress === 'function'
+
+  const map = (
+    // pointerEvents none: no pan/zoom, and Android lite mode can't open
+    // Google Maps on its own; taps reach the Pressable (exact mode) or nothing.
+    <View style={styles.mapFrame} pointerEvents="none">
+      <MapView
+        key={`${region.latitude},${region.longitude},${region.latitudeDelta}`}
+        style={StyleSheet.absoluteFill}
+        initialRegion={region}
+        liteMode={Platform.OS === 'android'}
+        scrollEnabled={false}
+        zoomEnabled={false}
+        rotateEnabled={false}
+        pitchEnabled={false}
+        toolbarEnabled={false}
+        showsUserLocation={false}
+        showsMyLocationButton={false}
+        showsCompass={false}
+        moveOnMarkerPress={false}>
+        {polygon ? (
+          <Polygon coordinates={polygon} fillColor={fill} strokeColor={stroke} strokeWidth={2} />
+        ) : isArea ? (
+          <Circle center={centre} radius={location.radiusM} fillColor={fill} strokeColor={stroke} strokeWidth={1.5} />
+        ) : null}
+        {!isArea && <Marker coordinate={centre} tracksViewChanges={false} />}
+      </MapView>
+      {!!badge && (
+        <View style={styles.badge}>
+          <Text style={styles.badgeText}>{badge}</Text>
+        </View>
+      )}
+      {tappable && (
+        <View style={styles.tapHint}>
+          <Text style={styles.tapHintText}>View on map <Icon name="arrow-forward" size={12} color={colors.white} /></Text>
+        </View>
+      )}
+    </View>
+  )
+
+  const caption = (
+    <View style={styles.caption}>
+      <Icon name={isArea ? 'locate-outline' : 'location'} size={14} color={isArea ? colors.textMuted : colors.primary} />
+      <Text style={styles.captionText} numberOfLines={2}>{label}</Text>
+    </View>
+  )
+
+  if (tappable) {
+    return (
+      <Pressable
+        style={({ pressed }) => [styles.wrap, style, pressed && styles.pressed]}
+        onPress={onPress}
+        accessibilityRole="button"
+        accessibilityLabel={accessibilityLabel || `Location: ${label}. Open map`}>
+        {map}
+        {caption}
+      </Pressable>
+    )
+  }
+  return (
+    <View style={[styles.wrap, style]} accessible accessibilityLabel={`Location map. ${label}`}>
+      {map}
+      {caption}
+    </View>
+  )
+}
+
+const styles = StyleSheet.create({
+  wrap: {
+    borderRadius: radius.lg,
+    borderWidth: StyleSheet.hairlineWidth,
+    borderColor: colors.border,
+    backgroundColor: colors.card,
+    overflow: 'hidden',
+    marginBottom: spacing.md,
+  },
+  pressed: { opacity: 0.9 },
+  mapFrame: { height: MAP_HEIGHT, backgroundColor: colors.divider },
+  tapHint: {
+    position: 'absolute',
+    right: spacing.sm,
+    bottom: spacing.sm,
+    backgroundColor: colors.overlay,
+    borderRadius: radius.full,
+    paddingHorizontal: spacing.md,
+    paddingVertical: spacing.xs,
+  },
+  badge: {
+    position: 'absolute',
+    top: spacing.sm,
+    left: spacing.sm,
+    backgroundColor: colors.primary,
+    borderRadius: radius.md,
+    paddingHorizontal: spacing.sm,
+    paddingVertical: 3,
+  },
+  badgeText: { fontSize: 11, fontWeight: '700', color: colors.white },
+  tapHintText: { color: colors.white, fontSize: 12, fontWeight: '600' },
+  caption: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: spacing.sm,
+    paddingHorizontal: spacing.md,
+    paddingVertical: spacing.sm,
+  },
+  captionText: { flex: 1, fontSize: 13, color: colors.textSecondary },
+})
