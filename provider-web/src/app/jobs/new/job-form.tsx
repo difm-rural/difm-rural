@@ -37,7 +37,10 @@ export function JobForm({userId,seed,mode='new',offerCount=0,inviteProvider,priv
  const [primaryPhoto,setPrimaryPhoto]=useState<File|null>(null)
  const privateGallery = !!privatePhotos || !!inviteProvider
  const [editPhotos,setEditPhotos]=useState<JobEditablePhoto[]>(privatePhotos??[])
- const [submitting,setSubmitting]=useState(false)
+ // The action state a submission started from. Submitting lasts until a failure
+ // replaces it; a save that succeeds (same state, or a result with the job id)
+ // keeps the form locked while it navigates away. Derived, not reset in an effect.
+ const [submittedFrom,setSubmittedFrom]=useState<object|null>(null)
  const [attempted,setAttempted]=useState(false),[furthest,setFurthest]=useState(0)
  const initial:Draft={primary_photo_required:false,also_public:false,category:seed?.category || initialCategory || '',title:seed?.title || initialTitle || '',description:seed?.description || '',price_type:seed?.price_type || 'open',price:seed?.price==null?'':String(seed.price),location:place?.location_name || '',area:place?.location_area || '',location_note:place?.location_note || '',hide_exact_location:place?.hide_exact_location ?? true,latitude:place?.latitude==null?'':String(place.latitude),longitude:place?.longitude==null?'':String(place.longitude),schedule_type:editorScheduleType(seed||{}),scheduled_date:nzCalendarDay(seed?.scheduled_date) || '',date_from:seed?.date_from || '',date_to:seed?.date_to || '',materials_type:seed?.materials_type || 'none',access_conditions:seed?.access_conditions || [],photos:seed?.photos || []}
  const [baseline]=useState(initial)
@@ -73,6 +76,7 @@ export function JobForm({userId,seed,mode='new',offerCount=0,inviteProvider,priv
  },{error:''})
  const heading=useRef<HTMLHeadingElement>(null),router=useRouter(),key='rural-job:'+userId+':'+mode+':'+(seed?.id || 'new')+':'+(inviteProvider?.id || 'public')+(propertyOrigin?':property:'+propertyOrigin.ownerId+':'+propertyOrigin.area:'')
  const locationWarning=usePublishingLocationWarning(userId),submissionLock=useRef(false)
+ const submitting=submittedFrom!==null&&(submittedFrom===state||!!state.jobId)
  const steps=['The job','Location','Details & photos','Budget','Review']
  useEffect(()=>{
   let active=true
@@ -109,7 +113,7 @@ export function JobForm({userId,seed,mode='new',offerCount=0,inviteProvider,priv
    else sessionStorage.removeItem(key)
   }catch{}
  },[draft,jobId,key,ready,saved,baseline,state.jobId])
- useEffect(()=>{if(state.error){submissionLock.current=false;setSubmitting(false);try{if(hasJobDraftChanges(draft,baseline))sessionStorage.setItem(key,JSON.stringify({draft,id:jobId}))}catch{}}if(state.jobId){try{sessionStorage.removeItem(key)}catch{}router.push('/jobs/'+state.jobId+(mode==='edit'?'?edited=1':'?posted=1'))}},[state,key,router,mode])  // eslint-disable-line react-hooks/exhaustive-deps -- draft/jobId are re-saved only at the moment a failure arrives
+ useEffect(()=>{if(state.error){submissionLock.current=false;try{if(hasJobDraftChanges(draft,baseline))sessionStorage.setItem(key,JSON.stringify({draft,id:jobId}))}catch{}}if(state.jobId){try{sessionStorage.removeItem(key)}catch{}router.push('/jobs/'+state.jobId+(mode==='edit'?'?edited=1':'?posted=1'))}},[state,key,router,mode])  // eslint-disable-line react-hooks/exhaustive-deps -- draft/jobId are re-saved only at the moment a failure arrives
  useEffect(()=>{heading.current?.focus();heading.current?.scrollIntoView({block:'start'})},[step])
  const [suggestionFeedback,setSuggestionFeedback]=useState('')
  function applySuggestion(value:Pick<PhotoSuggestion,'title'|'description'|'category'>&{area?:string|null;stated_budget?:number|null}){
@@ -226,7 +230,7 @@ export function JobForm({userId,seed,mode='new',offerCount=0,inviteProvider,priv
    }
    startTransition(()=>action(data))
    return true
-  },()=>{setSubmitting(true);setError('')},()=>setSubmitting(false),()=>setError('Could not save the job. Your changes are kept. Check your connection and try again.'))
+  },()=>{setSubmittedFrom(state);setError('')},()=>setSubmittedFrom(null),()=>setError('Could not save the job. Your changes are kept. Check your connection and try again.'))
  }
  return <form noValidate className="lform" onSubmit={reviewSubmit}>
   {locationWarning.prompt}
@@ -279,7 +283,7 @@ export function JobForm({userId,seed,mode='new',offerCount=0,inviteProvider,priv
    <label className="lform-field">Location note (optional)<textarea maxLength={2000} value={draft.location_note} onChange={e=>set('location_note',e.target.value)} placeholder="Gate, entrance or arrival directions"/></label>
   </div>}
   {step===2&&<div className="lform-step"><label className="lform-field">What needs doing? *<textarea rows={6} maxLength={POSTING_DESCRIPTION_MAX} {...field('description')} value={draft.description} onChange={e=>set('description',e.target.value)} placeholder="Describe the work, size, access and anything people should know."/>{issue('description')}<small className="muted">{draft.description.length} / {POSTING_DESCRIPTION_MAX} characters</small></label>
-   <h3>Photos (optional)</h3><p className="muted">Photos help providers understand the work. Who can view them depends on your job's visibility. Add up to six photos.</p>
+   <h3>Photos (optional)</h3><p className="muted">Photos help providers understand the work. Who can view them depends on your job&apos;s visibility. Add up to six photos.</p>
    {(!privateGallery&&!draft.primary_photo_required||draft.photos.length>0)&&<p className="muted">Photos using older public links can be opened by anyone with the link. Leave out private details.</p>}
    {privateGallery&&!draft.primary_photo_required&&<JobEditPhotos jobId={jobId} photos={editPhotos} legacyCount={draft.photos.length} onChange={setEditPhotos} onError={setError}/>}
    <div className="lform-photos">{draft.photos.map((url,i)=><div className="lform-photo" key={url}><a href={url} target="_blank" rel="noopener noreferrer"><img src={url} alt={'Job photo '+(i+1)}/></a><button type="button" className="lform-photo-remove" aria-label={'Remove photo '+(i+1)} onClick={()=>set('photos',draft.photos.filter(p=>p!==url))}>×</button></div>)}</div>

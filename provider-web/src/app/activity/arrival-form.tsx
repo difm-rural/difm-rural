@@ -1,5 +1,6 @@
 'use client'
 import {useState} from 'react'
+import {useNow} from '@/lib/use-now'
 import {ActionForm} from '@/components/action-form'
 import {saveBookingSchedule} from './booking-schedule-actions'
 
@@ -42,10 +43,12 @@ export function initialArrival(current?: string | null, requested?: string | nul
 
 export function ArrivalForm({bookingId,current=null,requested=null}:{bookingId:string;current?:string|null;requested?:string|null}){
  const [arrival, setArrival] = useState(() => toLocal(initialArrival(current, requested)))
+ const now = useNow()
  const arrivalDate = new Date(arrival)
  const iso = (d: Date) => Number.isNaN(d.getTime()) ? '' : d.toISOString()
  const endIso = Number.isNaN(arrivalDate.getTime()) ? '' : new Date(arrivalDate.getTime() + GRACE_MS).toISOString()
- const isPast = !Number.isNaN(arrivalDate.getTime()) && arrivalDate.getTime() <= Date.now()
+ // now is null on the server render and hydration (not past yet), then the live time.
+ const isPast = now !== null && !Number.isNaN(arrivalDate.getTime()) && arrivalDate.getTime() <= now
  const blocked = isPast || Number.isNaN(arrivalDate.getTime())
  return <ActionForm action={saveBookingSchedule} label="Confirm arrival time" disabled={blocked}>
   <input name="booking_id" type="hidden" value={bookingId}/><input name="intent" type="hidden" value="arrival"/>

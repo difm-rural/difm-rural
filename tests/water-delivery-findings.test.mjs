@@ -26,7 +26,9 @@ test('1. listing category: suggested from the title, water first', () => {
 
 test('4. mark complete before the agreed arrival: warned (web needs an extra tick)', () => {
   const web = read('provider-web/src/components/work/manage-actions.tsx')
-  assert.match(web, /const early=!!arrivalStart&&new Date\(arrivalStart\)\.getTime\(\)>Date\.now\(\)/)
+  // A server component: the request time is read in lib/work.ts (arrivalStillAhead).
+  assert.match(web, /const early=arrivalStillAhead\(arrivalStart\)/)
+  assert.match(read('provider-web/src/lib/work.ts'), /return !!arrivalStart && new Date\(arrivalStart\)\.getTime\(\) > now/)
   assert.match(web, /intent==='complete'&&early&&<>[\s\S]*?<input type="checkbox" required\/> Yes, the work is already done\./)
   // Bookings: the arrival or a paid-in-advance delivery slot (water test 2).
   assert.match(read('provider-web/src/app/bookings/[id]/page.tsx'), /arrivalStart=\{agreedStartAt\(arrival\?\.arrival_start_at,b\)\}/)

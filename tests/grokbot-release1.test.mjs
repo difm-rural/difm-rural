@@ -147,6 +147,8 @@ test('new web arrival requires time; Change time retains the confirmed value',as
   '@shared/requestedDate':{arrivalDayChoices:()=>({preselect,requestedLabel:'7 March',chips:[]}),arrivalDayNote:()=>({})},
   '../../work-actions':{confirmJob(){},changeJobArrival(){},setJobPaymentMethod(){}},
   'lucide-react':{LoaderCircle:()=>null},
+  // The live page: useNow gives the current time (null only on the server render).
+  '@/lib/use-now':{useNow:()=>Date.now()},
  })
  const props={bidId:'bid',jobId:'job',jobTitle:'Fixture',requesterFirst:'Sam',schedule:{},availableFrom:null,amount:25,pricingType:'fixed'}
  const fields=tree=>{

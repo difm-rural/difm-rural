@@ -1,21 +1,18 @@
 'use client'
 import {useEffect,useRef,useState} from 'react'
+import {useObjectUrl} from '@/lib/use-object-url'
 import {jobPhotoRequest,prepareJobPhoto} from '@/lib/job-primary-photo'
 
 export type PhotoSuggestion={status:string;title:string;description:string;category:string|null;question:string}
 
 export function JobPhotoDraft({file,onFile,onSuggestion,allowSuggestion=true}:{file:File|null;onFile:(file:File|null)=>void;onSuggestion:(suggestion:PhotoSuggestion)=>boolean;allowSuggestion?:boolean}){
- const [preview,setPreview]=useState(''),[busy,setBusy]=useState(false),[error,setError]=useState('')
+ // The chosen file's preview URL, revoked when it's no longer shown.
+ const preview=useObjectUrl(file)
+ const [busy,setBusy]=useState(false),[error,setError]=useState('')
  const [note,setNote]=useState('')
  const [suggestion,setSuggestion]=useState<PhotoSuggestion|null>(null)
  const generation=useRef(0)
  const active=useRef(false)
- useEffect(()=>{
-  if(!file){setPreview('');return}
-  const url=URL.createObjectURL(file)
-  setPreview(url)
-  return ()=>URL.revokeObjectURL(url)
- },[file])
  useEffect(()=>()=>{generation.current++},[])
  async function suggest(){
   if(!file||active.current)return

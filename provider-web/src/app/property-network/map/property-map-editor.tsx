@@ -28,7 +28,8 @@ export function PropertyMapEditor({owner}:{owner:string}){
  const [searching,setSearching]=useState(false)
  const [active,setActive]=useState<string[]|null>(null)
  const driveway=useRef('')
- const undo=useRef<PropertyMap[]>([])
+ // Undo history (last 30 edits). State, not a ref: Undo's disabled state reads it while rendering.
+ const [undo,setUndo]=useState<PropertyMap[]>([])
  const lock=useRef(false), searchLock=useRef(false)
 
  useEffect(()=>{
@@ -44,7 +45,7 @@ export function PropertyMapEditor({owner}:{owner:string}){
 
  function change(next:PropertyMap){
   if(next===profile)return
-  undo.current=[...undo.current.slice(-29),profile]
+  setUndo(stack=>[...stack.slice(-29),profile])
   setProfile(next);setError('');setStatus('')
  }
  function choose(next:MapTool){
@@ -74,7 +75,7 @@ export function PropertyMapEditor({owner}:{owner:string}){
  async function save(){
   if(lock.current||!ready)return
   lock.current=true;setBusy(true);setError('');setStatus('')
-  try{setRevision(await savePropertyMap(client,owner,profile,revision));undo.current=[];setStatus('Property saved.')}
+  try{setRevision(await savePropertyMap(client,owner,profile,revision));setUndo([]);setStatus('Property saved.')}
   catch(error){setError(error instanceof Error?error.message:'Could not save your property. Your draft is kept.')}
   finally{lock.current=false;setBusy(false)}
  }
@@ -109,7 +110,7 @@ export function PropertyMapEditor({owner}:{owner:string}){
    </div>
    <p className="muted">{vertex?'Tap the new position for the selected point.':tool==='pan'?'Drag to pan and use + or − to zoom.':tool==='boundary'||tool==='driveway'?'Tap to add each point. Choose Pan when finished.':'Tap to place the selected feature.'}</p>
    <div className="lform-actions">
-    <button type="button" className="lform-cancel" disabled={!undo.current.length||busy} onClick={()=>{const previous=undo.current.pop();if(previous)setProfile(previous);choose('pan')}}>Undo edit</button>
+    <button type="button" className="lform-cancel" disabled={!undo.length||busy} onClick={()=>{const previous=undo.at(-1);setUndo(undo.slice(0,-1));if(previous)setProfile(previous);choose('pan')}}>Undo edit</button>
     {!!profile.boundary.length&&<button type="button" className="lform-cancel" disabled={busy} onClick={()=>{change({...profile,boundary:[]});choose('boundary')}}>Remove boundary</button>}
     {profile.pin&&<button type="button" className="lform-cancel" disabled={busy} onClick={()=>change({...profile,pin:null})}>Remove pin</button>}
    </div>

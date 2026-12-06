@@ -5,10 +5,13 @@ import {createClient} from '@/lib/supabase/client'
 import {statusLabel} from '@/lib/work'
 import {loadPropertyJobs,propertyJobChoices,propertyLinkedJobs,propertyJobDate,setPropertyJob,type AreaJob} from '@shared/propertyNetworkJobs'
 export function PropertyAreaJobs({owner,area}:{owner:string;area:string}){
- const [client]=useState(createClient),[data,setData]=useState<Awaited<ReturnType<typeof loadPropertyJobs>>|null>(null)
+ // Loaded rows are tagged with their owner, so a different owner reads as not loaded yet
+ // (derived during render, instead of clearing state in the effect).
+ const [client]=useState(createClient),[loaded,setLoaded]=useState<{owner:string;rows:Awaited<ReturnType<typeof loadPropertyJobs>>}|null>(null)
+ const data=loaded?.owner===owner?loaded.rows:null
  const [error,setError]=useState(''),[busy,setBusy]=useState(false),[open,setOpen]=useState(false),[limit,setLimit]=useState(20)
- const load=useCallback(async()=>{setError('');try{setData(await loadPropertyJobs(client,owner))}catch{setError('Could not load linked jobs. Try again.')}},[client,owner])
- useEffect(()=>{let active=true;setData(null);loadPropertyJobs(client,owner).then(rows=>{if(active)setData(rows)}).catch(()=>{if(active)setError('Could not load linked jobs. Try again.')});return()=>{active=false}},[client,owner])
+ const load=useCallback(async()=>{setError('');try{setLoaded({owner,rows:await loadPropertyJobs(client,owner)})}catch{setError('Could not load linked jobs. Try again.')}},[client,owner])
+ useEffect(()=>{let active=true;loadPropertyJobs(client,owner).then(rows=>{if(active)setLoaded({owner,rows})}).catch(()=>{if(active)setError('Could not load linked jobs. Try again.')});return()=>{active=false}},[client,owner])
  async function change(job:AreaJob,link:boolean){if(busy)return;setBusy(true);setError('');try{await setPropertyJob(client,owner,area,job,link);await load();if(link)setOpen(false)}catch{setError('Could not update this job link. Try again.')}finally{setBusy(false)}}
  const linked=data?propertyLinkedJobs(data.jobs,data.links,area):[],choices=data?propertyJobChoices(data.jobs,data.links,area):[]
  return <section className="property-service"><h3>Jobs for this area</h3><p>Link jobs you posted to this area. Job details and history stay in Jobs.</p>

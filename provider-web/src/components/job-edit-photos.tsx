@@ -1,19 +1,15 @@
 'use client'
 
-import {useEffect,useState} from 'react'
+import {useState} from 'react'
+import {useObjectUrl} from '@/lib/use-object-url'
 
 export type JobPrivatePhoto={id:string;slot:number}
 export type JobEditablePhoto=JobPrivatePhoto & {file?:File}
 
 export function JobEditPhotoImage({jobId,photo}:{jobId:string;photo:JobEditablePhoto}){
- const [preview,setPreview]=useState('')
+ // A new photo's local preview URL, revoked when it's no longer shown.
+ const preview=useObjectUrl(photo.file)
  const [status,setStatus]=useState<'loading'|'ready'|'failed'>('loading')
- useEffect(()=>{
-  if(!photo.file)return
-  const url=URL.createObjectURL(photo.file)
-  setPreview(url)
-  return ()=>URL.revokeObjectURL(url)
- },[photo.file])
  const url=photo.file?preview:'/job-media/'+jobId+'?photo='+photo.id
  return <>
   {status==='loading'&&<small role="status">Loading photo…</small>}
