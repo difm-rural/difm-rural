@@ -17,17 +17,21 @@ export async function loadUserPreferences() {
   }
 }
 
+// Resolves true once saved (false when signed out, offline or refused), so
+// callers that retry (Home mode sync) know; it never throws.
 export async function updateUserPreferences(prefs) {
   try {
     const { data: { session } } = await supabase.auth.getSession()
-    if (!session?.user) return
+    if (!session?.user) return false
 
-    await supabase.from('user_preferences').upsert(
+    const { error } = await supabase.from('user_preferences').upsert(
       { user_id: session.user.id, ...prefs },
       { onConflict: 'user_id' }
     )
+    return !error
   } catch {
     // Preferences update must never break the app
+    return false
   }
 }
 

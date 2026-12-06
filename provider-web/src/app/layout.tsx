@@ -27,10 +27,10 @@ export default async function RootLayout({
   children,
 }: Readonly<{ children: React.ReactNode }>) {
   // The mode cookie is the provider's server snapshot, so hydration matches.
-  const { owner, mode } = await viewerMode();
+  const { owner, mode, at } = await viewerMode();
   return (
     <html lang="en-NZ">
-      <body><ModeProvider owner={owner} initial={mode}><NavigationFeedback>{children}</NavigationFeedback></ModeProvider></body>
+      <body><ModeProvider owner={owner} initial={mode} initialAt={at}><NavigationFeedback>{children}</NavigationFeedback></ModeProvider></body>
     </html>
   );
 }
