@@ -15,23 +15,25 @@ import Icon from './Icon'
 //            when the parent already pads for the notch.
 //   right    optional node rendered at the end of the label row.
 //   pad      horizontal padding of the label row (default 20, matching tabs).
+//   neutral  true on the mode-aware Jobs/Listings tabs: no type-colour strip and
+//            a grey section-label icon + label (the mode strip above carries the
+//            colour there). Cards keep their type colours.
 const KINDS = {
   job:     { icon: 'briefcase', strip: colors.jobIcon,     ink: colors.jobInk,     onDark: colors.jobIconOnDark,     fill: colors.jobFill,     tag: 'Job' },
   listing: { icon: 'pricetag',  strip: colors.listingIcon, ink: colors.listingInk, onDark: colors.listingIconOnDark, fill: colors.listingFill, tag: 'Listing' },
 }
 
-export default function SideHeader({ kind = 'job', label, tone = 'light', topInset = null, bg = colors.background, right = null, pad = 20, style }) {
+export default function SideHeader({ kind = 'job', label, tone = 'light', topInset = null, bg = colors.background, right = null, pad = 20, neutral = false, style }) {
   const c = KINDS[kind] || KINDS.job
-  const labelColor = tone === 'dark' ? c.onDark : c.ink
+  const labelColor = neutral ? colors.textSecondary : tone === 'dark' ? c.onDark : c.ink
+  const strip = neutral ? null : <View style={[styles.strip, { backgroundColor: c.strip }]} />
   return (
     <View style={style}>
       {topInset != null ? (
         <View style={{ paddingTop: topInset, backgroundColor: bg }}>
-          <View style={[styles.strip, { backgroundColor: c.strip }]} />
+          {strip}
         </View>
-      ) : (
-        <View style={[styles.strip, { backgroundColor: c.strip }]} />
-      )}
+      ) : strip}
       <View style={[styles.row, { paddingHorizontal: pad }]}>
         <View style={styles.side}>
           <Icon name={c.icon} size={14} color={labelColor} />

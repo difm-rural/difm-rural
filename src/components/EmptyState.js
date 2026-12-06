@@ -13,6 +13,8 @@ import Icon from './Icon'
 //   actionLabel + onAction   optional primary button
 //   actionIcon  optional Ionicons name shown after the button label
 //   tone        'neutral' (primary tint) | 'positive' (green, e.g. "all caught up")
+//   theme       optional MODE_THEMES palette (mode-aware tabs): the action button
+//               uses mode primary/onPrimary and a neutral icon circle tint/ink.
 //   compact     smaller footprint for inline / per-section empties
 export default function EmptyState({
   icon = 'file-tray-outline',
@@ -26,9 +28,10 @@ export default function EmptyState({
   compact = false,
   panel = false,
   style,
+  theme,
 }) {
-  const tint = tone === 'positive' ? colors.successLight : colors.primaryLight
-  const iconColor = tone === 'positive' ? colors.success : colors.primary
+  const tint = tone === 'positive' ? colors.successLight : theme ? theme.tint : colors.primaryLight
+  const iconColor = tone === 'positive' ? colors.success : theme ? theme.ink : colors.primary
 
   return (
     <View style={[compact ? styles.wrapCompact : styles.wrap, panel && styles.panel, style]}>
@@ -58,14 +61,14 @@ export default function EmptyState({
 
       {!!actionLabel && !!onAction && (
         <TouchableOpacity
-          style={styles.btn}
+          style={[styles.btn, theme && { backgroundColor: theme.primary }]}
           onPress={onAction}
           activeOpacity={0.85}
           accessibilityRole="button"
           accessibilityLabel={actionLabel}>
-          <Text style={styles.btnText}>{actionLabel}</Text>
+          <Text style={[styles.btnText, theme && { color: theme.onPrimary }]}>{actionLabel}</Text>
           {!!actionIcon && (
-            <Icon name={actionIcon} size={16} color={colors.white} style={{ marginLeft: 6 }} />
+            <Icon name={actionIcon} size={16} color={theme ? theme.onPrimary : colors.white} style={{ marginLeft: 6 }} />
           )}
         </TouchableOpacity>
       )}
