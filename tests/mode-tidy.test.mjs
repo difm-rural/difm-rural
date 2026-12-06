@@ -79,8 +79,9 @@ test('Jobs, Listings and Activity theme every Button and EmptyState, their pills
  const jobs=read('src/screens/tabs/JobsTabScreen.js')
  assert.match(jobs,/<OptionPill [^>]*theme=\{theme\}/)
  assert.match(jobs,/styles\.saveSearchButton, \{ backgroundColor: theme\.tint, borderColor: theme\.tintBorder \}/)
- // Other screens keep brand green: no theme on their buttons.
- for(const file of ['src/screens/tabs/AccountTabScreen.js','src/screens/ManageTaskScreen.js','src/screens/CreateServiceScreen.js'])
+ // Screens used in both modes (and Property-only ones) keep brand green: no theme
+ // on their buttons. Work-only screens wear Work's (mode-owned-screens.test.mjs).
+ for(const file of ['src/screens/tabs/AccountTabScreen.js','src/screens/ManageTaskScreen.js','src/screens/JobDetailScreen.js'])
   assert.doesNotMatch(read(file),/<Button[^>]*theme=/,file)
 })
 

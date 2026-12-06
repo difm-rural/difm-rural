@@ -81,6 +81,7 @@ function myListingsRowText(row) {
     if (name === 'react-native-safe-area-context') return {useSafeAreaInsets: () => ({top: 0, bottom: 0})}
     if (name === '@react-navigation/native') return {useFocusEffect() {}}
     if (name.endsWith('/theme/tokens')) return {colors: {}}
+    if (name.endsWith('/theme/modeTheme')) return {modeTheme: () => ({})}
     if (name.includes('/components/')) return {__esModule: true, default: name.split('/').at(-1)}
     if (name === '../../shared/formatting.js') return formatting
     if (name.includes('listingAvailability')) return {listingAvailability: () => ({enabled: false})}

@@ -66,8 +66,10 @@ test('20: the review form names the job',()=>{
 })
 
 test('22: other people\'s listings never light up My listings',()=>{
+ // There is no separate My listings item any more: every /listings page belongs to Listings.
  const shell=read('provider-web/src/components/app-shell.tsx')
- assert.match(shell,/const navPath=ambiguous\(displayPath\)\?'\/browse':displayPath/)
+ assert.match(shell,/const navPath=displayPath\.startsWith\('\/listings'\)\?'\/browse':displayPath/)
+ assert.doesNotMatch(shell,/label: 'My listings'/)
 })
 
 test('24–25: card wording and a booking sent confirmation that stays',()=>{

@@ -9,7 +9,7 @@ import Link from '@/components/navigation-link'
 import Image from 'next/image'
 import {useId,useRef,useState} from 'react'
 import { usePathname } from 'next/navigation'
-import { Menu, X, ChevronRight, House, ListChecks, LogOut, Search, BriefcaseBusiness, Activity, Bell, UserRound, Wrench } from 'lucide-react'
+import { Menu, X, ChevronRight, House, LogOut, Search, BriefcaseBusiness, Activity, Bell, UserRound, UsersRound, Wrench } from 'lucide-react'
 import { HOME_MODES } from '@shared/homeMode'
 import { useMode } from './mode-provider'
 import { ModeSwitchToast } from './mode-switch-toast'
@@ -25,8 +25,7 @@ const navigation: { href: string; label: string; icon: typeof House }[] = [
   { href: '/jobs', label: 'Jobs', icon: BriefcaseBusiness },
   { href: '/browse', label: 'Listings', icon: Search },
   { href: '/activity', label: 'Activity', icon: Activity },
-  { href: '/property-network', label: 'My Network', icon: House },
-  { href: '/listings', label: 'My listings', icon: ListChecks },
+  { href: '/property-network', label: 'My Network', icon: UsersRound },
   { href: '/account', label: 'Account', icon: UserRound },
 ]
 
@@ -35,20 +34,18 @@ const navigation: { href: string; label: string; icon: typeof House }[] = [
 const MODE_TABS = ['/jobs', '/browse', '/activity']
 const MODE_ICON = { property: House, work: Wrench } as const
 
-// activeHref: the nav item to highlight when the path alone can't tell (a listing
-// page is under /listings for its owner and /browse for everyone else).
+// activeHref: the nav item to highlight when the path alone can't tell.
 export function AppShell({ children, providerName, setupMode=false, loading=false, refreshOnAlerts=true, activeHref }: { children: React.ReactNode; providerName: string; setupMode?:boolean;loading?:boolean;refreshOnAlerts?:boolean;activeHref?:string }) {
   const pathname = usePathname()
   const feedback=useNavigationFeedback()
   const counts = useWebAlerts(!loading&&!feedback.pending,refreshOnAlerts)
   const pending=!loading?feedback.pending:null
-  // /listings/<id> is anyone's listing (tester feedback: other people's lit up
-  // "My listings"). Only the page knows whose it is, via activeHref; while one is
-  // loading, keep the current highlight, and without activeHref read it as Listings.
-  const ambiguous=(path:string)=>/^\/listings\/[^/]+$/.test(path)&&path!=='/listings/new'
+  // No separate "My listings" item (as on the phone): /listings pages (managing,
+  // creating and editing listings) belong to Listings. /listings stays reachable
+  // from Listings → Manage my listings (My Work) and Home's My listings tile.
   const target=pending?.href.split('?')[0]
-  const displayPath=target&&!ambiguous(target)?target:pathname
-  const navPath=ambiguous(displayPath)?'/browse':displayPath
+  const displayPath=target||pathname
+  const navPath=displayPath.startsWith('/listings')?'/browse':displayPath
   // The page's own choice (activeHref) wins unless another page is loading.
   const isActive=(href:string)=>activeHref&&(!pending||displayPath===pathname)?href===activeHref:href==='/'?navPath==='/':navPath.startsWith(href)
   const [menuPath,setMenuPath]=useState<string|null>(null)

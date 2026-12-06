@@ -282,7 +282,9 @@ test('the toast lives in AppShell; every switch refreshes the router cache',()=>
  assert.match(read('provider-web/src/app/globals.css'),/\.mode-toast \{[^}]*background: var\(--mode-dark, var\(--forest-deep\)\); color: var\(--mode-on-primary, white\)/)
 })
 
-test('Notifications are unchanged and My listings stays in the nav',()=>{
+test('Notifications are unchanged; /listings is reached from Listings (Work) and Home, not the nav',()=>{
  assert.doesNotMatch(read('provider-web/src/app/notifications/page.tsx'),/viewerMode|EnsureMode/)
- assert.match(read('provider-web/src/components/app-shell.tsx'),/href: ?'\/listings'/)
+ assert.doesNotMatch(read('provider-web/src/components/app-shell.tsx'),/href: ?'\/listings'/)
+ assert.match(read('provider-web/src/app/browse/page.tsx'),/<Link href="\/listings" className="listing-management-link">/)
+ assert.match(read('provider-web/src/app/page.tsx'),/<Link href="\/listings" className="card home-quick">/)
 })

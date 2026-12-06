@@ -4,6 +4,10 @@ import { useFocusEffect } from '@react-navigation/native'
 import { useSafeAreaInsets } from 'react-native-safe-area-context'
 import { supabase } from '../lib/supabase'
 import { colors } from '../theme/tokens'
+import { modeTheme } from '../theme/modeTheme'
+// Work-only screen: it wears the My Work palette (whatever the current mode),
+// like the Work tabs; screens used in both modes stay brand green.
+const WORK = modeTheme('work')
 import Icon from '../components/Icon'
 import Loading from '../components/Loading'
 import EmptyState from '../components/EmptyState'
@@ -72,7 +76,7 @@ export default function InvitedJobsScreen({ navigation }) {
       {loading ? (
         <Loading label="Loading your invites…" />
       ) : invites.length === 0 ? (
-        <EmptyState
+        <EmptyState theme={WORK}
           icon="mail-open-outline"
           title="No job offers yet"
           body="When someone you've worked with offers you a job directly, it shows up here."

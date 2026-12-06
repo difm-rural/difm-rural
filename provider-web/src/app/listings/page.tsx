@@ -1,3 +1,4 @@
+import {modeCssVars} from '@/lib/mode-css'
 import Link from '@/components/navigation-link'
 import { Plus } from 'lucide-react'
 import { requireProvider } from '@/lib/auth'
@@ -33,7 +34,7 @@ export default async function ListingsPage({ searchParams }: { searchParams: Pro
 
   return (
     <AppShell providerName={(profile?.full_name as string) ?? 'Member'}>
-      <section className="page listings">
+      <section className="page listings mode-owned" style={modeCssVars('work')}>
         <header className="dash-head">
           <div>
             <h1>My listings</h1>
