@@ -42,6 +42,8 @@ import JobPostedScreen      from '../screens/postjob/JobPostedScreen'
 import { PostJobProvider }  from '../context/PostJobContext'
 import { useUser }          from '../context/UserContext'
 import { useModeTheme }     from '../theme/modeTheme'
+import { useMode }          from '../context/ModeContext'
+import { ensureMode }       from '../lib/modeSwitch'
 
 // ─── Shared screens pushed within tab stacks ──────────────────────────────────
 import ManageTaskScreen     from '../screens/ManageTaskScreen'
@@ -287,6 +289,7 @@ function CustomTabBar({ state, navigation, activityBadge, jobsBadge, servicesBad
   const insets = useSafeAreaInsets()
   const { avatarUrl } = useUser()
   const theme = useModeTheme()
+  const { mode } = useMode()
 
   // Hide tab bar on pushed detail/workflow screens, keep it on tab roots and
   // job management. getFocusedRouteNameFromRoute reliably reports the focused
@@ -300,9 +303,12 @@ function CustomTabBar({ state, navigation, activityBadge, jobsBadge, servicesBad
       {state.routes.map((route, index) => {
         const tab      = TAB_DEFS[index]
         const isFocused = state.index === index
+        // Activity's dot covers both modes, so nothing is missed. The new-jobs
+        // dot only shows in Work and the new-listings dot only in Property:
+        // in the other mode those lists are hidden, so the dot would lead nowhere.
         const badge = route.name === 'Activity' ? activityBadge
-          : route.name === 'Jobs' ? jobsBadge
-          : route.name === 'Browse' ? servicesBadge : 0
+          : route.name === 'Jobs' ? (mode === 'work' ? jobsBadge : 0)
+          : route.name === 'Browse' ? (mode === 'property' ? servicesBadge : 0) : 0
 
         return (
           <TouchableOpacity
@@ -683,7 +689,11 @@ export default function AppNavigator() {
       if (!job || job.status !== 'open') { Alert.alert('No longer available', 'This job has been filled or closed.'); return }
       for (let attempt = 0; attempt < 40; attempt++) {
         const root = navigationRef.isReady() ? navigationRef.getRootState() : null
-        if (root?.routeNames?.includes('Jobs')) { navigationRef.navigate('Jobs', { screen: 'JobDetail', params: { job } }); return }
+        if (root?.routeNames?.includes('Jobs')) {
+          // Recommended for a job = you'd be doing it: switch to My Work first.
+          ensureMode('work')
+          navigationRef.navigate('Jobs', { screen: 'JobDetail', params: { job } }); return
+        }
         await new Promise(resolve => setTimeout(resolve, 100))
         if (cancelled) return
       }

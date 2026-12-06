@@ -67,7 +67,8 @@ test('Activity: "You asked a question" (in-app, already read, never pushed) and 
 })
 
 const native=source('src/lib/notifications.js')
-const openSource=native.slice(native.indexOf('export async function openNotificationTarget'),native.indexOf('export function notificationTimeAgo')).replace('export async function','async function')
+// Mode switching (src/lib/modeSwitch.js) is covered in tests/mode-aware-tabs.test.mjs; a no-op here.
+const openSource='const ensureMode=()=>false,modeForRole=role=>role;'+native.slice(native.indexOf('export async function openNotificationTarget'),native.indexOf('export function notificationTimeAgo')).replace('export async function','async function')
 test('Activity: your question / its answer open the job at that question',async()=>{
  for(const [type,focus] of [['question_asked','question'],['question_answered','answer']]){
   const navigations=[];const query={select(){return query},eq(){return query},maybeSingle:async()=>({data:{id:'j',requester_id:'other'}}),update(){return query},then:fn=>Promise.resolve({}).then(fn)}

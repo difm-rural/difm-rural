@@ -3,6 +3,7 @@ import { NOTIFICATION_ICON_KEYS } from '../../shared/notificationIcons'
 import { Alert } from 'react-native'
 import { supabase } from './supabase'
 import { requestBadgeRefresh } from './badgeEvents'
+import { ensureMode, modeForRole } from './modeSwitch'
 import { BOOKING_COLUMNS, JOB_PUBLIC_COLUMNS } from '../../shared/selectColumns'
 
 // Semantic icon keys are shared with provider-web (shared/notificationIcons.ts);
@@ -148,9 +149,10 @@ export async function openNotificationTarget(navigation, userId, notification) {
       const otherUserName = sender?.full_name || 'Chat'
       if (meta.booking_id) {
         const { data: booking, error: targetError } = await supabase
-          .from('bookings').select('service:services_public(title)').eq('id', meta.booking_id).maybeSingle()
+          .from('bookings').select('provider_id, service:services_public(title)').eq('id', meta.booking_id).maybeSingle()
       if (!isCurrent() || targetError) return false
         if(!booking)return targetGone('conversation')
+        ensureMode(modeForRole(booking.provider_id === userId ? 'provider' : 'requester'))
         navigation.navigate('Chat', {
           bookingId:     meta.booking_id,
           jobTitle:      booking?.service?.title || 'Service booking',
@@ -162,9 +164,10 @@ export async function openNotificationTarget(navigation, userId, notification) {
       }
       if (meta.job_id) {
         const { data: job, error: targetError } = await supabase
-          .from('jobs_public').select('title').eq('id', meta.job_id).maybeSingle()
+          .from('jobs_public').select('title, requester_id').eq('id', meta.job_id).maybeSingle()
       if (!isCurrent() || targetError) return false
         if(!job)return targetGone('conversation')
+        ensureMode(modeForRole(job.requester_id === userId ? 'requester' : 'provider'))
         navigation.navigate('Chat', {
           jobId:         meta.job_id,
           jobTitle:      job?.title || 'Job',
@@ -176,9 +179,10 @@ export async function openNotificationTarget(navigation, userId, notification) {
       }
       if (meta.service_id) {
         const { data: svc, error: targetError } = await supabase
-          .from('services_public').select('title').eq('id', meta.service_id).maybeSingle()
+          .from('services_public').select('title, provider_id').eq('id', meta.service_id).maybeSingle()
       if (!isCurrent() || targetError) return false
         if(!svc)return targetGone('conversation')
+        ensureMode(modeForRole(svc.provider_id === userId ? 'provider' : 'requester'))
         navigation.navigate('Chat', {
           serviceId:     meta.service_id,
           jobTitle:      svc?.title || 'Listing',
@@ -200,6 +204,7 @@ export async function openNotificationTarget(navigation, userId, notification) {
       if (error) return false           // transient — keep unread, allow retry
       if (!booking) return targetGone('booking')
       const viewerRole = booking.provider_id === userId ? 'provider' : 'requester'
+      ensureMode(modeForRole(viewerRole))
       navigation.navigate('ServiceBookingDetail', { booking, viewerRole })
       if(notification.type!=='new_message')markRead()
       return true
@@ -221,6 +226,8 @@ export async function openNotificationTarget(navigation, userId, notification) {
       // Recommendations: the owner's go to their job screen, scrolled to
       // "Recommended"; the recommended person's open the job itself.
       const isReferral = ['referral_received', 'referral_joined', 'referral_hired', 'referral_suggested'].includes(notification.type)
+      // Your own job = getting help (Property); anyone else's = offering help (Work).
+      ensureMode(modeForRole(job.requester_id === userId ? 'requester' : 'provider'))
       if (ownerQuestion) navigation.navigate('ManageTask', { job, bidCount: 0, focus: 'questions', ...(meta.question_id ? { questionId: meta.question_id } : {}) })
       else if (job.requester_id === userId && ['referral_suggested', 'referral_joined'].includes(notification.type)) navigation.navigate('ManageTask', { job, bidCount: 0, focus: 'recommended' })
       else if (job.requester_id === userId && !isQuestion && !isReferral) navigation.navigate('ManageTask', { job, bidCount: 0, ...(['new_bid', 'bid_updated'].includes(notification.type) ? { focus: 'offers' } : {}) })
