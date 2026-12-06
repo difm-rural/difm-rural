@@ -65,8 +65,8 @@ test('web management retains the primary create link and owner scope, with usefu
  const rows=[{id:'live',is_active:true},{id:'paused',is_active:false},{id:'closed',is_active:false,closed_at:'2026-11-01'}],populated=await web('listings/page.tsx',rows)
  assert.deepEqual(populated.all.filter(n=>n.type==='ManageCard').map(n=>n.props.s.id),['live','paused','closed'])
 })
-test('web discovery exposes an icon/chevron management row after discovery controls',async()=>{
- const s=await web('browse/page.tsx'),link=s.all.find(n=>n.type==='Link'&&n.props.href==='/listings')
- assert.ok(link);assert.equal(link.props.className,'listing-management-link');assert.ok(s.all.indexOf(link)>s.all.findIndex(n=>n.type==='DiscoverySearch'))
- assert.ok(nodes(link).some(n=>n.type==='ListChecks'));assert.ok(nodes(link).some(n=>n.type==='ChevronRight'))
+test('web discovery in My Property has no management row (My Work only; icon row tested in web-mode-sections)',async()=>{
+ const s=await web('browse/page.tsx')
+ assert.ok(s.all.some(n=>n.type==='DiscoverySearch'))
+ assert.ok(!s.all.some(n=>n.type==='Link'&&n.props.href==='/listings'))
 })

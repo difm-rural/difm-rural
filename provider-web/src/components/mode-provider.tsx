@@ -13,9 +13,11 @@ import { MODE_COOKIE_MAX_AGE, modeCookieName } from '@/lib/mode-cookie'
 // - useSyncExternalStore: the server render and hydration use the cookie value
 //   (`initial`), so they match; the live page reads localStorage, and `storage`
 //   events keep other tabs in step.
-// - Changing the mode on Home refreshes the page so server-rendered sections
-//   follow it. Detail pages switch with via 'entry' (EnsureMode): no refresh
-//   (the page doesn't depend on the mode) and a short "Switched to …" notice.
+// - Every switch calls router.refresh(): it re-renders the current page with the
+//   new cookie and clears the client router cache, so Jobs, Listings and
+//   Activity (via the nav or browser Back) never show the old mode's sections.
+//   Detail pages switch with via 'entry' (EnsureMode), which also shows a short
+//   "Switched to …" notice.
 const listeners = new Set<() => void>()
 function subscribe(listener: () => void) {
   listeners.add(listener); window.addEventListener('storage', listener)
@@ -74,7 +76,7 @@ export function ModeProvider({ owner, initial, children }: { owner: string | nul
     writeCookie(owner, next)
     listeners.forEach(listener => listener())
     if (via === 'entry') setNotice({ mode: next, at: Date.now() })
-    else router.refresh()
+    router.refresh()
     return true
   }
 

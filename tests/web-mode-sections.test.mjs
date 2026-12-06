@@ -126,6 +126,8 @@ test('Listings in My Property browses as before',async()=>{
  assert.deepEqual(view.loads,['directory'])
  assert.ok(view.all.some(n=>n.type==='DiscoverySearch'))
  assert.ok(!hrefs(view.all).includes('/activity?focus=requests'))
+ // Manage my listings is My Work only (My listings stays in the nav).
+ assert.ok(!hrefs(view.all).includes('/listings'))
 })
 
 test('Listings in My Work: Manage my listings, then Booking requests (pending only), and no directory',async()=>{
@@ -135,6 +137,7 @@ test('Listings in My Work: Manage my listings, then Booking requests (pending on
  const rows=view.all.filter(n=>n.type==='Link'&&n.props.className==='listing-management-link')
  assert.deepEqual(rows.map(n=>n.props.href),['/listings','/activity?focus=requests'])
  assert.equal(text(rows[1]),'Booking requests (3)')
+ assert.deepEqual(flat(rows[0]).map(n=>n.type).filter(type=>/^[A-Z]/.test(type)&&type!=='Link'),['ListChecks','ChevronRight'])
  assert.equal(rows[1].props['aria-label'],'Booking requests, 3 need your response')
  const requests=view.calls.find(call=>call[0]==='bookings')
  assert.deepEqual(requests.slice(2),[['eq','provider_id','me'],['eq','status','pending']])
@@ -270,11 +273,11 @@ test('ModeSwitchToast announces the switch politely for about 2 seconds',()=>{
  assert.equal(text(render({mode:'property',at:2}).view),'Switched to My Property')
 })
 
-test('the toast lives in AppShell and only Home toggles refresh the page',()=>{
+test('the toast lives in AppShell; every switch refreshes the router cache',()=>{
  const shell=read('provider-web/src/components/app-shell.tsx')
  assert.match(shell,/<ModeSwitchToast\/><\/main>/)
  const provider=read('provider-web/src/components/mode-provider.tsx')
- assert.match(provider,/if \(via === 'entry'\) setNotice\(\{ mode: next, at: Date\.now\(\) \}\)\s*else router\.refresh\(\)/)
+ assert.match(provider,/if \(via === 'entry'\) setNotice\(\{ mode: next, at: Date\.now\(\) \}\)\s*router\.refresh\(\)/)
  assert.match(read('provider-web/src/components/home-modes.tsx'),/setMode\(item\.id\)/)
  assert.match(read('provider-web/src/app/globals.css'),/\.mode-toast \{[^}]*background: var\(--mode-dark, var\(--forest-deep\)\); color: var\(--mode-on-primary, white\)/)
 })

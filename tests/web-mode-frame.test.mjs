@@ -89,6 +89,25 @@ test('ModeProvider renders the cookie mode first, then saves a switch to localSt
  assert.equal(after.props.children.props.style['--mode-dark'],MODE_THEMES.property.dark)
 })
 
+test('an entry switch (EnsureMode) saves, refreshes the router cache and shows the notice',()=>{
+ // router.refresh() re-renders with the new cookie and clears the client router
+ // cache, so Jobs/Listings/Activity reached by the nav or Back show the new mode.
+ const h=providerHarness()
+ h.hydrate()
+ assert.equal(h.render('user-3','property').props.value.notice,null)
+ assert.equal(h.render('user-3','property').props.value.setMode('work','entry'),true)
+ assert.equal(h.refreshes,1)
+ assert.equal(h.stored.get(homeModeKey('user-3')),'work')
+ assert.match(h.written[0],/^rc_mode_user-3=work;/)
+ const after=h.render('user-3','work').props.value
+ assert.equal(after.mode,'work')
+ assert.equal(after.notice.mode,'work')
+ after.clearNotice()
+ assert.equal(h.render('user-3','work').props.value.notice,null)
+ assert.equal(h.render('user-3','work').props.value.setMode('work','entry'),false)
+ assert.equal(h.refreshes,1)
+})
+
 test('ModeProvider brings the cookie in line with a mode saved before cookies existed',()=>{
  const h=providerHarness({stored:new Map([[homeModeKey('user-2'),'work']]),protocol:'http:'})
  h.render('user-2','property')
