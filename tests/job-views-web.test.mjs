@@ -32,7 +32,7 @@ test('the website job page records the view, like the app job screen',()=>{
  const page=read('provider-web/src/app/jobs/[id]/page.tsx')
  assert.match(page,/import \{ recordJobView \} from '@shared\/jobViews'/)
  assert.match(page,/const viewRecorded=recordJobView\(supabase,job,user\.id\)/)
- assert.match(page,/\n await viewRecorded\n/)
+ assert.match(page,/\r?\n await viewRecorded\r?\n/)  // LF or CRLF (Windows checkouts use CRLF)
  assert.match(read('src/screens/JobDetailScreen.js'),/recordJobProviderView\(currentJob\.id\)/)
  // Same database call (and so the same dedupe) on both.
  assert.match(read('src/lib/listingPerformance.js'),/rpc\('record_job_provider_view'/)
