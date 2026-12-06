@@ -73,7 +73,7 @@ type PrivateListingLocation={location_name?:string|null;latitude?:unknown;longit
 export function listingDisplayLocation(listing:ListingInput|null|undefined,privateLocation?:PrivateListingLocation):DisplayLocation|null{
  if(!listing)return null
  const exact=privateLocation&&(point(privateLocation.latitude,privateLocation.longitude)||point(privateLocation.service_latitude,privateLocation.service_longitude))
- if(exact)return {mode:'exact',lat:exact.latitude,lng:exact.longitude,label:text(privateLocation?.location_name)||placeName(listing.location_name)||'Listing location',polygon:null}
+ if(exact)return {mode:'exact',lat:exact.latitude,lng:exact.longitude,label:text(privateLocation?.location_name)||placeName(listing.location_name)||'Location',polygon:null}
  const at=point(listing.discovery_latitude,listing.discovery_longitude)||point(listing.service_latitude,listing.service_longitude)
  const name=placeName(listing.location_name)
  if(!name&&!at)return null

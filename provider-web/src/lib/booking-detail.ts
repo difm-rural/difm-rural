@@ -17,7 +17,7 @@ export function pricingSnapshot(s:PricingListing,index:string|null|undefined,qua
  if(limits.wholeHead&&!Number.isInteger(quantity))throw new Error(bookingWholeHeadMessage())
  if(limits.maximum!=null&&quantity>limits.maximum)throw new Error(bookingCapacityMessage(limits.maximum))
  const estimate=bookingEstimate(r,quantity)
- if(estimate.amount!==null&&(!Number.isFinite(estimate.amount)||estimate.amount<=0))throw new Error('This listing needs a valid rate before it can take requests.')
+ if(estimate.amount!==null&&(!Number.isFinite(estimate.amount)||estimate.amount<=0))throw new Error('This offering needs a valid rate before it can take requests.')
  return {version:1,kind:s.kind||'service',option_label:choice.label,pricing_type:r.pricing_type,rate:r.rate,unit_label:r.unit_label || null,minimum_units:Math.max(1,r.minimum_units || 1),min_charge:Number(r.min_charge) || 0,quantity:estimate.quantity,base_amount:estimate.amount,pricing_terms:s.pricing_terms || null,pricing_add_ons:(s.pricing_add_ons || []).map(a=>({...a})),payment_timing:s.payment_timing || null,materials:s.materials || null}
 }
 export function readPricingSnapshot(value:unknown):PricingSnapshot|null{

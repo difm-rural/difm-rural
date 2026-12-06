@@ -48,7 +48,7 @@ type LocationInput={location?:unknown;latitude?:unknown;longitude?:unknown;note?
 // even forged/stale requester input; the public summary is never an address.
 export function bookingLocationFields(kind:string|null|undefined,input:LocationInput={}) {
  const policy=bookingLocationPolicy(kind)
- if(!policy.bookable)throw new Error('Use Enquire to agree arrangements for this listing.')
+ if(!policy.bookable)throw new Error('Use Enquire to agree arrangements for this offering.')
  if(!policy.collectRequesterLocation)return {location_name:null,latitude:null,longitude:null,location_note:null}
  const location=String(input.location??'').trim(),note=String(input.note??'').trim()
  if(policy.required&&!location)throw new Error('Please enter your location or property address.')

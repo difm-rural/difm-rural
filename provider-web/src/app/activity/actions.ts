@@ -31,7 +31,7 @@ export async function manageArrangement(_:ActionState,data:FormData):Promise<Act
     }else if(intent==='relist'){
       const {data:rows,error}=await supabase.from('services').update({is_active:true,closed_at:null}).eq('id',work.serviceId!).eq('provider_id',user.id).not('closed_at','is',null).select('id')
       if(error)throw error
-      if(!rows?.length)return {error:'The listing has already changed. Refresh to see its current state.'}
+      if(!rows?.length)return {error:'This offering has already changed. Refresh to see its current state.'}
     }else{
       const status=intent==='complete'?'completed':intent==='request_cancel'?'cancellation_requested':intent==='withdraw'?'withdrawn':'cancelled'
       const patch={status,...(['cancel','withdraw','request_cancel'].includes(intent)?{cancellation_reason:reason,cancellation_note:note || null}:{})}
@@ -44,7 +44,7 @@ export async function manageArrangement(_:ActionState,data:FormData):Promise<Act
     revalidatePath('/');revalidatePath('/activity');revalidatePath('/listings');revalidatePath('/browse')
     revalidatePath('/activity/'+kind+'/'+id+'/manage');revalidatePath(kind==='job'?'/jobs/'+id:'/bookings/'+id)
     if(completedBooking)return {error:'',success:'Booking completed.'}
-    return {error:'',success:intent==='withdraw_job'?'You have withdrawn. The job is open for offers again.':kind==='job'&&intent==='complete'?'Job completed.':intent==='request_cancel'?'Cancellation requested. The provider needs to confirm.':intent==='relist'?'Your listing is live again.':intent==='relist_grazing'?'Grazing booking completed. The booking is complete and your listing is available for new requests. Both parties can leave reviews.':intent==='close_grazing'?'Grazing booking completed. The booking is complete and your listing is now closed. Both parties can leave reviews.':'Saved. The arrangement has been updated.'}
+    return {error:'',success:intent==='withdraw_job'?'You have withdrawn. The job is open for offers again.':kind==='job'&&intent==='complete'?'Job completed.':intent==='request_cancel'?'Cancellation requested. The provider needs to confirm.':intent==='relist'?'Your offering is live again.':intent==='relist_grazing'?'Grazing booking completed. The booking is complete and your grazing is available for new requests. Both parties can leave reviews.':intent==='close_grazing'?'Grazing booking completed. The booking is complete and your grazing is now closed to new requests. Both parties can leave reviews.':'Saved. The arrangement has been updated.'}
   }catch{return {error:'Could not save this change. Check your connection, refresh and try again.'}}
   finally{
     // Same shape as the review action's log: find where a slow save spends its time in Vercel logs.

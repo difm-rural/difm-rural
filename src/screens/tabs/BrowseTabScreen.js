@@ -210,7 +210,7 @@ export default function BrowseTabScreen({ navigation, route }) {
       <ModeStrip topInset={insets.top} />
       <SideHeader
         kind="listing"
-        label="LISTINGS · OFFERED"
+        label="OFFERINGS"
         neutral
         right={
           <TouchableOpacity
@@ -246,7 +246,7 @@ export default function BrowseTabScreen({ navigation, route }) {
           onSubmitEditing={Keyboard.dismiss}
           returnKeyType="done"
           blurOnSubmit
-          accessibilityLabel="Search listings"
+          accessibilityLabel="Search offerings"
         />
         <TouchableOpacity
           style={[styles.filtersBtn, filterCount > 0 && [styles.filtersBtnActive, { borderColor: theme.tintBorder, backgroundColor: theme.tint }]]}
@@ -270,9 +270,9 @@ export default function BrowseTabScreen({ navigation, route }) {
           style={styles.manageListings}
           onPress={() => navigation.navigate('MyServices')}
           accessibilityRole="button"
-          accessibilityLabel="Manage my listings">
+          accessibilityLabel="Manage my offerings">
           <Icon name="list-outline" size={20} color={theme.ink}/>
-          <Text style={[styles.manageListingsText, { color: theme.ink }]}>Manage my listings</Text>
+          <Text style={[styles.manageListingsText, { color: theme.ink }]}>Manage my offerings</Text>
           <Icon name="chevron-forward" size={16} color={colors.textMuted}/>
 
         </TouchableOpacity>
@@ -291,9 +291,9 @@ export default function BrowseTabScreen({ navigation, route }) {
       {currentUserId && !propertyMode && myListingCount === 0 && (
         <EmptyState theme={theme}
           icon="pricetags-outline"
-          title="No listings yet"
+          title="You haven't added any offerings yet"
           body="Offer a service, grazing, equipment or rural goods to locals."
-          actionLabel="Create a listing"
+          actionLabel="Add an offering"
           actionIcon="add"
           onAction={() => navigation.navigate('CreateService', { newListing: Date.now() })}
         />
@@ -304,21 +304,21 @@ export default function BrowseTabScreen({ navigation, route }) {
         <SkeletonList count={3} style={{ paddingHorizontal: 16, paddingTop: 16 }} />
       ) : loadError ? (
         <EmptyState theme={theme} icon="cloud-offline-outline"
-          title="Couldn't load listings"
+          title="Couldn't load offerings"
           body="Check your connection and try again."
           actionLabel="Retry" onAction={onRefresh} />
       ) : isEmpty && result.active ? (
-        <EmptyState theme={theme} icon="location-outline" title={search.trim() ? `No nearby listings match “${search.trim()}”` : `No listings within ${nearby.radius} km`}
+        <EmptyState theme={theme} icon="location-outline" title={search.trim() ? `No nearby offerings match “${search.trim()}”` : `No offerings within ${nearby.radius} km`}
           body="Try a wider distance or browse All New Zealand." actionLabel="All New Zealand" onAction={() => nearby.setRadius(null)} />
       ) : isEmpty && search.trim() ? (
         <EmptyState theme={theme} icon="search-outline"
-          title={`No listings match “${search.trim()}”`}
+          title={`No offerings match “${search.trim()}”`}
           body="Try another word or clear your search."
           actionLabel="Clear search" onAction={() => setSearch('')} />
       ) : isEmpty ? (
           <EmptyState theme={theme}
             icon="pricetags-outline"
-            title={kind||availabilityFilter?'No listings match this filter':'No listings available yet'}
+            title={kind||availabilityFilter?'No offerings match this filter':'Nothing offered nearby yet'}
             body={availabilityFilter?'Try another availability option or reset filters.':'Check back soon, or post a job to get offers from locals.'}
             actionLabel={availabilityFilter?'Reset filters':'Post a job'}
             actionIcon={availabilityFilter?undefined:'arrow-forward'}
@@ -329,7 +329,7 @@ export default function BrowseTabScreen({ navigation, route }) {
           />
       ) : (
         <>
-          <ServiceSection title={result.active ? 'Near you' : 'All listings'} count={optionsActive ? `${filtered.length} listing${filtered.length===1?'':'s'}` : ''} items={filtered} onPressItem={handlePress} />
+          <ServiceSection title={result.active ? 'Near you' : 'All offerings'} count={optionsActive ? `${filtered.length} offering${filtered.length===1?'':'s'}` : ''} items={filtered} onPressItem={handlePress} />
         </>
       )}
       {!loading&&!loadError&&isEmpty&&(search.trim()||result.active||kind||availabilityFilter)&&<TouchableOpacity onPress={()=>{if(!currentUserId)requirePostSignIn();else navigation.getParent()?.navigate('Jobs',{screen:'PostJob',params:{origin:'Browse'}})}} accessibilityRole="button" style={{padding:20}}><Text style={{color:theme.primary,fontWeight:'700'}}>Can’t find suitable help? Post a job →</Text></TouchableOpacity>}

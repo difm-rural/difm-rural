@@ -235,7 +235,7 @@ function AccountStackNav() {
 const TAB_DEFS = [
   { name: 'Home',     label: 'Home'     },
   { name: 'Jobs',     label: 'Jobs'     },
-  { name: 'Browse',   label: 'Listings' },
+  { name: 'Browse',   label: 'Offerings' },
   { name: 'Activity', label: 'Activity' },
   { name: 'Account',  label: 'Account'  },
 ]
@@ -590,7 +590,7 @@ export default function AppNavigator() {
               const root = navigationRef.isReady() ? navigationRef.getRootState() : null
               if (root?.routeNames?.includes('Browse')) {
                 if (destination) navigationRef.navigate(...destination)
-                else Alert.alert('No longer available', 'Please browse for another job or listing.')
+                else Alert.alert('No longer available', 'Please look for another job or offering.')
                 onboardingDestinationRef.current = null
                 await AsyncStorage.removeItem(GUEST_INTENT_KEY)
                 return

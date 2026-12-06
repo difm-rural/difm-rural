@@ -141,13 +141,13 @@ test('Listings in My Work: Manage my listings, then Booking requests (pending on
  assert.equal(rows[1].props['aria-label'],'Booking requests, 3 need your response')
  const requests=view.calls.find(call=>call[0]==='bookings')
  assert.deepEqual(requests.slice(2),[['eq','provider_id','me'],['eq','status','pending']])
- assert.ok(!headings(view.all).includes('No listings yet'))
+ assert.ok(!headings(view.all).includes("You haven't added any offerings yet"))
 
  const none=await renderPage('provider-web/src/app/browse/page.tsx','work',{counts:{services:0,bookings:0}})
  const row=none.all.filter(n=>n.type==='Link'&&n.props.className==='listing-management-link')[1]
  assert.equal(text(row),'Booking requests')
- assert.deepEqual(headings(none.all),['No listings yet'])
- assert.ok(none.all.some(n=>n.type==='Link'&&n.props.href==='/listings/new'&&text(n)==='Create a listing'))
+ assert.deepEqual(headings(none.all),["You haven't added any offerings yet"])
+ assert.ok(none.all.some(n=>n.type==='Link'&&n.props.href==='/listings/new'&&text(n)==='Add an offering'))
 })
 
 const activityTables={
@@ -179,7 +179,7 @@ test('Activity in My Property: questions, your jobs, bookings you made, your enq
 
 test('Activity in My Work: your offers, bookings on your listings, enquiries on your listings',async()=>{
  const view=await renderPage('provider-web/src/app/activity/page.tsx','work',{tables:activityTables})
- assert.deepEqual(headings(view.all),['Your offers','Booking requests & bookings','Enquiries on your listings'])
+ assert.deepEqual(headings(view.all),['Your offers','Booking requests & bookings','Enquiries on your offerings'])
  assert.ok(!view.tables.includes('jobs'),'own jobs not read')
  assert.ok(!view.tables.includes('job_questions'))
  const bookings=view.calls.find(call=>call[0]==='bookings')
@@ -286,5 +286,5 @@ test('Notifications are unchanged; /listings is reached from Listings (Work) and
  assert.doesNotMatch(read('provider-web/src/app/notifications/page.tsx'),/viewerMode|EnsureMode/)
  assert.doesNotMatch(read('provider-web/src/components/app-shell.tsx'),/href: ?'\/listings'/)
  assert.match(read('provider-web/src/app/browse/page.tsx'),/<Link href="\/listings" className="listing-management-link">/)
- assert.match(read('provider-web/src/app/page.tsx'),/\{title:'My listings',text:'Manage or create listings'[^}]*href:'\/listings'/)
+ assert.match(read('provider-web/src/app/page.tsx'),/\{title:'My offerings',text:'Manage or add offerings'[^}]*href:'\/listings'/)
 })

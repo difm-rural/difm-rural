@@ -9,7 +9,7 @@ export function publicNameError(value:unknown):string{
 // card shows it instead of the person's name, and the listing page shows
 // "Business · Person". Jobs, offers, messages and reviews keep the person.
 export const BUSINESS_NAME_MAX=60
-export const BUSINESS_NAME_HELP='Shown on your service listings instead of your display name.'
+export const BUSINESS_NAME_HELP='Shown on your offerings instead of your display name.'
 export function businessNameError(value:unknown):string{
  return String(value??'').trim().length>BUSINESS_NAME_MAX?`Business name must be ${BUSINESS_NAME_MAX} characters or fewer.`:''
 }

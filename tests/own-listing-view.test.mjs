@@ -51,8 +51,8 @@ test('live, paused and closed own listings expose a card link and explicit View 
  for(const status of [{is_active:true,closed_at:null},{is_active:false,closed_at:null},{is_active:false,closed_at:'2026-11-03T00:00:00Z'}]){
   const html=renderToStaticMarkup(React.createElement(ManageCard,{s:{id,title:'Container moving',kind:'service',pricing_type:'fixed',rate:50,photos:[],...status}}))
   assert.match(html,new RegExp('href="/listings/'+id+'"'))
-  assert.match(html,/View listing<\/a>/)
-  assert.match(html,/aria-label="View listing: Container moving"/)
+  assert.match(html,/View offering<\/a>/)
+  assert.match(html,/aria-label="View offering: Container moving"/)
   assert.match(html,/<\/a><div class="manage-actions/)
   assert.match(html,/<button[^>]*>Pause advertising<\/button>|<button[^>]*>Resume advertising<\/button>/)
   assert.doesNotMatch(html,/Manage availability/)
@@ -88,8 +88,8 @@ test('listing cards omit duplicate photo copy but retain distinct taglines and t
 
 test('listing edit and delete controls have visible text and distinct accessible names',()=>{
  const html=renderToStaticMarkup(React.createElement(ManageCard,{s:{id,title:'Water delivery',kind:'service',is_active:true,closed_at:null,pricing_type:'fixed',rate:50,photos:[]}}))
- assert.match(html,/aria-label="Edit listing: Water delivery"/)
- assert.match(html,/aria-label="Delete listing: Water delivery"/)
+ assert.match(html,/aria-label="Edit offering: Water delivery"/)
+ assert.match(html,/aria-label="Delete offering: Water delivery"/)
  assert.match(html,/> Edit<\/a>/)
  assert.match(html,/> Delete<\/button>/)
  assert.doesNotMatch(html,/aria-label=""/)

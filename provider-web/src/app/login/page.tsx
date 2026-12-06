@@ -17,7 +17,7 @@ export default async function LoginPage({searchParams}:{searchParams:Promise<{ne
       <section className="login-brand">
         <p className="eyebrow light">Rural Connections <DevelopmentBadge/></p>
         <h1>Find help. Find work. Stay connected.</h1>
-        <p>Post jobs, discover local listings and manage your arrangements from the web console.</p>
+        <p>Post jobs, find local help and manage your arrangements from the web console.</p>
         <div className="login-rule" />
         <p className="login-note">New here? Your first sign-in creates your account. Already use the app? Use the same email to keep everything together.</p>
       </section>
@@ -32,7 +32,7 @@ export default async function LoginPage({searchParams}:{searchParams:Promise<{ne
           <p className="muted">New here? We&apos;ll help you create an account.</p>
           {destination!=='/'&&<p className="muted" role="status">Sign in to continue. You will return to your selected page; nothing is submitted automatically.</p>}
           <LoginForm destination={destination}/>
-          <p className="muted">Once signed in, Home brings your jobs, listings, messages and bookings together.</p>
+          <p className="muted">Once signed in, Home brings your jobs, offerings, messages and bookings together.</p>
           <a href="https://ruralconnections.nz/" className="card-link">Continue browsing without signing in →</a>
         </div>
       </section>

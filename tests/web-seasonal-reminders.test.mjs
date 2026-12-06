@@ -24,7 +24,7 @@ test('dismissal and engagement are recorded for the signed-in user through the g
 test('seasonal actions lead to the equivalent web destinations',()=>{
  assert.deepEqual(SEASONAL_ACTIONS,{
  post_job:{label:'Post a job',href:'/jobs/new'},
- browse_services:{label:'Browse listings',href:'/browse'},
+ browse_services:{label:'Find local help',href:'/browse'},
  manage_profile:{label:'Update profile',href:'/account/profile'},
  })
 })

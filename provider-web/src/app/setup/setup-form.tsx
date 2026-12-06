@@ -12,7 +12,7 @@ export function SetupForm({name='',region='',next}:{name?:string;region?:string;
       <p className="muted">Photo, skills, qualifications and notification preferences are optional. Add them later in Account.</p>
       {state.error && <p className="form-error" role="alert">{state.error}</p>}
       <button type="submit" className="lform-save setup-save" name="intent" value="continue">{pending?'Saving…':'Save profile and continue'}</button>
-      {next==='/'&&<div className="setup-actions"><button type="submit" className="lform-cancel" name="intent" value="post_job">Save and post a job</button><button type="submit" className="lform-cancel" name="intent" value="listings">Save and browse listings</button></div>}
+      {next==='/'&&<div className="setup-actions"><button type="submit" className="lform-cancel" name="intent" value="post_job">Save and post a job</button><button type="submit" className="lform-cancel" name="intent" value="listings">Save and find local help</button></div>}
       <button type="submit" className="setup-later" formNoValidate name="intent" value="later">{pending?'Saving…':'Finish setup later'}</button>
       <p className="muted setup-later-hint">Finish setup later leaves these edits unsaved. You can return from Account.</p>
     </fieldset>

@@ -44,7 +44,7 @@ export function ManageAvailability({listing}: {listing: ListingAvailability & {i
   return <div className="manage-availability">
     <p>{[status, lead, updated].filter(Boolean).join(' · ')}</p>
     <button type="button" className="lform-cancel" aria-expanded={open}
-      aria-label={'Manage availability: ' + (listing.title || 'Untitled listing')}
+      aria-label={'Manage availability: ' + (listing.title || 'Untitled offering')}
       onClick={() => {setDraft(availabilityDraft(current)); setOpen(!open); setFeedback(''); setError('')}}
       disabled={saving}><CalendarClock size={16} aria-hidden="true" /> Manage availability</button>
     {feedback && <p className="status-banner" role="status">{feedback}</p>}
@@ -70,7 +70,7 @@ export function ListingAvailabilityFields({draft, setDraft}: {draft: Draft; setD
         <label>Availability status<select value={draft.status} onChange={event => set('status', event.target.value as typeof draft.status)}>
           {Object.entries(LISTING_AVAILABILITY_STATUSES).map(([value, label]) => <option key={value} value={value}>{label}</option>)}
         </select></label>
-        {draft.status === 'paused' && <p>The listing stays visible. Existing requests and enquiries can continue.</p>}
+        {draft.status === 'paused' && <p>Your offering stays visible. Existing requests and enquiries can continue.</p>}
         <label>Estimated lead time<select value={draft.type} onChange={event => set('type', event.target.value as typeof draft.type)}>
           {Object.entries(LEAD_TIME_OPTIONS).map(([value, label]) => <option key={value} value={value}>{label}</option>)}
         </select></label>

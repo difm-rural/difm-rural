@@ -43,7 +43,7 @@ export default function MessagesScreen({ navigation }) {
           <Text style={styles.backText}>Activity</Text>
         </TouchableOpacity>
         <Text style={styles.title} accessibilityRole="header">Messages</Text>
-        <Text style={styles.subtitle}>Your jobs, bookings and listing enquiries</Text>
+        <Text style={styles.subtitle}>Your jobs, bookings and enquiries</Text>
       </View>
       <FlatList
         data={loading || error ? [] : threads}
@@ -56,7 +56,7 @@ export default function MessagesScreen({ navigation }) {
             body="Check your connection and try again." actionLabel="Retry" onAction={refresh} />
         ) : (
           <EmptyState icon="chatbubbles-outline" title="No conversations yet"
-            body="Messages you send or receive about jobs, bookings and listings will appear here." />
+            body="Messages you send or receive about jobs, bookings and offerings will appear here." />
         )}
         renderItem={({ item }) => (
           <TouchableOpacity style={styles.row} onPress={() => navigation.navigate('Chat', item.chatParams)}

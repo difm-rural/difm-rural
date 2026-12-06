@@ -237,7 +237,7 @@ export default function OnboardingScreen({ profile: initialProfile, onComplete }
           contentContainerStyle={[styles.stepContent, { paddingBottom: insets.bottom + 120 }]}
           keyboardShouldPersistTaps="handled" automaticallyAdjustKeyboardInsets={true}>
 
-          <Text style={styles.introText}>Post a job when you need a hand. Browse listings for services, grazing, hire and local goods. You can request help and offer it from the same account.</Text>
+          <Text style={styles.introText}>Post a job when you need a hand. Find local services, grazing, hire and goods. You can request help and offer it from the same account.</Text>
           <Text style={styles.fieldLabel}>Public name</Text>
           <TextInput
             style={styles.input}
@@ -249,7 +249,7 @@ export default function OnboardingScreen({ profile: initialProfile, onComplete }
             returnKeyType="next"
             accessibilityLabel="Public name"
           />
-          <Text style={styles.fieldHelper}>This name appears on your profile, jobs, listings and messages.</Text>
+          <Text style={styles.fieldHelper}>This name appears on your profile, jobs, offerings and messages.</Text>
 
           <Text style={styles.fieldLabel}>Location</Text>
           <AddressAutocomplete
@@ -354,10 +354,10 @@ export default function OnboardingScreen({ profile: initialProfile, onComplete }
         <View style={styles.whatsNextCard}>
           <Text style={styles.whatsNextTitle}>What's next?</Text>
           <Text style={styles.whatsNextBody}>
-            Two ways to use Rural Connections: post a Job when you need a hand, or create a Listing to offer a service or sell something. You can do both.
+            Two ways to use Rural Connections: post a Job when you need a hand, or advertise what you offer, like a service or something to sell. You can do both.
           </Text>
           <Text style={[styles.whatsNextBody, { marginTop: 10 }]}>
-            Start by posting a job or browsing listings in your area. You can update your profile anytime from the Account tab.
+            Start by posting a job or finding local help in your area. You can update your profile anytime from the Account tab.
           </Text>
         </View>
 
@@ -379,9 +379,9 @@ export default function OnboardingScreen({ profile: initialProfile, onComplete }
             disabled={saving}
             accessibilityState={{ disabled: saving }}
             accessibilityRole="button"
-            accessibilityLabel="Browse listings">
+            accessibilityLabel="Find local help">
             <Icon name="search-outline" size={22} color={colors.primary} />
-            <Text style={styles.actionCardTitle}>Browse listings</Text>
+            <Text style={styles.actionCardTitle}>Find local help</Text>
             <Text style={styles.actionCardSub}>Find local providers</Text>
           </TouchableOpacity>
         </View>

@@ -422,7 +422,7 @@ export default function ProviderProfileScreen({ route, navigation }) {
         {/* ── Active services ───────────────────────────────────── */}
         {services.length > 0 && (
           <View style={styles.card}>
-            <Text style={styles.cardTitle}>Available listings</Text>
+            <Text style={styles.cardTitle}>Offerings</Text>
             {/* The shared listing card (docs/UI_PATTERNS.md), not custom rows. */}
             <View style={styles.serviceList}>
               {visibleServices.map(svc => {
@@ -435,8 +435,8 @@ export default function ProviderProfileScreen({ route, navigation }) {
                 style={styles.showAllBtn}
                 onPress={() => setShowAllServices(true)}
                 accessibilityRole="button"
-                accessibilityLabel={`See all ${services.length} listings`}>
-                <Text style={styles.showAllText}>See all {services.length} listings <Icon name="arrow-forward" size={13} color={colors.primary} /></Text>
+                accessibilityLabel={`See all ${services.length} offerings`}>
+                <Text style={styles.showAllText}>See all {services.length} offerings <Icon name="arrow-forward" size={13} color={colors.primary} /></Text>
               </TouchableOpacity>
             )}
           </View>

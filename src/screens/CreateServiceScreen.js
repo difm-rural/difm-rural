@@ -65,7 +65,7 @@ import {
 
 const { width: SCREEN_WIDTH } = Dimensions.get('window')
 
-const STEP_LABELS = ['Listing', 'Details', 'Price', 'Location', 'Review']
+const STEP_LABELS = ['Offering', 'Details', 'Price', 'Location', 'Review']
 const CARD_TREATMENTS = [
   { id: 'bold', label: 'Bold overlay' },
   { id: 'bottom', label: 'Bottom band' },
@@ -127,7 +127,7 @@ function formatMissingField(field) {
   if (value.includes('service area') || value === 'location') return 'Add service area'
   if (value.includes('pricing') || value.includes('rate')) return 'Confirm pricing'
   if (value.includes('availability')) return 'Add availability'
-  if (value.includes('title')) return 'Add listing title'
+  if (value.includes('title')) return 'Add a title'
   if (value.includes('category')) return 'Choose category'
   return value.charAt(0).toUpperCase() + value.slice(1)
 }
@@ -463,10 +463,10 @@ export default function CreateServiceScreen({ navigation, route }) {
       return
     }
     Alert.alert(
-      isEditing ? 'Discard your changes?' : 'Discard this listing?',
+      isEditing ? 'Discard your changes?' : 'Discard this offering?',
       isEditing
         ? 'Any changes made on this screen will be lost.'
-        : 'The listing has not been published. Any details, photos, or generated draft will be lost.',
+        : 'Your offering has not been published. Any details, photos, or generated draft will be lost.',
       [
         { text: 'Keep editing', style: 'cancel' },
         { text: 'Discard', style: 'destructive', onPress: () => navigation.goBack() },
@@ -595,8 +595,8 @@ export default function CreateServiceScreen({ navigation, route }) {
             </TouchableOpacity>
           </View>
           <Text style={styles.kicker}>Rural Connections</Text>
-          <Text style={styles.headerTitle} accessibilityRole="header">What are you listing?</Text>
-          <Text style={styles.headerSub}>Choose what you want to advertise.</Text>
+          <Text style={styles.headerTitle} accessibilityRole="header">What are you offering?</Text>
+          <Text style={styles.headerSub}>Choose what you would like to offer to your local rural community.</Text>
         </View>
         <ScrollView style={styles.scroll} contentContainerStyle={styles.startContent}>
           {LISTING_KINDS.map(k => (
@@ -634,7 +634,7 @@ export default function CreateServiceScreen({ navigation, route }) {
               onPress={cancelCreation}
               hitSlop={{ top: 10, bottom: 10, left: 10, right: 10 }}
               accessibilityRole="button"
-              accessibilityLabel="Cancel creating listing">
+              accessibilityLabel="Cancel adding offering">
               <Text style={styles.headerCancelText}>Cancel</Text>
             </TouchableOpacity>
           </View>
@@ -701,7 +701,7 @@ export default function CreateServiceScreen({ navigation, route }) {
               onPress={cancelCreation}
               hitSlop={{ top: 10, bottom: 10, left: 10, right: 10 }}
               accessibilityRole="button"
-              accessibilityLabel="Cancel creating listing">
+              accessibilityLabel="Cancel adding offering">
               <Text style={styles.headerCancelText}>Cancel</Text>
             </TouchableOpacity>
           </View>
@@ -732,7 +732,7 @@ export default function CreateServiceScreen({ navigation, route }) {
 
           <View style={styles.helpBox}>
             <Text style={styles.helpBoxTitle}>You stay in control</Text>
-            <Text style={styles.helpBoxText}>We will read public service information only. Contact details and instructions to book outside Rural Connections will not be added to the listing.</Text>
+            <Text style={styles.helpBoxText}>We will read public service information only. Contact details and instructions to book outside Rural Connections will not be added to your offering.</Text>
           </View>
 
           {!!websiteError && (
@@ -793,7 +793,7 @@ export default function CreateServiceScreen({ navigation, route }) {
               {websiteDraftImages(websiteDraftPreview).some(url => !brokenWebsiteImages.includes(url)) && (
                 <View style={styles.websiteImageOption}>
                   <Text style={styles.websiteImageTitle}>Photos from your website</Text>
-                  <Text style={styles.websiteChoiceIntro}>Ticked photos go into your listing's Photos (up to 4); the first is your card image. Keep only photos you own or have permission to publish. We will copy them into Rural Connections.</Text>
+                  <Text style={styles.websiteChoiceIntro}>Ticked photos go into your offering's Photos (up to 4); the first is your card image. Keep only photos you own or have permission to publish. We will copy them into Rural Connections.</Text>
                   <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.websitePhotoRow}>
                     {websiteDraftImages(websiteDraftPreview).filter(url => !brokenWebsiteImages.includes(url)).map((url, index) => {
                       const kept = websiteImages.includes(url)
@@ -921,11 +921,11 @@ export default function CreateServiceScreen({ navigation, route }) {
 
   async function handlePublish() {
     if (locationSelecting || publishingRef.current) return
-    await runSubmission(publishingRef,publishListing,()=>setSubmitting(true),()=>setSubmitting(false),()=>Alert.alert('Could not save listing','Your changes are kept. Check your connection and try again.'))
+    await runSubmission(publishingRef,publishListing,()=>setSubmitting(true),()=>setSubmitting(false),()=>Alert.alert('Could not save offering','Your changes are kept. Check your connection and try again.'))
   }
   async function publishListing() {
     const textError=postingTextError(title,'title')||postingTextError(description,'description')
-    if(textError){Alert.alert('Check listing text',textError);setStep(postingTextError(title,'title')?1:2);return}
+    if(textError){Alert.alert('Check your wording',textError);setStep(postingTextError(title,'title')?1:2);return}
     setAttempted(true)
     if(!title.trim()||!category){setStep(1);return}
     const areaError=publicAreaError(locationName)
@@ -941,7 +941,7 @@ export default function CreateServiceScreen({ navigation, route }) {
     if(dateError){Alert.alert('Check availability',dateError);setStep(4);return}
     const { data: { user } } = await supabase.auth.getUser()
     if (!user) {
-      Alert.alert('Sign in required', 'Please sign in to publish a listing.')
+      Alert.alert('Sign in required', 'Please sign in to publish your offering.')
       return
     }
 
@@ -1069,7 +1069,7 @@ export default function CreateServiceScreen({ navigation, route }) {
       }
       // Reported in the one confirmation below, not as a second alert on top of it.
       if (failed > 0) {
-        photoProblem = `${failed} photo${failed === 1 ? '' : 's'} did not upload${firstError ? ` (${firstError})` : ''}. Edit the listing to add ${failed === 1 ? 'it' : 'them'} again.`
+        photoProblem = `${failed} photo${failed === 1 ? '' : 's'} did not upload${firstError ? ` (${firstError})` : ''}. Edit your offering to add ${failed === 1 ? 'it' : 'them'} again.`
       }
     }
 
@@ -1102,7 +1102,7 @@ export default function CreateServiceScreen({ navigation, route }) {
       })
     }
 
-    Alert.alert(isEditing ? 'Listing updated!' : 'Listing published!', (isEditing ? 'Your listing has been updated.' : 'Your listing is now live.') + (photoProblem ? `\n\n${photoProblem}` : ''), [
+    Alert.alert(isEditing ? 'Offering updated' : 'Published', (isEditing ? 'Your offering has been updated.' : 'Your offering is now live.') + (photoProblem ? `\n\n${photoProblem}` : ''), [
       { text: 'OK', onPress: leavePublishScreen },
     ])
     return true
@@ -1124,15 +1124,15 @@ export default function CreateServiceScreen({ navigation, route }) {
 
     if (bookingsData?.length > 0) {
       Alert.alert(
-        'Cannot delete this listing',
-        'This listing has booking history. Pause advertising instead so it stops showing to requesters while existing jobs and records remain available.'
+        'Cannot delete this offering',
+        'This offering has booking history. Pause advertising instead so it stops showing to requesters while existing jobs and records remain available.'
       )
       return
     }
 
     Alert.alert(
-      'Delete listing',
-      `Delete "${title || 'this listing'}"? This cannot be undone.`,
+      'Delete offering',
+      `Delete "${title || 'this offering'}"? This cannot be undone.`,
       [
         { text: 'Cancel', style: 'cancel' },
         {
@@ -1141,7 +1141,7 @@ export default function CreateServiceScreen({ navigation, route }) {
           onPress: async () => {
             const { data: { user } } = await supabase.auth.getUser()
             if (!user) {
-              Alert.alert('Sign in required', 'Please sign in again to delete this listing.')
+              Alert.alert('Sign in required', 'Please sign in again to delete this offering.')
               return
             }
 
@@ -1152,11 +1152,11 @@ export default function CreateServiceScreen({ navigation, route }) {
               .eq('provider_id', user.id)
 
             if (error) {
-              Alert.alert('Could not delete listing', error.message)
+              Alert.alert('Could not delete offering', error.message)
               return
             }
 
-            Alert.alert('Listing deleted', 'This listing has been removed.', [
+            Alert.alert('Offering deleted', 'Your offering has been removed.', [
               { text: 'OK', onPress: () => navigation.goBack() },
             ])
           },
@@ -1200,7 +1200,7 @@ export default function CreateServiceScreen({ navigation, route }) {
           </View>
         )}
 
-        <Text style={styles.fieldLabel}>Listing title</Text>
+        <Text style={styles.fieldLabel}>Title</Text>
         <TextInput
           style={[styles.input, styles.titleInput, (attempted && !title.trim() || !!postingTextError(title,'title')) && {borderColor:colors.danger,borderWidth:2}]}
           placeholder={KIND_COPY[kind]?.titlePlaceholder || 'e.g. Tractor topping with operator'}
@@ -1212,14 +1212,14 @@ export default function CreateServiceScreen({ navigation, route }) {
           numberOfLines={2}
           textAlignVertical="top"
           autoCapitalize="sentences"
-          accessibilityLabel="Listing title"
+          accessibilityLabel="Title"
         />
         <Text style={styles.locationHelp}>{title.length} / {POSTING_TITLE_MAX} characters</Text>
         {!!postingTextError(title,'title') && <Text accessibilityRole="alert" style={{color:colors.danger}}>{postingTextError(title,'title')}</Text>}
 
-        {attempted && !title.trim() && <Text accessibilityRole="alert" style={{color:colors.danger}}>Enter a listing title.</Text>}
+        {attempted && !title.trim() && <Text accessibilityRole="alert" style={{color:colors.danger}}>Enter a title.</Text>}
         <Text style={styles.fieldLabel}>Category</Text>
-        {attempted && !category && <Text accessibilityRole="alert" style={{color:colors.danger}}>Choose a listing category.</Text>}
+        {attempted && !category && <Text accessibilityRole="alert" style={{color:colors.danger}}>Choose a category.</Text>}
         <View style={[styles.chipWrap, attempted && !category && {borderColor:colors.danger,borderWidth:2}]}>
           {(LISTING_CATEGORIES[kind] || CATEGORIES).map(cat => (
             <TouchableOpacity
@@ -1245,7 +1245,7 @@ export default function CreateServiceScreen({ navigation, route }) {
 
     return (
       <>
-        <Text style={styles.stepHeading}>Describe your listing</Text>
+        <Text style={styles.stepHeading}>Describe what you offer</Text>
 
         <Text style={styles.fieldLabel}>Description <Text style={styles.optional}>(optional)</Text></Text>
         <TextInput
@@ -1259,7 +1259,7 @@ export default function CreateServiceScreen({ navigation, route }) {
           numberOfLines={8}
           textAlignVertical="top"
           autoCapitalize="sentences"
-          accessibilityLabel="Listing description"
+          accessibilityLabel="Description"
           inputAccessoryViewID={Platform.OS === 'ios' ? 'listing-description-done' : undefined}
           onLayout={event => { descriptionTopRef.current = event.nativeEvent.layout.y }}
           onFocus={() => { descriptionFocusedRef.current = true }}
@@ -1268,7 +1268,7 @@ export default function CreateServiceScreen({ navigation, route }) {
         <Text style={styles.locationHelp}>{description.length} / {POSTING_DESCRIPTION_MAX} characters</Text>
         {!!postingTextError(description,'description') && <Text accessibilityRole="alert" style={{color:colors.danger}}>{postingTextError(description,'description')}</Text>}
 
-        <Text style={styles.fieldLabel}>Listing photo <Text style={styles.optional}>(optional)</Text></Text>
+        <Text style={styles.fieldLabel}>Photo <Text style={styles.optional}>(optional)</Text></Text>
         <Text style={styles.fieldHelp}>Add a photo to make your card more recognisable. You can take one now or choose one from your phone.</Text>
         <View style={styles.photoGrid}>
           {photos.map((photo, idx) => (
@@ -1340,7 +1340,7 @@ export default function CreateServiceScreen({ navigation, route }) {
         {!!cardHeadline && (
           <>
             <Text style={styles.fieldLabel}>Choose how your message appears</Text>
-            <Text style={styles.fieldHelp}>Select the card treatment that best suits your listing.</Text>
+            <Text style={styles.fieldHelp}>Select the card treatment that best suits your offering.</Text>
             <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.websiteOptionRow}>
               {CARD_TREATMENTS.map(option => {
                 const selected = selectedTreatment === option.id
@@ -1467,7 +1467,7 @@ export default function CreateServiceScreen({ navigation, route }) {
             {onWebsite && (
               <View style={styles.helpBox}>
                 <Text style={styles.helpBoxTitle}>Customers book and pay on your website</Text>
-                <Text style={styles.helpBoxText}>Your listing shows "{websitePriceLabel(normaliseListingWebsite(listingWebsite).url)}" instead of a price. Turn this off to set a price here.</Text>
+                <Text style={styles.helpBoxText}>Your offering shows "{websitePriceLabel(normaliseListingWebsite(listingWebsite).url)}" instead of a price. Turn this off to set a price here.</Text>
               </View>
             )}
           </>
@@ -1687,7 +1687,7 @@ export default function CreateServiceScreen({ navigation, route }) {
             )}
 
         <Text style={styles.fieldLabel}>More rate options <Text style={styles.optional}>(optional)</Text></Text>
-        <Text style={styles.fieldHelp}>Add alternative rates under this listing — e.g. round vs square baleage. Your base rate above stays the main price.</Text>
+        <Text style={styles.fieldHelp}>Add alternative rates under this offering — e.g. round vs square baleage. Your base rate above stays the main price.</Text>
         {pricingVariants.map((v, idx) => (
           <View key={idx} style={styles.addOnCard}>
             <View style={styles.addOnTopRow}>
@@ -1732,7 +1732,7 @@ export default function CreateServiceScreen({ navigation, route }) {
         </TouchableOpacity>
 
         <Text style={styles.fieldLabel}>Extra charges <Text style={styles.optional}>(optional)</Text></Text>
-        <Text style={styles.fieldHelp}>Delivery, float, call-out, bond, chemical. Shown on your listing so requesters know what to expect — not added to any total.</Text>
+        <Text style={styles.fieldHelp}>Delivery, float, call-out, bond, chemical. Shown on your offering so requesters know what to expect — not added to any total.</Text>
         {pricingAddOns.map((addOn, idx) => (
           <View key={idx} style={styles.addOnCard}>
             <View style={styles.addOnTopRow}>
@@ -1836,7 +1836,7 @@ export default function CreateServiceScreen({ navigation, route }) {
         />
         </View>
         {attempted && !!publicAreaError(locationName) && <Text accessibilityRole="alert" style={{color:colors.danger}}>{publicAreaError(locationName)}</Text>}
-        <Text style={styles.locationHelp}>{locationPin ? 'Map location selected — this listing can appear in nearby searches.' : 'Choose a suggestion, or just type your town — we find it on the map when you publish, so people searching nearby can see your listing.'} This listing location is public; choose a town if you prefer not to show an exact address.</Text>
+        <Text style={styles.locationHelp}>{locationPin ? 'Map location selected — this offering can appear in nearby searches.' : 'Choose a suggestion, or just type your town — we find it on the map when you publish, so people searching nearby can see your listing.'} This listing location is public; choose a town if you prefer not to show an exact address.</Text>
 
         <Text style={styles.fieldLabel}>Travel range <Text style={styles.optional}>(optional)</Text></Text>
         <TextInput
@@ -1894,7 +1894,7 @@ export default function CreateServiceScreen({ navigation, route }) {
     const reviewAddOns = onWebsite ? [] : pricingAddOns.filter(a => a.label.trim() && String(a.amount).trim())
     const reviewVariants = onWebsite ? [] : pricingVariants.filter(isValidVariant)
     const missingItems = [
-      !title.trim() && 'Add listing title',
+      !title.trim() && 'Add a title',
       !category && 'Choose category',
       !onWebsite && !pricingType && 'Choose pricing type',
       !onWebsite && pricingType !== 'quote_required' && !rate.trim() && 'Add rate',
@@ -1909,11 +1909,11 @@ export default function CreateServiceScreen({ navigation, route }) {
 
     return (
       <>
-        <Text style={styles.stepHeading}>Review your listing</Text>
+        <Text style={styles.stepHeading}>Review your offering</Text>
         {!!draftSource && (
           <View style={styles.sourceNote}>
             <Text style={styles.sourceNoteTitle}>Draft created from your {draftSource === 'website' ? 'website' : 'photo'}</Text>
-            <Text style={styles.sourceNoteText}>This is how your listing card will appear. Use Back to change anything before publishing.</Text>
+            <Text style={styles.sourceNoteText}>This is how your card will appear. Use Back to change anything before publishing.</Text>
           </View>
         )}
         {uniqueMissingItems.length > 0 && (
@@ -1987,7 +1987,7 @@ export default function CreateServiceScreen({ navigation, route }) {
             )}
           </View>
           <View style={styles.finalCardBody}>
-            <Text style={styles.finalCardTitle}>{title || 'Your listing title'}</Text>
+            <Text style={styles.finalCardTitle}>{title || 'Your title'}</Text>
             <View style={styles.finalCardPriceBadge}>
               <Text style={styles.finalCardPriceText}>{formatRate()}</Text>
             </View>
@@ -2021,7 +2021,7 @@ export default function CreateServiceScreen({ navigation, route }) {
         </View>
         {isEditing && (
           <View style={styles.managementCard}>
-            <Text style={styles.managementTitle}>Listing advertising</Text>
+            <Text style={styles.managementTitle}>Advertising</Text>
             <Text style={styles.managementBody}>
               {serviceActive
                 ? 'This service is visible to requesters. Pause advertising while you make adjustments.'
@@ -2032,13 +2032,13 @@ export default function CreateServiceScreen({ navigation, route }) {
               title={serviceActive ? 'Pause advertising' : 'Resume advertising'}
               onPress={() => setServiceActive(prev => !prev)}
               style={{ marginBottom: 10 }}
-              accessibilityLabel={serviceActive ? 'Pause listing advertising' : 'Resume listing advertising'}
+              accessibilityLabel={serviceActive ? 'Pause advertising' : 'Resume advertising'}
             />
             <Button theme={WORK}
               variant="destructive"
-              title="Delete listing"
+              title="Delete offering"
               onPress={handleDeleteService}
-              accessibilityLabel="Delete listing"
+              accessibilityLabel="Delete offering"
             />
           </View>
         )}
@@ -2079,20 +2079,20 @@ export default function CreateServiceScreen({ navigation, route }) {
             />
             {step < 5 ? (
               <Button theme={WORK}
-                title={step === 4 ? 'Review listing' : 'Next'}
+                title={step === 4 ? 'Review' : 'Next'}
                 onPress={nextWithValidation}
                 disabled={locationSelecting||submitting}
                 style={{ flex: 1 }}
-                accessibilityLabel={step === 4 ? 'Review listing' : 'Next step'}
+                accessibilityLabel={step === 4 ? 'Review your offering' : 'Next step'}
               />
             ) : (
               <Button theme={WORK}
-                title={submitting ? (isEditing ? 'Saving…' : 'Publishing…') : isEditing ? 'Save changes' : 'Publish listing'}
+                title={submitting ? (isEditing ? 'Saving…' : 'Publishing…') : isEditing ? 'Save changes' : 'Publish'}
                 onPress={handlePublish}
                 loading={submitting}
                 disabled={locationSelecting||submitting}
                 style={{ flex: 1 }}
-                accessibilityLabel={isEditing?'Save changes':'Publish listing'}
+                accessibilityLabel={isEditing?'Save changes':'Publish'}
               />
             )}
           </View>
@@ -2104,13 +2104,13 @@ export default function CreateServiceScreen({ navigation, route }) {
     <View style={styles.screen}>
       <SideHeader
         kind="listing"
-        label={isEditing ? 'EDIT LISTING' : 'CREATE A LISTING · OFFERED'}
+        label={isEditing ? 'EDIT OFFERING' : 'ADD AN OFFERING'}
         topInset={insets.top}
       />
       <View style={[styles.header, { paddingTop: 4 }]}>
         <View style={styles.headerActions}>
           <Text style={styles.compactTitle} numberOfLines={1} accessibilityRole="header">
-            {isEditing ? 'Edit listing' : (KIND_COPY[kind]?.header || 'Advertise a listing')}
+            {isEditing ? 'Edit offering' : (KIND_COPY[kind]?.header || 'Advertise what you offer')}
           </Text>
           <TouchableOpacity
             style={styles.headerActionBtn}

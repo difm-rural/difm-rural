@@ -16,7 +16,7 @@ const ids = (rows: {id?: string}[]) => rows.map(row => row.id)
 
 test('filter values are validated and default to all listings', () => {
   assert.deepEqual(AVAILABILITY_FILTERS.map(([value]) => value), ['', 'accepting', 'lead_time'])
-  assert.equal(AVAILABILITY_FILTERS[0][1], 'All listings')
+  assert.equal(AVAILABILITY_FILTERS[0][1], 'Any availability')
   for (const bad of [undefined, null, 'paused', 'ACCEPTING', 1, {}]) assert.equal(availabilityFilterValue(bad), '')
   assert.equal(availabilityFilterValue('accepting'), 'accepting')
   assert.equal(availabilityFilterValue('lead_time'), 'lead_time')

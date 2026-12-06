@@ -37,22 +37,22 @@ export default async function ListingsPage({ searchParams }: { searchParams: Pro
       <section className="page listings mode-owned" style={modeCssVars('work')}>
         <header className="dash-head">
           <div>
-            <h1>My listings</h1>
+            <h1>My offerings</h1>
           </div>
           <div className="dash-head-aside">
             <p className="muted dash-sub">{rows.length} listing{rows.length === 1 ? '' : 's'}</p>
-            <Link href="/listings/new" className="lform-save as-link"><Plus size={15} /> Create a listing</Link>
+            <Link href="/listings/new" className="lform-save as-link"><Plus size={15} /> Add an offering</Link>
           </div>
         </header>
 
-        {published === '1' && <p className="status-banner" role="status">Listing published.</p>}
-        {saved === '1' && <p className="status-banner" role="status">Listing changes saved.</p>}
+        {published === '1' && <p className="status-banner" role="status">Your offering is now live.</p>}
+        {saved === '1' && <p className="status-banner" role="status">Your changes are saved.</p>}
 
         {rows.length === 0 ? (
           <div className="home-empty">
-            <h2>No listings yet</h2>
-            <p>Create a listing to start reaching locals nearby.</p>
-            <Link href="/listings/new" className="lform-save as-link">Create your first listing</Link>
+            <h2>You haven&apos;t added any offerings yet</h2>
+            <p>Advertise what you offer to start reaching locals nearby.</p>
+            <Link href="/listings/new" className="lform-save as-link">Add an offering</Link>
           </div>
         ) : (
           <div className="manage-grid">

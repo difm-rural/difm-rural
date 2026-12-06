@@ -20,7 +20,7 @@ import Icon from './Icon'
 //            colour there). Cards keep their type colours.
 const KINDS = {
   job:     { icon: 'briefcase', strip: colors.jobIcon,     ink: colors.jobInk,     onDark: colors.jobIconOnDark,     fill: colors.jobFill,     tag: 'Job' },
-  listing: { icon: 'pricetag',  strip: colors.listingIcon, ink: colors.listingInk, onDark: colors.listingIconOnDark, fill: colors.listingFill, tag: 'Listing' },
+  listing: { icon: 'pricetag',  strip: colors.listingIcon, ink: colors.listingInk, onDark: colors.listingIconOnDark, fill: colors.listingFill, tag: 'Offering' },
 }
 
 export default function SideHeader({ kind = 'job', label, tone = 'light', topInset = null, bg = colors.background, right = null, pad = 20, neutral = false, style }) {

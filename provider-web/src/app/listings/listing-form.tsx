@@ -82,7 +82,7 @@ export type EditListing = ListingAvailability & {
   photos: string[] | null
 }
 
-const STEPS = ['Listing details', 'Pricing', 'Photos', 'Location & availability', 'Review']
+const STEPS = ['Details', 'Pricing', 'Photos', 'Location & availability', 'Review']
 const BUSINESS_PROMPT_DISMISSED = 'rc-listing-business-name-dismissed'
 // Step 1 kept while the provider adds a business name on their profile.
 const BUSINESS_NAME_DRAFT = 'rc-listing-business-name-draft'
@@ -142,8 +142,8 @@ export function ListingForm({
   function stepIssues(index:number):Record<string,string>{
     const issues:Record<string,string>={}
     if(index===0){
-      if(!kind)issues.kind='Choose a listing type.'
-      if(!title.trim())issues.title='Enter a listing title.'
+      if(!kind)issues.kind='Choose what you are offering.'
+      if(!title.trim())issues.title='Enter a title.'
       if(kind&&!category)issues.category='Choose a category.'
       else if(postingTextError(title,'title'))issues.title=postingTextError(title,'title')
       if(postingTextError(description,'description'))issues.desc=postingTextError(description,'description')
@@ -482,7 +482,7 @@ export function ListingForm({
     await runSubmission(savingLocationRef,saveListing,
       ()=>{setBusy(true);setSaveStatus(mode==='edit'||savedId?'Saving changes…':'Publishing listing…');setError('')},
       ()=>{setBusy(false);setSaveStatus('')},
-      ()=>setError('Could not save the listing. Your changes are kept. Check your connection and try again.'))
+      ()=>setError('Could not save your offering. Your changes are kept. Check your connection and try again.'))
   }
   async function saveListing() {
     for(const index of [0,1,3]){
@@ -694,7 +694,7 @@ export function ListingForm({
     // and keep the provider on the form with a notice instead of silently dropping them.
     if (failed > 0) {
       replacePhotos(finalUrls)
-      setError(`Listing saved, but ${failed} photo${failed === 1 ? '' : 's'} couldn’t upload. Add again to retry.`)
+      setError(`Offering saved, but ${failed} photo${failed === 1 ? '' : 's'} couldn’t upload. Add again to retry.`)
       return
     }
 
@@ -716,8 +716,8 @@ export function ListingForm({
   return (
     <div className="lform" aria-busy={busy}>
       {locationWarning.prompt}
-      <fieldset disabled={busy} className="listing-form-fields" aria-label="Listing editor">
-      <nav className="lform-progress" aria-label="Listing progress">
+      <fieldset disabled={busy} className="listing-form-fields" aria-label="Offering editor">
+      <nav className="lform-progress" aria-label="Offering progress">
         {STEPS.map((label, index) => <button type="button" disabled={busy||index>furthest} onClick={()=>goToStep(index)} key={label} aria-current={index === step ? 'step' : undefined} className={index === step ? 'active' : index < step ? 'complete' : ''}>
           <span>{index < step ? '✓' : index + 1}</span>{label}
         </button>)}
@@ -728,22 +728,22 @@ export function ListingForm({
         <p className="muted">{[
           'Tell people what you are offering. Fields marked * are required.',
           'Set your main rate. Add extra charges or pricing options only if you need them.',
-          'Help your listing stand out. Photos and card styling are optional.',
-          'Tell people where your listing is based and when it is available.',
-          'Check your listing before it goes live. You can go back and change anything.',
+          'Help your offering stand out. Photos and card styling are optional.',
+          'Tell people where your offering is based and when it is available.',
+          'Check your offering before it goes live. You can go back and change anything.',
         ][step]}</p>
       </header>
       <div className="lform-step" hidden={step !== 0}>
       {/* Kind */}
       <div className="lform-field">
-        <label>Listing type</label>
+        <label>What are you offering?</label>
         {mode === 'edit' ? (
           <p className="lform-fixed">
             <span className="kind-tag">{KIND_LABEL[kind] ?? kind}</span>
-            <span className="muted lform-fixed-note">Type can’t be changed on an existing listing.</span>
+            <span className="muted lform-fixed-note">Type can’t be changed on an existing offering.</span>
           </p>
         ) : (
-          <div className="lform-kinds" role="group" aria-label="Listing type" tabIndex={-1} {...field('kind')}>
+          <div className="lform-kinds" role="group" aria-label="What are you offering?" tabIndex={-1} {...field('kind')}>
             {LISTING_KINDS.map(k => (
               <button
                 type="button"
@@ -782,7 +782,7 @@ export function ListingForm({
         </div>
         <div className="lform-note">
           <strong>You stay in control</strong>
-          <span>We read public service information only. Contact details and instructions to book outside Rural Connections are not added to the listing.</span>
+          <span>We read public service information only. Contact details and instructions to book outside Rural Connections are not added to your offering.</span>
         </div>
         {websiteError && <p className="form-error" role="alert"><strong>Website unavailable.</strong> {websiteError}</p>}
         {scanning && <p className="muted lform-scanning" role="status"><LoaderCircle className="spin" size={15} /> Reading your website… finding service, pricing and coverage details.</p>}
@@ -804,7 +804,7 @@ export function ListingForm({
           </div>
           {websiteDraftImages(websiteDraft).length > 0 && <div className="lform-field">
             <label>Photos from your website</label>
-            <p className="lform-help">Ticked photos go into your listing&apos;s Photos (up to {MAX_PHOTOS}); the first is your card image. Keep only photos you own or have permission to publish. We copy them into Rural Connections.</p>
+            <p className="lform-help">Ticked photos go into your offering&apos;s Photos (up to {MAX_PHOTOS}); the first is your card image. Keep only photos you own or have permission to publish. We copy them into Rural Connections.</p>
             <div className="lform-photos" role="group" aria-label="Photos from your website">
               {websiteDraftImages(websiteDraft).map((url, index) => {
                 const kept = websiteImages.includes(url)
@@ -894,7 +894,7 @@ export function ListingForm({
               </>}
               {onWebsite && <div className="lform-note">
                 <strong>Customers book and pay on your website</strong>
-                <span>Your listing shows “{websitePriceLabel(normaliseListingWebsite(listingWebsite).url)}” instead of a price. Untick this to set a price here.</span>
+                <span>Your offering shows “{websitePriceLabel(normaliseListingWebsite(listingWebsite).url)}” instead of a price. Untick this to set a price here.</span>
               </div>}
             </div>
           )}
@@ -1110,14 +1110,14 @@ export function ListingForm({
                     onChange={e => setMinCharge(e.target.value)}
                     placeholder="e.g. 80"
                   />{issue('mincharge')}
-                  <p className="lform-help">A floor regardless of quantity. Not stored on quote or fixed-price listings.</p>
+                  <p className="lform-help">A floor regardless of quantity. Not stored on quote or fixed-price offerings.</p>
                 </div>
 
                 {/* Extra charges (add-ons) */}
                 <div className="lform-field">
                   <label>Extra charges</label>
                   {pricingAddOns.length === 0 && (
-                    <p className="lform-help">Optional add-ons shown on the listing (e.g. float fee, travel).</p>
+                    <p className="lform-help">Optional add-ons shown on your offering (e.g. float fee, travel).</p>
                   )}
                   {pricingAddOns.map((a, i) => (
                     <div className="lform-repeat" key={i}>
@@ -1251,7 +1251,7 @@ export function ListingForm({
       ) : (
         <section className="lform-pricing-placeholder">
 
-          <p className="muted">Pick a listing type to set pricing.</p>
+          <p className="muted">Choose what you are offering to set pricing.</p>
         </section>
       )}
 
@@ -1260,14 +1260,14 @@ export function ListingForm({
       {/* Photos (C1) — optional, up to 4 */}
       <section className="lform-pricing">
         <h2>Photos <span className="optional">(optional, up to {MAX_PHOTOS})</span></h2>
-        <p className="muted">Add up to {MAX_PHOTOS} photos. The first photo appears on your listing card.</p>
+        <p className="muted">Add up to {MAX_PHOTOS} photos. The first photo appears on your card.</p>
 
         {photos.length > 0 && (
           <div className="lform-photos">
             {photos.map((p, i) => (
               <div className="lform-photo" key={photoPreviews[i] + ':' + i}>
                 {/* eslint-disable-next-line @next/next/no-img-element */}
-                <img src={photoPreviews[i]} alt={`Listing photo ${i + 1}`} />
+                <img src={photoPreviews[i]} alt={`Photo ${i + 1}`} />
                 {i === 0 && <span className="lform-photo-badge">Card image</span>}
                 <button
                   type="button"
@@ -1298,11 +1298,11 @@ export function ListingForm({
         )}
       </section>
 
-      <details className="lform-card-details"><summary>Customise your listing card (optional)</summary>
+      <details className="lform-card-details"><summary>Customise your card (optional)</summary>
       {/* Listing card (B3) — optional polish */}
       <section className="lform-pricing">
-        <h2>Listing card <span className="optional">(optional)</span></h2>
-        <p className="muted">How your listing appears on the browse cards. Optional — leave blank for a plain card.</p>
+        <h2>Card <span className="optional">(optional)</span></h2>
+        <p className="muted">How your offering appears on the browse cards. Optional — leave blank for a plain card.</p>
 
         <div className="lform-field">
           <label htmlFor="lf-headline">Tagline / card headline</label>
@@ -1355,7 +1355,7 @@ export function ListingForm({
               )}
             </>
           ) : (
-            <p className="lform-help">Add a photo and a card headline to preview your listing card.</p>
+            <p className="lform-help">Add a photo and a card headline to preview your card.</p>
           )}
         </div>
       </section>
@@ -1373,7 +1373,7 @@ export function ListingForm({
           onChange={e => setLocationName(e.target.value)}
           placeholder="e.g. Cambridge, Waikato"
         />{issue('location')}
-        <small className="muted">A town or district is enough. We find it on the map when you save, so people searching nearby can see your listing.</small>
+        <small className="muted">A town or district is enough. We find it on the map when you save, so people searching nearby can see your offering.</small>
       </div>
 
       {/* Travel range */}
@@ -1433,7 +1433,7 @@ export function ListingForm({
       </div>
       {step === 4 && <section className="lform-review">
         <section className="lform-pricing">
-          <div className="lform-review-heading"><h3>Listing details</h3><button type="button" className="lform-review-edit" onClick={() => goToStep(0)}>Edit details</button></div>
+          <div className="lform-review-heading"><h3>Offering details</h3><button type="button" className="lform-review-edit" onClick={() => goToStep(0)}>Edit details</button></div>
           <dl><dt>Type</dt><dd>{KIND_LABEL[kind]}</dd><dt>Title</dt><dd>{title}</dd><dt>Category</dt><dd>{category}</dd><dt>Description</dt><dd className="lform-review-description">{description || 'No description added'}</dd></dl>
         </section>
         <section className="lform-pricing">
@@ -1457,7 +1457,7 @@ export function ListingForm({
         </section>
         <section className="lform-pricing">
           <div className="lform-review-heading"><h3>Photos & appearance</h3><button type="button" className="lform-review-edit" onClick={() => goToStep(2)}>Edit photos</button></div>
-          <div className="lform-photos">{photoPreviews.map((src,i) => <div className="lform-photo" key={src}><img src={src} alt={'Listing photo ' + (i+1)} /></div>)}</div>
+          <div className="lform-photos">{photoPreviews.map((src,i) => <div className="lform-photo" key={src}><img src={src} alt={'Photo ' + (i+1)} /></div>)}</div>
           {!photos.length && <p className="muted">No photos added. You can add them later.</p>}
           {cardHeadline && <p>{cardHeadline}</p>}{cardSupportingText && <p>{cardSupportingText}</p>}
         </section>
@@ -1470,11 +1470,11 @@ export function ListingForm({
       {error && <p className="form-error" role="alert">{error}</p>}
 
       <div className="lform-actions lform-wizard-actions">
-        <button type="button" className="lform-cancel" onClick={() => { if (!unsaved || window.confirm('Leave without saving? This listing hasn’t been published.')) router.push('/listings') }} disabled={busy}>Cancel</button>
+        <button type="button" className="lform-cancel" onClick={() => { if (!unsaved || window.confirm('Leave without saving? Your offering hasn’t been published.')) router.push('/listings') }} disabled={busy}>Cancel</button>
         {step > 0 && <button type="button" className="lform-cancel" onClick={() => goToStep(step - 1)} disabled={busy}>Back</button>}
-        {step < 4 ? !choosingStart && <button type="button" className="lform-save" onClick={nextStep} disabled={busy}>{step === 3 ? 'Review listing' : 'Next'}</button>
+        {step < 4 ? !choosingStart && <button type="button" className="lform-save" onClick={nextStep} disabled={busy}>{step === 3 ? 'Review' : 'Next'}</button>
         : <button type="button" className="lform-save" onClick={onSave} disabled={busy}>
-          {busy && <LoaderCircle className="spin" size={15} />}{busy?saveStatus:mode === 'edit' || savedId ? 'Save changes' : 'Publish listing'}
+          {busy && <LoaderCircle className="spin" size={15} />}{busy?saveStatus:mode === 'edit' || savedId ? 'Save changes' : 'Publish'}
         </button>}
       </div>
       </fieldset>

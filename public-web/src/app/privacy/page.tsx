@@ -144,7 +144,7 @@ export default function PrivacyPage() {
             <h2>How we use information</h2>
             <ul>
               <li>Provide, maintain and improve Rural Connections.</li>
-              <li>Create accounts, profiles, job posts, service listings and work records.</li>
+              <li>Create accounts, profiles, job posts, offerings and work records.</li>
               <li>Match and display relevant jobs and services by category and area.</li>
               <li>Enable questions, offers, bookings, messaging, reviews and connections.</li>
               <li>Send service, security and marketplace notifications you have selected.</li>
@@ -187,7 +187,7 @@ export default function PrivacyPage() {
               If you choose an assisted drafting feature, the text, photo or public website content
               you submit is processed to suggest a job or service draft. The result is a suggestion:
               you remain responsible for reviewing it before publishing. Do not submit sensitive
-              personal information that is unnecessary for the listing.
+              personal information that is unnecessary for the job or offering.
             </p>
           </section>
 
@@ -218,9 +218,9 @@ export default function PrivacyPage() {
           <section id="choices">
             <h2>Your choices</h2>
             <ul>
-              <li>Edit your profile, listing and notification preferences in the app.</li>
+              <li>Edit your profile, offerings and notification preferences in the app.</li>
               <li>Choose whether to grant device permissions such as camera, photos, location and notifications.</li>
-              <li>Pause or remove eligible listings and ask us about closing your account.</li>
+              <li>Pause or remove eligible offerings and ask us about closing your account.</li>
               <li>Contact us before using assisted drafting if you have questions about what is processed.</li>
             </ul>
           </section>

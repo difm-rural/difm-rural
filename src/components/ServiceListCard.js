@@ -75,7 +75,7 @@ export default function ServiceListCard({ item, onPress }) {
 
       <View style={styles.content}>
         <View style={styles.tagRow}>
-          <View style={styles.sideTag}><Text style={styles.sideTagText}>Listing</Text></View>
+          <View style={styles.sideTag}><Text style={styles.sideTagText}>Offering</Text></View>
           <Text style={styles.tagKind} numberOfLines={1}>{LISTING_KINDS.find(k => k.id === (item.kind || 'service'))?.label || 'Service'}</Text>
         </View>
         <Text style={styles.title} numberOfLines={2} ellipsizeMode="tail">{item.title}</Text>

@@ -31,7 +31,7 @@ export function durationFields(rate:EstimateListing,value:unknown,unit:unknown,q
 }
 export function validateGrazingQuantity(rate:EstimateListing,quantity:number){
  if(rate.kind==='grazing'&&(!Number.isInteger(quantity)||quantity<1||(rate.max_units!=null&&quantity>rate.max_units)))
-  throw new Error('Choose a whole number of animals within the listing capacity.')
+  throw new Error('Choose a whole number of animals within the grazing capacity.')
 }
 export function durationLabel(value:unknown,unit:unknown){
  const number=Number(value)

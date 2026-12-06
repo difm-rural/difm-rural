@@ -35,4 +35,4 @@ export function jobPerformanceLine(p: { providerViews: number } | null | undefin
   return `${plural(p.providerViews, 'provider view')} · ${plural(offerCount, 'offer')}`
 }
 
-export const SERVICE_VIEWS_NOTE = 'Views count signed-in members who opened this listing, once each.'
+export const SERVICE_VIEWS_NOTE = 'Views count signed-in members who opened this offering, once each.'

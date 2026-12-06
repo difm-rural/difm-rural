@@ -89,7 +89,7 @@ export function BookingPaymentSheet({ visible, bookingId, providerId, title, req
   return (
     <FullScreenSheet visible={visible} title="Send payment details" onClose={onClose}
       footer={<Button title="Send to chat" onPress={send} loading={busy} disabled={!!problem} />}>
-      <Text style={styles.intro}>Your listing is paid in advance. This sends {requesterFirst} a note in the booking chat with how to pay you. Confirm the booking and a date once you've been paid.</Text>
+      <Text style={styles.intro}>Your offering is paid for in advance. This sends {requesterFirst} a note in the booking chat with how to pay you. Confirm the booking and a date once you've been paid.</Text>
       <Text style={styles.section}>How would you like to be paid?</Text>
       <Chips options={PAYMENT_METHODS} value={method} onChange={setMethod} />
       {method === 'bank_transfer' && (

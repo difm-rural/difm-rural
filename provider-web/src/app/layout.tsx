@@ -12,7 +12,7 @@ export const metadata: Metadata = {
     template: "%s | Rural Connections",
   },
   description:
-    "Post jobs, discover local listings, and manage messages, bookings and your Rural Connections profile.",
+    "Post jobs, find local help, and manage messages, bookings and your Rural Connections profile.",
   applicationName: "Rural Connections",
 };
 

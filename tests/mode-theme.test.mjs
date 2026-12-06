@@ -68,7 +68,7 @@ test('Jobs, Listings and Activity show the mode strip above their labels; Home a
  assert.deepEqual(HOME_MODES.map(mode=>mode.strip),['MY PROPERTY · Getting help','MY WORK · Offering help'])
  const jobs=read('src/screens/tabs/JobsTabScreen.js'),browse=read('src/screens/tabs/BrowseTabScreen.js'),activity=read('src/screens/tabs/ActivityTabScreen.js')
  assert.equal(jobs.match(/<ModeStrip topInset=\{insets\.top\} \/>\s*<SideHeader/g).length,2)
- assert.match(browse,/<ModeStrip topInset=\{insets\.top\} \/>\s*<SideHeader\s+kind="listing"\s+label="LISTINGS · OFFERED"/)
+ assert.match(browse,/<ModeStrip topInset=\{insets\.top\} \/>\s*<SideHeader\s+kind="listing"\s+label="OFFERINGS"/)
  assert.equal(activity.match(/<ModeStrip topInset=\{insets\.top\} \/>/g).length,2)
  // The type labels stay.
  assert.match(jobs,/label="JOBS · WANTED"/)

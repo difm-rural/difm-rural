@@ -5,7 +5,7 @@ import { PRIVATE_PROFILE_COLUMNS } from '@/lib/profile-input'
 import { ProfileForm, type OwnProfile } from './profile-form'
 // ?return=new-listing: opened from "Add your business name" on a new listing;
 // saving goes back there with the listing draft restored.
-const RETURN_TO:Record<string,{href:string;label:string}>={'new-listing':{href:'/listings/new?resume=1',label:'Back to new listing'}}
+const RETURN_TO:Record<string,{href:string;label:string}>={'new-listing':{href:'/listings/new?resume=1',label:'Back to your new offering'}}
 export default async function EditProfilePage({searchParams}:{searchParams:Promise<{return?:string}>}){
   const {supabase,user,profile}=await requireProvider()
   const back=RETURN_TO[(await searchParams).return || '']

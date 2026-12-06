@@ -79,7 +79,7 @@ test('accepting bookings filter matches on every platform, excluding paused and 
  const m=mobile({availability:'accepting'}),p=provider({availability:'accepting'}),w=pub({availability:'accepting'})
  assert.deepEqual(ids(m.items),ACCEPTING);assert.deepEqual(ids(p.rows),ACCEPTING);assert.deepEqual(ids(w.rows),ACCEPTING)
  assert.equal(p.count,ACCEPTING.length);assert.equal(w.count,ACCEPTING.length)
- assert.equal(m.count,ACCEPTING.length+' listings','mobile count sits in the results heading')
+ assert.equal(m.count,ACCEPTING.length+' offerings','mobile count sits in the results heading')
 })
 
 test('published lead time filter needs availability management and a comparable estimate',()=>{
@@ -172,10 +172,10 @@ test('mobile keeps category chips and moves availability options into a Filters 
  assert.ok(m.filters,'compact Filters button beside search');assert.equal(m.filters.props.accessibilityLabel,'Filters')
  assert.equal(m.sheet.props.visible,false,'sheet is closed by default')
  assert.equal(m.count,'','no count in the heading on the default view')
- assert.equal(m.text.some(t=>/matching listing/.test(t)),false,'no standalone count row')
+ assert.equal(m.text.some(t=>/matching offering/.test(t)),false,'no standalone count row')
  assert.equal(m.text.includes(availabilityDiscovery.LEAD_TIME_SORT_NOTE),false)
  // Manage my listings is Work-only now (approved mode table); this view is My Property.
- assert.ok(!m.all.some(n=>n.props?.accessibilityLabel==='Manage my listings'),'Manage my listings is Work-only')
+ assert.ok(!m.all.some(n=>n.props?.accessibilityLabel==='Manage my offerings'),'Manage my offerings is Work-only')
  assert.ok(m.all.some(n=>n.type==='NearbyControls'),'location controls stay')
  m.filters.props.onPress();assert.deepEqual(m.sets.pop(),[9,true],'Filters opens the sheet')
  m.sheet.props.onApply({availability:'lead_time',sort:'lead_time'});assert.deepEqual(m.sets,[[7,'lead_time'],[8,'lead_time'],[9,false]])
@@ -184,15 +184,15 @@ test('mobile keeps category chips and moves availability options into a Filters 
  // Active state: badge count, count in the results heading, sheet starts from the applied options.
  const a=mobile({availability:'accepting',sort:'lead_time'})
  assert.equal(a.filters.props.accessibilityLabel,'Filters, 2 active');assert.ok(a.text.includes('2'))
- assert.equal(a.count,`${ACCEPTING.length} listings`)
+ assert.equal(a.count,`${ACCEPTING.length} offerings`)
  assert.equal(a.sheet.props.availability,'accepting');assert.equal(a.sheet.props.sort,'lead_time');assert.equal(a.sheet.props.defaultSortLabel,'Newest first')
  assert.equal(a.text.includes(availabilityDiscovery.LEAD_TIME_SORT_NOTE),false,'lead-time disclaimer stays on detail and booking screens only')
  assert.equal(mobile({sort:'lead_time'}).filters.props.accessibilityLabel,'Filters, 1 active')
- assert.equal(mobile({kind:'grazing'}).count,'1 listing','category chips also show the heading count')
+ assert.equal(mobile({kind:'grazing'}).count,'1 offering','category chips also show the heading count')
 
  // Empty results keep the existing title; an availability filter offers Reset filters.
  const empty=mobile({services:[row('paused',{availability_status:'paused'})],availability:'accepting'})
- const state=empty.all.find(n=>n.type==='EmptyState');assert.equal(state.props.title,'No listings match this filter');assert.equal(state.props.actionLabel,'Reset filters')
+ const state=empty.all.find(n=>n.type==='EmptyState');assert.equal(state.props.title,'No offerings match this filter');assert.equal(state.props.actionLabel,'Reset filters')
  state.props.onAction();assert.deepEqual(empty.sets,[[7,''],[8,'default']])
  assert.equal(mobile({services:[row('paused',{availability_status:'paused'})],kind:'for_sale'}).all.find(n=>n.type==='EmptyState').props.actionLabel,'Post a job')
  // Guests get the same controls and results.
@@ -217,7 +217,7 @@ function sheet(props={},draft=[]){
 test('Filters sheet offers the shared availability options and lead-time sort with Apply and Reset',()=>{
  const s=sheet({defaultSortLabel:'Nearest first'})
  assert.deepEqual(s.options.map(o=>o.props.label),[...availabilityDiscovery.AVAILABILITY_FILTERS.map(([,l])=>l),'Nearest first',availabilityDiscovery.LEAD_TIME_SORT_LABEL])
- assert.deepEqual(s.options.filter(o=>o.props.selected).map(o=>o.props.label),['All listings','Nearest first'])
+ assert.deepEqual(s.options.filter(o=>o.props.selected).map(o=>o.props.label),['Any availability','Nearest first'])
  assert.deepEqual(s.buttons.map(b=>b.props.title),['Reset','Apply filters'])
  s.options.find(o=>o.props.label==='Published lead time').props.onPress();s.options.find(o=>o.props.label==='Shortest lead time').props.onPress()
  assert.deepEqual(s.sets,[[0,'lead_time'],[1,'lead_time']],'choices are a draft until applied');assert.deepEqual(s.applied,[])

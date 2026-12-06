@@ -127,7 +127,7 @@ export default async function HomePage() {
   function actions(work:boolean){
    const items=work?[
     {title:'Find work',text:'Browse available jobs.',href:'/jobs',icon:Search},
-    {title:'My listings',text:'Manage or create listings'+(liveListings===null?'':' · '+liveListings+' live'),href:'/listings',icon:ListChecks},
+    {title:'My offerings',text:'Manage or add offerings'+(liveListings===null?'':' · '+liveListings+' live'),href:'/listings',icon:ListChecks},
    ]:[
     {title:'Post a job',text:'Get help with something that needs doing.',href:'/jobs/new',icon:Plus},
     {title:'Find local help',text:'Browse local providers and services.',href:'/browse',icon:Search},
@@ -152,7 +152,7 @@ export default async function HomePage() {
       </section>}
       {/* On the go — what's in flight, by name, with whose turn it is (replaces the count tiles) */}
       {onTheGo.total > 0 && <section className="card home-attention home-onthego"><div className="card-head"><h2>On the go</h2><Link href="/activity" className="card-link">View all ›</Link></div>
-        <ul className="list">{onTheGo.shown.map(item => <li key={item.key}><Link className="row" href={item.href}><span className={'attention-icon ' + item.side}>{item.side === 'job' ? <Briefcase size={18}/> : <Tag size={18}/>}</span><span className="row-main"><span className={'side-tag ' + item.side}>{(item.own ? 'YOUR ' : '') + (item.side === 'job' ? 'JOB' : 'LISTING')}</span><strong>{item.title}</strong><span className={'work-badge' + (item.next.badgeTone === 'attention' ? ' attention' : '')}>{item.next.badge}</span></span><ArrowRight size={16}/></Link></li>)}</ul>
+        <ul className="list">{onTheGo.shown.map(item => <li key={item.key}><Link className="row" href={item.href}><span className={'attention-icon ' + item.side}>{item.side === 'job' ? <Briefcase size={18}/> : <Tag size={18}/>}</span><span className="row-main"><span className={'side-tag ' + item.side}>{(item.own ? 'YOUR ' : '') + (item.side === 'job' ? 'JOB' : 'OFFERING')}</span><strong>{item.title}</strong><span className={'work-badge' + (item.next.badgeTone === 'attention' ? ' attention' : '')}>{item.next.badge}</span></span><ArrowRight size={16}/></Link></li>)}</ul>
         {onTheGo.more > 0 && <p className="muted home-onthego-more">+{onTheGo.more} more in Activity</p>}
       </section>}
    </>

@@ -34,23 +34,23 @@ function native(file,{viewer=true,rows=[]}={}){
 }
 test('mobile Work keeps two Home cards and routes My listings to management',()=>{
  const s=native('tabs/HomeTabScreen.js'),cards=s.all.filter(n=>typeof n.type==='function'&&n.props.title)
- assert.deepEqual(cards.map(n=>n.props.title),['Find work','My listings'])
- const manage=cards[1];assert.equal(manage.props.subtitle,'Manage or create listings');manage.props.onPress();assert.deepEqual(s.calls.pop(),['MyServices'])
+ assert.deepEqual(cards.map(n=>n.props.title),['Find work','My offerings'])
+ const manage=cards[1];assert.equal(manage.props.subtitle,'Manage or add offerings');manage.props.onPress();assert.deepEqual(s.calls.pop(),['MyServices'])
  cards[0].props.onPress();assert.deepEqual(s.calls.pop(),['Jobs',{screen:'JobsBoard'}])
 })
 test('mobile discovery management row follows search and categories and remains member-only',()=>{
- const s=native('tabs/BrowseTabScreen.js'),row=s.all.find(n=>n.props?.accessibilityLabel==='Manage my listings')
+ const s=native('tabs/BrowseTabScreen.js'),row=s.all.find(n=>n.props?.accessibilityLabel==='Manage my offerings')
  assert.ok(row);assert.ok(s.all.indexOf(row)>s.all.findIndex(n=>n.type==='TextInput'))
  assert.ok(s.all.indexOf(row)>s.all.findIndex(n=>n.type==='ScrollView'))
  assert.deepEqual(nodes(row).filter(n=>n.type==='Icon').map(n=>n.props.name),['list-outline','chevron-forward'])
  row.props.onPress();assert.deepEqual(s.calls.pop(),['MyServices'])
- assert.equal(native('tabs/BrowseTabScreen.js',{viewer:false}).all.some(n=>n.props?.accessibilityLabel==='Manage my listings'),false)
+ assert.equal(native('tabs/BrowseTabScreen.js',{viewer:false}).all.some(n=>n.props?.accessibilityLabel==='Manage my offerings'),false)
 })
 test('mobile management has a primary create action and first-listing empty action',()=>{
- const s=native('MyServicesScreen.js'),create=s.all.find(n=>n.type==='Button'&&n.props.title==='Create a listing')
+ const s=native('MyServicesScreen.js'),create=s.all.find(n=>n.type==='Button'&&n.props.title==='Add an offering')
  assert.ok(create);assert.notEqual(create.props.variant,'secondary');create.props.onPress();assert.equal(s.calls[0][0],'CreateService');assert.equal(typeof s.calls[0][1].newListing,'number')
- const empty=s.all.find(n=>n.type==='EmptyState');assert.equal(empty.props.actionLabel,'Create your first listing');empty.props.onAction();assert.equal(s.calls[1][0],'CreateService')
- const populated=native('MyServicesScreen.js',{rows:[{id:'listing'}]});assert.ok(populated.all.find(n=>n.type==='FlatList'));assert.ok(populated.all.find(n=>n.type==='Button'&&n.props.title==='Create a listing'))
+ const empty=s.all.find(n=>n.type==='EmptyState');assert.equal(empty.props.actionLabel,'Add an offering');empty.props.onAction();assert.equal(s.calls[1][0],'CreateService')
+ const populated=native('MyServicesScreen.js',{rows:[{id:'listing'}]});assert.ok(populated.all.find(n=>n.type==='FlatList'));assert.ok(populated.all.find(n=>n.type==='Button'&&n.props.title==='Add an offering'))
 })
 async function web(file,rows=[]){
  const calls=[],exports={};const query={select(){return query},eq(key,value){calls.push([key,value]);return Promise.resolve({data:rows,error:null})}}
@@ -60,7 +60,7 @@ async function web(file,rows=[]){
  return {all:nodes(await exports.default({searchParams:Promise.resolve({})})),calls}
 }
 test('web management retains the primary create link and owner scope, with useful empty copy',async()=>{
- const s=await web('listings/page.tsx');assert.ok(s.all.some(n=>n.type==='Link'&&n.props.href==='/listings/new'&&n.props.children==='Create your first listing'))
+ const s=await web('listings/page.tsx');assert.ok(s.all.some(n=>n.type==='Link'&&n.props.href==='/listings/new'&&n.props.children==='Add an offering'))
  assert.deepEqual(s.calls,[['provider_id','viewer']]);assert.ok(s.all.some(n=>n.type==='Link'&&n.props.className.includes('lform-save')&&Array.isArray(n.props.children)))
  const rows=[{id:'live',is_active:true},{id:'paused',is_active:false},{id:'closed',is_active:false,closed_at:'2026-11-01'}],populated=await web('listings/page.tsx',rows)
  assert.deepEqual(populated.all.filter(n=>n.type==='ManageCard').map(n=>n.props.s.id),['live','paused','closed'])

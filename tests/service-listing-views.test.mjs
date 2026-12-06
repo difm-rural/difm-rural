@@ -109,7 +109,7 @@ test('wiring: views recorded once per mount for non-owners, owner card, job coun
   assert.match(detail, /if \(uid === service\.provider_id\) \{\s+fetchServiceListingPerformance/)
   assert.match(detail, /else if \(!viewRecorded\.current\) \{\s+viewRecorded\.current = true\s+recordServiceView\(service\.id\)/)
   assert.match(detail, /\{isOwnService && <ServicePerformanceCard performance=\{ownerPerformance\} hasWebsite=\{!!websiteUrl\} \/>\}/)
-  assert.match(read('src/components/ServicePerformanceCard.js'), /Views count signed-in members who opened this listing, once each\./)
+  assert.match(read('src/components/ServicePerformanceCard.js'), /Views count signed-in members who opened this offering, once each\./)
   const manage = read('src/screens/ManageTaskScreen.js')
   assert.match(manage, /\{job\.status === 'open' \? \(\s+<ListingPerformanceCard\s+compact=\{bids\.length === 0\}\s+oneLine=\{bids\.length > 0\}/)
   const card = read('src/components/ListingPerformanceCard.js')

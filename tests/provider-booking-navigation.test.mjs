@@ -119,7 +119,7 @@ test('confirmed grazing makes Chat primary and completion secondary without trun
  assert.ok(buttons.some(n=>n.props.title?.includes('Chat')))
  complete.props.onPress();const [title,message,options]=detail.alerts[0]
  assert.equal(title,'Complete grazing arrangement?');assert.match(message,/does not collect or record payment/)
- assert.deepEqual(options.map(o=>o.text),['Cancel','Complete & Relist','Complete & Close Listing'])
+ assert.deepEqual(options.map(o=>o.text),['Cancel','Complete & Relist','Complete & Close'])
  assert.equal(options[0].style,'cancel');assert.equal(options[0].onPress,undefined);assert.deepEqual(detail.writes,[])
 })
 for(const role of ['provider','requester'])test(`completed ${role} sees independent review or submitted state`,()=>{
@@ -137,7 +137,7 @@ for(const role of ['provider','requester'])test(`completed ${role} sees independ
 for(const relist of [true,false])test(`completion sends only selected booking and relist=${relist}`,async()=>{
  const detail=screen('ServiceBookingDetailScreen.js',{record:{...booking,status:'confirmed'}})
  detail.all.find(n=>n.type==='Button'&&n.props.title==='Complete booking').props.onPress()
- const choice=detail.alerts[0][2].find(o=>o.text===(relist?'Complete & Relist':'Complete & Close Listing'));await choice.onPress()
+ const choice=detail.alerts[0][2].find(o=>o.text===(relist?'Complete & Relist':'Complete & Close'));await choice.onPress()
  assert.deepEqual(detail.writes,[['rpc','complete_grazing_arrangement',{p_booking_id:booking.id,p_relist:relist}]])
 })
 

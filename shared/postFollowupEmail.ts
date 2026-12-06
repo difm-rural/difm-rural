@@ -50,7 +50,7 @@ export function postFollowupSubject(items: FollowupItem[]): string {
 export function buildPostFollowupEmail({ name, items, logoUrl = '' }: { name?: string | null; items: FollowupItem[]; logoUrl?: string }) {
   if (!items.length) return null
   const greeting = `Kia ora${name ? ' ' + name : ''}, thanks for using Rural Connections.`
-  const button = (item: FollowupItem) => item.kind === 'job' ? 'View your job' : 'View your listing'
+  const button = (item: FollowupItem) => item.kind === 'job' ? 'View your job' : 'View your offering'
 
   // Plain text version.
   const textBlocks = items.map(item => {

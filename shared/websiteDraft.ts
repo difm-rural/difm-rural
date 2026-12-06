@@ -74,7 +74,7 @@ export function formatMissingField(field: unknown): string | null {
   if (value.includes('service area') || value === 'location') return 'Add service area'
   if (value.includes('pricing') || value.includes('rate')) return 'Confirm pricing'
   if (value.includes('availability')) return 'Add availability'
-  if (value.includes('title')) return 'Add listing title'
+  if (value.includes('title')) return 'Add a title'
   if (value.includes('category')) return 'Choose category'
   return value.charAt(0).toUpperCase() + value.slice(1)
 }

@@ -244,7 +244,7 @@ export default function HomeTabScreen({ navigation }) {
           <View style={styles.actionsGrid}>
             <PrimaryAction title="Find work" subtitle="Browse available jobs."
               onPress={()=>navigation.getParent()?.navigate('Jobs',{screen:'JobsBoard'})}/>
-            <PrimaryAction title="My listings" subtitle="Manage or create listings" variant="secondary"
+            <PrimaryAction title="My offerings" subtitle="Manage or add offerings" variant="secondary"
               onPress={()=>navigation.navigate('MyServices')}/>
           </View>
         </>}

@@ -9,9 +9,9 @@ import {nzCalendarDay, nzToday} from './postingDates'
 export type AvailabilityFilter = '' | 'accepting' | 'lead_time'
 export type DiscoverySort = 'default' | 'lead_time'
 
-// [value, label]. '' is the default ("All listings"), matching HELP_FILTERS.
+// [value, label]. '' is the default ("Any availability"), matching HELP_FILTERS.
 export const AVAILABILITY_FILTERS = [
-  ['', 'All listings'],
+  ['', 'Any availability'],
   ['accepting', 'Accepting bookings'],
   ['lead_time', 'Published lead time'],
 ] as const satisfies readonly (readonly [AvailabilityFilter, string])[]
@@ -23,7 +23,7 @@ export function availabilityFilterValue(value: unknown): AvailabilityFilter {
   return value === 'accepting' || value === 'lead_time' ? value : ''
 }
 export function availabilityFilterLabel(value: AvailabilityFilter) {
-  return AVAILABILITY_FILTERS.find(([key]) => key === value)?.[1] ?? 'All listings'
+  return AVAILABILITY_FILTERS.find(([key]) => key === value)?.[1] ?? 'Any availability'
 }
 
 export type DiscoverableListing = ListingAvailability & {kind?: string | null}

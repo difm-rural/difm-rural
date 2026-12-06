@@ -53,7 +53,7 @@ export function reviewBookingQuantity(service:EstimateListing|null|undefined, se
   const check = validateBookingQuantity(raw, limits)
   if (!check.ok || check.quantity == null) return { ok: false as const, quantity: null, amount: null as number | null, message: check.message, minimum: limits.minimum, maximum: limits.maximum }
   const estimate = listingEstimate(service, selectedOption, check.quantity)
-  if (estimate.quantity !== check.quantity) return { ok: false as const, quantity: null, amount: null as number | null, message: 'Enter a quantity within this listing\'s limits.', minimum: limits.minimum, maximum: limits.maximum }
+  if (estimate.quantity !== check.quantity) return { ok: false as const, quantity: null, amount: null as number | null, message: 'Enter a quantity within the allowed limits.', minimum: limits.minimum, maximum: limits.maximum }
   return { ok: true as const, quantity: estimate.quantity, amount: estimate.baseAmount, message: null as string | null, minimum: limits.minimum, maximum: limits.maximum }
 }
 

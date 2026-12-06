@@ -4,8 +4,8 @@ export const BOOKING_PRICING_EXPLANATION='Estimated pricing only. Final dates, d
 export const BOOKING_ACCEPTED={title:'Booking accepted',message:'The requester has been notified. Use Chat to agree the remaining arrangements.'}
 export const GRAZING_CONFIRMED={title:'Grazing booking confirmed',message:'Use Chat to agree the grazing dates, duration, access and payment arrangements.'}
 export const GRAZING_COMPLETION={title:'Complete grazing arrangement?',message:'Confirm that the grazing arrangement has finished.',payment:'Payment is arranged directly between requester and provider. Completing the booking does not collect or record payment.',
- relist:'Finish the selected booking and make the grazing listing available for new booking requests.',
- close:'Finish the selected booking and close the listing to new requests.'}
+ relist:'Finish the selected booking and make the grazing available for new booking requests.',
+ close:'Finish the selected booking and close this grazing to new requests.'}
 type Booking=Parameters<typeof bookingDurationSummary>[0]
 export function savedBookingSummary(booking:Booking){
  const snapshot=booking.pricing_snapshot as {version?:number;pricing_type?:string;rate?:number|null;unit_label?:string|null;min_charge?:number|null}|null
@@ -18,7 +18,7 @@ export function bookingAcceptanceMessage(booking:Booking,requester:string){
  const s=savedBookingSummary(booking)
  return `Requester: ${requester}\nQuantity: ${s.quantityLabel}\nRate: ${s.unitRate}\nExpected duration: ${s.duration}\nEstimated total: ${s.totalLabel}\n\nYou are accepting the booking request, not confirming final payment. Use Chat to agree the remaining arrangements.`
 }
-export function grazingCompletionFeedback(relist:boolean){return {title:'Grazing booking completed',message:(relist?'The booking is complete and your listing is available for new requests.':'The booking is complete and your listing is now closed.')+' Both parties can leave reviews.'}}
+export function grazingCompletionFeedback(relist:boolean){return {title:'Grazing booking completed',message:(relist?'The booking is complete and your grazing is available for new requests.':'The booking is complete and your grazing is now closed to new requests.')+' Both parties can leave reviews.'}}
 export function consumeBookingSent(storage:{getItem:(key:string)=>string|null;setItem:(key:string,value:string)=>void},id:string){
  try{const key='rc:booking-sent:'+id;if(storage.getItem(key))return false;storage.setItem(key,'1');return true}catch{return true}
 }

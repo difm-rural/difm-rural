@@ -406,10 +406,10 @@ ${GRAZING_COMPLETION.payment}
 
 Complete & Relist: ${GRAZING_COMPLETION.relist}
 
-Complete & Close Listing: ${GRAZING_COMPLETION.close}`, [
+Complete & Close: ${GRAZING_COMPLETION.close}`, [
         {text:'Cancel',style:'cancel'},
         {text:'Complete & Relist',onPress:()=>completeGrazing(true)},
-        {text:'Complete & Close Listing',onPress:()=>completeGrazing(false)},
+        {text:'Complete & Close',onPress:()=>completeGrazing(false)},
       ])
   }
 
@@ -421,9 +421,9 @@ Complete & Close Listing: ${GRAZING_COMPLETION.close}`, [
         .update({ is_active: true, closed_at: null }).eq('id', service.id)
         .eq('provider_id', booking.provider_id).select('id')
       if (error) throw error
-      if (!data?.length) throw new Error('This listing is unavailable. Refresh and try again.')
+      if (!data?.length) throw new Error('This grazing is unavailable. Refresh and try again.')
       await fetchBooking()
-      Alert.alert('Listing live', 'Your grazing listing is available for new enquiries and booking requests.')
+      Alert.alert('Your grazing is live', 'Your grazing is available for new enquiries and booking requests.')
     } catch (error) { Alert.alert('Could not relist', error.message) }
     finally { setSavingArrangement(false) }
   }
@@ -510,7 +510,7 @@ Complete & Close Listing: ${GRAZING_COMPLETION.close}`, [
       behavior={Platform.OS === 'ios' ? 'padding' : 'height'}
       keyboardVerticalOffset={Platform.OS === 'ios' ? insets.top : 0}
       enabled={Platform.OS === 'android'}>
-      <SideHeader kind="listing" label="LISTING" topInset={insets.top} />
+      <SideHeader kind="listing" label="OFFERING" topInset={insets.top} />
       <View style={[styles.header, { paddingTop: 6 }]}>
         <TouchableOpacity style={styles.backBtn} onPress={() => navigation.goBack()}>
           <Icon name="chevron-back" size={18} color={colors.primary} /><Text style={styles.backText}>Back</Text>
@@ -535,7 +535,7 @@ Complete & Close Listing: ${GRAZING_COMPLETION.close}`, [
             <Button variant="secondary" title="Edit review" onPress={()=>setReviewVisible(true)}/>
           </>:<Button title={viewerRole==='requester'?'Leave a review':'Review requester'} onPress={()=>setReviewVisible(true)}/>}
         </View>}
-        {listingLocation&&<View style={styles.card}><Text style={styles.cardLabel}>Private listing location · booking participants only</Text><Text>{listingLocation.location_name}</Text>{listingLocation.latitude!=null&&listingLocation.longitude!=null&&<Button variant="secondary" title={service.kind==='grazing'?'View grazing location':'View listing location'} onPress={()=>Linking.openURL('https://www.google.com/maps/search/?api=1&query='+encodeURIComponent(listingLocation.latitude+','+listingLocation.longitude))}/>}</View>}
+        {listingLocation&&<View style={styles.card}><Text style={styles.cardLabel}>Private location · booking participants only</Text><Text>{listingLocation.location_name}</Text>{listingLocation.latitude!=null&&listingLocation.longitude!=null&&<Button variant="secondary" title={service.kind==='grazing'?'View grazing location':'View listing location'} onPress={()=>Linking.openURL('https://www.google.com/maps/search/?api=1&query='+encodeURIComponent(listingLocation.latitude+','+listingLocation.longitude))}/>}</View>}
         {/* Just sent from the booking form (no separate success screen). */}
         {route.params?.justSent && viewerRole === 'requester' && booking.status === 'pending' && (
           <View style={styles.sentBanner} accessibilityRole="alert" accessibilityLiveRegion="polite">
@@ -606,7 +606,7 @@ Complete & Close Listing: ${GRAZING_COMPLETION.close}`, [
           {service.kind==='grazing'&&<Text style={styles.publicArea}>{bookingPublicArea(service.location_name)}</Text>}
           {['grazing','hire'].includes(service.kind)&&<Text style={styles.detailValue}>{bookingLocationHelp(service.kind,viewerRole,booking.status,service.location_name,hasPrivateLocation)}</Text>}
           <DetailRow label="Private booking location" value={booking.location_name} />
-          {service.kind!=='grazing'&&<DetailRow label="Public listing area" value={service.location_name} />}
+          {service.kind!=='grazing'&&<DetailRow label="Public area" value={service.location_name} />}
           {booking.latitude && booking.longitude ? (
             <TouchableOpacity
               style={styles.detailRow}

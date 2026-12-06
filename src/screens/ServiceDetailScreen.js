@@ -344,7 +344,7 @@ export default function ServiceDetailScreen({ route, navigation }) {
   const openListingMap = () => navigation.navigate('JobMap', {
     job: { title: service.title, latitude: displayLocation.lat, longitude: displayLocation.lng, location_name: displayLocation.label },
     requesterName: profile?.full_name || null,
-    locationLabel: 'Listing location',
+    locationLabel: 'Location',
     viewOnly: true,
   })
   const isEnquiryKind = KIND_ENQUIRY_ONLY.includes(service.kind)
@@ -391,11 +391,11 @@ export default function ServiceDetailScreen({ route, navigation }) {
 
   return (
     <View style={styles.screen}>
-      <SideHeader kind="listing" label="LISTING" topInset={insets.top}
+      <SideHeader kind="listing" label="OFFERING" topInset={insets.top}
         right={
           <TouchableOpacity style={styles.shareBtn} onPress={shareListing}
             hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
-            accessibilityRole="button" accessibilityLabel="Share this listing">
+            accessibilityRole="button" accessibilityLabel="Share this offering">
             <Icon name="share-outline" size={16} color={colors.primary} />
             <Text style={styles.shareText}>Share</Text>
           </TouchableOpacity>
@@ -423,7 +423,7 @@ export default function ServiceDetailScreen({ route, navigation }) {
         {isOwnService && (
           <View style={styles.previewNote}>
             <Text style={styles.previewNoteText}>
-              <Icon name="eye-outline" size={14} color={colors.info} /> Requesters see this. It's a preview of your live listing — edit it from “Manage your listings”.
+              <Icon name="eye-outline" size={14} color={colors.info} /> Requesters see this. It's a preview of your live offering — edit it from “Manage my offerings”.
             </Text>
           </View>
         )}
@@ -507,7 +507,7 @@ export default function ServiceDetailScreen({ route, navigation }) {
         <ListingAvailabilityCard listing={service} />
         {/* Service details */}
         <View style={styles.card}>
-          <Text style={styles.cardLabel}>Listing details</Text>
+          <Text style={styles.cardLabel}>Offering details</Text>
           {/* A website listing has no price here: it's on the provider's website. */}
           {websiteUrl ? <DetailRow label="Price" value={websitePriceLabel(websiteUrl)} /> : <>
           <DetailRow label="Pricing type" value={formatPricingType(service.pricing_type)} />
@@ -578,7 +578,7 @@ export default function ServiceDetailScreen({ route, navigation }) {
         {/* Description */}
         {service.description ? (
           <View style={styles.card}>
-            <Text style={styles.cardLabel}>About this listing</Text>
+            <Text style={styles.cardLabel}>About this offering</Text>
             <Text style={styles.descText}>{service.description}</Text>
           </View>
         ) : null}
@@ -691,7 +691,7 @@ export default function ServiceDetailScreen({ route, navigation }) {
             />
             <Button variant="secondary" title="Enquire" onPress={handleEnquiry}
               loading={openingEnquiry} style={{ marginTop: 10 }}
-              accessibilityLabel="Enquire about this listing" />
+              accessibilityLabel="Enquire about this offering" />
           </>
         ) : !isOwnService && !isBooked && availability.paused && !isEnquiryKind ? (
           <>
@@ -704,13 +704,13 @@ export default function ServiceDetailScreen({ route, navigation }) {
             title="Enquire"
             onPress={handleEnquiry}
             loading={openingEnquiry}
-            accessibilityLabel="Enquire about this listing"
+            accessibilityLabel="Enquire about this offering"
           />
         ) : (
           <>
             <Button
               variant={!isOwnService && isBooked ? 'secondary' : 'primary'}
-              title={isOwnService ? 'Manage your listings' : isBooked ? 'View booking' : isQuoteRequired ? 'Request quote' : 'Request a booking'}
+              title={isOwnService ? 'Manage my offerings' : isBooked ? 'View booking' : isQuoteRequired ? 'Request quote' : 'Request a booking'}
               onPress={isOwnService
                 ? goToManageServices
                 : isBooked
@@ -719,12 +719,12 @@ export default function ServiceDetailScreen({ route, navigation }) {
                     viewerRole: 'requester',
                   })
                 : openBooking}
-              accessibilityLabel={isOwnService ? 'Manage your listings' : isBooked ? 'View your booking' : 'Book this service'}
+              accessibilityLabel={isOwnService ? 'Manage my offerings' : isBooked ? 'View your booking' : 'Book this service'}
             />
             {service.kind === 'grazing' && !isOwnService && (
               <Button variant="secondary" title="Enquire" onPress={handleEnquiry}
                 loading={openingEnquiry} style={{ marginTop: 10 }}
-                accessibilityLabel="Enquire about this grazing listing" />
+                accessibilityLabel="Enquire about this grazing" />
             )}
             {!isOwnService && isBooked && activeBooking?.status !== 'cancellation_requested' && (
               <Button

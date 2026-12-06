@@ -72,7 +72,7 @@ export async function fetchMessageThreads() {
     const title = thread.type === 'job' ? jobs.get(thread.subjectId)?.title
       : listings.get(thread.type === 'booking' ? bookings.get(thread.subjectId)?.service_id : thread.subjectId)?.title
     const otherUserName = profiles.get(thread.otherUserId)?.full_name || 'Member'
-    const subjectLabel = thread.type === 'listing' ? 'Listing enquiry' : thread.type === 'booking' ? 'Booking' : 'Job'
+    const subjectLabel = thread.type === 'listing' ? 'Enquiry' : thread.type === 'booking' ? 'Booking' : 'Job'
     return {
       ...thread, title: title || subjectLabel, otherUserName, subjectLabel,
       preview: chatEventPreview(thread.message.content, thread.message.sender_id === user.id, otherUserName)

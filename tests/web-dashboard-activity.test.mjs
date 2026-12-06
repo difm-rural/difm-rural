@@ -112,7 +112,7 @@ test('Work Home keeps two action cards and opens listing management rather than 
  const {html}=await dashboard();const actions=html.match(/<div class="home-actions">([\s\S]*?)<\/div>/)?.[1]
  assert.ok(actions);assert.equal((actions.match(/<a /g)||[]).length,2)
  assert.match(actions,/href="\/jobs"[^>]*>[\s\S]*Find work/)
- assert.match(actions,/href="\/listings"[^>]*>[\s\S]*My listings[\s\S]*Manage or create listings/)
+ assert.match(actions,/href="\/listings"[^>]*>[\s\S]*My offerings[\s\S]*Manage or add offerings/)
  assert.doesNotMatch(actions,/\/listings\/new/)
 })
 

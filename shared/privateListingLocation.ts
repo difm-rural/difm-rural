@@ -11,7 +11,7 @@ export async function withPrivateListingLocations<T extends {id:string}>(client:
  }
  return rows.map(row=>{
   const location=locations.get(row.id)
-  if(!location)throw new Error('Private listing location unavailable. Refresh before editing.')
+  if(!location)throw new Error('Private location unavailable. Refresh before editing.')
   return {...row,...location}
  })
 }

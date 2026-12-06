@@ -22,8 +22,8 @@ test('request preserves quantity and never copies a private provider address or 
  assert.ok(s.texts().includes('Booking request sent!'));assert.ok(s.texts().includes('Peter'))
  await s.press('View booking');assert.equal(s.log.navigation[0][0],'ServiceBookingDetail');assert.equal(s.log.navigation[0][1].booking.id,row.id);assert.equal(s.log.navigation[0][1].viewerRole,'requester')
 })
-test('double taps create one request; success prevents repeat submission and Back to listings only navigates',async()=>{
- const s=located();const button=s.find('Button',p=>p.title==='Send booking request');await Promise.all([button.props.onPress(),button.props.onPress()]);assert.equal(s.log.writes.length,1);assert.equal(s.log.navigation[0][0],'ServiceBookingDetail');assert.equal(s.log.navigation[0][1].justSent,true);await s.press('Back to listings');assert.equal(s.log.writes.length,1);assert.equal(s.log.navigation.at(-1).routes[0].name,'BrowseMain')
+test('double taps create one request; success prevents repeat submission and Back to offerings only navigates',async()=>{
+ const s=located();const button=s.find('Button',p=>p.title==='Send booking request');await Promise.all([button.props.onPress(),button.props.onPress()]);assert.equal(s.log.writes.length,1);assert.equal(s.log.navigation[0][0],'ServiceBookingDetail');assert.equal(s.log.navigation[0][1].justSent,true);await s.press('Back to offerings');assert.equal(s.log.writes.length,1);assert.equal(s.log.navigation.at(-1).routes[0].name,'BrowseMain')
 })
 test('failed booking remains editable; retry uses the same ID and success navigation follows verified record',async()=>{
  const s=located({fail:true});await s.press('Send booking request');assert.ok(!s.texts().includes('Booking request sent!'));assert.equal(s.log.navigation.length,0);await s.press('Send booking request');assert.equal(s.log.writes.length,2);assert.equal(s.log.writes[0].payload.id,s.log.writes[1].payload.id);assert.equal(s.log.writes[1].options.ignoreDuplicates,true)

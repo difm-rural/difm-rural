@@ -22,10 +22,10 @@ export default function ServicePerformanceCard({ performance, hasWebsite = false
   const websiteClicks = performance.websiteClicks || 0
   const showWebsite = websiteClicks > 0 || hasWebsite
   return (
-    <View style={[styles.card, style]} accessibilityLabel={`Listing performance: ${views} views, ${enquiries} enquiries, ${bookings} bookings`}>
+    <View style={[styles.card, style]} accessibilityLabel={`Offering performance: ${views} views, ${enquiries} enquiries, ${bookings} bookings`}>
       <View style={styles.headingRow}>
         <View>
-          <Text style={styles.eyebrow}>LISTING PERFORMANCE</Text>
+          <Text style={styles.eyebrow}>OFFERING PERFORMANCE</Text>
           {viewsThisWeek > 0 && <Text style={styles.week}>{viewsThisWeek} new view{viewsThisWeek === 1 ? '' : 's'} this week</Text>}
         </View>
         <Icon name="analytics-outline" size={22} color={colors.primary} />
@@ -39,7 +39,7 @@ export default function ServicePerformanceCard({ performance, hasWebsite = false
         {showWebsite && <View style={styles.metricDivider} />}
         {showWebsite && <Metric value={websiteClicks} label={`website click${websiteClicks === 1 ? '' : 's'}`} />}
       </View>
-      <Text style={styles.note}>Views count signed-in members who opened this listing, once each.</Text>
+      <Text style={styles.note}>Views count signed-in members who opened this offering, once each.</Text>
     </View>
   )
 }

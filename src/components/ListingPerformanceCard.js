@@ -39,7 +39,7 @@ export default function ListingPerformanceCard({
     <View style={[styles.card, style]}>
       <View style={styles.headingRow}>
         <View>
-          <Text style={styles.eyebrow}>LISTING PERFORMANCE</Text>
+          <Text style={styles.eyebrow}>JOB PERFORMANCE</Text>
           {!compact && <Text style={styles.title}>Help the right provider respond</Text>}
         </View>
         <Icon name="analytics-outline" size={22} color={colors.primary} />
@@ -86,7 +86,7 @@ export default function ListingPerformanceCard({
       ) : (
         <View style={styles.complete}>
           <Icon name="checkmark-circle-outline" size={20} color={colors.primary} />
-          <Text style={styles.completeText}>The key listing details are in place.</Text>
+          <Text style={styles.completeText}>The key job details are in place.</Text>
         </View>
       )}
     </View>
