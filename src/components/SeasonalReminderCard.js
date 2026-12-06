@@ -6,7 +6,7 @@ import Icon from './Icon'
 
 const ACTION_LABELS = {
   post_job: 'Post a job',
-  browse_services: 'Browse listings',
+  browse_services: 'Find local help',
   manage_profile: 'Update profile',
 }
 

@@ -47,9 +47,9 @@ test('delivery label is a day plus an estimate of the time of day', () => {
 
 test('status text for each side and stage', () => {
   // The listing requires payment upfront; it isn't something the requester asked for.
-  assert.equal(upfrontStatusText('send_details', 'provider', 'Paul'), "Your listing is paid in advance. Accept Paul's request by sending how to pay you; you'll confirm a date once you've been paid.")
+  assert.equal(upfrontStatusText('send_details', 'provider', 'Paul'), "Your offering is paid for in advance. Accept Paul's request by sending how to pay you; you'll confirm a date once you've been paid.")
   assert.doesNotMatch(upfrontStatusText('send_details', 'provider', 'Paul'), /asked to pay/)
-  assert.equal(upfrontStatusText('send_details', 'requester', 'Pat'), 'This listing is paid in advance. Pat will send you how to pay, then confirm a date once paid.')
+  assert.equal(upfrontStatusText('send_details', 'requester', 'Pat'), 'This offering is paid for in advance. Pat will send you how to pay, then confirm a date once paid.')
   assert.match(upfrontStatusText('awaiting_payment', 'provider', 'Paul'), /Confirm the booking when you've been paid \(or now, if you know Paul\)/)
   assert.match(upfrontStatusText('paid', 'provider', 'Paul'), /Paul says they've paid\. Check your account/)
   assert.match(upfrontStatusText('awaiting_payment', 'requester', 'Pat'), /Pat sent payment details in the chat\. Pay them, then tap I've paid\./)

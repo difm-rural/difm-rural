@@ -33,7 +33,7 @@ test('SideHeader neutral: no type-colour strip, grey icon and label; other scree
  assert.equal(flat(typed.find(n=>n.type==='Text').props.style).color,colors.listingInk)
  // Only the two mode-aware tabs go neutral; Home's NEEDS ATTENTION uses the same grey.
  assert.equal(read('src/screens/tabs/JobsTabScreen.js').match(/label="JOBS · WANTED"\s+neutral/g).length,2)
- assert.match(read('src/screens/tabs/BrowseTabScreen.js'),/label="LISTINGS · OFFERED"\s+neutral/)
+ assert.match(read('src/screens/tabs/BrowseTabScreen.js'),/label="OFFERINGS"\s+neutral/)
  assert.match(read('src/screens/tabs/HomeTabScreen.js'),/activityHeading: \{[^}]*color: colors\.textSecondary/)
  for(const file of ['src/screens/JobDetailScreen.js','src/screens/ServiceDetailScreen.js','src/screens/postjob/PostJobHeader.js'])
   assert.doesNotMatch(read(file),/<SideHeader[^>]*neutral/,file)

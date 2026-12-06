@@ -24,9 +24,9 @@ const ACTIONS: Record<Exclude<WorkAction,'review'>,{label:string;detail:string}>
   withdraw:{label:'Withdraw request',detail:'This request has not been accepted. You can withdraw it now; the provider will be notified.'},
   request_cancel:{label:'Request cancellation',detail:'The provider needs to confirm cancellation. The arrangement remains active until they do.'},
   confirm_cancel:{label:'Confirm cancellation',detail:'The requester has asked to cancel. Confirming ends this arrangement.'},
-  close_grazing:{label:'Complete & Close Listing',detail:'Finish the selected booking and close the listing to new requests. Other bookings stay unchanged.'},
-  relist_grazing:{label:'Complete & Relist',detail:'Finish the selected booking and make the grazing listing available for new booking requests. Other bookings stay unchanged.'},
-  relist:{label:'Relist grazing',detail:'Make this grazing listing available again. The completed arrangement and its reviews remain in History.'},
+  close_grazing:{label:'Complete & Close',detail:'Finish the selected booking and close this grazing to new requests. Other bookings stay unchanged.'},
+  relist_grazing:{label:'Complete & Relist',detail:'Finish the selected booking and make the grazing available for new booking requests. Other bookings stay unchanged.'},
+  relist:{label:'Relist grazing',detail:'Make this grazing available again. The completed arrangement and its reviews remain in History.'},
 }
 
 export function ManageActions({kind,id,actions,otherFirst,embedded=false,arrivalStart=null,paidUpfront=false}:{kind:'job'|'booking';id:string;actions:WorkAction[];otherFirst:string;embedded?:boolean;arrivalStart?:string|null;paidUpfront?:boolean}){

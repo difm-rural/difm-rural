@@ -42,7 +42,7 @@ export function CardImage({
   return (
     <div className="lcard-img">
       {photoUrl ? (
-        <ThumbImg src={photoUrl} alt={category ? category+' photo' : 'Listing photo'}
+        <ThumbImg src={photoUrl} alt={category ? category+' photo' : 'Offering photo'}
           // eslint-disable-next-line @next/next/no-img-element -- local category artwork.
           fallback={<img src={categoryArtwork(category??null)} alt="" />} />
       ) : jobId&&process.env.NEXT_PUBLIC_JOB_PRIMARY_MEDIA==='true' ? (
@@ -96,8 +96,8 @@ export function ListingCard({ data, footer, href, ariaLabel }: { data: ListingCa
         cardStyle={data.cardStyle}
       />
       <div className="lcard-body">
-        {data.side && <div className="lcard-tagrow"><span className={'lcard-sidetag ' + data.side}>{data.side === 'job' ? 'Job' : 'Listing'}</span>{data.kindLabel && <span className="lcard-tagcat">{data.kindLabel}</span>}</div>}
-        <div className="lcard-title" title={data.title || 'Untitled listing'}>{data.title || 'Untitled listing'}</div>
+        {data.side && <div className="lcard-tagrow"><span className={'lcard-sidetag ' + data.side}>{data.side === 'job' ? 'Job' : 'Offering'}</span>{data.kindLabel && <span className="lcard-tagcat">{data.kindLabel}</span>}</div>}
+        <div className="lcard-title" title={data.title || 'Untitled offering'}>{data.title || 'Untitled offering'}</div>
         {data.description!==undefined && <p className="lcard-description">{data.description}</p>}
         <div className="lcard-meta">
           {data.priceLabel && <span className={'lcard-price' + (data.side ? ' ' + data.side : '')}>{data.priceLabel}</span>}
@@ -108,5 +108,5 @@ export function ListingCard({ data, footer, href, ariaLabel }: { data: ListingCa
         )}
       </div>
   </>
-  return <div className="lcard">{href?<Link href={href} className="lcard-view" aria-label={ariaLabel || ('View listing: '+(data.title || 'Untitled listing'))}>{content}</Link>:content}{footer}</div>
+  return <div className="lcard">{href?<Link href={href} className="lcard-view" aria-label={ariaLabel || ('View offering: '+(data.title || 'Untitled offering'))}>{content}</Link>:content}{footer}</div>
 }

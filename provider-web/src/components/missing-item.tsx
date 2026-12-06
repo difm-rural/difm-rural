@@ -10,7 +10,7 @@ export async function MissingItem({ kind, browseHref, browseLabel }: { kind: 'jo
   return <AppShell providerName={profile?.full_name || 'Member'}><section className="page work-page">
     <div className="home-empty missing-item" role="status">
       <SearchX size={28} aria-hidden="true" />
-      <h1>This {kind} is no longer available</h1>
+      <h1>This {kind==='listing'?'offering':kind} is no longer available</h1>
       <p>It may have been removed, closed or cancelled, or it&apos;s no longer shared with you.</p>
       <div className="lform-actions missing-item-actions">
         <Link href="/notifications" className="lform-save">Back to notifications</Link>

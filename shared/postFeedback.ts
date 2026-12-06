@@ -17,7 +17,7 @@ export function jobFeedback(job: JobLike | null | undefined, performance: JobPer
   if (!job || !performance) return []
   const items: FeedbackItem[] = []
   if (!hasPhotos(job.photos)) {
-    items.push({ key: 'photo', icon: 'image-outline', title: 'Add a photo', detail: 'This listing has no photos. Show the work area or the result you need.', action: 'edit' })
+    items.push({ key: 'photo', icon: 'image-outline', title: 'Add a photo', detail: 'This job has no photos. Show the work area or the result you need.', action: 'edit' })
   }
   if (job.price_type === 'open') {
     items.push({ key: 'budget', icon: 'cash-outline', title: 'Add an indicative budget', detail: 'The budget is currently open to offers. A guide can help providers assess the job.', action: 'edit' })
@@ -57,7 +57,7 @@ export function serviceFeedback(service: ServiceLike | null | undefined): Feedba
   const items: FeedbackItem[] = []
   const kind = service.kind || 'service'
   if (!hasPhotos(service.photos)) {
-    items.push({ key: 'photo', icon: 'image-outline', title: 'Add a photo', detail: 'Listings with a photo of your work, gear or place get more interest.', action: 'edit' })
+    items.push({ key: 'photo', icon: 'image-outline', title: 'Add a photo', detail: 'Offerings with a photo of your work, gear or place get more interest.', action: 'edit' })
   }
   const count = words(service.description)
   if (count < 25) {
@@ -72,7 +72,7 @@ export function serviceFeedback(service: ServiceLike | null | undefined): Feedba
   if (WORK_KINDS.includes(kind)) {
     const range = Number(service.travel_range_km) || 0
     if (range < SMALL_TRAVEL_RANGE_KM) {
-      items.push({ key: 'travel', icon: 'navigate-outline', title: range ? 'Check your travel range' : 'Set your travel range', detail: range ? `Your travel range is ${range} km. Rural customers are often further out; a wider range shows your listing to more people.` : "Add how far you'll travel so people nearby can find your listing.", action: 'edit' })
+      items.push({ key: 'travel', icon: 'navigate-outline', title: range ? 'Check your travel range' : 'Set your travel range', detail: range ? `Your travel range is ${range} km. Rural customers are often further out; a wider range shows your offering to more people.` : "Add how far you'll travel so people nearby can find your offering.", action: 'edit' })
     }
     if (!service.availability_enabled || !service.lead_time_type || service.lead_time_type === 'not_specified') {
       items.push({ key: 'availability', icon: 'time-outline', title: 'Say when you can take work', detail: 'Add your availability or usual lead time so customers know when to expect you.', action: 'edit' })

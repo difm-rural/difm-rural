@@ -200,7 +200,7 @@ export function bookingNextMove(
       needsAction: true, tone: 'attention', icon: 'card-outline', actionLabel: 'View booking',
     })
     if (upfront === 'paid') return move(`Waiting for ${other} to confirm`, `Waiting for ${other}`, `You said you've paid. ${other} will confirm a date`)
-    return move(`Waiting for ${other} to accept`, `Waiting for ${other}`, `Your request has been sent. ${other} will send payment details; this listing is paid in advance.`)
+    return move(`Waiting for ${other} to accept`, `Waiting for ${other}`, `Your request has been sent. ${other} will send payment details; this offering is paid for in advance.`)
   }
 
   if (booking.status === 'pending') {

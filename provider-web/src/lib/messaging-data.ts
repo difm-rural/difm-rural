@@ -33,7 +33,7 @@ export async function loadInbox(client:SupabaseClient,userId:string,notices:Noti
   const listings=await subjects(client,'services_public','id,title',[...threads.filter(t=>t.ref.kind==='listing').map(t=>t.ref.id),...[...bookings.values()].map(b=>String(b.service_id))])
   return threads.map(({ref,message})=>({ ...ref,key:conversationKey(ref),
     name:String(people.get(ref.person)?.full_name || people.get(ref.person)?.display_name || 'Community member'),
-    title:String((ref.kind==='job'?jobs.get(ref.id)?.title:listings.get(ref.kind==='booking'?String(bookings.get(ref.id)?.service_id):ref.id)?.title) || (ref.kind==='listing'?'Listing enquiry':ref.kind==='job'?'Job':'Booking')),
+    title:String((ref.kind==='job'?jobs.get(ref.id)?.title:listings.get(ref.kind==='booking'?String(bookings.get(ref.id)?.service_id):ref.id)?.title) || (ref.kind==='listing'?'Enquiry':ref.kind==='job'?'Job':'Booking')),
     preview:chatEventPreview(message.content,message.sender_id===userId,String(people.get(ref.person)?.full_name || ''))||(message.sender_id===userId?'You: ':'')+chatPreview(message.content),updatedAt:message.created_at,
     unread:notices.filter(n=>!n.read && noticeMatchesConversation(n,ref)).length,
   }))
@@ -49,7 +49,7 @@ export async function loadConversation(client:SupabaseClient,userId:string,ref:C
     if(!messages.length && (!s || !s.is_active || s.closed_at || ![userId,ref.person].includes(s.provider_id)))return null
     // Only the owner and an enquirer may start a fresh thread.
     if(!messages.length && s?.provider_id!==ref.person)return null
-    title=s?.title || 'Listing enquiry'
+    title=s?.title || 'Enquiry'
   }else if(ref.kind==='booking'){
     const {data:b,error}=await client.from('bookings').select('requester_id,provider_id,status,service:services_public(title)').eq('id',ref.id).maybeSingle()
     if(error)throw error

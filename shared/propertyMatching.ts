@@ -124,7 +124,7 @@ export function rankPropertyListings(listings:Listing[],rule:Need,owner:string,l
   const tier=saved.includes(row.provider_id)||worked.includes(row.provider_id)?0:nearby?1:2
   const found=matches.get(row.provider_id)
   const label=nearby?locality:region
-  const reason='Service listing advertises '+label
+  const reason='Provider advertises '+label
   if(found){
    if(!found.services.includes(row.title))found.services.push(row.title)
    found.tier=Math.min(found.tier,tier)

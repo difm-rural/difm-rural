@@ -31,7 +31,7 @@ test('several items: generic subject, each with its own status and button', () =
   assert.match(email.text, /2 offers so far/)
   assert.match(email.text, /Seen by 5 members/)
   assert.match(email.html, />View your job</)
-  assert.match(email.html, />View your listing</)
+  assert.match(email.html, />View your offering</)
   assert.match(email.html, /Post &amp; wire fencing/) // escaped
 })
 

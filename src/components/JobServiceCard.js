@@ -192,7 +192,7 @@ export default function JobServiceCard({
       onPress={onPress}
       activeOpacity={0.85}
       accessibilityRole="button"
-      accessibilityLabel={[item.title || 'Listing', ...listingTiming].join(', ')}>
+      accessibilityLabel={[item.title || 'Offering', ...listingTiming].join(', ')}>
 
       {/* ── Image area ──────────────────────────────────────────────────────── */}
       <View style={[styles.imageBox,fullWidth&&{width:'100%'}]}>

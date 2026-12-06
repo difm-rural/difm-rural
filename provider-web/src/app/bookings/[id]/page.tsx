@@ -107,7 +107,7 @@ export default async function BookingWorkspace({params,searchParams}:{params:Pro
 
   return <AppShell providerName={profile?.full_name || 'Member'}><EnsureMode mode={role==='provider'?'work':'property'}/><section className="page work-page">
     <Link href={'/activity'+(history?'?view=history':'')} className="card-link">Back to {history?'History':'Activity'}</Link>
-    <header className="home-heading work-head listing-head"><div><SideKicker side="listing" label={role==='provider'?'Listings · offered':'Listings · requested'}/><h1>{work.title}</h1></div><LiveRefresh/></header>
+    <header className="home-heading work-head listing-head"><div><SideKicker side="listing" label={role==='provider'?'Your offering':'Offering · requested'}/><h1>{work.title}</h1></div><LiveRefresh/></header>
     {twoCol?<div className="work-workspace"><div className="work-main">{mainColumn}</div><aside className="work-conversation" id="conversation"><Conversation compact context={conversation!} heading={chatHeading}/></aside></div>:mainColumn}
   </section></AppShell>
 }

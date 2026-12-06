@@ -95,8 +95,8 @@ export default async function ActivityPage({searchParams}:{searchParams:Promise<
   const someWorkEmpty=(work?!shownOffers.length:!shownJobs.length) || !shownBookings.length
   const anyItems=shownJobs.length>0 || shownOffers.length>0 || shownBookings.length>0 || (!focus&&(!!questions.data?.length || ownerThreads.length>0 || yourEnquiries.length>0))
   const ctaLinks=work
-    ?<><Link className="card-link" href="/jobs">Find jobs</Link> · <Link className="card-link" href="/listings/new">Create a listing</Link></>
-    :<><Link className="card-link" href="/jobs/new">Post a job</Link> · <Link className="card-link" href="/browse">Browse listings</Link></>
+    ?<><Link className="card-link" href="/jobs">Find jobs</Link> · <Link className="card-link" href="/listings/new">Add an offering</Link></>
+    :<><Link className="card-link" href="/jobs/new">Post a job</Link> · <Link className="card-link" href="/browse">Find local help</Link></>
   return <AppShell providerName={profile?.full_name || 'Member'}><section className="page work-page mode-tab"><header className="home-heading"><div><h1>Activity</h1></div><LiveRefresh/></header>
     <nav className="activity-segments" aria-label="Activity view"><Link href="/activity" aria-current={!history?'page':undefined}>Active {!hasError && <span>{activeCount}</span>}</Link><Link href="/activity?view=history" aria-current={history?'page':undefined}>History {!hasError && <span>{historyCount}</span>}</Link></nav>
     {focus?<div className="lform-actions"><h2>{focus==='requests'?'Booking requests':homeWorkLabel(focus)}</h2><Link href="/activity" className="card-link">Show all activity</Link></div>:
@@ -131,7 +131,7 @@ export default async function ActivityPage({searchParams}:{searchParams:Promise<
         <Link href={'/bookings/'+b.id+'#conversation'} className="card-link">Open conversation →</Link>
       </article>})}</div>
     </section>}
-    {!focus && !history && ownerThreads.length>0 && <section><h2>Enquiries on your listings</h2><div className="work-grid">{ownerThreads.map(t=><Link className="card" key={t.key} href={'/listings/'+t.id+'?thread='+t.person+'#enquiries'}><h3>{t.name}{t.unread>0&&<span className="web-badge" aria-label={t.unread+' unread messages'}> {t.unread}</span>}</h3><p className="muted">{t.title} · {nzDateTime(new Date(t.updatedAt))}</p><p className="work-description">{t.preview}</p><span className="card-link">Open enquiry →</span></Link>)}</div></section>}
+    {!focus && !history && ownerThreads.length>0 && <section><h2>Enquiries on your offerings</h2><div className="work-grid">{ownerThreads.map(t=><Link className="card" key={t.key} href={'/listings/'+t.id+'?thread='+t.person+'#enquiries'}><h3>{t.name}{t.unread>0&&<span className="web-badge" aria-label={t.unread+' unread messages'}> {t.unread}</span>}</h3><p className="muted">{t.title} · {nzDateTime(new Date(t.updatedAt))}</p><p className="work-description">{t.preview}</p><span className="card-link">Open enquiry →</span></Link>)}</div></section>}
     {!focus && !history && yourEnquiries.length>0 && <section><h2>Your enquiries</h2><div className="work-grid">{yourEnquiries.map(t=><Link className="card" key={t.key} href={'/browse/'+t.id+'#enquiry'}><h3>{t.name}{t.unread>0&&<span className="web-badge" aria-label={t.unread+' unread messages'}> {t.unread}</span>}</h3><p className="muted">{t.title} · {nzDateTime(new Date(t.updatedAt))}</p><p className="work-description">{t.preview}</p><span className="card-link">View listing →</span></Link>)}</div></section>}
     {!hasError&&focus&&!anyItems&&<p className="muted">No matching work is currently active.</p>}
     {!focus&&!hasError && (anyItems

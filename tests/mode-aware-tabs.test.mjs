@@ -129,21 +129,21 @@ test('Jobs, Work with no offers: "No offers yet" + Browse jobs near you, above t
 const browseStates=(extra={})=>({0:'viewer',1:[],2:false,11:2,12:3,...extra})
 test('Listings, Property: browse, search and filters; no manage or requests rows',()=>{
  const s=renderTab('BrowseTabScreen.js',{mode:'property',states:browseStates()})
- assert.ok(s.find(p=>p.accessibilityLabel==='Search listings'))
+ assert.ok(s.find(p=>p.accessibilityLabel==='Search offerings'))
  assert.ok(s.text.includes('Find local help'))
- assert.ok(!s.find(p=>p.accessibilityLabel==='Manage my listings'))
+ assert.ok(!s.find(p=>p.accessibilityLabel==='Manage my offerings'))
  assert.ok(!s.find(p=>p.accessibilityLabel?.startsWith('Booking requests')))
 })
 
 test('Listings, Work: Manage my listings first, then Booking requests (n) to Activity; no browsing',()=>{
  const s=renderTab('BrowseTabScreen.js',{mode:'work',states:browseStates()})
- const manage=s.all.findIndex(n=>n.props?.accessibilityLabel==='Manage my listings')
+ const manage=s.all.findIndex(n=>n.props?.accessibilityLabel==='Manage my offerings')
  const requests=s.all.findIndex(n=>n.props?.accessibilityLabel==='Booking requests, 3 need your response')
  assert.ok(manage>=0&&requests>manage,'manage, then requests')
  assert.ok(s.text.includes('Booking requests (3)'))
  s.all[requests].props.onPress()
  assert.deepEqual(s.calls.pop(),['Activity',{screen:'ActivityMain',params:{homeFocus:'requests'}}])
- assert.ok(!s.find(p=>p.accessibilityLabel==='Search listings'));assert.ok(!s.text.includes('Find local help'))
+ assert.ok(!s.find(p=>p.accessibilityLabel==='Search offerings'));assert.ok(!s.text.includes('Find local help'))
  assert.ok(!s.find((p,n)=>n.type==='EmptyState'),'has listings: no empty state')
 })
 
@@ -158,7 +158,7 @@ test('Booking requests counts only requests that need a response; no count at 0'
 test('Listings, Work with no listings: "No listings yet" + Create a listing',()=>{
  const s=renderTab('BrowseTabScreen.js',{mode:'work',states:browseStates({11:0})})
  const empty=s.find((p,n)=>n.type==='EmptyState')
- assert.equal(empty.title,'No listings yet');assert.equal(empty.actionLabel,'Create a listing')
+ assert.equal(empty.title,"You haven't added any offerings yet");assert.equal(empty.actionLabel,'Add an offering')
  empty.onAction();assert.equal(s.calls.pop()[0],'CreateService')
 })
 
@@ -174,7 +174,7 @@ test('Activity, Property: posted jobs and your bookings, counted for this mode o
  assert.deepEqual(labels.filter(l=>s.text.includes(l)),['Posted jobs','Your requests and bookings'])
  assert.ok(s.text.includes('2 active items'))
  // BOTH: Messages, bell and My jobs always show.
- for(const label of ['Messages: jobs, bookings and listing enquiries','View all my jobs'])assert.ok(s.find(p=>p.accessibilityLabel===label),label)
+ for(const label of ['Messages: jobs, bookings and enquiries','View all my jobs'])assert.ok(s.find(p=>p.accessibilityLabel===label),label)
 })
 
 test('Activity, Work: your jobs and offers and received requests; count is 3',()=>{

@@ -185,7 +185,7 @@ export async function openNotificationTarget(navigation, userId, notification) {
         ensureMode(modeForRole(svc.provider_id === userId ? 'provider' : 'requester'))
         navigation.navigate('Chat', {
           serviceId:     meta.service_id,
-          jobTitle:      svc?.title || 'Listing',
+          jobTitle:      svc?.title || 'Offering',
           otherUserId:   meta.sender_id,
           otherUserName,
         })

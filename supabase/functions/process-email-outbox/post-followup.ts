@@ -75,7 +75,7 @@ export async function postFollowupEmail(
   }
   for (const s of liveServices) {
     byId.set('service:' + s.id, {
-      kind: 'service', title: s.title || 'Your listing',
+      kind: 'service', title: s.title || 'Your offering',
       url: followupUrl({ kind: 'service', id: s.id, isPublic: true, publicBase, consoleBase }),
       views: serviceViewCount[s.id] || 0,
       tips: serviceFeedback(s),

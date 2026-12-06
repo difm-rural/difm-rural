@@ -61,7 +61,7 @@ function ServiceRow({ service, onToggleActive, onEdit, onDelete, onView, onAvail
   return (
     <View style={[styles.row, !service.is_active && styles.rowInactive]}>
       {photoUrl && (
-        <TouchableOpacity style={styles.rowPhotoWrap} onPress={() => onView(service)} accessibilityRole="button" accessibilityLabel={`View listing: ${service.title}`}>
+        <TouchableOpacity style={styles.rowPhotoWrap} onPress={() => onView(service)} accessibilityRole="button" accessibilityLabel={`View offering: ${service.title}`}>
           <ThumbImage uri={photoUrl} style={styles.rowPhoto} resizeMode="cover" />
           {!!service.card_headline && (
             <View style={[
@@ -83,7 +83,7 @@ function ServiceRow({ service, onToggleActive, onEdit, onDelete, onView, onAvail
       )}
 
       <View style={styles.rowTop}>
-        <TouchableOpacity style={styles.rowTitleWrap} onPress={() => onView(service)} accessibilityRole="button" accessibilityLabel={`View listing: ${service.title}`}>
+        <TouchableOpacity style={styles.rowTitleWrap} onPress={() => onView(service)} accessibilityRole="button" accessibilityLabel={`View offering: ${service.title}`}>
           <Text style={styles.rowTitle} numberOfLines={2}>{service.title}</Text>
           <View style={[styles.pricingBadge, !service.is_active && styles.pricingBadgeInactive]}>
             <Text style={[styles.pricingBadgeText, !service.is_active && styles.pricingBadgeTextInactive]}>
@@ -95,14 +95,14 @@ function ServiceRow({ service, onToggleActive, onEdit, onDelete, onView, onAvail
           style={[styles.toggleSwitch, service.is_active && styles.toggleSwitchOn]}
           onPress={() => onToggleActive(service)}
           accessibilityRole="switch"
-          accessibilityLabel={service.closed_at ? 'Relist listing' : service.is_active ? 'Pause advertising' : 'Resume advertising'}
+          accessibilityLabel={service.closed_at ? 'Relist offering' : service.is_active ? 'Pause advertising' : 'Resume advertising'}
           accessibilityState={{ checked: service.is_active }}>
           <View style={[styles.toggleThumb, service.is_active && styles.toggleThumbOn]} />
         </TouchableOpacity>
       </View>
 
       <Text style={[styles.statusText, !service.is_active && styles.statusTextPaused]}>
-        {service.closed_at ? 'Listing closed · Switch on to relist' : service.is_active ? 'Advertising live' : 'Advertising paused'}
+        {service.closed_at ? 'Closed · Switch on to relist' : service.is_active ? 'Advertising live' : 'Advertising paused'}
       </Text>
 
       {availability.enabled && <>
@@ -124,7 +124,7 @@ function ServiceRow({ service, onToggleActive, onEdit, onDelete, onView, onAvail
         </View>
       )}
 
-      <Button theme={WORK} title="View listing" accessibilityLabel={`View listing: ${service.title || 'Untitled listing'}`} icon="eye-outline" variant="secondary" onPress={() => onView(service)} style={{ marginTop: 12 }} />
+      <Button theme={WORK} title="View offering" accessibilityLabel={`View offering: ${service.title || 'Untitled offering'}`} icon="eye-outline" variant="secondary" onPress={() => onView(service)} style={{ marginTop: 12 }} />
       <View style={styles.rowActions}>
         <Button theme={WORK}
           variant="secondary"
@@ -132,7 +132,7 @@ function ServiceRow({ service, onToggleActive, onEdit, onDelete, onView, onAvail
           title="Edit"
           onPress={() => onEdit(service)}
           style={{ flex: 1 }}
-          accessibilityLabel={`Edit listing: ${service.title || 'Untitled listing'}`}
+          accessibilityLabel={`Edit offering: ${service.title || 'Untitled offering'}`}
         />
         <Button theme={WORK}
           variant="destructive"
@@ -140,7 +140,7 @@ function ServiceRow({ service, onToggleActive, onEdit, onDelete, onView, onAvail
           title="Delete"
           onPress={() => onDelete(service)}
           style={{ flex: 1 }}
-          accessibilityLabel={`Delete listing: ${service.title || 'Untitled listing'}`}
+          accessibilityLabel={`Delete offering: ${service.title || 'Untitled offering'}`}
         />
       </View>
     </View>
@@ -181,7 +181,7 @@ export default function MyServicesScreen({ navigation, route }) {
       .order('created_at', { ascending: false })
 
     if (servicesError) {
-      Alert.alert('Could not load listings', servicesError.message)
+      Alert.alert('Could not load your offerings', servicesError.message)
       setLoading(false)
       setRefreshing(false)
       return
@@ -189,7 +189,7 @@ export default function MyServicesScreen({ navigation, route }) {
 
     let raw
     try{raw=await withPrivateListingLocations(supabase,servicesData || [])}
-    catch{Alert.alert('Could not load listing locations','Please refresh before editing a listing.');setLoading(false);setRefreshing(false);return}
+    catch{Alert.alert('Could not load locations','Please refresh before editing an offering.');setLoading(false);setRefreshing(false);return}
     if (raw.length === 0) {
       setServices([])
       setLoading(false)
@@ -300,10 +300,10 @@ export default function MyServicesScreen({ navigation, route }) {
           accessibilityLabel="Go back">
           <Text style={styles.backBtnText}><Icon name="chevron-back" size={14} color={colors.primary} /> Back</Text>
         </TouchableOpacity>
-        <Text style={styles.kicker}>Listings</Text>
+        <Text style={styles.kicker}>Offerings</Text>
         <View style={styles.headerRow}>
           <View style={{ flex: 1 }}>
-            <Text style={styles.headerTitle} accessibilityRole="header">My listings</Text>
+            <Text style={styles.headerTitle} accessibilityRole="header">My offerings</Text>
             <Text style={styles.headerSub}>{services.length} listed</Text>
           </View>
         </View>
@@ -311,20 +311,20 @@ export default function MyServicesScreen({ navigation, route }) {
           size="sm"
           style={{marginTop:12}}
           icon="add"
-          title="Create a listing"
+          title="Add an offering"
           onPress={() => navigation.navigate('CreateService', { newListing: Date.now() })}
-          accessibilityLabel="Create a listing"
+          accessibilityLabel="Add an offering"
         />
       </View>
 
       {loading ? (
-        <Loading label="Loading your listings…" />
+        <Loading label="Loading your offerings…" />
       ) : services.length === 0 ? (
         <EmptyState theme={WORK}
           icon="construct-outline"
-          title="No listings yet"
-          body="Create your first listing to start reaching locals nearby."
-          actionLabel="Create your first listing"
+          title="You haven't added any offerings yet"
+          body="Advertise what you offer to start reaching locals nearby."
+          actionLabel="Add an offering"
           actionIcon="arrow-forward"
           onAction={() => navigation.navigate('CreateService', { newListing: Date.now() })}
         />

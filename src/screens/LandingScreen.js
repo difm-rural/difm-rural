@@ -147,8 +147,8 @@ export default function LandingScreen({ navigation }) {
   const showJobs = true
   const isEmpty = (showJobs ? filteredJobs.length === 0 : true) && filteredServices.length === 0
   const hasError = loadErrors.listings || (showJobs && loadErrors.jobs)
-  const failedContent = loadErrors.listings && showJobs && loadErrors.jobs ? 'jobs and listings'
-    : loadErrors.listings ? 'listings' : 'jobs'
+  const failedContent = loadErrors.listings && showJobs && loadErrors.jobs ? 'jobs and offerings'
+    : loadErrors.listings ? 'offerings' : 'jobs'
 
   return (
     <View style={styles.screen}>
@@ -179,13 +179,13 @@ export default function LandingScreen({ navigation }) {
           value={search}
           onChangeText={setSearch}
           returnKeyType="search"
-          accessibilityLabel="Search jobs and listings"
+          accessibilityLabel="Search jobs and offerings"
         />
       </View>
 
       <View style={styles.entryCards}>
         {/* Side colours: listings (offered) blue, jobs (wanted) amber, as on the cards and tabs. */}
-        {[{kind:'listing',title:'Find help',description:'Find services and people to help.',action:'Browse listings',icon:'construct-outline',iconColor:colors.listingIcon,ink:colors.listingInk,onPress:()=>navigation.navigate('ServicesList')},{kind:'job',title:'Find work',description:'Find jobs posted near you.',action:'Browse jobs',icon:'briefcase-outline',iconColor:colors.jobIcon,ink:colors.jobInk,onPress:()=>navigation.navigate('GuestJobFeed')}].map(item=><TouchableOpacity key={item.title} style={styles.entryCard} onPress={item.onPress} accessibilityRole="button" accessibilityLabel={`${item.title}. ${item.action}`}><View style={styles.entryTop}><Icon name={item.icon} size={24} color={item.iconColor}/><KindTag kind={item.kind}/></View><Text style={styles.entryTitle}>{item.title}</Text><Text style={styles.entryDescription}>{item.description}</Text><Text style={[styles.entryAction,{color:item.ink}]}>{item.action} →</Text></TouchableOpacity>)}
+        {[{kind:'listing',title:'Find help',description:'Find services and people to help.',action:'Browse local help',icon:'construct-outline',iconColor:colors.listingIcon,ink:colors.listingInk,onPress:()=>navigation.navigate('ServicesList')},{kind:'job',title:'Find work',description:'Find jobs posted near you.',action:'Browse jobs',icon:'briefcase-outline',iconColor:colors.jobIcon,ink:colors.jobInk,onPress:()=>navigation.navigate('GuestJobFeed')}].map(item=><TouchableOpacity key={item.title} style={styles.entryCard} onPress={item.onPress} accessibilityRole="button" accessibilityLabel={`${item.title}. ${item.action}`}><View style={styles.entryTop}><Icon name={item.icon} size={24} color={item.iconColor}/><KindTag kind={item.kind}/></View><Text style={styles.entryTitle}>{item.title}</Text><Text style={styles.entryDescription}>{item.description}</Text><Text style={[styles.entryAction,{color:item.ink}]}>{item.action} →</Text></TouchableOpacity>)}
       </View>
       <NearbyControls nearby={nearby} unlocated={listingResult.unlocated + (showJobs ? jobResult.unlocated : 0)} />
       {loading ? (
@@ -201,7 +201,7 @@ export default function LandingScreen({ navigation }) {
       {isEmpty && !hasError ? (
         <EmptyState
           icon="map-outline"
-          title={search.trim() ? `No ${showJobs ? 'jobs or listings' : 'listings'} match your search` : jobResult.active ? `No ${showJobs ? 'jobs or listings' : 'listings'} within ${nearby.radius} km` : 'Nothing listed yet'}
+          title={search.trim() ? `No ${showJobs ? 'jobs or offerings' : 'offerings'} match your search` : jobResult.active ? `No ${showJobs ? 'jobs or offerings' : 'offerings'} within ${nearby.radius} km` : 'Nothing listed yet'}
           body={jobResult.active ? 'Try a wider distance or browse All New Zealand.' : search.trim() ? `Nothing matches “${search.trim()}”. Try another word or clear your search.`
             : 'Be the first in your area — check back soon, or post a job to get started.'}
           actionLabel={jobResult.active ? 'All New Zealand' : search.trim() ? 'Clear search' : 'Post a job'}
@@ -218,7 +218,7 @@ export default function LandingScreen({ navigation }) {
             />
           )}
           <BrowseSection
-            title="Available listings"
+            title="Available offerings"
             onSeeAll={()=>navigation.navigate('ServicesList')}
             items={filteredServices}
             onPressItem={item => navigation.navigate('ServiceDetail', { service: item })}
@@ -250,9 +250,9 @@ export default function LandingScreen({ navigation }) {
           style={styles.tab}
           onPress={() => navigation.navigate('ServicesList')}
           accessibilityRole="button"
-          accessibilityLabel="Listings">
+          accessibilityLabel="Offerings">
           <Icon name="construct-outline" size={22} color={colors.listingIcon} />
-          <Text style={styles.tabLabel}>Listings</Text>
+          <Text style={styles.tabLabel}>Offerings</Text>
         </TouchableOpacity>
         <TouchableOpacity
           style={styles.tab}

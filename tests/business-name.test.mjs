@@ -15,7 +15,7 @@ test('business name rules: trimmed, at most 60 characters, empty means none', ()
   assert.equal(names.cleanBusinessName(null), null)
   assert.equal(names.businessNameError('x'.repeat(60)), '')
   assert.match(names.businessNameError('x'.repeat(61)), /60 characters or fewer/)
-  assert.equal(names.BUSINESS_NAME_HELP, 'Shown on your service listings instead of your display name.')
+  assert.equal(names.BUSINESS_NAME_HELP, 'Shown on your offerings instead of your display name.')
 })
 
 test('listing card shows the business name, else the person; the listing page shows both', () => {
@@ -59,8 +59,8 @@ test('web: profile form field, listing pages, and the profile input', async () =
   assert.ok(form.indexOf('Public name *') < form.indexOf('Business name (optional)'))
   assert.match(form, /<input id="business_name" name="business_name"[^>]*maxLength=\{BUSINESS_NAME_MAX\}/)
   assert.match(read('provider-web/src/lib/profile-input.ts'), /business_name:cleanBusinessName\(business\)/)
-  assert.match(read('provider-web/src/app/browse/[id]/page.tsx'), /listingDetailName\(owner,'Listing provider'\)/)
-  assert.match(read('public-web/src/components/public-listing-detail.tsx'), /listingDetailName\(provider,'Listing provider'\)/)
+  assert.match(read('provider-web/src/app/browse/[id]/page.tsx'), /listingDetailName\(owner,'Provider'\)/)
+  assert.match(read('public-web/src/components/public-listing-detail.tsx'), /listingDetailName\(provider,'Provider'\)/)
 })
 
 test('jobs, offers, messages and reviews never read the business name', () => {
@@ -101,7 +101,7 @@ test('adding a business name returns to the new listing with step 1 kept', () =>
   assert.match(web, /sessionStorage\.setItem\(BUSINESS_NAME_DRAFT, JSON\.stringify\(\{ kind, title, category: chosenCategory, description, start \}\)\)/)
   assert.match(web, /if \(mode !== 'new' \|\| !resumeDraft\) return/)
   assert.match(read('provider-web/src/app/listings/new/page.tsx'), /resumeDraft=\{resume === '1'\}/)
-  assert.match(read('provider-web/src/app/account/profile/page.tsx'), /'new-listing':\{href:'\/listings\/new\?resume=1',label:'Back to new listing'\}/)
+  assert.match(read('provider-web/src/app/account/profile/page.tsx'), /'new-listing':\{href:'\/listings\/new\?resume=1',label:'Back to your new offering'\}/)
   assert.match(read('provider-web/src/app/account/profile/profile-form.tsx'), /if\(returnTo&&state\.success\)router\.push\(returnTo\.href\)/)
   const account = read('src/screens/tabs/AccountTabScreen.js')
   assert.match(account, /setEditModal\(m => \(\{ \.\.\.m, returnAfterSave: true \}\)\)/)

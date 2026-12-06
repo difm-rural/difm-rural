@@ -163,11 +163,11 @@ export function scheduledLabel(date: string | null | undefined, window: string |
 export function upfrontStatusText(stage: UpfrontStage | null, viewerRole: 'provider' | 'requester', otherFirst: string): string {
   if (!stage) return ''
   if (viewerRole === 'provider') {
-    if (stage === 'send_details') return `Your listing is paid in advance. Accept ${otherFirst}'s request by sending how to pay you; you'll confirm a date once you've been paid.`
+    if (stage === 'send_details') return `Your offering is paid for in advance. Accept ${otherFirst}'s request by sending how to pay you; you'll confirm a date once you've been paid.`
     if (stage === 'awaiting_payment') return `Payment details sent. Confirm the booking when you've been paid (or now, if you know ${otherFirst}).`
     return `${otherFirst} says they've paid. Check your account, then confirm the booking with a date.`
   }
-  if (stage === 'send_details') return `This listing is paid in advance. ${otherFirst} will send you how to pay, then confirm a date once paid.`
+  if (stage === 'send_details') return `This offering is paid for in advance. ${otherFirst} will send you how to pay, then confirm a date once paid.`
   if (stage === 'awaiting_payment') return `${otherFirst} sent payment details in the chat. Pay them, then tap I've paid.`
   return `You said you've paid. ${otherFirst} will confirm the booking and a date.`
 }

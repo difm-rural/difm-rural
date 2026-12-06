@@ -51,7 +51,7 @@ test('matching rejects exact addresses and coordinates and normalizes locality s
  for(const value of ['123 Water Road','Water Road','-37.82, 175.28','12 Example Road, Te Awamutu',''])assert.ok(!matchLocality(value))
  const row=listing('a','Water delivery','12 Example Road, Ōhaupō 3803, New Zealand')
  const [result]=rankPropertyListings([row],need,'owner','Ohaupo','',[],[])
- assert.equal(result.reason,'Service listing advertises Ohaupo')
+ assert.equal(result.reason,'Provider advertises Ohaupo')
  assert.ok(!JSON.stringify(result).includes('Example Road'))
 })
 

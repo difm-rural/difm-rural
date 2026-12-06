@@ -23,7 +23,7 @@ import {SetupNavigation} from './setup-navigation'
 const navigation: { href: string; label: string; icon: typeof House }[] = [
   { href: '/', label: 'Home', icon: House },
   { href: '/jobs', label: 'Jobs', icon: BriefcaseBusiness },
-  { href: '/browse', label: 'Listings', icon: Search },
+  { href: '/browse', label: 'Offerings', icon: Search },
   { href: '/activity', label: 'Activity', icon: Activity },
   { href: '/property-network', label: 'My Network', icon: UsersRound },
   { href: '/account', label: 'Account', icon: UserRound },

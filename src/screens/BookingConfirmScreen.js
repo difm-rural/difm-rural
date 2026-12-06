@@ -97,7 +97,7 @@ export default function BookingConfirmScreen({ route, navigation }) {
   const durationCost=durationEstimate(durationRate,Number(qty),duration,durationRules.unit)
   function quantityProblem() {
     if (showPrice) return ''
-    return review.message || 'Enter a quantity within this listing\'s capacity.'
+    return review.message || 'Enter a quantity within the available capacity.'
   }
 
   const unitLabel = effectivePricingType === 'hourly' ? 'hour'
@@ -279,7 +279,7 @@ export default function BookingConfirmScreen({ route, navigation }) {
     finally{setSubmitting(false)}
   }
 
-  if(createdBooking){const success=bookingSuccess(service.profile?.full_name);return <View style={[styles.screen,{paddingTop:insets.top+20,padding:20}]}><Text style={styles.headerTitle} accessibilityRole="header">{success.title}</Text><Text style={styles.centerBody}>{success.message}</Text><Text style={styles.cardLabel}>{service.title}</Text><Text style={styles.centerBody}>Waiting for provider response</Text><Button title="View booking" onPress={()=>navigation.replace('ServiceBookingDetail',{booking:createdBooking,viewerRole:'requester'})}/><Button variant="secondary" title="Back to listings" onPress={navigateToServices}/></View>}
+  if(createdBooking){const success=bookingSuccess(service.profile?.full_name);return <View style={[styles.screen,{paddingTop:insets.top+20,padding:20}]}><Text style={styles.headerTitle} accessibilityRole="header">{success.title}</Text><Text style={styles.centerBody}>{success.message}</Text><Text style={styles.cardLabel}>{service.title}</Text><Text style={styles.centerBody}>Waiting for provider response</Text><Button title="View booking" onPress={()=>navigation.replace('ServiceBookingDetail',{booking:createdBooking,viewerRole:'requester'})}/><Button variant="secondary" title="Back to offerings" onPress={navigateToServices}/></View>}
 
   return (
     <KeyboardAvoidingView
@@ -312,7 +312,7 @@ export default function BookingConfirmScreen({ route, navigation }) {
         {/* Booking summary */}
         <View style={styles.card}>
           <Text style={styles.cardLabel}>Request summary</Text>
-          <SummaryRow label="Listing" value={service.title} />
+          <SummaryRow label="Offering" value={service.title} />
           {!!availability.lead && !availability.paused && <Text style={styles.paymentInfoText}>{availability.lead}{availability.estimate ? '. ' + ESTIMATED_TIMING_NOTE : ''}</Text>}
           {availability.paused && <Text accessibilityRole="alert" style={styles.paymentInfoText}>{PAUSED_REQUEST_MESSAGE}</Text>}
           <SummaryRow label="Unit price" value={readableRate(effectivePricingType,option?.rate ?? service.rate,option?.unit_label ?? service.unit_label,option?.min_charge ?? service.min_charge)} />

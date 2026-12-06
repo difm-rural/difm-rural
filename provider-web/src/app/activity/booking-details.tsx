@@ -39,13 +39,13 @@ export function BookingDetails({booking:b,userId,participant,privateLocation,inc
  {terms&&<section><h3>Requested pricing terms</h3><p className="work-description">{terms}</p></section>}
  <p>{paymentCopy({kind:s?.kind,unit_label:rate?.unit_label,payment_timing:snapshot?.payment_timing??b.payment_timing,materials:snapshot?.materials})}</p>
  <p className="muted">Requested {nzDate(new Date(b.created_at))}</p>
- {s&&(role==='provider'||(s.is_active&&!s.closed_at))?<Link href={'/browse/'+b.service_id} className="card-link">View current listing →</Link>:<p className="muted">This listing is no longer available in discovery. Your booking record remains here.</p>}
+ {s&&(role==='provider'||(s.is_active&&!s.closed_at))?<Link href={'/browse/'+b.service_id} className="card-link">View current offering →</Link>:<p className="muted">This offering is no longer available in discovery. Your booking record remains here.</p>}
  </section>
  <section className="card work-detail"><h2>{s?.kind==='grazing'?'Grazing arrangements':s?.kind==='hire'?'Collection / delivery':'Booking arrangements'}</h2>
  <p><strong>{s?.kind==='grazing'?bookingPublicArea(s?.location_name):b.location_name||'To be arranged'}</strong></p>
  {['grazing','hire'].includes(s?.kind||'')&&<p>{bookingLocationHelp(s?.kind,role,b.status,s?.location_name,hasPrivate)}</p>}
  {s?.kind==='grazing'&&b.location_name&&<p className="muted">Private booking location: {b.location_name}</p>}
- {privateLocation&&<div><p className="muted">Private listing location · authorised booking participants only</p>{!sameLocation&&<p>{privateLocation.location_name}</p>}{privateLocation.latitude!=null&&privateLocation.longitude!=null&&<a href={'https://www.google.com/maps/search/?api=1&query='+encodeURIComponent(privateLocation.latitude+','+privateLocation.longitude)} target="_blank" rel="noopener noreferrer">{s?.kind==='grazing'?'View grazing location':'View listing location'}</a>}</div>}
+ {privateLocation&&<div><p className="muted">Private location · authorised booking participants only</p>{!sameLocation&&<p>{privateLocation.location_name}</p>}{privateLocation.latitude!=null&&privateLocation.longitude!=null&&<a href={'https://www.google.com/maps/search/?api=1&query='+encodeURIComponent(privateLocation.latitude+','+privateLocation.longitude)} target="_blank" rel="noopener noreferrer">{s?.kind==='grazing'?'View grazing location':'View listing location'}</a>}</div>}
  {b.location_note&&<p className="work-description">Arrival directions: {b.location_note}</p>}{b.latitude!=null&&b.longitude!=null&&<a className="card-link" href={'https://www.google.com/maps/search/?api=1&query='+encodeURIComponent(b.latitude+','+b.longitude)} target="_blank" rel="noopener noreferrer">View booking location</a>}
  {b.delivery_date&&<p><strong>{scheduledLabel(b.delivery_date,b.delivery_window)}</strong></p>}<p>Preferred timing: {timing}</p>{b.notes&&<section><h3>Requester notes</h3><p className="work-description">{b.notes}</p></section>}
  </section>

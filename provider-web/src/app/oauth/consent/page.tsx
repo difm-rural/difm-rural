@@ -51,7 +51,7 @@ export default async function ConsentPage({ searchParams }: { searchParams: Prom
     <h2>Allow {name}?</h2>
     <p><strong>{name}</strong> wants to <strong>{CONSENT_SUMMARY}</strong>.</p>
     <ul className="consent-list">
-      <li>Search open jobs and active listings</li>
+      <li>Search open jobs and active offerings</li>
       <li>Read your jobs, offers and bookings, and whose turn it is</li>
       <li>Read your conversations</li>
       <li>Towns and areas only. It never sees exact addresses</li>

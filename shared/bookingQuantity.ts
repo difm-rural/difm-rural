@@ -35,7 +35,7 @@ export function formatBookingQuantity(value: number) {
 
 export function bookingCapacityMessage(maximum: number) {
   const shown = formatBookingQuantity(maximum)
-  return `This listing can take up to ${shown} head. Enter ${shown} or fewer.`
+  return `This grazing can take up to ${shown} head. Enter ${shown} or fewer.`
 }
 
 export function bookingWholeHeadMessage() {

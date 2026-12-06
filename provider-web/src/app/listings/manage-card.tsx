@@ -76,7 +76,7 @@ export function ManageCard({ s, performance = null }: { s: Listing; performance?
     const { data: bk, error: bkErr } = await supabase.from('bookings').select('id').eq('service_id', s.id).limit(1)
     if (bkErr) { setBusy(false); setError('Couldn’t check bookings — retry.'); return }
     if (bk && bk.length > 0) { setBusy(false); setError('Has booking history — pause instead of deleting.'); return }
-    if (!window.confirm(`Delete “${s.title ?? 'this listing'}”? This cannot be undone.`)) { setBusy(false); return }
+    if (!window.confirm(`Delete “${s.title ?? 'this offering'}”? This cannot be undone.`)) { setBusy(false); return }
     const { error: e } = await supabase.from('services').delete().eq('id', s.id)
     setBusy(false)
     if (e) { setError('Couldn’t delete — retry.'); return }
@@ -106,16 +106,16 @@ export function ManageCard({ s, performance = null }: { s: Listing; performance?
       footer={
         <div className={closed ? 'manage-actions closed' : 'manage-actions'}>
           {error && <span className="row-err">{error}</span>}
-          {performance && <p className="manage-performance" title="Views count signed-in members who opened this listing, once each.">{servicePerformanceLine(performance)}</p>}
+          {performance && <p className="manage-performance" title="Views count signed-in members who opened this offering, once each.">{servicePerformanceLine(performance)}</p>}
           {listingAvailabilityEnabled(s) && <ManageAvailability listing={s} />}
           <div className="manage-actions-row">
-            <Link href={`/listings/${s.id}`} className="manage-view" aria-label={'View listing: '+(s.title||'Untitled listing')}><Eye size={15} aria-hidden="true"/> View listing</Link>
+            <Link href={`/listings/${s.id}`} className="manage-view" aria-label={'View offering: '+(s.title||'Untitled offering')}><Eye size={15} aria-hidden="true"/> View offering</Link>
             {busy && <LoaderCircle className="spin" size={15} aria-hidden="true"/>}
             <button type="button" onClick={pauseResume} disabled={busy}>{s.is_active ? 'Pause advertising' : 'Resume advertising'}</button>
-            {canClose && <button type="button" onClick={markClosed} disabled={busy} aria-label={CLOSE[s.kind as string].label+': '+(s.title||'Untitled listing')}>{CLOSE[s.kind as string].label}</button>}
-            {closed && <button type="button" onClick={reopen} disabled={busy} aria-label={'Reopen listing: '+(s.title||'Untitled listing')}>Reopen</button>}
-            <Link href={`/listings/${s.id}/edit`} className="manage-view" aria-label={'Edit listing: '+(s.title||'Untitled listing')}><Pencil size={15} aria-hidden="true"/> Edit</Link>
-            <button type="button" onClick={onDelete} disabled={busy} className="manage-delete" aria-label={'Delete listing: '+(s.title||'Untitled listing')}><Trash2 size={15} aria-hidden="true"/> Delete</button>
+            {canClose && <button type="button" onClick={markClosed} disabled={busy} aria-label={CLOSE[s.kind as string].label+': '+(s.title||'Untitled offering')}>{CLOSE[s.kind as string].label}</button>}
+            {closed && <button type="button" onClick={reopen} disabled={busy} aria-label={'Reopen offering: '+(s.title||'Untitled offering')}>Reopen</button>}
+            <Link href={`/listings/${s.id}/edit`} className="manage-view" aria-label={'Edit offering: '+(s.title||'Untitled offering')}><Pencil size={15} aria-hidden="true"/> Edit</Link>
+            <button type="button" onClick={onDelete} disabled={busy} className="manage-delete" aria-label={'Delete offering: '+(s.title||'Untitled offering')}><Trash2 size={15} aria-hidden="true"/> Delete</button>
           </div>
         </div>
       }

@@ -49,7 +49,7 @@ export function ProfileForm({profile,userId,returnTo}:{profile:OwnProfile;userId
   }}>
     {(error || (!pending&&showResult&&state.error)) && <p ref={feedback} tabIndex={-1} role="alert" className="form-error">{error || state.error}</p>}
     <fieldset className="work-fieldset" disabled={pending || uploading}>
-    <section className="card account-form-section"><h2>Your public profile</h2><p className="muted">Other members can see these details. Your public name is used on jobs, listings, messages and reviews.</p>
+    <section className="card account-form-section"><h2>Your public profile</h2><p className="muted">Other members can see these details. Your public name is used on jobs, offerings, messages and reviews.</p>
       <div className="account-summary">{avatar?<img src={avatar} className="account-avatar" alt="Profile photo preview"/>:<span className="account-avatar account-initial">{profile.full_name?.slice(0,1) || '?'}</span>}
         <label className="lform-cancel account-upload">{uploading?'Uploading…':'Choose photo'}<input type="file" accept="image/jpeg,image/png,image/webp" onChange={e=>{void uploadPhoto(e.target.files?.[0] || null);e.target.value=''}}/></label>{avatar && <button type="button" className="lform-cancel" onClick={()=>setAvatar('')}>Remove photo</button>}
       </div><input type="hidden" name="avatar_url" value={avatar}/><p className="muted">Photo changes are applied when you save this form.</p>

@@ -1181,7 +1181,7 @@ Accepting also shares your exact address with ${provName.split(' ')[0]}.` : ''}`
         )}
 
         {job.status === 'open' && <View style={styles.card}>
-          <ActionRow emoji="create-outline" iconBg={colors.primaryLight} label="Edit job" subtitle="Update your listing" onPress={handleEdit} />
+          <ActionRow emoji="create-outline" iconBg={colors.primaryLight} label="Edit job" subtitle="Update your job" onPress={handleEdit} />
           <ActionRow emoji="share-social-outline" iconBg={colors.infoLight} label="Share job" subtitle="Send to someone who might help" onPress={handleShare} last />
         </View>}
 

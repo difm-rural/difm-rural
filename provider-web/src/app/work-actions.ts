@@ -273,7 +273,7 @@ export async function acceptOffer(_: ActionState, data: FormData): Promise<Actio
 export async function requestBooking(_:ActionState,data:FormData):Promise<ActionState>{
   const {PAUSED_REQUEST_MESSAGE, isPausedRequestError, listingBookingsPaused}=await import('@shared/listingAvailability')
   const {supabase,user}=await requireProvider(),id=text(data,'service_id'),requestId=text(data,'request_id'),location=text(data,'location'),quantity=Number(text(data,'quantity'))
-  if(!validId(id)||!validId(requestId)||!Number.isFinite(quantity)||quantity<=0||quantity>10000000)return {error:'Choose a valid listing and a positive quantity.'}
+  if(!validId(id)||!validId(requestId)||!Number.isFinite(quantity)||quantity<=0||quantity>10000000)return {error:'Choose a valid offering and a positive quantity.'}
   const notes=text(data,'notes'),locationNote=text(data,'location_note'),schedule=text(data,'schedule_type'),date=text(data,'date'),lat=text(data,'latitude'),lng=text(data,'longitude')
   if(notes.length>5000)return {error:'Keep notes to 5,000 characters and arrival directions to 2,000.'}
   const isoDate=schedule==='specific'?parseNzDate(date):null
@@ -289,13 +289,13 @@ export async function requestBooking(_:ActionState,data:FormData):Promise<Action
     if(retry)redirect('/activity/booking/'+retry.id+'/manage')
     return {error:PAUSED_REQUEST_MESSAGE}
   }
-  if(!s||!s.is_active||s.closed_at||s.provider_id===user.id||['for_sale','lease'].includes(s.kind))return {error:'This listing is unavailable for booking requests. Go back to the listing to check its status.'}
+  if(!s||!s.is_active||s.closed_at||s.provider_id===user.id||['for_sale','lease'].includes(s.kind))return {error:'This offering is unavailable for booking requests. Go back to the offering to check its status.'}
   let locationFields
   try{locationFields=bookingLocationFields(s.kind,{location,latitude:lat,longitude:lng,note:locationNote})}catch(error){return {error:error instanceof Error?error.message:'Check the booking location.'}}
-  if(text(data,'pricing_revision')!==pricingRevision(s))return {error:'The listing pricing or terms changed. Go back to the listing and review the latest details before sending your request.'}
+  if(text(data,'pricing_revision')!==pricingRevision(s))return {error:'The pricing or terms changed. Go back to the offering and review the latest details before sending your request.'}
   const active=await supabase.from('bookings').select('id').eq('service_id',id).eq('requester_id',user.id).in('status',['pending','quote_sent','confirmed','in_progress','cancellation_requested'])
   if(active.error)return failed()
-  if(active.data?.length)return {error:'You already have an active request for this listing. Open Activity to view it.'}
+  if(active.data?.length)return {error:'You already have an active request for this offering. Open Activity to view it.'}
   let snapshot
   try{
     const {bookingQuantityLimits,bookingCapacityMessage,bookingWholeHeadMessage}=await import('@shared/bookingQuantity')
@@ -307,7 +307,7 @@ export async function requestBooking(_:ActionState,data:FormData):Promise<Action
     if(limits.maximum!=null&&snapshot.quantity>limits.maximum)return {error:bookingCapacityMessage(limits.maximum)}
   }catch(error){
     if(error instanceof Error&&error.message.includes('head'))return {error:error.message}
-    return {error:'This rate option has changed. Go back to the listing and choose a rate again.'}
+    return {error:'This rate option has changed. Go back to the offering and choose a rate again.'}
   }
   let expected
  try{const rate=selectedRate(s,text(data,'variant_index')).rate;validateGrazingQuantity(rate,quantity);expected=durationFields(rate,text(data,'expected_duration'),text(data,'expected_duration_unit'),snapshot.quantity)}catch(error){return {error:error instanceof Error?error.message:'Check expected duration.'}}

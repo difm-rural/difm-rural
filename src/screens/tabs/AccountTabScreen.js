@@ -726,7 +726,7 @@ export default function AccountTabScreen({ navigation, route }) {
         </View>
         <View style={styles.summaryDivider} />
         <View style={styles.summaryRight}>
-          <Stat number={jobsAndServices} label="Jobs and Listings" />
+          <Stat number={jobsAndServices} label="Jobs and Offerings" />
           <Stat number={ratingNumber} label={ratingLabel} />
           <Stat number={onboardValue} label={onboardLabel} />
         </View>
@@ -735,7 +735,7 @@ export default function AccountTabScreen({ navigation, route }) {
       <View style={styles.hubGroups}>
         <Text style={styles.sectionLabel}>Your marketplace</Text>
         <View style={styles.card}>
-          {isProvider && <MenuRow icon="construct-outline" label="My listings" sub="Services you advertise"
+          {isProvider && <MenuRow icon="construct-outline" label="My offerings" sub="What you advertise"
             onPress={() => navigation.navigate('MyServices')} />}
           {isProvider && <MenuRow icon="time-outline" label="Availability" value={availability.label}
             onPress={() => setSection('availability')} />}
@@ -1044,7 +1044,7 @@ export default function AccountTabScreen({ navigation, route }) {
         <MenuRow
           icon="bulb-outline"
           label="Tips on my posts"
-          sub="The morning after you post a job or listing: how it's going and ideas to improve it"
+          sub="The morning after you post a job or offering: how it's going and ideas to improve it"
           value={emailPostTips ? 'On' : 'Off'}
           onPress={handleEmailPostTipsToggle}
         />

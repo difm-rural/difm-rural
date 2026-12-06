@@ -76,7 +76,7 @@ export function ListingAvailabilityFields({draft, setDraft, disabled = false}) {
   return <View style={styles.fields}>
     <Text style={styles.label}>Availability status</Text>
     {choices('status', LISTING_AVAILABILITY_STATUSES)}
-    {draft.status === 'paused' && <Text style={styles.hint}>The listing stays visible. Existing requests and enquiries can continue.</Text>}
+    {draft.status === 'paused' && <Text style={styles.hint}>Your offering stays visible. Existing requests and enquiries can continue.</Text>}
     <Text style={styles.label}>Estimated lead time</Text>
     {choices('type', LEAD_TIME_OPTIONS)}
     {draft.type === 'fixed_days' && input('min', 'Number of days', {keyboardType: 'number-pad'})}

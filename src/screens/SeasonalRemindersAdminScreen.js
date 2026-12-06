@@ -30,7 +30,7 @@ const AUDIENCES = [
 
 const ACTIONS = [
   { id: 'post_job', label: 'Post a job' },
-  { id: 'browse_services', label: 'Browse listings' },
+  { id: 'browse_services', label: 'Find local help' },
   { id: 'manage_profile', label: 'Update profile' },
   { id: 'none', label: 'Information only' },
 ]

@@ -691,7 +691,7 @@ export default function ActivityTabScreen({ navigation,route }) {
         showsVerticalScrollIndicator={false}>
 
         <TouchableOpacity style={[styles.myJobsBtn, chip]} onPress={() => navigation.navigate('Messages')}
-          accessibilityRole="button" accessibilityLabel="Messages: jobs, bookings and listing enquiries">
+          accessibilityRole="button" accessibilityLabel="Messages: jobs, bookings and enquiries">
           <Icon name="chatbubbles-outline" size={20} color={theme.ink} />
           <Text style={[styles.myJobsBtnText, chipText]}>Messages</Text>
           <Icon name="chevron-forward" size={18} color={theme.ink} />
