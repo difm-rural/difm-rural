@@ -12,7 +12,8 @@ test('both mode palettes have every role and keep their text pairs at 4.5:1 or b
  assert.deepEqual(Object.keys(MODE_THEMES),['property','work'])
  for(const theme of Object.values(MODE_THEMES))assert.deepEqual(Object.keys(theme),roles)
  assert.deepEqual(modeContrastIssues(MODE_THEMES),[])
- assert.equal(modeContrastReport(MODE_THEMES).length,8)
+ // 4 app pairs + provider-web's sidebar text and secondary text on dark, per mode.
+ assert.equal(modeContrastReport(MODE_THEMES).length,12)
 })
 
 test('the contrast check catches a bad colour swap',()=>{
