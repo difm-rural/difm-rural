@@ -159,13 +159,13 @@ export default async function HomePage() {
    {(!profile.full_name?.trim() || !profile.region?.trim()) && <section className="card account-form-section"><h2>Finish your profile</h2><p>Add your public name and town or region.</p><Link href="/setup" className="card-link">Finish your profile</Link></section>}
    {hasError&&<div className="home-load-error" role="alert">Some activity could not be loaded. Check your connection and use Refresh to try again.</div>}
    <HomeModes attention={{property:goItems.filter(item=>item.viewerRole==='requester'&&item.needsAction).length,work:goItems.filter(item=>item.viewerRole==='provider'&&item.needsAction).length+(invitations.count||0)}} refresh={<LiveRefresh/>} property={<>
-    <header className="home-heading"><div><h1>{HOME_MODES[0].heading}</h1></div></header>
+    <header className="home-heading"><div><p className="eyebrow home-eyebrow">{HOME_MODES[0].eyebrow}</p><h1>{HOME_MODES[0].heading}</h1></div></header>
     {actions(false)}
     {propertyActivity()}
     {/* One row, below the day-to-day work (not the main v0.1 feature). */}
     <Link href="/property-network" className="home-network-row"><UsersRound size={20} aria-hidden="true"/><span>{networkRow}</span><ArrowRight size={18} aria-hidden="true"/></Link>
    </>} work={<>
-    <header className="home-heading"><div><h1>{HOME_MODES[1].heading}</h1></div></header>
+    <header className="home-heading"><div><p className="eyebrow home-eyebrow">{HOME_MODES[1].eyebrow}</p><h1>{HOME_MODES[1].heading}</h1></div></header>
     {invitationCount>0&&<p><Link href="/connections/invitations" className="card-link">{invitationCount} {invitationCount===1?'invitation':'invitations'} to review ›</Link></p>}
     {actions(true)}
     <div className="home-work-links">

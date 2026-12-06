@@ -98,7 +98,8 @@ test('8. Undo "I\'ve paid"', () => {
 })
 
 test('9–11. sidebar, Booking sent, network prompt quiet for 30 days', () => {
-  assert.match(read('provider-web/src/app/browse/[id]/page.tsx'), /activeHref=\{own\?'\/listings':'\/browse'\}/)
+  // Any listing page highlights Listings (no separate My listings item since mode-owned screens).
+  assert.doesNotMatch(read('provider-web/src/app/browse/[id]/page.tsx'), /activeHref=/)
   assert.match(read('provider-web/src/components/app-shell.tsx'), /activeHref&&\(!pending\|\|displayPath===pathname\)\?href===activeHref/)
   assert.match(read('src/screens/BookingConfirmScreen.js'), /navigation\.replace\('ServiceBookingDetail',\{booking,viewerRole:'requester',justSent:true\}\)/)
   assert.match(read('src/screens/ServiceBookingDetailScreen.js'), /Booking request sent\. Nothing is booked or paid yet: \{otherFirst\} will accept or decline/)

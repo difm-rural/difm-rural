@@ -4,6 +4,9 @@ import {useSafeAreaInsets} from 'react-native-safe-area-context'
 import {availabilityDraft, availabilityPatch, AVAILABILITY_MESSAGE_LIMIT, LEAD_TIME_OPTIONS, LISTING_AVAILABILITY_COLUMNS, LISTING_AVAILABILITY_STATUSES} from '../../shared/listingAvailability'
 import {supabase} from '../lib/supabase'
 import {colors} from '../theme/tokens'
+import {modeTheme} from '../theme/modeTheme'
+// Used only on Work screens (My listings, Create/Edit listing): the My Work palette.
+const WORK = modeTheme('work')
 import Button from './Button'
 
 export default function ManageListingAvailability({listing, ownerId, onClose, onSaved}) {
@@ -41,8 +44,8 @@ export default function ManageListingAvailability({listing, ownerId, onClose, on
           {!!error && <Text accessibilityRole="alert" style={styles.error}>{error}</Text>}
         </ScrollView>
         <View style={styles.actions}>
-          <Button title="Cancel" variant="secondary" disabled={saving} onPress={onClose} style={styles.field} />
-          <Button title={saving ? 'Saving availability' : 'Save availability'} loading={saving} onPress={save} style={styles.field} />
+          <Button theme={WORK} title="Cancel" variant="secondary" disabled={saving} onPress={onClose} style={styles.field} />
+          <Button theme={WORK} title={saving ? 'Saving availability' : 'Save availability'} loading={saving} onPress={save} style={styles.field} />
         </View>
       </View>
     </KeyboardAvoidingView>
@@ -96,7 +99,7 @@ const styles = StyleSheet.create({
   label: {fontWeight: '700', color: colors.textPrimary, marginTop: 4},
   choices: {flexDirection: 'row', flexWrap: 'wrap', gap: 6},
   option: {borderWidth: 1, borderColor: colors.border, borderRadius: 8, minHeight: 44, justifyContent: 'center', paddingHorizontal: 10},
-  optionSelected: {backgroundColor: colors.primaryLight, borderColor: colors.primary},
+  optionSelected: {backgroundColor: WORK.tint, borderColor: WORK.primary},
   optionLabel: {color: colors.textPrimary, fontWeight: '600'},
   field: {flex: 1},
   input: {borderWidth: 1, borderColor: colors.border, borderRadius: 8, padding: 10, minHeight: 44, color: colors.textPrimary},

@@ -18,6 +18,10 @@ import { useFocusEffect } from '@react-navigation/native'
 import { useSafeAreaInsets } from 'react-native-safe-area-context'
 import { supabase } from '../lib/supabase'
 import { colors } from '../theme/tokens'
+import { modeTheme } from '../theme/modeTheme'
+// Work-only screen: it wears the My Work palette (whatever the current mode),
+// like the Work tabs; screens used in both modes stay brand green.
+const WORK = modeTheme('work')
 import Icon from '../components/Icon'
 import EmptyState from '../components/EmptyState'
 import Loading from '../components/Loading'
@@ -103,7 +107,7 @@ function ServiceRow({ service, onToggleActive, onEdit, onDelete, onView, onAvail
 
       {availability.enabled && <>
         <Text style={styles.rowMeta}>{[availability.status, availability.lead, availability.updated].filter(Boolean).join(' · ')}</Text>
-        <Button title="Manage availability" variant="secondary" icon="time-outline" onPress={() => onAvailability(service)} style={{marginTop: 8}} />
+        <Button theme={WORK} title="Manage availability" variant="secondary" icon="time-outline" onPress={() => onAvailability(service)} style={{marginTop: 8}} />
       </>}
 
       <Text style={styles.rowMeta}>
@@ -120,9 +124,9 @@ function ServiceRow({ service, onToggleActive, onEdit, onDelete, onView, onAvail
         </View>
       )}
 
-      <Button title="View listing" accessibilityLabel={`View listing: ${service.title || 'Untitled listing'}`} icon="eye-outline" variant="secondary" onPress={() => onView(service)} style={{ marginTop: 12 }} />
+      <Button theme={WORK} title="View listing" accessibilityLabel={`View listing: ${service.title || 'Untitled listing'}`} icon="eye-outline" variant="secondary" onPress={() => onView(service)} style={{ marginTop: 12 }} />
       <View style={styles.rowActions}>
-        <Button
+        <Button theme={WORK}
           variant="secondary"
           size="sm"
           title="Edit"
@@ -130,7 +134,7 @@ function ServiceRow({ service, onToggleActive, onEdit, onDelete, onView, onAvail
           style={{ flex: 1 }}
           accessibilityLabel={`Edit listing: ${service.title || 'Untitled listing'}`}
         />
-        <Button
+        <Button theme={WORK}
           variant="destructive"
           size="sm"
           title="Delete"
@@ -303,7 +307,7 @@ export default function MyServicesScreen({ navigation, route }) {
             <Text style={styles.headerSub}>{services.length} listed</Text>
           </View>
         </View>
-        <Button
+        <Button theme={WORK}
           size="sm"
           style={{marginTop:12}}
           icon="add"
@@ -316,7 +320,7 @@ export default function MyServicesScreen({ navigation, route }) {
       {loading ? (
         <Loading label="Loading your listings…" />
       ) : services.length === 0 ? (
-        <EmptyState
+        <EmptyState theme={WORK}
           icon="construct-outline"
           title="No listings yet"
           body="Create your first listing to start reaching locals nearby."
@@ -418,7 +422,7 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
     flexShrink: 0,
   },
-  toggleSwitchOn:  { backgroundColor: colors.primary },
+  toggleSwitchOn:  { backgroundColor: WORK.primary },
   toggleThumb:     { width: 24, height: 24, borderRadius: 12, backgroundColor: colors.white, alignSelf: 'flex-start' },
   toggleThumbOn:   { alignSelf: 'flex-end' },
 

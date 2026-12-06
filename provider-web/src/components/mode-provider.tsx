@@ -1,13 +1,12 @@
 'use client'
 
-import { createContext, useCallback, useContext, useEffect, useState, useSyncExternalStore, type CSSProperties, type ReactNode } from 'react'
+import { createContext, useCallback, useContext, useEffect, useState, useSyncExternalStore, type ReactNode } from 'react'
 import { useRouter } from 'next/navigation'
 import { homeMode, homeModeKey, type HomeMode } from '@shared/homeMode'
 import { homeModeAtKey, homeModePendingKey, homeModeRow, newerModeStamp, reconcileHomeMode, type LocalMode, type ModeStamp } from '@shared/homeModeSync'
-import { MODE_THEMES } from '@shared/modeThemes'
-import { sidebarText } from '@shared/colorContrast'
 import { MODE_COOKIE_MAX_AGE, modeCookieName, modeCookieValue } from '@/lib/mode-cookie'
 import { createClient } from '@/lib/supabase/client'
+import { modeCssVars } from '@/lib/mode-css'
 
 // The current Home mode (My Property / My Work) for the whole console.
 // - Saved per member in localStorage (rc:home-mode:<id> plus when it was chosen)
@@ -63,16 +62,6 @@ async function pushMode(owner: string, stamp: ModeStamp) {
     if (readLocal(owner).stamp?.at === stamp.at) writeLocal(owner, stamp, false)
     return true
   } catch { return false }
-}
-
-// The mode palette as CSS variables (frame colours), from shared/modeThemes.js.
-export function modeCssVars(mode: HomeMode): CSSProperties {
-  const theme = MODE_THEMES[mode], sidebar = sidebarText(theme)
-  return {
-    '--mode-dark': theme.dark, '--mode-primary': theme.primary, '--mode-on-primary': theme.onPrimary,
-    '--mode-tint': theme.tint, '--mode-tint-border': theme.tintBorder, '--mode-ink': theme.ink, '--mode-page': theme.page,
-    '--mode-sidebar-text': sidebar.text, '--mode-sidebar-muted': sidebar.muted,
-  } as CSSProperties
 }
 
 export type ModeSwitchVia = 'toggle' | 'entry'

@@ -1,3 +1,4 @@
+import {modeCssVars} from '@/lib/mode-css'
 import {withPrivateListingLocations} from '@shared/privateListingLocation'
 import {LISTING_AVAILABILITY_COLUMNS} from '@shared/listingAvailability'
 import Link from '@/components/navigation-link'
@@ -27,7 +28,7 @@ export default async function EditListingPage({ params }: { params: Promise<{ id
 
   return (
     <AppShell refreshOnAlerts={false} providerName={(profile?.full_name as string) ?? 'Provider'}>
-      <section className="page">
+      <section className="page mode-owned" style={modeCssVars('work')}>
         <Link href="/listings" className="card-link"><ArrowLeft size={14} /> Back to listings</Link>
         <header className="work-head listing-head"><SideKicker side="listing" label="Listings · offered"/><h1>Edit listing</h1></header>
         <ListingForm mode="edit" userId={user.id} listing={privateListing as EditListing} />

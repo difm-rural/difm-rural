@@ -26,6 +26,7 @@ const rule=selector=>{
 
 const modeCookie=await import('../provider-web/src/lib/mode-cookie.ts')
 const modeSync=await import('../shared/homeModeSync.ts')
+const modeCss=load('provider-web/src/lib/mode-css.ts',{'@shared/modeThemes':{MODE_THEMES},'@shared/colorContrast':{sidebarText}})
 const flush=()=>new Promise(resolve=>setImmediate(resolve))
 // Objects made inside the vm sandbox, as plain data.
 const plain=value=>JSON.parse(JSON.stringify(value))
@@ -57,6 +58,7 @@ function providerHarness({stored=new Map(),protocol='https:',saveError=null}={})
   '@shared/modeThemes':{MODE_THEMES},
   '@shared/colorContrast':{sidebarText},
   '@/lib/mode-cookie':modeCookie,
+  '@/lib/mode-css':modeCss,
   '@/lib/supabase/client':{createClient:()=>({from:table=>({upsert:async(row,options)=>{saves.push([table,row,options]);return {error:failSave}}})})},
  }
  const window={location:{protocol},addEventListener:(name,fn)=>{handlers[name]=fn},removeEventListener:name=>{delete handlers[name]}}

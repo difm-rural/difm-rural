@@ -38,6 +38,10 @@ import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context'
 import * as ImagePicker from 'expo-image-picker'
 import { supabase } from '../lib/supabase'
 import { colors } from '../theme/tokens'
+import { modeTheme } from '../theme/modeTheme'
+// Work-only screen: it wears the My Work palette (whatever the current mode),
+// like the Work tabs; screens used in both modes stay brand green.
+const WORK = modeTheme('work')
 import Icon from '../components/Icon'
 import SideHeader from '../components/SideHeader'
 import Button from '../components/Button'
@@ -608,7 +612,7 @@ export default function CreateServiceScreen({ navigation, route }) {
             </TouchableOpacity>
           ))}
 
-          <Button
+          <Button theme={WORK}
             title="Continue"
             onPress={() => setCreationMode(KIND_IS_RESOURCE[kind] ? 'manual' : 'choose')}
             style={{ marginTop: 16 }}
@@ -812,7 +816,7 @@ export default function CreateServiceScreen({ navigation, route }) {
                   </ScrollView>
                 </View>
               )}
-              <Button
+              <Button theme={WORK}
                 title="Continue with draft"
                 onPress={continueWebsiteDraft}
                 accessibilityLabel="Continue with website service draft"
@@ -831,7 +835,7 @@ export default function CreateServiceScreen({ navigation, route }) {
           )}
 
           {!websiteDraftPreview && (
-            <Button
+            <Button theme={WORK}
               title="Scan website"
               onPress={createDraftFromWebsite}
               loading={creatingDraft}
@@ -2023,14 +2027,14 @@ export default function CreateServiceScreen({ navigation, route }) {
                 ? 'This service is visible to requesters. Pause advertising while you make adjustments.'
                 : 'This service is hidden from requesters. Existing bookings and chats are not cancelled.'}
             </Text>
-            <Button
+            <Button theme={WORK}
               variant={serviceActive ? 'secondary' : 'primary'}
               title={serviceActive ? 'Pause advertising' : 'Resume advertising'}
               onPress={() => setServiceActive(prev => !prev)}
               style={{ marginBottom: 10 }}
               accessibilityLabel={serviceActive ? 'Pause listing advertising' : 'Resume listing advertising'}
             />
-            <Button
+            <Button theme={WORK}
               variant="destructive"
               title="Delete listing"
               onPress={handleDeleteService}
@@ -2059,7 +2063,7 @@ export default function CreateServiceScreen({ navigation, route }) {
   const stepActions = (
     <SafeAreaView edges={editingWithKeyboard ? [] : ['bottom']} style={styles.footer}>
         {step === 1 ? (
-          <Button
+          <Button theme={WORK}
             title="Next"
             onPress={nextWithValidation}
             disabled={locationSelecting||submitting}
@@ -2067,14 +2071,14 @@ export default function CreateServiceScreen({ navigation, route }) {
           />
         ) : (
           <View style={styles.footerRow}>
-            <Button
+            <Button theme={WORK}
               variant="secondary"
               title="Back"
               onPress={() => animateStep(step - 1, 'backward')}
               accessibilityLabel="Previous step"
             />
             {step < 5 ? (
-              <Button
+              <Button theme={WORK}
                 title={step === 4 ? 'Review listing' : 'Next'}
                 onPress={nextWithValidation}
                 disabled={locationSelecting||submitting}
@@ -2082,7 +2086,7 @@ export default function CreateServiceScreen({ navigation, route }) {
                 accessibilityLabel={step === 4 ? 'Review listing' : 'Next step'}
               />
             ) : (
-              <Button
+              <Button theme={WORK}
                 title={submitting ? (isEditing ? 'Saving…' : 'Publishing…') : isEditing ? 'Save changes' : 'Publish listing'}
                 onPress={handlePublish}
                 loading={submitting}
@@ -2185,7 +2189,7 @@ const styles = StyleSheet.create({
   stepCaption: { fontSize: 12, fontWeight: '600', color: colors.textSecondary },
   progressWrap: { flex: 1, flexDirection: 'row', gap: 8 },
   progressPill: { flex: 1, height: 6, borderRadius: 999, backgroundColor: colors.border },
-  progressPillActive: { backgroundColor: colors.primary },
+  progressPillActive: { backgroundColor: WORK.primary },
   scroll: { flex: 1 },
   scrollContent: { paddingHorizontal: 20, paddingTop: 4, paddingBottom: 28 },
   scrollContentWithFloatingPreview: { paddingTop: 164 },
@@ -2255,9 +2259,9 @@ const styles = StyleSheet.create({
     minHeight: 44,
     justifyContent: 'center',
   },
-  chipActive: { backgroundColor: colors.textPrimary, borderColor: colors.textPrimary },
+  chipActive: { backgroundColor: WORK.primary, borderColor: WORK.primary },
   chipText: { color: colors.textSecondary, fontSize: 13, fontWeight: '700' },
-  chipTextActive: { color: colors.white },
+  chipTextActive: { color: WORK.onPrimary },
   photoGrid: { flexDirection: 'row', flexWrap: 'wrap', gap: 10 },
   photoActionWrap: { flexDirection: 'row', flexWrap: 'wrap', gap: 10, flex: 1, minWidth: 180 },
   photoThumb: { width: 82, height: 82, borderRadius: 12, position: 'relative' },
@@ -2302,9 +2306,9 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
   },
-  segmentBtnActive: { backgroundColor: colors.textPrimary, borderColor: colors.textPrimary },
+  segmentBtnActive: { backgroundColor: WORK.primary, borderColor: WORK.primary },
   segmentText: { color: colors.textSecondary, fontSize: 13, fontWeight: '700' },
-  segmentTextActive: { color: colors.white },
+  segmentTextActive: { color: WORK.onPrimary },
   inlineRow: { flexDirection: 'row', gap: 10 },
   reviewCard: { backgroundColor: colors.white, borderRadius: 12, borderWidth: 1, borderColor: colors.border, overflow: 'hidden' },
   reviewRow: { flexDirection: 'row', paddingVertical: 14, paddingHorizontal: 16, alignItems: 'flex-start' },

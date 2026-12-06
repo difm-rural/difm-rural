@@ -97,6 +97,16 @@ code { background: var(--sage); padding: 1px 6px; border-radius: 5px; font-size:
 .mode-toast-region { position: fixed; left: 50%; bottom: 24px; z-index: 60; transform: translateX(-50%); pointer-events: none; }
 .mode-toast { margin: 0; padding: 9px 16px; border-radius: 999px; background: var(--mode-dark, var(--forest-deep)); color: var(--mode-on-primary, white); font-size: 13px; font-weight: 650; box-shadow: 0 4px 14px rgba(21,62,48,.25); }
 @media (max-width: 1024px) { .mode-toast-region { bottom: 88px; } }
+/* Work-only pages (My listings, listing forms, job invitations, saved jobs,
+   work availability) wear the My Work palette whatever the current mode: their
+   section sets --mode-* to Work's (lib/mode-css.ts). Cards keep type colours. */
+.mode-owned .lform-save { background: var(--mode-primary); color: var(--mode-on-primary); }
+.mode-owned .lform-kind.active, .mode-owned .lseg-btn.active { background: var(--mode-primary); color: var(--mode-on-primary); border-color: var(--mode-primary); }
+.mode-owned .lform-progress .active { color: var(--mode-ink); }
+.mode-owned .lform-progress .active > span, .mode-owned .lform-progress .complete > span { background: var(--mode-primary); color: var(--mode-on-primary); border-color: var(--mode-primary); }
+.mode-owned .manage-view, .mode-owned .manage-actions-row button:not(.icon-btn):not(.manage-delete) { color: var(--mode-ink); border-color: var(--mode-tint-border); }
+.mode-owned .manage-view:hover, .mode-owned .manage-actions-row button:not(.icon-btn):not(.manage-delete):hover:not(:disabled) { background: var(--mode-tint); }
+.mode-owned .account-radio-options input { accent-color: var(--mode-primary); }
 .post-job-card { display: block; margin-bottom: 18px; }
 .post-job-card h2 { margin: 0 0 4px; }
 .mode-tab .lform-save { background: var(--mode-primary, var(--forest)); color: var(--mode-on-primary, white); }
@@ -222,14 +232,22 @@ a.row:hover { background: var(--sage); }
 .home-heading .muted { margin: 8px 0 0; }
 .home-heading button { display: inline-flex; align-items: center; gap: 8px; }
 .home-actions { display: grid; grid-template-columns: repeat(2, minmax(0,1fr)); gap: 14px; margin-bottom: 30px; }
-.home-action { position: relative; display: grid; grid-template-columns: 26px 1fr; gap: 8px 12px; padding: 24px; border-radius: 12px; border: 1px solid var(--line); background: white; transition: box-shadow .15s, transform .15s; }
+.home-action { position: relative; display: grid; grid-template-columns: 26px 1fr; gap: 8px 12px; padding: 24px; border-radius: 12px; border: 1px solid var(--mode-tint-border, var(--line)); background: white; transition: box-shadow .15s, transform .15s; }
 .home-action:hover { transform: translateY(-2px); box-shadow: 0 5px 16px #153e3010; }
 .home-action:focus-visible, .home-stat:focus-visible { outline: 3px solid var(--forest); outline-offset: 3px; }
 .home-action > svg:first-child { grid-row: span 2; }
 .home-action strong { font-size: 18px; padding-right: 20px; }
 .home-action span { color: var(--muted); font-size: 13px; line-height: 1.6; }
-.home-action.primary { background: #2d6a4f; color: white; border-color: #2d6a4f; }
-.home-action.primary span { color: #ffffffd9; }
+/* Home follows the mode as on the phone: the first tile is primary + onPrimary,
+   the second white with the tint border; Needs attention / On the go rows are
+   tint / tintBorder / ink (attention icons and tags keep type colours). */
+.home-action.primary { background: var(--mode-primary, var(--forest)); color: var(--mode-on-primary, white); border-color: var(--mode-primary, var(--forest)); }
+.home-action.primary span { color: var(--mode-on-primary, white); opacity: .88; }
+.home-eyebrow { margin: 0 0 4px; color: var(--mode-primary, var(--forest)); }
+.home-v2 .home-attention .list { gap: 8px; }
+.home-v2 .home-attention .list > li { border-top: 0; }
+.home-v2 .home-attention .row { padding: 10px 12px; border: 1px solid var(--mode-tint-border, var(--line)); border-radius: 10px; background: var(--mode-tint, white); color: var(--mode-ink, var(--ink)); }
+.home-v2 .home-attention .row-main strong, .home-v2 .home-attention .row-sub { color: var(--mode-ink, var(--ink)); }
 .home-action-arrow { position: absolute; right: 20px; top: 26px; }
 
 /* Marketplace side colours — amber = jobs (wanted), blue = listings (offered).
