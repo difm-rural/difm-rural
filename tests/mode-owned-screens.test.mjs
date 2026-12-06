@@ -4,7 +4,7 @@ import {readFileSync} from 'node:fs'
 import {createRequire} from 'node:module'
 import {runInNewContext} from 'node:vm'
 import {MODE_THEMES} from '../shared/modeThemes.js'
-import {sidebarText} from '../shared/colorContrast.ts'
+import {sidebarText,contrastRatio} from '../shared/colorContrast.ts'
 
 // RULE: a screen used only in one mode wears that mode's palette; screens used in
 // both modes stay brand green. Property is green already, so this is about the
@@ -115,6 +115,22 @@ test('web Home: no summary tiles repeating the main tiles; counts on the tiles, 
  assert.match(home,/\{propertyActivity\(\)\}[\s\S]*?<Link href="\/property-network" className="home-network-row">/)
  // Rows take the mode palette (tint, tint border, ink), not brand green.
  assert.match(rule('.home-network-row'),/border: 1px solid var\(--mode-tint-border, var\(--line\)\); background: var\(--mode-tint, var\(--sage\)\); color: var\(--mode-ink, var\(--forest-deep\)\)/)
+})
+
+test('web Home accents follow the mode: section links, On the go badge, seasonal art; type colours stay',()=>{
+ assert.match(rule('.home-v2 .card-link'),/color: var\(--mode-primary, var\(--forest\)\)/)
+ assert.match(rule('.home-v2 .work-badge:not(.attention)'),/background: white; color: var\(--mode-ink, var\(--forest-deep\)\); box-shadow: inset 0 0 0 1px var\(--mode-tint-border, var\(--line\)\)/)
+ assert.match(rule('.home-v2 .seasonal-image'),/background: var\(--mode-tint, var\(--sage\)\)/)
+ assert.match(rule('.home-v2 .seasonal-art, .home-v2 .seasonal-label'),/color: var\(--mode-primary, var\(--forest\)\)/)
+ // Waiting-on-you badges and the seasonal actions keep their type colours.
+ assert.match(rule('.work-badge.attention'),/background: #fff6e8; color: #8a5a00/)
+ assert.match(rule('.seasonal-action.job'),/var\(--job-fill\)/)
+ assert.doesNotMatch(css,/\.home-v2 \.(work-badge\.attention|seasonal-action|side-tag|attention-icon)/)
+ // Readable in both modes: links on white and on row tint, badge text on white.
+ for(const [mode,t] of Object.entries(MODE_THEMES)){
+  for(const bg of ['#FFFFFF',t.tint])assert.ok(contrastRatio(t.primary,bg)>=4.5,mode+' link on '+bg)
+  assert.ok(contrastRatio(t.ink,'#FFFFFF')>=4.5,mode+' badge')
+ }
 })
 
 test('web nav: no separate My listings (as on the phone); My Network has its own icon',()=>{
