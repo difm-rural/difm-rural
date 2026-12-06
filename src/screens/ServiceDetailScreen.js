@@ -30,6 +30,8 @@ import { fetchServiceListingPerformance, recordServiceView, recordServiceWebsite
 import { listingDetailName } from '../../shared/profileName'
 import { paymentMethodsLabel, websiteDomain, websiteLinkWithUtm, websitePriceLabel } from '../../shared/listingWebsite'
 import SideHeader from '../components/SideHeader'
+import LocationMap from '../components/LocationMap'
+import { listingDisplayLocation } from '../../shared/displayLocation'
 import { listingShareText } from '../../shared/referrals'
 import Button from '../components/Button'
 import { KIND_ENQUIRY, KIND_ENQUIRY_ONLY, STANDARD_RATE_LABEL } from '../../shared/listingPricing'
@@ -112,6 +114,9 @@ export default function ServiceDetailScreen({ route, navigation }) {
   const [currentUserId, setCurrentUserId] = useState(null)
   const [openingEnquiry, setOpeningEnquiry] = useState(false)
   const [signIn, setSignIn] = useState(null)
+  // The exact listing location, only when RLS returns it to this member
+  // (owner, admin, or a requester with a confirmed or later booking).
+  const [privateLocation, setPrivateLocation] = useState(null)
 
   const rate = asNumber(service.rate) // base rate — shown in the Service details card (unchanged)
   const variants = Array.isArray(service.pricing_variants) ? service.pricing_variants : []
@@ -196,6 +201,18 @@ export default function ServiceDetailScreen({ route, navigation }) {
       .eq('id', initialService.id)
       .single()
     if (data) setService(prev => ({ ...prev, ...data }))
+    fetchPrivateLocation()
+  }
+
+  async function fetchPrivateLocation() {
+    const { data: { session } } = await supabase.auth.getSession()
+    if (!session) { setPrivateLocation(null); return }
+    const { data } = await supabase
+      .from('service_private_locations')
+      .select('location_name, latitude, longitude, service_latitude, service_longitude')
+      .eq('service_id', initialService.id)
+      .maybeSingle()
+    setPrivateLocation(data || null)
   }
 
   async function fetchBookingStatus() {
@@ -320,6 +337,16 @@ export default function ServiceDetailScreen({ route, navigation }) {
   const availability = listingAvailability(service)
   const photos = Array.isArray(service.photos) ? service.photos : []
   const isOwnService = !!currentUserId && currentUserId === service.provider_id
+  // Exact pin for the owner / booked requester; the public locality otherwise.
+  const displayLocation = listingDisplayLocation(service, privateLocation)
+  // JobMap isn't registered in every stack (e.g. Account): no tap there.
+  const canOpenMap = displayLocation?.mode === 'exact' && !!navigation.getState?.()?.routeNames?.includes('JobMap')
+  const openListingMap = () => navigation.navigate('JobMap', {
+    job: { title: service.title, latitude: displayLocation.lat, longitude: displayLocation.lng, location_name: displayLocation.label },
+    requesterName: profile?.full_name || null,
+    locationLabel: 'Listing location',
+    viewOnly: true,
+  })
   const isEnquiryKind = KIND_ENQUIRY_ONLY.includes(service.kind)
   // Payment row is kind-aware: bookable kinds keep upfront/on-completion; grazing
   // & lease show their recurring cadence (or nothing); for_sale shows nothing.
@@ -556,6 +583,13 @@ export default function ServiceDetailScreen({ route, navigation }) {
           </View>
         ) : null}
 
+        <LocationMap
+          location={displayLocation}
+          kind="listing"
+          onPress={canOpenMap ? openListingMap : undefined}
+          style={styles.locationMap}
+        />
+
         {isBooked && (
           <View style={styles.bookedInfoBox}>
             <Icon name="checkmark-circle" size={18} color={colors.primary} />
@@ -767,6 +801,7 @@ const styles = StyleSheet.create({
     backgroundColor: colors.border,
   },
 
+  locationMap: { marginBottom: 14 },
   card: {
     backgroundColor: colors.white,
     borderRadius: 12,

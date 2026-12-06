@@ -10,6 +10,7 @@ import * as dates from '../shared/dates.ts'
 import * as requested from '../shared/requestedDate.ts'
 import * as postingDates from '../shared/postingDates.ts'
 import * as mapTarget from '../shared/jobMapTarget.ts'
+import * as displayLocation from '../shared/displayLocation.ts'
 import * as tokens from '../src/theme/tokens.js'
 import {jobNextMove} from '../shared/nextMove.ts'
 const require=createRequire(import.meta.url)
@@ -17,6 +18,8 @@ const source=readFileSync(new URL('../src/screens/JobDetailScreen.js',import.met
 const code=require('@babel/core').transformSync(source,{configFile:false,babelrc:false,plugins:['@babel/plugin-transform-react-jsx','@babel/plugin-transform-modules-commonjs']}).code
 const nodes=value=>!value||typeof value!=='object'?[]:Array.isArray(value)?value.flatMap(nodes):[value,...nodes(value.props?.children)]
 const text=node=>typeof node==='string'||typeof node==='number'?String(node):!node?'':Array.isArray(node)?node.map(text).join(''):text(node.props?.children)
+// The location now shows in the LocationMap caption (or its fallback when no map can be drawn).
+const shown=app=>app.text()+' '+app.all().filter(n=>n.type==='LocationMap').map(n=>(n.props.location?.label??'')+' '+text(n.props.fallback)).join(' ')
 const baseJob={id:'job',requester_id:'owner',status:'open',title:'Repair the fence',description:'Repair the boundary fence.',category:'Fencing',price_type:'fixed',price:250,location_name:'10 Farm Road, Waitoki',location_area:'Waitoki',latitude:-36.5,longitude:174.5,hide_exact_location:true,materials_type:'provider',access_conditions:['dogs_on_property'],location_note:'Use the second gate',schedule_type:'flexible'}
 const question=(id,answer=null)=>({id,asker_id:'p',question:'Question '+id,answer,created_at:'2026-11-22T01:00:00Z'})
 const bid=id=>({id,provider_id:id,amount:200,status:'pending',pricing_type:'fixed'})
@@ -40,7 +43,7 @@ async function openScreen({review=null,schedule=null,stats={},providerName=null,
   return query
  }}
  const component=name=>({__esModule:true,default:name})
- const mocks={'../../shared/selectColumns':selectColumns,'../../shared/providerQuestions':providerQuestions,'../lib/badgeEvents':{requestBadgeRefresh(){}},react,'react-native':{StyleSheet:{create:v=>v},Platform:{OS:'android'},Alert:{alert:(...v)=>log.alerts.push(v)},...Object.fromEntries(['View','Text','TextInput','TouchableOpacity','ScrollView','Image','KeyboardAvoidingView'].map(v=>[v,v]))},'@react-navigation/native':{useIsFocused:()=>focused},'react-native-safe-area-context':{useSafeAreaInsets:()=>({top:0,bottom:0})},'../context/UserContext':{useUser:()=>({refreshProfile(){}})},'../theme/tokens':tokens,'../lib/supabase':{supabase},'../lib/roles':{canProvide:()=>true},'../lib/offers':offers,'../../shared/offers':offers,'../../shared/formatting.js':formatting,'../../shared/dates':dates,'../../shared/postingDates':postingDates,'../../shared/requestedDate':requested,'../../shared/jobMapTarget':mapTarget,'../lib/quickPickDates':{localDate:()=>null},'../lib/analytics':{trackEvent(){}},'../lib/listingPerformance':{recordJobProviderView(){}},'../lib/providerStats':{fetchProviderStats:async()=>stats},'../lib/workSchedule':{fetchWorkSchedule:async()=>schedule,saveArrivalWindow:async args=>{log.arrival.push(args);schedule={arrival_start_at:args.start,arrival_end_at:args.end};return {data:schedule,error:null}},sendRunningLate:async args=>{log.late.push(args);return {error:null}},addWorkToPhoneCalendar:async args=>{log.calendar.push(args)},formatArrivalWindow:schedule=>schedule.arrival_start_at},'../lib/location':{stripPlusCode:v=>v,coarseSuburb:v=>v},'../lib/maps':{staticMapUrl:()=>'/map.png',staticMapPolygonUrl:()=>'/polygon.png'},'../lib/jobActions':{markJobComplete:async id=>{log.completed.push(id);db.job={...db.job,status:'completed'};return {error:null}},acceptBid:async(job,offer)=>{log.accept.push({job,offer});db.job={...db.job,status:'accepted'};db.bids=db.bids.map(b=>({...b,status:b.id===offer.id?'accepted':'rejected'}));return {error:null}}},'../lib/watchlist':{},'../lib/reviews':{loadReview:async()=>review},'../../shared/jobReviewStatus':{jobReviewStatus:()=>[]},'../../shared/paymentAcknowledgement':{paymentAcknowledgementAvailable:()=>true},'../lib/lifecycle':{jobStatusLabel:status=>status},'../lib/nextMove':{jobNextMove},'../../shared/jobInvitations':{ACTIVE_JOB_INVITATIONS:[]},'../lib/invites':{respondToJobInvitation:async()=>({})},'../lib/referrals':{fetchMyReferral:async()=>null,updateReferralStatus:async()=>({})},'../../shared/referrals':{firstName:(name,fallback='Someone')=>String(name??'').trim().split(/\s+/)[0]||fallback},'../components/JobPrimaryImage':{JobPrivateGallery:'JobPrivateGallery'},'../components/JobArrangementSummary':{JobArrangementSummary:'JobArrangementSummary',JobStatusNotice:'JobStatusNotice'}}
+ const mocks={'../../shared/selectColumns':selectColumns,'../../shared/providerQuestions':providerQuestions,'../lib/badgeEvents':{requestBadgeRefresh(){}},react,'react-native':{StyleSheet:{create:v=>v},Platform:{OS:'android'},Alert:{alert:(...v)=>log.alerts.push(v)},...Object.fromEntries(['View','Text','TextInput','TouchableOpacity','ScrollView','Image','KeyboardAvoidingView'].map(v=>[v,v]))},'@react-navigation/native':{useIsFocused:()=>focused},'react-native-safe-area-context':{useSafeAreaInsets:()=>({top:0,bottom:0})},'../context/UserContext':{useUser:()=>({refreshProfile(){}})},'../theme/tokens':tokens,'../lib/supabase':{supabase},'../lib/roles':{canProvide:()=>true},'../lib/offers':offers,'../../shared/offers':offers,'../../shared/formatting.js':formatting,'../../shared/dates':dates,'../../shared/postingDates':postingDates,'../../shared/requestedDate':requested,'../../shared/jobMapTarget':mapTarget,'../../shared/displayLocation':displayLocation,'../lib/quickPickDates':{localDate:()=>null},'../lib/analytics':{trackEvent(){}},'../lib/listingPerformance':{recordJobProviderView(){}},'../lib/providerStats':{fetchProviderStats:async()=>stats},'../lib/workSchedule':{fetchWorkSchedule:async()=>schedule,saveArrivalWindow:async args=>{log.arrival.push(args);schedule={arrival_start_at:args.start,arrival_end_at:args.end};return {data:schedule,error:null}},sendRunningLate:async args=>{log.late.push(args);return {error:null}},addWorkToPhoneCalendar:async args=>{log.calendar.push(args)},formatArrivalWindow:schedule=>schedule.arrival_start_at},'../lib/location':{stripPlusCode:v=>v,coarseSuburb:v=>v},'../lib/maps':{staticMapUrl:()=>'/map.png',staticMapPolygonUrl:()=>'/polygon.png'},'../lib/jobActions':{markJobComplete:async id=>{log.completed.push(id);db.job={...db.job,status:'completed'};return {error:null}},acceptBid:async(job,offer)=>{log.accept.push({job,offer});db.job={...db.job,status:'accepted'};db.bids=db.bids.map(b=>({...b,status:b.id===offer.id?'accepted':'rejected'}));return {error:null}}},'../lib/watchlist':{},'../lib/reviews':{loadReview:async()=>review},'../../shared/jobReviewStatus':{jobReviewStatus:()=>[]},'../../shared/paymentAcknowledgement':{paymentAcknowledgementAvailable:()=>true},'../lib/lifecycle':{jobStatusLabel:status=>status},'../lib/nextMove':{jobNextMove},'../../shared/jobInvitations':{ACTIVE_JOB_INVITATIONS:[]},'../lib/invites':{respondToJobInvitation:async()=>({})},'../lib/referrals':{fetchMyReferral:async()=>null,updateReferralStatus:async()=>({})},'../../shared/referrals':{firstName:(name,fallback='Someone')=>String(name??'').trim().split(/\s+/)[0]||fallback},'../components/JobPrimaryImage':{JobPrivateGallery:'JobPrivateGallery'},'../components/JobArrangementSummary':{JobArrangementSummary:'JobArrangementSummary',JobStatusNotice:'JobStatusNotice'}}
  const module={exports:{}}
  new Function('setTimeout','clearTimeout','require','module','exports',code)((fn,ms)=>{const timer={fn,ms};log.timers.push(timer);return timer},()=>{},name=>{if(name in mocks)return mocks[name];if(name.includes('/components/'))return component(name.split('/').at(-1));throw new Error('Unexpected import '+name)},module,module.exports)
  const render=()=>{at=0;dirty=false;tree=module.exports.default({route:{params:{job:db.job,...params}},navigation:{navigate:(...args)=>log.navigate.push(args),replace:(...args)=>log.replace.push(args),goBack(){}}});const queue=effects;effects=[];queue.forEach(fn=>fn());return nodes(tree)}
@@ -80,7 +83,7 @@ test('offer confirmation and acceptance work while unanswered questions remain',
 })
 test('details expand/collapse preserves requester exact location, map, materials, timing and answered history',async()=>{
  const app=await openScreen();await app.press('Job details')
- for(const value of [baseJob.description,baseJob.location_name,'Provider to supply materials','Dogs on property','Use the second gate','Flexible','Question answered','Yes'])assert.ok(app.text().includes(value),value)
+ for(const value of [baseJob.description,baseJob.location_name,'Provider to supply materials','Dogs on property','Use the second gate','Flexible','Question answered','Yes'])assert.ok(shown(app).includes(value),value)
  assert.ok(app.all().some(n=>n.props?.accessibilityLabel==='View job location pin on map'))
  await app.press('View job location pin on map');assert.equal(app.log.navigate.at(-1)[0],'JobMap');assert.equal(app.log.navigate.at(-1)[1].job.location_name,baseJob.location_name)
  await app.press('Job details');assert.ok(!app.text().includes(baseJob.description))
@@ -130,10 +133,10 @@ test('accepted requester shows only the accepted provider, correct agreed amount
 test('accepted details preserve exact location, mapped area and supporting fields without a second title/category',async()=>{
  const area=[{latitude:-36.5,longitude:174.5},{latitude:-36.6,longitude:174.5},{latitude:-36.5,longitude:174.6}]
  const app=await openScreen({job:{status:'accepted',area_polygon:area,area_hectares:12},bids:[acceptedOffer]})
- await app.press('Job details');assert.ok(app.text().includes('Agreed work specifics'));assert.ok(app.text().includes(baseJob.location_name));assert.ok(app.text().includes(baseJob.description));assert.ok(app.text().includes('Provider to supply materials'));assert.ok(app.text().includes('Flexible'))
+ await app.press('Job details');assert.ok(app.text().includes('Agreed work specifics'));assert.ok(shown(app).includes(baseJob.location_name));assert.ok(app.text().includes(baseJob.description));assert.ok(app.text().includes('Provider to supply materials'));assert.ok(app.text().includes('Flexible'))
  assert.equal(app.text().split(baseJob.title).length-1,1);assert.equal(app.text().split(baseJob.category).length-1,1)
  await app.press('View job location pin on map');assert.deepEqual(app.log.navigate.at(-1)[1].job.area_polygon,area)
- await app.press('Job details');assert.ok(!app.text().includes(baseJob.location_name))
+ await app.press('Job details');assert.ok(!shown(app).includes(baseJob.location_name))
 })
 test('arrival status uses existing lifecycle logic independently of payment acknowledgement',async()=>{
  for(const sorted of [null,'2026-11-23T00:00:00Z']){
@@ -188,7 +191,7 @@ test('provider Release 2 unconfirmed: primary confirmation, compact summary, det
  const confirm=app.all().find(n=>n.props?.title==='Confirm job');assert.equal(confirm.props.variant,undefined)
  await app.press('Confirm the job');const sheet=app.all().find(n=>n.type==='ConfirmJobSheet');assert.equal(sheet.props.visible,true);assert.equal(sheet.props.bidId,'q');assert.equal(sheet.props.amount,375)
  await sheet.props.onClose();await app.settle();assert.equal(app.all().find(n=>n.type==='ConfirmJobSheet').props.visible,false)
- await app.press('Job details');assert.ok(app.text().includes(baseJob.description));assert.ok(app.text().includes(baseJob.location_name));assert.ok(app.text().includes('Provider to supply materials'))
+ await app.press('Job details');assert.ok(app.text().includes(baseJob.description));assert.ok(shown(app).includes(baseJob.location_name));assert.ok(app.text().includes('Provider to supply materials'))
  await app.press('View job location pin on map');assert.equal(app.log.navigate.at(-1)[0],'JobMap');await app.press('Job details');assert.ok(!app.text().includes(baseJob.description))
 })
 test('provider scheduled: one arrival summary, ordered actions and scheduling controls',async()=>{
@@ -389,4 +392,14 @@ test('job page shows a separate quote as "See quote" or its total, plus how it w
  assert.match(mineTotal.text(),/\$1,200/);assert.match(mineTotal.text(),/Quote provided separately · In person/);assert.doesNotMatch(mineTotal.text(),/See quote/)
  const owner=await openScreen({questions:[],bids:[{...bid('p'),amount:null,pricing_type:'separate_quote',quote_sent_via:'message'},bid('q')]})
  assert.match(owner.text(),/See quote/);assert.match(owner.text(),/Quote provided separately · Message/)
+})
+test('location map replaces the Location line; the line returns only when there is no map',async()=>{
+ const viewer=await openScreen({userId:'viewer',job:{location_name:'Waitoki',latitude:-36.5,longitude:174.5,location_exact:false}})
+ const map=viewer.all().find(n=>n.type==='LocationMap')
+ assert.equal(map.props.location.mode,'area');assert.equal(map.props.location.label,'Waitoki')
+ assert.equal(map.props.note,'Exact address is shared once your offer is accepted.')
+ assert.ok(!viewer.text().includes('Location: '))
+ assert.ok(text(map.props.fallback).includes('Location: '))
+ const none=await openScreen({userId:'viewer',job:{location_name:null,location_area:null,latitude:null,longitude:null,location_exact:false}})
+ assert.equal(none.all().find(n=>n.type==='LocationMap').props.location,null)
 })

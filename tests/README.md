@@ -677,3 +677,15 @@ The component regression test verifies a stable button while typing either
 address, accessible hint association and a password handoff without an OTP call.
 Existing mocked-auth tests still verify ordinary OTP and review password login;
 no live sign-in requests or credential changes were made.
+
+## Detail-screen location maps
+
+`shared/displayLocation.test.ts` (in `npm test`) covers which map a viewer gets:
+an exact pin only when the server sent an exact location, otherwise the public
+area (suburb circle or area polygon), and nothing when there is no location.
+`location-map-privacy.sql` checks the server side in a disposable empty
+database: `jobs_public` gives exact coordinates only to the owner and the
+accepted provider (others get the area name and ~1 km points; hidden-location
+jobs get no point), and `service_private_locations` only to the listing owner
+and a requester with a confirmed booking. Example:
+`psql -X -v ON_ERROR_STOP=1 -f tests/location-map-privacy.sql`.

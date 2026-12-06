@@ -19,7 +19,7 @@ import { formatDistance } from '../../shared/formatting.js'
 export default function JobMapScreen({ route, navigation }) {
   const insets = useSafeAreaInsets()
   const mapRef = useRef(null)
-  const { job, requesterName, viewOnly } = route.params
+  const { job, requesterName, viewOnly, locationLabel = 'Job location' } = route.params
 
   const jobLat = parseFloat(job.latitude)
   const jobLng = parseFloat(job.longitude)
@@ -197,7 +197,7 @@ export default function JobMapScreen({ route, navigation }) {
 
         {/* Location info */}
         <View style={styles.infoSection}>
-          <Text style={styles.infoLabel}>Job location</Text>
+          <Text style={styles.infoLabel}>{locationLabel}</Text>
           {address ? (
             <Text style={styles.infoAddress} numberOfLines={2}>{address}</Text>
           ) : null}
