@@ -43,32 +43,33 @@ test('web changes both panels immediately and remembers the selected mode for th
  const ts=require('typescript'),exports={}
  const source=readFileSync(new URL('../provider-web/src/components/home-modes.tsx',import.meta.url),'utf8')
  const script=ts.transpileModule(source,{compilerOptions:{module:ts.ModuleKind.CommonJS,jsx:ts.JsxEmit.ReactJSX}}).outputText
- const storage=new Map([[homeModeKey('one'),'work']])
- let picked,hydrated=false
+ // The mode lives in ModeProvider (saving is covered in web-mode-frame.test.mjs).
+ let mode='property'
+ const chosen=[]
  const node=(type,props)=>({type,props})
  const imports={
   'react/jsx-runtime':{jsx:node,jsxs:node,Fragment:'fragment'},
-  // Server render/hydration reads the server snapshot (no saved mode), then the client reads localStorage.
-  react:{useSyncExternalStore:(subscribe,client,server)=>hydrated?client():server(),useState:initial=>[picked??initial,value=>{picked=value}]},
+  react:{},
   '@shared/homeMode':{HOME_MODES,homeMode,homeModeKey},
   '@shared/modeThemes':{MODE_THEMES},
+  '@/components/mode-provider':{useMode:()=>({mode,setMode:value=>{chosen.push(value);if(value===mode)return false;mode=value;return true}})},
   'lucide-react':{House:'House',Wrench:'Wrench'},
  }
- runInNewContext(script,{exports,require:name=>imports[name],localStorage:{getItem:key=>storage.get(key),setItem:(key,value)=>storage.set(key,value)}})
- const render=owner=>exports.HomeModes({owner,property:'property panel',work:'work panel'})
+ runInNewContext(script,{exports,require:name=>imports[name]})
+ const render=()=>exports.HomeModes({property:'property panel',work:'work panel'})
  const panels=view=>view.props.children.slice(1).map(panel=>panel.props.hidden)
- assert.deepEqual([...panels(render('one'))],[false,true])
- hydrated=true
- const restored=render('one')
+ assert.deepEqual([...panels(render())],[false,true])
+ mode='work'
+ const restored=render()
  assert.deepEqual([...panels(restored)],[true,false])
  const buttons=restored.props.children[0].props.children[0].props.children
  // Each tile carries its own mode's palette as CSS variables.
  assert.equal(buttons[0].props.style['--mode-primary'],MODE_THEMES.property.primary)
  assert.equal(buttons[1].props.style['--mode-tint'],MODE_THEMES.work.tint)
  buttons[0].props.onClick()
- assert.deepEqual([...panels(render('one'))],[false,true])
- assert.equal(storage.get(homeModeKey('one')),'property')
- assert.equal(storage.has(homeModeKey('two')),false)
+ assert.deepEqual(chosen,['property'])
+ assert.deepEqual([...panels(render())],[false,true])
+ assert.equal(buttons[0].props['aria-pressed'],false)
 })
 
 test('native Home keeps modes role-independent and the requester relationship route is retained',()=>{

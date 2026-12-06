@@ -9,7 +9,9 @@ import Link from '@/components/navigation-link'
 import Image from 'next/image'
 import {useId,useRef,useState} from 'react'
 import { usePathname } from 'next/navigation'
-import { Menu, X, ChevronRight, House, ListChecks, LogOut, Search, BriefcaseBusiness, Activity, Bell, UserRound } from 'lucide-react'
+import { Menu, X, ChevronRight, House, ListChecks, LogOut, Search, BriefcaseBusiness, Activity, Bell, UserRound, Wrench } from 'lucide-react'
+import { HOME_MODES } from '@shared/homeMode'
+import { useMode } from './mode-provider'
 import { useWebAlerts } from './web-alerts'
 import {SetupNavigation} from './setup-navigation'
 
@@ -26,6 +28,11 @@ const navigation: { href: string; label: string; icon: typeof House }[] = [
   { href: '/listings', label: 'My listings', icon: ListChecks },
   { href: '/account', label: 'Account', icon: UserRound },
 ]
+
+// The mode-aware tabs: at narrow widths (sidebar collapsed) they show the mode
+// strip at the top of the page, as the app's tabs do.
+const MODE_TABS = ['/jobs', '/browse', '/activity']
+const MODE_ICON = { property: House, work: Wrench } as const
 
 // activeHref: the nav item to highlight when the path alone can't tell (a listing
 // page is under /listings for its owner and /browse for everyone else).
@@ -46,6 +53,12 @@ export function AppShell({ children, providerName, setupMode=false, loading=fals
   const [menuPath,setMenuPath]=useState<string|null>(null)
   const menuOpen=menuPath===pathname,menuId=useId(),menuButton=useRef<HTMLButtonElement>(null)
   const primary=navigation.filter(item=>['/','/jobs','/browse','/activity','/account'].includes(item.href))
+  // The frame (sidebar, active nav, page colour, …) takes the current mode's
+  // palette through the --mode-* variables ModeProvider sets; see globals.css.
+  // Cards keep type colours.
+  const {mode}=useMode()
+  const modeItem=HOME_MODES.find(item=>item.id===mode) || HOME_MODES[0],ModeIcon=MODE_ICON[modeItem.id]
+  const modeLabel=<><ModeIcon size={14} aria-hidden="true"/><span>{modeItem.strip}</span></>
   return (
     <div className="app-shell">
       <aside className="sidebar" onKeyDown={e=>{if(e.key==='Escape'){setMenuPath(null);menuButton.current?.focus()}}}>
@@ -54,6 +67,7 @@ export function AppShell({ children, providerName, setupMode=false, loading=fals
           <div><strong>Rural Connections</strong><span>Web console · <DevelopmentBadge/></span></div>
           <Link href="/notifications" className="sidebar-bell" aria-current={displayPath.startsWith('/notifications')?'page':undefined} aria-label={counts&&counts.notifications>0?counts.notifications+' notifications':'Notifications'}><Bell size={18}/>{counts&&counts.notifications>0&&<span className="web-badge" aria-hidden="true">{counts.notifications}</span>}</Link>
         </div>
+        {!setupMode&&<p className="sidebar-mode">{modeLabel}</p>}
         <button ref={menuButton} type="button" className="mobile-menu-toggle" aria-expanded={menuOpen} aria-controls={menuId} onClick={()=>setMenuPath(menuOpen?null:pathname)}>{menuOpen?<X size={20}/>:<Menu size={20}/>}<span>{menuOpen?'Close':'Menu'}</span>{!menuOpen&&counts&&Math.max(counts.messages,counts.notifications)>0&&<span className="web-badge">{Math.max(counts.messages,counts.notifications)}</span>}</button>
         <nav id={menuId} className={'sidebar-nav'+(menuOpen?' mobile-open':'')} aria-label="Main navigation">
           <p className="nav-label">Workspace</p>
@@ -74,7 +88,7 @@ export function AppShell({ children, providerName, setupMode=false, loading=fals
           <a href="/auth/signout" className="sidebar-signout" aria-label="Sign out"><LogOut size={17} aria-hidden="true"/><span>Sign out</span></a>
         </div>
       </aside>
-      <main className="main-content"><div hidden={!!pending}>{children}</div>{pending&&<ConsolePageLoading destination={pending.href} slow={feedback.slow} retry={()=>window.location.assign(pending.href)}/>}</main>
+      <main className="main-content">{!setupMode&&MODE_TABS.includes(pathname)&&<p className="mode-strip">{modeLabel}</p>}<div hidden={!!pending}>{children}</div>{pending&&<ConsolePageLoading destination={pending.href} slow={feedback.slow} retry={()=>window.location.assign(pending.href)}/>}</main>
       {!setupMode&&<nav className="mobile-tabbar" aria-label="Quick navigation">{primary.map(item=>{
         const active=isActive(item.href),Icon=item.icon
         const unread=item.href==='/activity'&&counts?counts.messages:0

@@ -21,20 +21,19 @@ test('web Home toggle: each tile gets its own mode palette, set on the toggle on
  assert.match(toggle,/import \{MODE_THEMES\} from '@shared\/modeThemes'/)
  for(const name of ['--mode-primary','--mode-on-primary','--mode-tint','--mode-ink'])assert.ok(toggle.includes(`'${name}':`),name)
  assert.match(toggle,/<button key=\{item\.id\} type="button" style=\{modeVars\(item\.id\)\}/)
- // Only the toggle's rules read the --mode-* variables.
+ // The toggle and the console frame read the --mode-* variables; type-colour rules never do.
  const users=css.split(/\r?\n/).filter(line=>line.includes('var(--mode-'))
- assert.ok(users.length>0)
- for(const line of users)assert.match(line,/^\.home-mode-toggle /,line)
+ assert.ok(users.some(line=>/^\.home-mode-toggle /.test(line)))
+ for(const line of users)assert.doesNotMatch(line,/\.(job|listing)\b|lcard-|attention-icon|notification-(tag|icon)|seasonal-action|side-tag/,line)
 })
 
 test('web nav icons are neutral; Jobs/Listings carry no amber or blue',()=>{
  const shell=read('provider-web/src/components/app-shell.tsx')
  assert.doesNotMatch(shell,/--job-|--listing-|colorDark/)
  assert.match(shell,/<Icon size=\{18\} \/>/);assert.match(shell,/<Icon size=\{21\}\/>/)
- // Frame stays brand green.
- assert.match(css,/\.nav-item\.active \{ background: var\(--forest\); color: white; \}/)
- assert.match(css,/\.mobile-tabbar>a\[aria-current="page"\] \{ color: var\(--forest\); background: var\(--sage\); \}/)
- assert.match(css,/\.sidebar \{[^}]*background: var\(--forest-deep\)/)
+ // The frame follows the mode (tests/web-mode-frame.test.mjs); posting-flow controls stay brand green.
+ assert.match(css,/\.lform-kind\.active \{ background: var\(--forest\)/)
+ assert.match(css,/\.job-steps button\[aria-current="step"\] \{ background: var\(--forest\)/)
 })
 
 test('web type headers are neutral; cards, tags, prices and icons keep type colours',()=>{
