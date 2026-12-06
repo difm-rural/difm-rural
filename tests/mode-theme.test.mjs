@@ -27,9 +27,12 @@ test('mode hexes live only in MODE_THEMES; nothing is named after a colour',()=>
  const hexes=Object.values(MODE_THEMES).flatMap(theme=>Object.entries(theme).filter(([role])=>role!=='onPrimary').map(([,hex])=>hex.toLowerCase()))
  const files=[]
  const walk=dir=>{for(const name of readdirSync(new URL('../'+dir,import.meta.url))){const path=dir+'/'+name
-  if(statSync(new URL('../'+path,import.meta.url)).isDirectory())walk(path);else if(/\.(js|ts)$/.test(name))files.push(path)}}
- walk('src');files.push('App.js')
- for(const file of files.filter(file=>file!=='src/theme/tokens.js')){
+  if(statSync(new URL('../'+path,import.meta.url)).isDirectory())walk(path);else if(/\.(js|ts|tsx|css)$/.test(name))files.push(path)}}
+ // The app, shared/ and provider-web's code and CSS: the palette lives only in
+ // shared/modeThemes.js (tokens.js re-exports it; the web reads it as CSS variables).
+ walk('src');walk('shared');walk('provider-web/src');files.push('App.js')
+ assert.ok(files.includes('src/theme/tokens.js')&&files.includes('provider-web/src/app/globals.css'))
+ for(const file of files.filter(file=>file!=='shared/modeThemes.js')){
   const source=read(file).toLowerCase()
   for(const hex of hexes)assert.ok(!source.includes(hex),`${hex} in ${file}`)
  }
