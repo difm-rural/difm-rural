@@ -592,24 +592,24 @@ export default function JobsTabScreen({ navigation }) {
             {SAVED_INTEREST_FREQUENCIES.map(option => (
               <TouchableOpacity
                 key={option.value}
-                style={[styles.frequencyOption, saveFrequency === option.value && styles.frequencyOptionActive]}
+                style={[styles.frequencyOption, saveFrequency === option.value && [styles.frequencyOptionActive, { borderColor: theme.primary, backgroundColor: theme.tint }]]}
                 onPress={() => setSaveFrequency(option.value)}>
                 <View style={{ flex: 1 }}>
                   <Text style={styles.frequencyOptionTitle}>{option.label}</Text>
                   <Text style={styles.frequencyOptionDescription}>{option.description}</Text>
                 </View>
-                <Icon name={saveFrequency === option.value ? 'radio-button-on' : 'radio-button-off'} size={21} color={colors.primary} />
+                <Icon name={saveFrequency === option.value ? 'radio-button-on' : 'radio-button-off'} size={21} color={theme.primary} />
               </TouchableOpacity>
             ))}
             {saveFrequency !== 'off' && (
               <View style={styles.channelOptions}>
                 <View style={styles.channelOption}>
                   <View><Text style={styles.channelTitle}>Push notification</Text><Text style={styles.channelDescription}>Best for timely matches</Text></View>
-                  <Switch value={savePush} onValueChange={setSavePush} trackColor={{ false: colors.border, true: colors.primary }} thumbColor={colors.white} />
+                  <Switch value={savePush} onValueChange={setSavePush} trackColor={{ false: colors.border, true: theme.primary }} thumbColor={theme.onPrimary} />
                 </View>
                 <View style={styles.channelOption}>
                   <View><Text style={styles.channelTitle}>Email</Text><Text style={styles.channelDescription}>Send to your account email</Text></View>
-                  <Switch value={saveEmail} onValueChange={setSaveEmail} trackColor={{ false: colors.border, true: colors.primary }} thumbColor={colors.white} />
+                  <Switch value={saveEmail} onValueChange={setSaveEmail} trackColor={{ false: colors.border, true: theme.primary }} thumbColor={theme.onPrimary} />
                 </View>
               </View>
             )}
@@ -660,7 +660,7 @@ export default function JobsTabScreen({ navigation }) {
         ListFooterComponent={null}
         contentContainerStyle={{ paddingBottom: insets.bottom + 88 }}
         refreshControl={
-          <RefreshControl refreshing={refreshing} onRefresh={onRefresh} tintColor={colors.primary} />
+          <RefreshControl refreshing={refreshing} onRefresh={onRefresh} tintColor={theme.primary} colors={[theme.primary]} />
         }
         keyboardShouldPersistTaps="handled"
         showsVerticalScrollIndicator={false}

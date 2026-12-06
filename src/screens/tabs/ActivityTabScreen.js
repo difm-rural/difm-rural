@@ -653,7 +653,7 @@ export default function ActivityTabScreen({ navigation,route }) {
             onPress={() => navigation.navigate('Notifications')}
             accessibilityRole="button"
             accessibilityLabel={unreadCount > 0 ? `Notifications, ${unreadCount} unread` : 'Notifications'}>
-            <Icon name="notifications-outline" size={24} color={colors.primary} />
+            <Icon name="notifications-outline" size={24} color={theme.primary} />
             {unreadCount > 0 && (
               <Image source={require('../../../assets/brand/barn-badge-red.png')} style={styles.bellBadge} />
             )}
@@ -687,7 +687,7 @@ export default function ActivityTabScreen({ navigation,route }) {
       <ScrollView
         style={{ flex: 1 }}
         contentContainerStyle={{ padding: 20, paddingBottom: insets.bottom + 88 }}
-        refreshControl={<RefreshControl refreshing={refreshing} onRefresh={onRefresh} tintColor={colors.primary} />}
+        refreshControl={<RefreshControl refreshing={refreshing} onRefresh={onRefresh} tintColor={theme.primary} colors={[theme.primary]} />}
         showsVerticalScrollIndicator={false}>
 
         <TouchableOpacity style={[styles.myJobsBtn, chip]} onPress={() => navigation.navigate('Messages')}
