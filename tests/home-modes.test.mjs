@@ -4,6 +4,7 @@ import {readFileSync} from 'node:fs'
 import {createRequire} from 'node:module'
 import {runInNewContext} from 'node:vm'
 import {HOME_MODES,homeMode,homeModeKey,homeRole} from '../shared/homeMode.ts'
+import {MODE_THEMES} from '../shared/modeThemes.js'
 import {homeCustomerCount,homeUpcoming,homeWorkFocus,homeWorkSummary} from '../shared/homeSummary.ts'
 
 test('Work filters empty metrics, prioritises actionable items and distinguishes failed reads',()=>{
@@ -49,7 +50,8 @@ test('web changes both panels immediately and remembers the selected mode for th
   'react/jsx-runtime':{jsx:node,jsxs:node,Fragment:'fragment'},
   react:{useEffect:fn=>{effect=fn},useState:initial=>[mode??initial,value=>{mode=value}]},
   '@shared/homeMode':{HOME_MODES,homeMode,homeModeKey},
-  'lucide-react':{House:'House',BriefcaseBusiness:'BriefcaseBusiness'},
+  '@shared/modeThemes':{MODE_THEMES},
+  'lucide-react':{House:'House',Wrench:'Wrench'},
  }
  runInNewContext(script,{exports,require:name=>imports[name],localStorage:{getItem:key=>storage.get(key),setItem:(key,value)=>storage.set(key,value)}})
  const render=owner=>exports.HomeModes({owner,property:'property panel',work:'work panel'})
@@ -59,6 +61,9 @@ test('web changes both panels immediately and remembers the selected mode for th
  const restored=render('one')
  assert.deepEqual([...panels(restored)],[true,false])
  const buttons=restored.props.children[0].props.children[0].props.children
+ // Each tile carries its own mode's palette as CSS variables.
+ assert.equal(buttons[0].props.style['--mode-primary'],MODE_THEMES.property.primary)
+ assert.equal(buttons[1].props.style['--mode-tint'],MODE_THEMES.work.tint)
  buttons[0].props.onClick()
  assert.deepEqual([...panels(render('one'))],[false,true])
  assert.equal(storage.get(homeModeKey('one')),'property')
@@ -84,9 +89,10 @@ test('native Home keeps modes role-independent and the requester relationship ro
 test('web mode switch shows two clear tiles: icon, label and a one-line description each',()=>{
  const source=readFileSync(new URL('../provider-web/src/components/home-modes.tsx',import.meta.url),'utf8')
  const css=readFileSync(new URL('../provider-web/src/app/globals.css',import.meta.url),'utf8')
+ // House = My Property, wrench = My Work, as on the phone.
  assert.match(source,/property:\{Icon:House,hint:'Jobs you need done'\}/)
- assert.match(source,/work:\{Icon:BriefcaseBusiness,hint:'Work you do for others'\}/)
- // Unselected tile is outlined on paper; selected is solid dark green.
- assert.match(css,/\.home-mode-toggle button \{[^}]*border: 1\.5px solid var\(--line\)[^}]*background: var\(--paper\)/)
- assert.match(css,/\.home-mode-toggle button\[aria-pressed=true\] \{ color: #fff; background: var\(--forest-deep\)/)
+ assert.match(source,/work:\{Icon:Wrench,hint:'Work you do for others'\}/)
+ // Each tile in its own mode palette: unselected = tint + ink, selected = primary + onPrimary.
+ assert.match(css,/\.home-mode-toggle button \{[^}]*border: 1\.5px solid var\(--mode-tint-border\)[^}]*background: var\(--mode-tint\); color: var\(--mode-ink\)/)
+ assert.match(css,/\.home-mode-toggle button\[aria-pressed=true\] \{ color: var\(--mode-on-primary\); background: var\(--mode-primary\)/)
 })
