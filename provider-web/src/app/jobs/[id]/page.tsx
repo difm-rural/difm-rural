@@ -1,3 +1,4 @@
+import {EnsureMode} from '@/components/ensure-mode'
 import {agreedJobDetails} from '@shared/agreedJobDetails'
 import {ACTIVE_JOB_INVITATIONS, invitationLabel} from '@shared/jobInvitations'
 import {inviteConnection, respondInvitation} from '../../connections/actions'
@@ -230,7 +231,7 @@ export default async function JobPage({params,searchParams}:{params:Promise<{id:
   {own&&ownerActions.delete&&<details className="card activity-action"><summary>Delete job</summary><ActionForm action={removeJob} label="Permanently delete job"><input type="hidden" name="job_id" value={id}/><p>This permanently deletes the job and its offers, messages, questions and associated records. It cannot be undone.</p><label className="account-setting"><input type="checkbox" name="confirmed" required/>I want to permanently delete this job.</label></ActionForm></details>}
  </>
 
- return <AppShell providerName={profile?.full_name || 'Member'}><section className="page work-page"><Link href="/jobs" className="card-link">Back to Jobs</Link><header className="home-heading work-head job-head"><div><SideKicker side="job" label="Jobs · wanted"/><p className="eyebrow">{next?.badge || (manageRole?statusLabel(job.status):jobBoardStatusLabel(job.status))}</p><h1>{job.title}</h1></div><LiveRefresh/></header>
+ return <AppShell providerName={profile?.full_name || 'Member'}><EnsureMode mode={own?'property':'work'}/><section className="page work-page"><Link href="/jobs" className="card-link">Back to Jobs</Link><header className="home-heading work-head job-head"><div><SideKicker side="job" label="Jobs · wanted"/><p className="eyebrow">{next?.badge || (manageRole?statusLabel(job.status):jobBoardStatusLabel(job.status))}</p><h1>{job.title}</h1></div><LiveRefresh/></header>
   {/* Same prominent banner as the mobile app's completed view. */}
   {job.status==='completed'&&manageRole&&<section className="work-completed-banner" role="status">
    <CheckCircle2 size={34} aria-hidden="true"/>

@@ -1,3 +1,4 @@
+import {EnsureMode} from '@/components/ensure-mode'
 import {grazingCompletionFeedback} from '@shared/bookingLifecycleUx'
 import {BookingSentNotice} from '@/components/work/booking-sent-notice'
 import {bookingNextMove,nextMoveHeading} from '@shared/nextMove'
@@ -104,7 +105,7 @@ export default async function BookingWorkspace({params,searchParams}:{params:Pro
     {work.status==='completed'&&role==='requester'&&ownReview&&other&&<PropertyNetworkSuggestion owner={user.id} workKey={'booking:'+id} providerId={other} providerName={person?.full_name||null} category={(b.service as {category?:string|null}|null)?.category} kind={work.listingKind} title={work.title}/>}
   </>
 
-  return <AppShell providerName={profile?.full_name || 'Member'}><section className="page work-page">
+  return <AppShell providerName={profile?.full_name || 'Member'}><EnsureMode mode={role==='provider'?'work':'property'}/><section className="page work-page">
     <Link href={'/activity'+(history?'?view=history':'')} className="card-link">Back to {history?'History':'Activity'}</Link>
     <header className="home-heading work-head listing-head"><div><SideKicker side="listing" label={role==='provider'?'Listings · offered':'Listings · requested'}/><h1>{work.title}</h1></div><LiveRefresh/></header>
     {twoCol?<div className="work-workspace"><div className="work-main">{mainColumn}</div><aside className="work-conversation" id="conversation"><Conversation compact context={conversation!} heading={chatHeading}/></aside></div>:mainColumn}

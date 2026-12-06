@@ -1,4 +1,4 @@
-import {ListChecks,ChevronRight} from 'lucide-react'
+import {ListChecks,ChevronRight,CalendarDays} from 'lucide-react'
 import Link from '@/components/navigation-link'
 import {AppShell} from '@/components/app-shell'
 import {requireProvider} from '@/lib/auth'
@@ -12,9 +12,30 @@ import {discoveryFilters,discover,discoveryHref,coordinates} from '@/lib/discove
 import {loadDiscoveryListings} from '@/lib/discovery-data'
 import {browsingOrigin} from '@/lib/browsing-origin'
 import {SideKicker} from '@/components/side-kicker'
+import {viewerMode} from '@/lib/mode'
 export const dynamic='force-dynamic'
+// My Work: manage your listings and the booking requests on them (counts only);
+// the directory isn't read. The row opens Activity's Booking requests view.
+async function WorkListings({supabase,userId}:{supabase:Awaited<ReturnType<typeof requireProvider>>['supabase'];userId:string}){
+ const [listings,requests]=await Promise.all([
+  supabase.from('services').select('id',{count:'exact',head:true}).eq('provider_id',userId).is('closed_at',null),
+  // Only new requests that need your response.
+  supabase.from('bookings').select('id',{count:'exact',head:true}).eq('provider_id',userId).eq('status','pending'),
+ ])
+ const requestCount=requests.error?0:requests.count ?? 0
+ return <>
+  <Link href="/listings" className="listing-management-link"><ListChecks size={18} aria-hidden="true"/><span>Manage my listings</span><ChevronRight size={16} aria-hidden="true"/></Link>
+  <Link href="/activity?focus=requests" className="listing-management-link" aria-label={requestCount>0?`Booking requests, ${requestCount} need your response`:'Booking requests'}><CalendarDays size={18} aria-hidden="true"/><span>Booking requests{requestCount>0?` (${requestCount})`:''}</span><ChevronRight size={16} aria-hidden="true"/></Link>
+  {listings.error?<p className="home-load-error" role="alert">Could not load your listings. Refresh to try again.</p>:
+   !listings.count&&<div className="home-empty"><h2>No listings yet</h2><p>Offer a service, grazing, equipment or rural goods to locals.</p><Link href="/listings/new" className="lform-save">Create a listing</Link></div>}
+ </>
+}
 export default async function BrowsePage({searchParams}:{searchParams:Promise<Record<string,string|undefined>>}){
  const {supabase,user,profile}=await requireProvider('/browse'),params=await searchParams,f=discoveryFilters(params,true)
+ const {mode}=await viewerMode()
+ if(mode==='work')return <AppShell providerName={profile?.full_name || 'Member'}><section className="page work-page mode-tab"><header className="home-heading work-head listing-head"><div><SideKicker side="listing" label="Listings · offered"/><h1>Your listings</h1><p className="muted">What you offer locals, and the requests on it</p></div></header>
+ <WorkListings supabase={supabase} userId={user.id}/>
+ </section></AppShell>
  let rows:Awaited<ReturnType<typeof loadDiscoveryListings>>=[],origin=null as ReturnType<typeof coordinates>,label='your private profile location',error=false
  const [listings,location]=await Promise.allSettled([loadDiscoveryListings(supabase),browsingOrigin(supabase,user.id)])
  if(listings.status==='fulfilled')rows=listings.value;else error=true

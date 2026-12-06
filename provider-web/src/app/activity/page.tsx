@@ -10,6 +10,8 @@ import { activityIsActive } from '@/lib/activity-policy'
 import { loadInbox, unreadNotices } from '@/lib/messaging-data'
 import {homeUpcoming,homeWorkFocus,homeWorkLabel} from '@shared/homeSummary'
 import { BOOKING_COLUMNS, LIST_LIMIT } from '@shared/selectColumns'
+import { ownJobs } from '@/lib/own-jobs'
+import { viewerMode } from '@/lib/mode'
 export const dynamic='force-dynamic'
 // Top label on an activity card: whose turn + what's next ("Waiting on you to
 // confirm") when there is a next move; otherwise the status word, which is what
@@ -23,12 +25,18 @@ function TurnLabel({next,fallback}:{next:NextMove|null;fallback:string}){
 export default async function ActivityPage({searchParams}:{searchParams:Promise<{view?:string;focus?:string}>}){
   const {view,focus:requestedFocus}=await searchParams
   const history=view==='history'
-  const focus=history?null:homeWorkFocus(requestedFocus)
   const {supabase,user,profile}=await requireProvider()
+  // The Home mode decides what Activity reads and shows. My Property: questions
+  // on your jobs, your jobs, bookings you made, your listing enquiries. My Work:
+  // your offers, bookings on your listings, enquiries on your listings, and the
+  // focused views (Home's My Work summary; Listings' "Booking requests").
+  const {mode}=await viewerMode(),work=mode==='work'
+  const focus=history||!work?null:requestedFocus==='requests'?'requests' as const:homeWorkFocus(requestedFocus)
+  const none={data:[],error:null}
   const [jobs,offers,bookings]=await Promise.all([
-    supabase.from('jobs').select('id,title,status,created_at,scheduled_date,date_from').eq('requester_id',user.id).order('created_at',{ascending:false}),
-    supabase.from('bids').select('id,job_id,amount,pricing_type,quote_sent_via,status,payment_method,payment_sorted_at').eq('provider_id',user.id),
-    supabase.from('bookings').select(`${BOOKING_COLUMNS},service:services_public(title,kind,pricing_type)` as unknown as '*,service:services_public(title,kind,pricing_type)').or('requester_id.eq.'+user.id+',provider_id.eq.'+user.id).order('created_at',{ascending:false}).limit(LIST_LIMIT),
+    work?none:ownJobs(supabase,user.id),
+    !work?none:supabase.from('bids').select('id,job_id,amount,pricing_type,quote_sent_via,status,payment_method,payment_sorted_at').eq('provider_id',user.id),
+    supabase.from('bookings').select(`${BOOKING_COLUMNS},service:services_public(title,kind,pricing_type)` as unknown as '*,service:services_public(title,kind,pricing_type)').eq(work?'provider_id':'requester_id',user.id).order('created_at',{ascending:false}).limit(LIST_LIMIT),
   ])
   const jobIds=[...new Set((offers.data || []).map(o=>o.job_id))]
   const offerJobs=jobIds.length?await supabase.from('jobs_public').select('id,title,status,requester_id,scheduled_date,date_from').in('id',jobIds):{data:[],error:null}
@@ -60,6 +68,7 @@ export default async function ActivityPage({searchParams}:{searchParams:Promise<
   const arrivals=new Map((schedules.data||[]).map(row=>[row.job_id,row.arrival_start_at]))
   const hasError=[jobs,offers,bookings,offerJobs,schedules].some(r=>r.error)
   const shownOffers=focus?activeOffers.filter(offer=>{
+   if(focus==='requests')return false
    if(focus==='offers')return offer.status==='pending'
    if(offer.status!=='accepted')return false
    if(focus==='work')return true
@@ -78,18 +87,22 @@ export default async function ActivityPage({searchParams}:{searchParams:Promise<
   threads.forEach(t=>unread.set(t.kind+':'+t.id,(unread.get(t.kind+':'+t.id) || 0)+t.unread))
   const ownedListings=await supabase.from('services').select('id').eq('provider_id',user.id)
   const ownedIds=new Set((ownedListings.data || []).map(r=>r.id))
-  const ownerThreads=threads.filter(t=>t.kind==='listing' && ownedIds.has(t.id))
-  const yourEnquiries=threads.filter(t=>t.kind==='listing' && !ownedIds.has(t.id))
+  const ownerThreads=work?threads.filter(t=>t.kind==='listing' && ownedIds.has(t.id)):[]
+  const yourEnquiries=work?[]:threads.filter(t=>t.kind==='listing' && !ownedIds.has(t.id))
   // "Active" includes the listing-enquiry threads shown on the Active tab.
   const activeCount=activeWork+ownerThreads.length+yourEnquiries.length
   // Render only populated sections; prompt or empty-state the rest.
-  const someWorkEmpty=!shownJobs.length || !shownOffers.length || !shownBookings.length
+  const someWorkEmpty=(work?!shownOffers.length:!shownJobs.length) || !shownBookings.length
   const anyItems=shownJobs.length>0 || shownOffers.length>0 || shownBookings.length>0 || (!focus&&(!!questions.data?.length || ownerThreads.length>0 || yourEnquiries.length>0))
-  const ctaLinks=<><Link className="card-link" href="/jobs/new">Post a job</Link> · <Link className="card-link" href="/jobs">Find jobs</Link> · <Link className="card-link" href="/browse">Browse listings</Link></>
+  const ctaLinks=work
+    ?<><Link className="card-link" href="/jobs">Find jobs</Link> · <Link className="card-link" href="/listings/new">Create a listing</Link></>
+    :<><Link className="card-link" href="/jobs/new">Post a job</Link> · <Link className="card-link" href="/browse">Browse listings</Link></>
   return <AppShell providerName={profile?.full_name || 'Member'}><section className="page work-page mode-tab"><header className="home-heading"><div><h1>Activity</h1></div><LiveRefresh/></header>
     <nav className="activity-segments" aria-label="Activity view"><Link href="/activity" aria-current={!history?'page':undefined}>Active {!hasError && <span>{activeCount}</span>}</Link><Link href="/activity?view=history" aria-current={history?'page':undefined}>History {!hasError && <span>{historyCount}</span>}</Link></nav>
-    {focus?<div className="lform-actions"><h2>{homeWorkLabel(focus)}</h2><Link href="/activity" className="card-link">Show all activity</Link></div>:
-     <p className="muted">{history?'Completed and closed arrangements, with your reviews.':'Track your jobs, offers, booking requests and agreed work.'}</p>}
+    {focus?<div className="lform-actions"><h2>{focus==='requests'?'Booking requests':homeWorkLabel(focus)}</h2><Link href="/activity" className="card-link">Show all activity</Link></div>:
+     <p className="muted">{history
+       ?(work?'Jobs and bookings you did for others, with your reviews.':'Jobs and bookings you got help with, with your reviews.')
+       :(work?'Track your offers, booking requests and agreed work.':'Track the jobs you posted, bookings you made and your enquiries.')}</p>}
     {hasError && <p className="home-load-error" role="alert">Some activity could not be loaded. Refresh to try again.</p>}
     {(questions.error || !!questions.data?.length) && <section>
       <h2>Questions from providers</h2>
@@ -110,7 +123,7 @@ export default async function ActivityPage({searchParams}:{searchParams:Promise<
     </section>}
     {shownJobs.length>0 && <section><h2>Your jobs</h2><div className="work-grid">{shownJobs.map(j=><Link className="card" key={j.id} href={'/jobs/'+j.id+'#manage'}><h3>{j.title}{(unread.get('job:'+j.id) || 0)>0&&<span className="web-badge" aria-label={unread.get('job:'+j.id)+' unread messages'}> {unread.get('job:'+j.id)}</span>}</h3><TurnLabel fallback={statusLabel(j.status)} next={jobNextMove({...j,scheduled_date:j.scheduled_date,date_from:j.date_from},'requester',{otherName:names.get(acceptedBid.get(j.id)?.provider_id || ''),bidCount:pendingBidCount.get(j.id) || 0,unansweredQuestionCount:(questions.data || []).filter(q=>q.job_id===j.id&&!q.answer).length,paymentMethod:acceptedBid.get(j.id)?.payment_method,paymentSortedAt:acceptedBid.get(j.id)?.payment_sorted_at})}/><span className="card-link">View details & actions →</span></Link>)}</div></section>}
     {shownOffers.length>0 && <section><h2>Your offers</h2><div className="work-grid">{shownOffers.map(o=>{const job=offerJobs.data?.find(j=>j.id===o.job_id);return <article className="card" key={o.id}><h3><Link href={o.status==='accepted'?'/jobs/'+o.job_id+'#manage':'/jobs/'+o.job_id}>{job?.title || 'Job'}</Link>{(unread.get('job:'+o.job_id) || 0)>0&&<span className="web-badge" aria-label={unread.get('job:'+o.job_id)+' unread messages'}> {unread.get('job:'+o.job_id)}</span>}</h3><p>{formatOfferAmount(o.amount,o.pricing_type)}</p>{isSeparateQuote(o.pricing_type)&&<p className="muted">{offerQuoteLine(o)}</p>}<TurnLabel fallback={o.status==='pending'?'Awaiting response':statusLabel(o.status)} next={job&&['pending','accepted'].includes(o.status)?jobNextMove(job,'provider',{otherName:names.get(job.requester_id),hasPendingBid:o.status==='pending',paymentMethod:o.payment_method,paymentSortedAt:o.payment_sorted_at}):null}/>{o.status==='accepted' && <Link className="card-link" href={'/jobs/'+o.job_id+'#conversation'}>Open conversation →</Link>}</article>})}</div></section>}
-    {shownBookings.length>0 && <section><h2>Bookings & requests</h2>
+    {shownBookings.length>0 && <section><h2>{work?'Booking requests & bookings':'Your bookings'}</h2>
       <div className="work-grid">{shownBookings.map(b=>{const provider=b.provider_id===user.id, other=provider?b.requester_id:b.provider_id;return <article key={b.id} id={'booking-'+b.id} className="card work-detail"><p className="eyebrow">{provider?'Providing':'Requested by you'}</p><h3><Link href={'/bookings/'+b.id}>{b.service?.title || 'Booking'}</Link>{(unread.get('booking:'+b.id) || 0)>0&&<span className="web-badge" aria-label={unread.get('booking:'+b.id)+' unread messages'}> {unread.get('booking:'+b.id)}</span>}</h3><TurnLabel fallback={statusLabel(b.status)} next={bookingNextMove(b,provider?'provider':'requester',{otherName:names.get(other)})}/><p>{names.get(other) || 'Community member'}</p>{b.total_amount!=null&&<p>Requested base estimate: {nzMoney(b.total_amount)}</p>}<p>{b.location_name}</p><p>{b.scheduled_date}</p>{b.notes && <p className="work-description">{b.notes}</p>}
         {b.quote_amount!=null && <p>Quote: {nzMoney(b.quote_amount)}</p>}{b.quote_notes && <p>{b.quote_notes}</p>}
         {b.status==='confirmed' && <p>{b.service?.kind==='grazing'?'Grazing arrangement accepted. Use Chat to agree ongoing dates, details and payment.':'Your booking is confirmed. Use Chat to arrange details and payment.'}</p>}
@@ -123,6 +136,8 @@ export default async function ActivityPage({searchParams}:{searchParams:Promise<
     {!hasError&&focus&&!anyItems&&<p className="muted">No matching work is currently active.</p>}
     {!focus&&!hasError && (anyItems
       ? someWorkEmpty && <p className="muted">Nothing else on the go — {ctaLinks}</p>
-      : <div className="home-empty"><h2>{history?'Nothing in your history yet':'Nothing on the go yet'}</h2><p>{history?'Completed and closed work will show here.':'Post a job, make an offer or book a listing to get started.'}</p><p className="muted">{ctaLinks}</p></div>)}
+      : <div className="home-empty"><h2>{history?'Nothing in your history yet':'Nothing on the go yet'}</h2><p>{history
+        ?(work?'Jobs and bookings you did for others will show here once they’re done.':'Jobs and bookings you got help with will show here once they’re done.')
+        :(work?'Your offers, jobs you’re doing and booking requests will appear here.':'Jobs you post and bookings you make will appear here.')}</p><p className="muted">{ctaLinks}</p></div>)}
   </section></AppShell>
 }

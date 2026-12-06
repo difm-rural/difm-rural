@@ -26,7 +26,9 @@ const rule=selector=>{
 
 function providerHarness({stored=new Map(),protocol='https:'}={}){
  const jar=new Map(),written=[],effects=[]
- let refreshes=0,hydrated=false,state
+ // useState slots in call order, reset per render.
+ let refreshes=0,hydrated=false,cursor=0
+ const slots=[]
  const document={
   get cookie(){return [...jar].map(([name,value])=>name+'='+value).join('; ')},
   set cookie(raw){written.push(raw);const [pair]=raw.split('; ');const at=pair.indexOf('=');jar.set(pair.slice(0,at),pair.slice(at+1))},
@@ -38,7 +40,8 @@ function providerHarness({stored=new Map(),protocol='https:'}={}){
    createContext:value=>({Provider:'ModeContext.Provider',value}),
    useContext:context=>context.value,
    useEffect:effect=>{effects.push(effect)},
-   useState:initial=>[state===undefined?initial:state,value=>{state=value}],
+   useState:initial=>{const at=cursor++;if(!(at in slots))slots[at]=initial;return [slots[at],value=>{slots[at]=value}]},
+   useCallback:fn=>fn,
    // Server render and hydration read the server snapshot; afterwards the client snapshot.
    useSyncExternalStore:(subscribe,client,server)=>hydrated?client():server(),
   },
@@ -55,7 +58,7 @@ function providerHarness({stored=new Map(),protocol='https:'}={}){
   module,jar,written,stored,
   get refreshes(){return refreshes},
   hydrate(){hydrated=true},
-  render(owner,initial){effects.length=0;return module.ModeProvider({owner,initial,children:'page'})},
+  render(owner,initial){effects.length=0;cursor=0;return module.ModeProvider({owner,initial,children:'page'})},
   runEffects(){effects.forEach(effect=>effect())},
  }
 }

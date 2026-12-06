@@ -93,6 +93,12 @@ code { background: var(--sage); padding: 1px 6px; border-radius: 5px; font-size:
 .mode-strip { display: none; align-items: center; gap: 6px; margin: 0; padding: 6px 24px; background: var(--mode-dark); color: var(--mode-on-primary); font-size: 13px; font-weight: 600; }
 /* Primary buttons follow the mode on the mode-aware pages only; forms, Account
    and login keep brand green. */
+/* "Switched to My Work / My Property" after a detail page changes the mode. */
+.mode-toast-region { position: fixed; left: 50%; bottom: 24px; z-index: 60; transform: translateX(-50%); pointer-events: none; }
+.mode-toast { margin: 0; padding: 9px 16px; border-radius: 999px; background: var(--mode-dark, var(--forest-deep)); color: var(--mode-on-primary, white); font-size: 13px; font-weight: 650; box-shadow: 0 4px 14px rgba(21,62,48,.25); }
+@media (max-width: 1024px) { .mode-toast-region { bottom: 88px; } }
+.post-job-card { display: block; margin-bottom: 18px; }
+.post-job-card h2 { margin: 0 0 4px; }
 .mode-tab .lform-save { background: var(--mode-primary, var(--forest)); color: var(--mode-on-primary, white); }
 .page { padding: clamp(24px, 3vw, 48px); }
 .page h1 { margin: 4px 0 14px; font-size: clamp(30px, 4vw, 44px); font-weight: 600; letter-spacing: -.03em; }
