@@ -272,7 +272,7 @@ test('the banner shows the switch for two seconds; the referral link switches to
  const toast=read('src/components/ModeSwitchToast.js')
  assert.match(toast,/export const MODE_TOAST_MS = 2000/)
  assert.match(toast,/onModeSwitched\(next =>/);assert.match(toast,/pointerEvents="none"/)
- assert.match(read('src/context/ModeContext.js'),/registerModeController\(\{ get: \(\) => modeRef\.current, set: setMode \}\)/)
+ assert.match(read('src/context/ModeContext.js'),/registerModeController\(\{ get: \(\) => modeRef\.current, set: next => setMode\(next, 'entry'\) \}\)/)
  assert.match(read('src/context/ModeContext.js'),/<ModeSwitchToast \/>/)
  assert.match(read('src/navigation/AppNavigator.js'),/ensureMode\('work'\)\s*\n\s*navigationRef\.navigate\('Jobs', \{ screen: 'JobDetail'/)
 })
