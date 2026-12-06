@@ -1,6 +1,6 @@
 'use client'
 
-import {useEffect,useState,type CSSProperties,type ReactNode} from 'react'
+import {useState,useSyncExternalStore,type CSSProperties,type ReactNode} from 'react'
 import {House,Wrench} from 'lucide-react'
 import {HOME_MODES,homeMode,homeModeKey,type HomeMode} from '@shared/homeMode'
 import {MODE_THEMES} from '@shared/modeThemes'
@@ -18,16 +18,29 @@ function modeVars(id:HomeMode):CSSProperties{
  return {'--mode-primary':theme.primary,'--mode-on-primary':theme.onPrimary,'--mode-tint':theme.tint,'--mode-tint-border':theme.tintBorder,'--mode-ink':theme.ink} as CSSProperties
 }
 
+// The saved mode lives in localStorage. useSyncExternalStore reads it without
+// setting state in an effect: the server render (and hydration) shows Property,
+// then the client shows the saved mode. `storage` events keep other tabs in step.
+const listeners=new Set<()=>void>()
+function subscribe(listener:()=>void){
+ listeners.add(listener);window.addEventListener('storage',listener)
+ return ()=>{listeners.delete(listener);window.removeEventListener('storage',listener)}
+}
+function savedMode(owner:string){
+ try{return localStorage.getItem(homeModeKey(owner))}catch{return null}
+}
+
 // `attention` = items needing action in each mode. Home remembers the last mode,
 // so the other mode's count is the only hint that something is waiting there.
 export function HomeModes({owner,property,work,refresh,attention}:{owner:string;property:ReactNode;work:ReactNode;refresh:ReactNode;attention?:Partial<Record<HomeMode,number>>}){
- const [mode,setMode]=useState<HomeMode>('property')
- useEffect(()=>{
-  try{setMode(homeMode(localStorage.getItem(homeModeKey(owner))))}catch{setMode('property')}
- },[owner])
+ const stored=useSyncExternalStore(subscribe,()=>savedMode(owner),()=>null)
+ // The tile just chosen, for this viewer; it also keeps Home switchable with storage disabled.
+ const [picked,setPicked]=useState<{owner:string;mode:HomeMode}|null>(null)
+ const mode=picked?.owner===owner?picked.mode:homeMode(stored)
  function choose(value:HomeMode){
-  setMode(value)
+  setPicked({owner,mode:value})
   try{localStorage.setItem(homeModeKey(owner),value)}catch{/* Home remains usable with storage disabled. */}
+  listeners.forEach(listener=>listener())
  }
  return <>
   <div className="home-mode-row">

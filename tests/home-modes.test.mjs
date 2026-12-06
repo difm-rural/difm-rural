@@ -44,11 +44,12 @@ test('web changes both panels immediately and remembers the selected mode for th
  const source=readFileSync(new URL('../provider-web/src/components/home-modes.tsx',import.meta.url),'utf8')
  const script=ts.transpileModule(source,{compilerOptions:{module:ts.ModuleKind.CommonJS,jsx:ts.JsxEmit.ReactJSX}}).outputText
  const storage=new Map([[homeModeKey('one'),'work']])
- let mode,effect
+ let picked,hydrated=false
  const node=(type,props)=>({type,props})
  const imports={
   'react/jsx-runtime':{jsx:node,jsxs:node,Fragment:'fragment'},
-  react:{useEffect:fn=>{effect=fn},useState:initial=>[mode??initial,value=>{mode=value}]},
+  // Server render/hydration reads the server snapshot (no saved mode), then the client reads localStorage.
+  react:{useSyncExternalStore:(subscribe,client,server)=>hydrated?client():server(),useState:initial=>[picked??initial,value=>{picked=value}]},
   '@shared/homeMode':{HOME_MODES,homeMode,homeModeKey},
   '@shared/modeThemes':{MODE_THEMES},
   'lucide-react':{House:'House',Wrench:'Wrench'},
@@ -57,7 +58,7 @@ test('web changes both panels immediately and remembers the selected mode for th
  const render=owner=>exports.HomeModes({owner,property:'property panel',work:'work panel'})
  const panels=view=>view.props.children.slice(1).map(panel=>panel.props.hidden)
  assert.deepEqual([...panels(render('one'))],[false,true])
- effect()
+ hydrated=true
  const restored=render('one')
  assert.deepEqual([...panels(restored)],[true,false])
  const buttons=restored.props.children[0].props.children[0].props.children
