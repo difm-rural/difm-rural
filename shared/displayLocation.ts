@@ -27,7 +27,9 @@ const PLUS_CODE=/\b[A-Z0-9]{4,8}\+[A-Z0-9]{2,3}\b\s*,?\s*/gi
 function point(latitude:unknown,longitude:unknown):MapPoint|null{
  if(![latitude,longitude].every(v=>(typeof v==='number'||typeof v==='string')&&String(v).trim()!==''))return null
  const lat=Number(latitude),lng=Number(longitude)
- return Number.isFinite(lat)&&Number.isFinite(lng)&&Math.abs(lat)<=90&&Math.abs(lng)<=180?{latitude:lat,longitude:lng}:null
+ // 0,0 is never a real NZ place: it is a failed geocode or an empty default.
+ if(!Number.isFinite(lat)||!Number.isFinite(lng)||Math.abs(lat)>90||Math.abs(lng)>180||(lat===0&&lng===0))return null
+ return {latitude:lat,longitude:lng}
 }
 function polygon(value:unknown):MapPoint[]|null{
  if(!Array.isArray(value)||value.length<3)return null
@@ -78,11 +80,13 @@ export function listingDisplayLocation(listing:ListingInput|null|undefined,priva
  return {mode:'area',lat:at?.latitude??null,lng:at?.longitude??null,radiusM:AREA_RADIUS_M,label:name,polygon:null,areaQuery:name||null}
 }
 
-// Final centre for an area: the locality centroid when it resolves, else the
-// coarse fallback point. null means there is nothing to draw.
-export function areaCentre(location:AreaLocation,centroid:MapPoint|null):MapPoint|null{
+// Final centre for an area circle: the locality centroid when the lookup gave a
+// usable point, else the rounded point from jobs_public / services_public.
+// null means there is no circle to draw (the caller renders nothing).
+export function areaCentre(location:AreaLocation,centroid:unknown):MapPoint|null{
  if(location.polygon)return null
- return centroid||(location.lat!=null&&location.lng!=null?{latitude:location.lat,longitude:location.lng}:null)
+ const c=centroid&&typeof centroid==='object'?centroid as {latitude?:unknown;longitude?:unknown}:null
+ return (c&&point(c.latitude,c.longitude))||point(location.lat,location.lng)
 }
 export function areaLabel(location:AreaLocation){
  return location.label?'Approximate area: '+location.label:'Approximate area'

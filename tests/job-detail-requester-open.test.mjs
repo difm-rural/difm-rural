@@ -18,6 +18,8 @@ const source=readFileSync(new URL('../src/screens/JobDetailScreen.js',import.met
 const code=require('@babel/core').transformSync(source,{configFile:false,babelrc:false,plugins:['@babel/plugin-transform-react-jsx','@babel/plugin-transform-modules-commonjs']}).code
 const nodes=value=>!value||typeof value!=='object'?[]:Array.isArray(value)?value.flatMap(nodes):[value,...nodes(value.props?.children)]
 const text=node=>typeof node==='string'||typeof node==='number'?String(node):!node?'':Array.isArray(node)?node.map(text).join(''):text(node.props?.children)
+// The location now shows in the LocationMap caption (or its fallback when no map can be drawn).
+const shown=app=>app.text()+' '+app.all().filter(n=>n.type==='LocationMap').map(n=>(n.props.location?.label??'')+' '+text(n.props.fallback)).join(' ')
 const baseJob={id:'job',requester_id:'owner',status:'open',title:'Repair the fence',description:'Repair the boundary fence.',category:'Fencing',price_type:'fixed',price:250,location_name:'10 Farm Road, Waitoki',location_area:'Waitoki',latitude:-36.5,longitude:174.5,hide_exact_location:true,materials_type:'provider',access_conditions:['dogs_on_property'],location_note:'Use the second gate',schedule_type:'flexible'}
 const question=(id,answer=null)=>({id,asker_id:'p',question:'Question '+id,answer,created_at:'2026-11-22T01:00:00Z'})
 const bid=id=>({id,provider_id:id,amount:200,status:'pending',pricing_type:'fixed'})
@@ -81,7 +83,7 @@ test('offer confirmation and acceptance work while unanswered questions remain',
 })
 test('details expand/collapse preserves requester exact location, map, materials, timing and answered history',async()=>{
  const app=await openScreen();await app.press('Job details')
- for(const value of [baseJob.description,baseJob.location_name,'Provider to supply materials','Dogs on property','Use the second gate','Flexible','Question answered','Yes'])assert.ok(app.text().includes(value),value)
+ for(const value of [baseJob.description,baseJob.location_name,'Provider to supply materials','Dogs on property','Use the second gate','Flexible','Question answered','Yes'])assert.ok(shown(app).includes(value),value)
  assert.ok(app.all().some(n=>n.props?.accessibilityLabel==='View job location pin on map'))
  await app.press('View job location pin on map');assert.equal(app.log.navigate.at(-1)[0],'JobMap');assert.equal(app.log.navigate.at(-1)[1].job.location_name,baseJob.location_name)
  await app.press('Job details');assert.ok(!app.text().includes(baseJob.description))
@@ -131,10 +133,10 @@ test('accepted requester shows only the accepted provider, correct agreed amount
 test('accepted details preserve exact location, mapped area and supporting fields without a second title/category',async()=>{
  const area=[{latitude:-36.5,longitude:174.5},{latitude:-36.6,longitude:174.5},{latitude:-36.5,longitude:174.6}]
  const app=await openScreen({job:{status:'accepted',area_polygon:area,area_hectares:12},bids:[acceptedOffer]})
- await app.press('Job details');assert.ok(app.text().includes('Agreed work specifics'));assert.ok(app.text().includes(baseJob.location_name));assert.ok(app.text().includes(baseJob.description));assert.ok(app.text().includes('Provider to supply materials'));assert.ok(app.text().includes('Flexible'))
+ await app.press('Job details');assert.ok(app.text().includes('Agreed work specifics'));assert.ok(shown(app).includes(baseJob.location_name));assert.ok(app.text().includes(baseJob.description));assert.ok(app.text().includes('Provider to supply materials'));assert.ok(app.text().includes('Flexible'))
  assert.equal(app.text().split(baseJob.title).length-1,1);assert.equal(app.text().split(baseJob.category).length-1,1)
  await app.press('View job location pin on map');assert.deepEqual(app.log.navigate.at(-1)[1].job.area_polygon,area)
- await app.press('Job details');assert.ok(!app.text().includes(baseJob.location_name))
+ await app.press('Job details');assert.ok(!shown(app).includes(baseJob.location_name))
 })
 test('arrival status uses existing lifecycle logic independently of payment acknowledgement',async()=>{
  for(const sorted of [null,'2026-11-23T00:00:00Z']){
@@ -189,7 +191,7 @@ test('provider Release 2 unconfirmed: primary confirmation, compact summary, det
  const confirm=app.all().find(n=>n.props?.title==='Confirm job');assert.equal(confirm.props.variant,undefined)
  await app.press('Confirm the job');const sheet=app.all().find(n=>n.type==='ConfirmJobSheet');assert.equal(sheet.props.visible,true);assert.equal(sheet.props.bidId,'q');assert.equal(sheet.props.amount,375)
  await sheet.props.onClose();await app.settle();assert.equal(app.all().find(n=>n.type==='ConfirmJobSheet').props.visible,false)
- await app.press('Job details');assert.ok(app.text().includes(baseJob.description));assert.ok(app.text().includes(baseJob.location_name));assert.ok(app.text().includes('Provider to supply materials'))
+ await app.press('Job details');assert.ok(app.text().includes(baseJob.description));assert.ok(shown(app).includes(baseJob.location_name));assert.ok(app.text().includes('Provider to supply materials'))
  await app.press('View job location pin on map');assert.equal(app.log.navigate.at(-1)[0],'JobMap');await app.press('Job details');assert.ok(!app.text().includes(baseJob.description))
 })
 test('provider scheduled: one arrival summary, ordered actions and scheduling controls',async()=>{
@@ -390,4 +392,14 @@ test('job page shows a separate quote as "See quote" or its total, plus how it w
  assert.match(mineTotal.text(),/\$1,200/);assert.match(mineTotal.text(),/Quote provided separately · In person/);assert.doesNotMatch(mineTotal.text(),/See quote/)
  const owner=await openScreen({questions:[],bids:[{...bid('p'),amount:null,pricing_type:'separate_quote',quote_sent_via:'message'},bid('q')]})
  assert.match(owner.text(),/See quote/);assert.match(owner.text(),/Quote provided separately · Message/)
+})
+test('location map replaces the Location line; the line returns only when there is no map',async()=>{
+ const viewer=await openScreen({userId:'viewer',job:{location_name:'Waitoki',latitude:-36.5,longitude:174.5,location_exact:false}})
+ const map=viewer.all().find(n=>n.type==='LocationMap')
+ assert.equal(map.props.location.mode,'area');assert.equal(map.props.location.label,'Waitoki')
+ assert.equal(map.props.note,'Exact address is shared once your offer is accepted.')
+ assert.ok(!viewer.text().includes('Location: '))
+ assert.ok(text(map.props.fallback).includes('Location: '))
+ const none=await openScreen({userId:'viewer',job:{location_name:null,location_area:null,latitude:null,longitude:null,location_exact:false}})
+ assert.equal(none.all().find(n=>n.type==='LocationMap').props.location,null)
 })

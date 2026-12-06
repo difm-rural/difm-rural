@@ -61,6 +61,21 @@ assert.equal(jobDisplayLocation({ ...ownerJob, location_exact: undefined })?.mod
   assert.equal(shown?.mode, 'area')
 }
 
+// Suburb-centre lookup failed or returned junk: fall back to the rounded
+// point, never 0,0; nothing at all when there is no rounded point either.
+{
+  const withPoint = jobDisplayLocation({ location_exact: false, latitude: -37.79, longitude: 175.28, location_area: 'Gordonton' }) as AreaLocation
+  for (const failed of [null, undefined, {}, { latitude: 0, longitude: 0 }, { latitude: NaN, longitude: 175 }, { latitude: '', longitude: '' }, { latitude: 200, longitude: 10 }, 'Gordonton']) {
+    assert.deepEqual(areaCentre(withPoint, failed), { latitude: -37.79, longitude: 175.28 }, JSON.stringify(failed))
+  }
+  const hidden = jobDisplayLocation({ location_exact: false, latitude: null, longitude: null, location_area: 'Cambridge', hide_exact_location: true }) as AreaLocation
+  for (const failed of [null, { latitude: 0, longitude: 0 }, { latitude: 'x', longitude: 'y' }]) assert.equal(areaCentre(hidden, failed), null)
+  // A 0,0 row from the server is treated as no location, not a point.
+  assert.equal(jobDisplayLocation({ location_exact: false, latitude: 0, longitude: 0, location_area: null }), null)
+  assert.equal(listingDisplayLocation({ location_name: null, discovery_latitude: 0, discovery_longitude: 0 }, null), null)
+  assert.equal(listingDisplayLocation({ location_name: 'Te Awamutu', discovery_latitude: 0, discovery_longitude: 0 }, { latitude: 0, longitude: 0 })?.mode, 'area')
+}
+
 // No location → nothing.
 assert.equal(jobDisplayLocation({ location_exact: false, latitude: null, longitude: null, location_name: null, location_area: null }), null)
 assert.equal(jobDisplayLocation({ location_exact: true, latitude: '', longitude: '', location_name: '', location_area: '' }), null)

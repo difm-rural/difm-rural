@@ -37,7 +37,12 @@ function useAreaCentroid(query) {
   useEffect(() => {
     if (!query) return undefined
     let live = true
-    lookUpAreaCentre(query).then(point => { if (live) setState({ query, point: point || null }) })
+    // Any failure (offline, maps-proxy error, no match) ends as null, which
+    // areaCentre turns into the rounded server point or nothing.
+    Promise.resolve()
+      .then(() => lookUpAreaCentre(query))
+      .catch(() => null)
+      .then(point => { if (live) setState({ query, point: point || null }) })
     return () => { live = false }
   }, [query])
   if (!query) return null
@@ -50,11 +55,15 @@ function useAreaCentroid(query) {
 //  onPress:  exact mode only; omitted → the preview is not tappable
 //  badge:    optional short text over the map (e.g. a work area's hectares)
 //  accessibilityLabel: optional label for the tappable (exact) preview
-// Renders nothing when there is nothing to show (no empty box).
-export default function LocationMap({ location, kind = 'job', onPress, badge, accessibilityLabel, style }) {
+//  note:     optional small muted line under the map's caption
+//  fallback: what to show instead when no map can be drawn (no location, or
+//            the area lookup failed and there is no rounded point). Default
+//            nothing: never an empty box, never a circle at 0,0.
+export default function LocationMap({ location, kind = 'job', onPress, badge, accessibilityLabel, note, fallback = null, style }) {
   const isArea = location?.mode === 'area'
   const centroid = useAreaCentroid(isArea && !location.polygon ? location.areaQuery : null)
-  if (!location) return null
+  if (!location) return fallback
+  // Still looking up the suburb centre (cached after the first time).
   if (isArea && centroid === undefined) return null
 
   const fill = kind === 'listing' ? colors.listingAreaFill : colors.jobAreaFill
@@ -63,7 +72,7 @@ export default function LocationMap({ location, kind = 'job', onPress, badge, ac
   let region, centre = null
   if (isArea) {
     centre = areaCentre(location, centroid)
-    if (!polygon && !centre) return null
+    if (!polygon && !centre) return fallback
     region = polygon ? regionForPolygon(polygon) : regionAround(centre, location.radiusM)
   } else {
     centre = { latitude: location.lat, longitude: location.lng }
@@ -116,6 +125,7 @@ export default function LocationMap({ location, kind = 'job', onPress, badge, ac
       <Text style={styles.captionText} numberOfLines={2}>{label}</Text>
     </View>
   )
+  const noteLine = note ? <Text style={styles.note}>{note}</Text> : null
 
   if (tappable) {
     return (
@@ -126,6 +136,7 @@ export default function LocationMap({ location, kind = 'job', onPress, badge, ac
         accessibilityLabel={accessibilityLabel || `Location: ${label}. Open map`}>
         {map}
         {caption}
+        {noteLine}
       </Pressable>
     )
   }
@@ -133,6 +144,7 @@ export default function LocationMap({ location, kind = 'job', onPress, badge, ac
     <View style={[styles.wrap, style]} accessible accessibilityLabel={`Location map. ${label}`}>
       {map}
       {caption}
+      {noteLine}
     </View>
   )
 }
@@ -176,4 +188,5 @@ const styles = StyleSheet.create({
     paddingVertical: spacing.sm,
   },
   captionText: { flex: 1, fontSize: 13, color: colors.textSecondary },
+  note: { fontSize: 12, color: colors.textMuted, paddingHorizontal: spacing.md, paddingBottom: spacing.sm, marginTop: -spacing.xs },
 })

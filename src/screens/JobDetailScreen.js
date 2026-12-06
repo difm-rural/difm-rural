@@ -757,6 +757,9 @@ Accepting also shares your exact address with ${(bid.profiles?.full_name || 'the
   // Exact pin only when jobs_public says this viewer may see the location
   // (owner / awarded provider / admin); otherwise the public area or polygon.
   const displayLocation = jobDisplayLocation(job)
+  const locationText = discreetHouseSit ? (coarseSuburb(job.location_area || job.location_name) || job.location_area || 'Area shared privately') : jobLocation(job)
+  const addressPrivate = discreetHouseSit || approximateLocation || (job.hide_exact_location && !job.location_name)
+  const ADDRESS_PRIVATE_NOTE = 'Exact address is shared once your offer is accepted.'
   const openJobMap = () => navigation.navigate('JobMap', { job, requesterName: requesterProfile?.full_name || 'Requester' })
 
   const headerJSX = (
@@ -1028,15 +1031,15 @@ Accepting also shares your exact address with ${(bid.profiles?.full_name || 'the
               {!!job.materials_type && <Text style={styles.detailValue}>{MATERIALS_LABELS[job.materials_type] || job.materials_type}</Text>}
               {!!myBid.materials && <Text style={styles.detailValue}>{OFFER_MATERIALS_LABELS[myBid.materials] || myBid.materials}</Text>}
               {!!job.access_conditions?.length && <Text style={styles.detailValue}>{job.access_conditions.map(value => ACCESS_LABELS[value] || value).join(', ')}</Text>}
-              <Text style={styles.detailValue}>{jobLocation(job)}</Text>
-              {!!job.location_note && <Text style={styles.detailValue}>{job.location_note}</Text>}
               <LocationMap
                 location={displayLocation}
                 kind="job"
                 badge={job.area_hectares && displayLocation?.polygon ? `${job.area_hectares} ha` : null}
                 onPress={displayLocation?.mode === 'exact' ? openJobMap : undefined}
                 accessibilityLabel={displayLocation?.mode === 'exact' ? 'View job location pin on map' : undefined}
+                fallback={<Text style={styles.detailValue}>{jobLocation(job)}</Text>}
               />
+              {!!job.location_note && <Text style={styles.detailValue}>{job.location_note}</Text>}
               <JobPrivateGallery key={job.id} jobId={job.id} revision={focused} style={{ width: '100%', height: 200 }} />
               {job.photos?.map((url, index) => <Image key={index} source={{ uri: url }} style={styles.mapThumbImg} />)}
             </>}
@@ -1716,12 +1719,15 @@ Accepting also shares your exact address with ${(bid.profiles?.full_name || 'the
             badge={job.area_hectares && displayLocation?.polygon ? `${job.area_hectares} ha` : null}
             onPress={displayLocation?.mode === 'exact' ? openJobMap : undefined}
             accessibilityLabel={displayLocation?.mode === 'exact' ? 'View job location pin on map' : undefined}
+            note={addressPrivate ? ADDRESS_PRIVATE_NOTE : null}
+            fallback={<>
+              <Text style={styles.location}><Icon name="location-outline" size={13} color={colors.textMuted} /> Location: {locationText}</Text>
+              {addressPrivate ? (
+                <Text style={styles.locationNote}><Icon name="lock-closed-outline" size={12} color={colors.textMuted} /> {ADDRESS_PRIVATE_NOTE}</Text>
+              ) : null}
+            </>}
           />
 
-          <Text style={styles.location}><Icon name="location-outline" size={13} color={colors.textMuted} /> Location: {discreetHouseSit ? (coarseSuburb(job.location_area || job.location_name) || job.location_area || 'Area shared privately') : jobLocation(job)}</Text>
-          {(discreetHouseSit || approximateLocation || (job.hide_exact_location && !job.location_name)) ? (
-            <Text style={styles.locationNote}><Icon name="lock-closed-outline" size={12} color={colors.textMuted} /> Exact address is shared once your offer is accepted.</Text>
-          ) : null}
           {job.location_note ? <Text style={styles.locationNote}><Icon name="document-text-outline" size={12} color={colors.textMuted} /> {job.location_note}</Text> : null}
           <Text style={styles.locationNote}><Icon name="calendar-outline" size={12} color={colors.textMuted} /> Requested: {jobRequested(job)}</Text>
           {!requesterAccepted && <Text style={styles.status}>Status: {job.status.toUpperCase()}</Text>}
