@@ -60,7 +60,7 @@ function mobile({services=fixture(),kind='',search='',availability='',sort='defa
   if(name.includes('/components/'))return {__esModule:true,default:name.split('/').at(-1)}
   if(name.endsWith('/providerAvailability'))return {availabilityDisplay:()=>({})}
   if(name.includes('/lib/'))return {}
-  if(name.endsWith('/theme/modeTheme'))return {modeTheme:()=>({}),useModeTheme:()=>({})}
+  if(name.endsWith('/theme/modeTheme'))return {MODE_ICONS:{property:'home',work:'build'},modeTheme:()=>({}),useModeTheme:()=>({})}
   if(name.endsWith('/context/ModeContext'))return {useMode:()=>({mode:'property',setMode(){}})}
   throw Error('Missing '+name)
  })

@@ -15,10 +15,11 @@ export function contrastRatio(a: string, b: string) {
   return (high + 0.05) / (low + 0.05)
 }
 
-type ModePalette = { primary: string, onPrimary: string, tint: string, ink: string, page: string }
+type ModePalette = { dark: string, primary: string, onPrimary: string, tint: string, ink: string, page: string }
 
 // The text pairs every mode palette must keep readable: [foreground, background].
-const PAIRS: [keyof ModePalette, keyof ModePalette][] = [['onPrimary', 'primary'], ['ink', 'tint'], ['primary', 'page']]
+// onPrimary/dark: the mode strip (src/components/ModeStrip.js) on Jobs, Listings and Activity.
+const PAIRS: [keyof ModePalette, keyof ModePalette][] = [['onPrimary', 'primary'], ['onPrimary', 'dark'], ['ink', 'tint'], ['primary', 'page']]
 
 export function modeContrastReport(themes: Record<string, ModePalette>) {
   return Object.entries(themes).flatMap(([mode, theme]) => PAIRS.map(([fg, bg]) => ({

@@ -12,7 +12,7 @@ test('both mode palettes have every role and keep their text pairs at 4.5:1 or b
  assert.deepEqual(Object.keys(MODE_THEMES),['property','work'])
  for(const theme of Object.values(MODE_THEMES))assert.deepEqual(Object.keys(theme),roles)
  assert.deepEqual(modeContrastIssues(MODE_THEMES),[])
- assert.equal(modeContrastReport(MODE_THEMES).length,6)
+ assert.equal(modeContrastReport(MODE_THEMES).length,8)
 })
 
 test('the contrast check catches a bad colour swap',()=>{
@@ -33,15 +33,16 @@ test('mode hexes live only in MODE_THEMES; nothing is named after a colour',()=>
   const source=read(file).toLowerCase()
   for(const hex of hexes)assert.ok(!source.includes(hex),`${hex} in ${file}`)
  }
- for(const file of ['src/theme/modeTheme.js','src/context/ModeContext.js','src/screens/tabs/HomeTabScreen.js'])
-  assert.doesNotMatch(read(file),/\b(plum|green|purple|copper)\w*\s*[=:(]/i,file)
+ for(const file of ['src/theme/modeTheme.js','src/context/ModeContext.js','src/components/ModeStrip.js','src/screens/tabs/HomeTabScreen.js'])
+  assert.doesNotMatch(read(file),/\b(plum|green|purple|copper|slate)\w*\s*[=:(]/i,file)
 })
 
 test('Home toggle and primary action put onPrimary on primary, never a fixed white',()=>{
  const home=read('src/screens/tabs/HomeTabScreen.js')
  assert.match(home,/ink=active\?own\.onPrimary:own\.ink/)
  assert.match(home,/isPrimary \? \{ color: theme\.onPrimary \}/)
- assert.match(home,/const MODE_ICONS=\{property:'home',work:'build'\}/)
+ assert.match(read('src/theme/modeTheme.js'),/export const MODE_ICONS = \{ property: 'home', work: 'build' \}/)
+ assert.match(home,/<Icon name=\{MODE_ICONS\[item\.id\]\} size=\{18\}/)
  assert.match(home,/modeButton:\{flex:1,minHeight:48,/)
  assert.doesNotMatch(home,/modeLabelSelected|primaryActionText/)
  assert.deepEqual(HOME_MODES.map(mode=>mode.eyebrow),['YOUR PROPERTY · GETTING HELP','YOUR BUSINESS · OFFERING HELP'])
@@ -54,4 +55,18 @@ test('the tab bar and every tab screen read the mode; job and listing tab icons 
  for(const tab of ['Jobs','Browse','Activity','Account'])
   assert.match(read(`src/screens/tabs/${tab}TabScreen.js`),/const modePage = \{ backgroundColor: useModeTheme\(\)\.page \}/,tab)
  assert.match(read('App.js'),/<ModeProvider>\s*<AppNavigator \/>\s*<\/ModeProvider>/)
+})
+
+test('Jobs, Listings and Activity show the mode strip above their labels; Home and Account do not',()=>{
+ const strip=read('src/components/ModeStrip.js')
+ assert.match(strip,/backgroundColor: theme\.dark/);assert.match(strip,/color: theme\.onPrimary/);assert.match(strip,/fontSize: 13/)
+ assert.doesNotMatch(strip,/Touchable|onPress/)
+ assert.deepEqual(HOME_MODES.map(mode=>mode.strip),['MY PROPERTY · Getting help','MY WORK · Offering help'])
+ const jobs=read('src/screens/tabs/JobsTabScreen.js'),browse=read('src/screens/tabs/BrowseTabScreen.js'),activity=read('src/screens/tabs/ActivityTabScreen.js')
+ assert.equal(jobs.match(/<ModeStrip topInset=\{insets\.top\} \/>\s*<SideHeader/g).length,2)
+ assert.match(browse,/<ModeStrip topInset=\{insets\.top\} \/>\s*<SideHeader\s+kind="listing"\s+label="LISTINGS · OFFERED"/)
+ assert.equal(activity.match(/<ModeStrip topInset=\{insets\.top\} \/>/g).length,2)
+ // The type labels stay.
+ assert.match(jobs,/label="JOBS · WANTED"/)
+ for(const tab of ['Home','Account'])assert.doesNotMatch(read(`src/screens/tabs/${tab}TabScreen.js`),/ModeStrip/,tab)
 })

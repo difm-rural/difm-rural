@@ -16,6 +16,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context'
 import { supabase } from '../../lib/supabase'
 import { colors } from '../../theme/tokens'
 import { useModeTheme } from '../../theme/modeTheme'
+import ModeStrip from '../../components/ModeStrip'
 import Icon from '../../components/Icon'
 import ServiceListCard from '../../components/ServiceListCard'
 import EmptyState from '../../components/EmptyState'
@@ -181,10 +182,10 @@ export default function BrowseTabScreen({ navigation, route }) {
   return (
     <View style={[styles.screen, modePage]}>
 
+      <ModeStrip topInset={insets.top} />
       <SideHeader
         kind="listing"
         label="LISTINGS · OFFERED"
-        topInset={insets.top}
         right={
           <TouchableOpacity
             style={styles.helpBtn}

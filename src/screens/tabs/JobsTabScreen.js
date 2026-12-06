@@ -20,6 +20,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context'
 import { supabase } from '../../lib/supabase'
 import { colors } from '../../theme/tokens'
 import { useModeTheme } from '../../theme/modeTheme'
+import ModeStrip from '../../components/ModeStrip'
 import { useUser } from '../../context/UserContext'
 import { canProvide } from '../../lib/roles'
 import { fetchActiveNextMoves, jobNextMove } from '../../lib/nextMove'
@@ -515,7 +516,8 @@ export default function JobsTabScreen({ navigation }) {
   if (loading) {
     return (
       <View style={[styles.screen, modePage]}>
-        <SideHeader kind="job" label="JOBS · WANTED" topInset={insets.top} />
+        <ModeStrip topInset={insets.top} />
+        <SideHeader kind="job" label="JOBS · WANTED" />
         <View style={[styles.header, modePage, { paddingTop: 0 }]}>
           <Text style={styles.headerTitle} accessibilityRole="header">Jobs</Text>
         </View>
@@ -580,10 +582,10 @@ export default function JobsTabScreen({ navigation }) {
           </View>
         </View>
       </Modal>
+      <ModeStrip topInset={insets.top} />
       <SideHeader
         kind="job"
         label="JOBS · WANTED"
-        topInset={insets.top}
         right={
           <TouchableOpacity
             style={styles.helpBtn}

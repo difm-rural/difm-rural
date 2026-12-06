@@ -24,7 +24,7 @@ function native(file,{viewer=true,rows=[]}={}){
   if(name.endsWith('/nearbyBrowsing'))return {filterNearby:()=>({items:[],missingLocationCount:0})}
   if(name.includes('/components/'))return {__esModule:true,default:name.split('/').at(-1)}
   if(name.includes('/lib/')||name.startsWith('../../shared/')||name.startsWith('../../../shared/'))return {}
-  if(name.endsWith('/theme/modeTheme'))return {modeTheme:()=>({}),useModeTheme:()=>({})}
+  if(name.endsWith('/theme/modeTheme'))return {MODE_ICONS:{property:'home',work:'build'},modeTheme:()=>({}),useModeTheme:()=>({})}
   if(name.endsWith('/context/ModeContext'))return {useMode:()=>({mode:'work',setMode(){}})}
   throw Error('Missing '+name)
  })

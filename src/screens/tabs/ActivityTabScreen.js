@@ -25,6 +25,7 @@ import {
 } from '../../lib/bookingActions'
 import { colors } from '../../theme/tokens'
 import { useModeTheme } from '../../theme/modeTheme'
+import ModeStrip from '../../components/ModeStrip'
 import Icon from '../../components/Icon'
 import JobServiceCard, { CARD_WIDTH } from '../../components/JobServiceCard'
 import ReviewModal from '../../components/ReviewModal'
@@ -599,7 +600,8 @@ export default function ActivityTabScreen({ navigation,route }) {
   if (loading) {
     return (
       <View style={[styles.screen, modePage]}>
-        <View style={[styles.header, modePage, { paddingTop: insets.top + 18 }]}>
+        <ModeStrip topInset={insets.top} />
+        <View style={[styles.header, modePage, { paddingTop: 18 }]}>
           <Text style={styles.brandLabel}>RURAL CONNECTIONS</Text>
           <Text style={styles.headerTitle}>Activity</Text>
         </View>
@@ -610,7 +612,8 @@ export default function ActivityTabScreen({ navigation,route }) {
 
   return (
     <View style={[styles.screen, modePage]}>
-      <View style={[styles.header, modePage, { paddingTop: insets.top + 18 }]}>
+      <ModeStrip topInset={insets.top} />
+      <View style={[styles.header, modePage, { paddingTop: 18 }]}>
         <View style={styles.headerRow}>
           <View style={{ flex: 1 }}>
             <Text style={styles.brandLabel}>RURAL CONNECTIONS</Text>

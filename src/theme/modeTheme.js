@@ -4,6 +4,10 @@ import { modeContrastIssues } from '../../shared/colorContrast'
 
 // The MODE colour layer (see MODE_THEMES in tokens.js): the current mode's
 // palette, or a given mode's (the Home toggle colours each tab in its own mode).
+// House = My Property (getting help), wrench = My Work (offering help): the
+// Home toggle and the mode strip on the tabs.
+export const MODE_ICONS = { property: 'home', work: 'build' }
+
 export function modeTheme(mode) {
   return MODE_THEMES[mode] || MODE_THEMES.property
 }

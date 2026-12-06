@@ -80,7 +80,7 @@ async function home(initialMoves,{unreadCount=27,invites=[],mode='work',customer
   '../../lib/restartFlag':{takeRestartingFlag:async()=>false},
   '../../lib/badgeEvents':{onBadgeRefresh:f=>{badge=f;return ()=>{}}},'../../theme/tokens':{colors:{},spacing:{sm:8,xl:20}},
   '../../context/ModeContext':{useMode:()=>({mode,setMode:value=>{mode=value}})},
-  '../../theme/modeTheme':{modeTheme:()=>({}),useModeTheme:()=>({})},
+  '../../theme/modeTheme':{MODE_ICONS:{property:'home',work:'build'},modeTheme:()=>({}),useModeTheme:()=>({})},
  }
  const code=require('@babel/core').transformSync(source('src/screens/tabs/HomeTabScreen.js'),{configFile:false,babelrc:false,presets:[['@babel/preset-react',{runtime:'automatic'}]],plugins:['@babel/plugin-transform-modules-commonjs']}).code
  new Function('exports','require',code)(exports,name=>{
