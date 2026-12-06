@@ -54,7 +54,7 @@ test('mobile management has a primary create action and first-listing empty acti
 })
 async function web(file,rows=[]){
  const calls=[],exports={};const query={select(){return query},eq(key,value){calls.push([key,value]);return Promise.resolve({data:rows,error:null})}}
- const modules={'@shared/listingAvailability':await import('../shared/listingAvailability.ts'),'@shared/servicePerformance':await import('../shared/servicePerformance.ts'),'react/jsx-runtime':{jsx,jsxs:jsx},'lucide-react':new Proxy({},{get:(_,name)=>name}), '@/components/navigation-link':{default:'Link'},'@/components/app-shell':{AppShell:'AppShell'},'@/lib/auth':{requireProvider:async()=>({user:{id:'viewer'},profile:{full_name:'Viewer'},supabase:{from:()=>query}})},'./manage-card':{ManageCard:'ManageCard'},'../listings/listing-card':{ListingCard:'ListingCard'},'@shared/findLocalHelp':{HELP_FILTERS},'@shared/listingPricing':{LISTING_KINDS:[]},'@shared/formatting':{},'@/components/discovery-search':{DiscoverySearch:'DiscoverySearch'},'@/components/side-kicker':{SideKicker:'SideKicker'},'@/lib/discovery-data':{loadDiscoveryListings:async()=>[]},'@/lib/browsing-origin':{browsingOrigin:async()=>({point:null,label:'Town'})},'@/lib/discovery':{discoveryFilters:()=>({page:1}),discover:()=>({rows:[],count:0,pages:1}),discoveryHref:()=>'/browse'}}
+ const modules={'@shared/listingAvailability':await import('../shared/listingAvailability.ts'),'@shared/servicePerformance':await import('../shared/servicePerformance.ts'),'react/jsx-runtime':{jsx,jsxs:jsx},'lucide-react':new Proxy({},{get:(_,name)=>name}), '@/components/navigation-link':{default:'Link'},'@/components/app-shell':{AppShell:'AppShell'},'@/lib/auth':{requireProvider:async()=>({user:{id:'viewer'},profile:{full_name:'Viewer'},supabase:{from:()=>query}})},'./manage-card':{ManageCard:'ManageCard'},'../listings/listing-card':{ListingCard:'ListingCard'},'@shared/findLocalHelp':{HELP_FILTERS},'@shared/listingPricing':{LISTING_KINDS:[]},'@shared/formatting':{},'@/components/discovery-search':{DiscoverySearch:'DiscoverySearch'},'@/components/side-kicker':{SideKicker:'SideKicker'},'@/lib/discovery-data':{loadDiscoveryListings:async()=>[]},'@/lib/browsing-origin':{browsingOrigin:async()=>({point:null,label:'Town'})},'@/lib/mode':{viewerMode:async()=>({owner:'viewer',mode:'property'})},'@/lib/discovery':{discoveryFilters:()=>({page:1}),discover:()=>({rows:[],count:0,pages:1}),discoveryHref:()=>'/browse'}}
  const source=readFileSync(new URL('../provider-web/src/app/'+file,import.meta.url),'utf8'),code=ts.transpileModule(source,{compilerOptions:{jsx:ts.JsxEmit.ReactJSX,module:ts.ModuleKind.CommonJS}}).outputText
  new Function('exports','require',code)(exports,name=>{assert.ok(name in modules,name);return modules[name]})
  return {all:nodes(await exports.default({searchParams:Promise.resolve({})})),calls}
@@ -65,8 +65,8 @@ test('web management retains the primary create link and owner scope, with usefu
  const rows=[{id:'live',is_active:true},{id:'paused',is_active:false},{id:'closed',is_active:false,closed_at:'2026-11-01'}],populated=await web('listings/page.tsx',rows)
  assert.deepEqual(populated.all.filter(n=>n.type==='ManageCard').map(n=>n.props.s.id),['live','paused','closed'])
 })
-test('web discovery exposes an icon/chevron management row after discovery controls',async()=>{
- const s=await web('browse/page.tsx'),link=s.all.find(n=>n.type==='Link'&&n.props.href==='/listings')
- assert.ok(link);assert.equal(link.props.className,'listing-management-link');assert.ok(s.all.indexOf(link)>s.all.findIndex(n=>n.type==='DiscoverySearch'))
- assert.ok(nodes(link).some(n=>n.type==='ListChecks'));assert.ok(nodes(link).some(n=>n.type==='ChevronRight'))
+test('web discovery in My Property has no management row (My Work only; icon row tested in web-mode-sections)',async()=>{
+ const s=await web('browse/page.tsx')
+ assert.ok(s.all.some(n=>n.type==='DiscoverySearch'))
+ assert.ok(!s.all.some(n=>n.type==='Link'&&n.props.href==='/listings'))
 })

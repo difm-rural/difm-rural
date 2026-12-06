@@ -11,13 +11,30 @@ import {discoveryFilters,discover,discoveryHref,coordinates} from '@/lib/discove
 import {loadDiscoveryJobs,watchedJobs,ownedInterest,primaryPhotoJobs} from '@/lib/discovery-data'
 import {browsingOrigin} from '@/lib/browsing-origin'
 import {SideKicker} from '@/components/side-kicker'
+import {viewerMode} from '@/lib/mode'
+import {ownJobs} from '@/lib/own-jobs'
+import {activityIsActive} from '@/lib/activity-policy'
+import {statusLabel} from '@/lib/work'
 export const dynamic='force-dynamic'
 function filledAgo(iso:string){
  const days=Math.floor((Date.now()-new Date(iso).getTime())/86400000)
  return days<=0?'today':days===1?'yesterday':days+' days ago'
 }
+// My Property: the jobs you posted (and posting another); nothing from the board is read.
+async function YourJobs({supabase,userId}:{supabase:Awaited<ReturnType<typeof requireProvider>>['supabase'];userId:string}){
+ const {data,error}=await ownJobs(supabase,userId)
+ const active=(data || []).filter(j=>activityIsActive('job',j.status)),past=(data?.length || 0)-active.length
+ if(error)return <div className="card" role="alert"><h2>Couldn&apos;t load your jobs</h2><p>Check your connection and try again.</p><Link href="/jobs" className="card-link">Retry</Link></div>
+ if(!active.length)return <div className="home-empty"><h2>No jobs posted</h2><p>{past?'Your earlier jobs are in Activity → History.':'Describe what needs doing and get offers from people nearby.'}</p><Link href="/jobs/new" className="lform-save">Post a job</Link>{past>0&&<Link href="/activity?view=history" className="card-link">View history</Link>}</div>
+ return <><Link href="/jobs/new" className="card post-job-card"><h2>Post a job</h2><p className="muted">Describe what needs doing and get offers from people nearby.</p><span className="card-link">Start a job →</span></Link>
+ <section aria-label="Your jobs"><h2>Your jobs</h2><div className="work-grid">{active.map(j=><Link className="card" key={j.id} href={'/jobs/'+j.id+'#manage'}><h3>{j.title}</h3><p className="work-badge">{statusLabel(j.status)}</p><span className="card-link">View details & actions →</span></Link>)}</div>{past>0&&<p className="muted"><Link href="/activity?view=history" className="card-link">{past} earlier job{past===1?'':'s'} in History</Link></p>}</section></>
+}
 export default async function JobsPage({searchParams}:{searchParams:Promise<Record<string,string|undefined>>}){
  const {supabase,user,profile}=await requireProvider('/jobs'),params=await searchParams
+ const {mode}=await viewerMode()
+ if(mode==='property')return <AppShell providerName={profile?.full_name || 'Member'}><section className="page work-page mode-tab"><header className="home-heading work-head job-head"><div><SideKicker side="job" label="Jobs · wanted"/><h1>Your jobs</h1><p className="muted">Jobs you&apos;ve posted and how they&apos;re going</p></div></header>
+ <YourJobs supabase={supabase} userId={user.id}/>
+ </section></AppShell>
  let f={...discoveryFilters(params),kind:''},locationLabel='your private profile location',origin=null as ReturnType<typeof coordinates>,error=false,watchError=false,locationError=false,providerDestination=''
  let rows:Awaited<ReturnType<typeof loadDiscoveryJobs>>=[],watch=new Set<string>()
  const [jobs,watched,location]=await Promise.allSettled([loadDiscoveryJobs(supabase),watchedJobs(supabase,user.id),browsingOrigin(supabase,user.id)])
