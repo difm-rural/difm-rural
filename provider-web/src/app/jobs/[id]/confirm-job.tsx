@@ -5,6 +5,7 @@ import {useSubmitGuard} from '@/components/action-form'
 import {LoaderCircle} from 'lucide-react'
 import {useActionState,useEffect,useState} from 'react'
 import {useRouter} from 'next/navigation'
+import {useNow} from '@/lib/use-now'
 import {formatWorkDateTime as nzDateTime} from '@shared/formatting'
 import {paymentLine} from '@shared/offers'
 import {nzToday,type JobSchedule} from '@shared/postingDates'
@@ -36,6 +37,8 @@ export function ConfirmJob({bidId,jobId,jobTitle,requesterFirst,schedule,availab
  bidId:string;jobId:string;jobTitle:string;requesterFirst:string;schedule:JobSchedule;availableFrom:string|null;availableTime?:string|null;arrivalStart:string|null;amount:number|null;pricingType:string|null}){
  // ── Confirm form (not yet confirmed) ──
  const [state,submit,pending]=useActionState(confirmJob,{error:''})
+ // null on the server render and hydration (not past yet), then the live time.
+ const now=useNow()
  const guardSubmit=useSubmitGuard(state,pending)
  const confirmedArrival=arrivalStart || state.arrivalStart
  // The accepted offer's day (and start time, when it gave one) is what was
@@ -58,14 +61,15 @@ export function ConfirmJob({bidId,jobId,jobTitle,requesterFirst,schedule,availab
  }
 
  const arrivalDate=parseArrivalInput(arrival)
- const isPast=!!arrivalDate&&arrivalDate.getTime()<=Date.now()
+ const isPast=now!==null&&!!arrivalDate&&arrivalDate.getTime()<=now
  const invalidTime=!!arrival.split('T')[0]&&!!arrival.split('T')[1]&&!arrivalDate
  const message=acct.trim()&&acctNo.trim()?bankMessage(choice,acct,acctNo,reference):''
  const noteText=note.trim()
  // Mirrors the message confirm_job posts, including how the day relates to the one asked for.
  const dayNote=arrivalDayNote(schedule,arrivalDate?arrival.slice(0,10):null)
  const preview=(!arrivalDate?'Choose an arrival date and time to complete this preview.':`Confirmed: I'll be there around ${nzDateTime(arrivalDate)}${dayNote.suffix}.`)+(dayNote.line?`\n${dayNote.line}`:'')+`\n${paymentLine(amount,pricingType,choice)}`+(noteText?`\nNote: ${noteText}`:'')+(message?`\n\n${message}`:'')
- const blocked=isPast||!arrivalDate
+ // Until the live time is known (server render, hydration) Confirm stays disabled.
+ const blocked=now===null||isPast||!arrivalDate
  // Say what Confirm is waiting for (payment and note are optional).
  const [arrDay,arrTime]=arrival.split('T')
  const missing=!arrDay&&!arrTime?'Choose a day and an arrival time to confirm.':!arrDay?'Choose a day to confirm.':!arrTime?'Choose an arrival time to confirm.':''
@@ -105,7 +109,8 @@ function ChangeTime({jobId,schedule,availableFrom,arrivalStart}:{jobId:string;sc
  const guardSubmit=useSubmitGuard(state,pending)
  const [arrival,setArrival]=useState(()=>arrivalInputValue(new Date(arrivalStart)))
  useEffect(()=>{if(state.success)router.refresh()},[state.success,router])
- const d=parseArrivalInput(arrival,arrivalStart),isPast=!!d&&d.getTime()<=Date.now()
+ const now=useNow()
+ const d=parseArrivalInput(arrival,arrivalStart),isPast=now!==null&&!!d&&d.getTime()<=now
  return <form action={submit} onSubmit={guardSubmit} aria-busy={pending} className="lform">
   <input type="hidden" name="job_id" value={jobId}/><input type="hidden" name="arrival" value={d?.toISOString() || ''}/>
   <fieldset disabled={pending} className="work-fieldset"><ArrivalFields schedule={schedule} offerDay={availableFrom} arrival={arrival} onPick={setArrival}/></fieldset>
@@ -113,7 +118,7 @@ function ChangeTime({jobId,schedule,availableFrom,arrivalStart}:{jobId:string;sc
   {isPast&&<p className="form-error" role="alert">That time has already passed. Pick a time later today or another day.</p>}
   {!d&&arrival.split('T').every(Boolean)&&<p className="form-error" role="alert">Choose a valid New Zealand arrival time.</p>}
   {state.error&&<p className="form-error" role="alert">{state.error}</p>}
-  <button className="lform-save" disabled={isPast||pending||!d}>{pending?'Saving…':'Update time'}</button>
+  <button className="lform-save" disabled={now===null||isPast||pending||!d}>{pending?'Saving…':'Update time'}</button>
  </form>
 }
 

@@ -10,6 +10,9 @@ const React=webRequire('react'),jsx=webRequire('react/jsx-runtime'),{renderToSta
 const source=await readFile(new URL('../provider-web/src/components/work/manage-actions.tsx',import.meta.url),'utf8')
 const code=ts.transpileModule(source,{compilerOptions:{jsx:ts.JsxEmit.ReactJSX,module:ts.ModuleKind.CommonJS,target:ts.ScriptTarget.ES2022}}).outputText
 const module={exports:{}}
+// The real lib/work.ts (no imports), for arrivalStillAhead.
+const work={exports:{}}
+vm.runInNewContext(ts.transpileModule(await readFile(new URL('../provider-web/src/lib/work.ts',import.meta.url),'utf8'),{compilerOptions:{module:ts.ModuleKind.CommonJS,target:ts.ScriptTarget.ES2022}}).outputText,{exports:work.exports,Date})
 // The form wrapper renders its children and its submit label, like ActionForm.
 const ActionForm=({label,children})=>React.createElement('form',null,children,React.createElement('button',null,label))
 vm.runInNewContext(code,{exports:module.exports,require(name){
@@ -18,6 +21,7 @@ vm.runInNewContext(code,{exports:module.exports,require(name){
  if(name==='@/components/action-form')return {ActionForm}
  if(name==='@/app/activity/actions')return {manageArrangement:async()=>({error:''})}
  if(name==='@/lib/activity-policy')return {}
+ if(name==='@/lib/work')return work.exports
  throw Error(name)
 }})
 const render=props=>renderToStaticMarkup(React.createElement(module.exports.ManageActions,{id:'work-1',otherFirst:'Sam',...props}))

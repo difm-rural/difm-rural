@@ -1,6 +1,7 @@
 import { ActionForm } from '@/components/action-form'
 import { manageArrangement } from '@/app/activity/actions'
 import type { WorkAction } from '@/lib/activity-policy'
+import { arrivalStillAhead } from '@/lib/work'
 import { formatWorkDateTime } from '@shared/formatting'
 
 // The management actions for a job or booking. Shared by the job workspace
@@ -30,7 +31,8 @@ const ACTIONS: Record<Exclude<WorkAction,'review'>,{label:string;detail:string}>
 
 export function ManageActions({kind,id,actions,otherFirst,embedded=false,arrivalStart=null,paidUpfront=false}:{kind:'job'|'booking';id:string;actions:WorkAction[];otherFirst:string;embedded?:boolean;arrivalStart?:string|null;paidUpfront?:boolean}){
   // Completing before the agreed arrival time is allowed (plans change) but needs an extra tick.
-  const early=!!arrivalStart&&new Date(arrivalStart).getTime()>Date.now()
+  // A server component: rendered once per request, so it reads the request time (in the helper).
+  const early=arrivalStillAhead(arrivalStart)
   const list=actions.filter((a):a is Exclude<WorkAction,'review'>=>a!=='review')
   if(!list.length)return null
   const Heading=embedded?'h3':'h2'

@@ -135,7 +135,7 @@ test('standard web save guard blocks duplicates and allows a retry after failure
 })
 
 test('new web arrival requires time; Change time retains the confirmed value',async()=>{
- let state={error:''},preselect='2099-03-07'
+ let state={error:''},preselect='2099-03-07',clock=null
  const {ConfirmJob}=compile(await source('../provider-web/src/app/jobs/[id]/confirm-job.tsx'),{
   react:{useState(initial){return [typeof initial==='function'?initial():initial,()=>{}]},useEffect(){},useActionState:()=>[state,()=>{},false]},
   'next/navigation':{useRouter:()=>({refresh(){}})},
@@ -147,12 +147,18 @@ test('new web arrival requires time; Change time retains the confirmed value',as
   '@shared/requestedDate':{arrivalDayChoices:()=>({preselect,requestedLabel:'7 March',chips:[]}),arrivalDayNote:()=>({})},
   '../../work-actions':{confirmJob(){},changeJobArrival(){},setJobPaymentMethod(){}},
   'lucide-react':{LoaderCircle:()=>null},
+  // useNow: null on the server render and hydration, then the live time.
+  '@/lib/use-now':{useNow:()=>clock},
  })
  const props={bidId:'bid',jobId:'job',jobTitle:'Fixture',requesterFirst:'Sam',schedule:{},availableFrom:null,amount:25,pricingType:'fixed'}
  const fields=tree=>{
   const fieldset=tree.find(node=>typeof node.type==='function'&&node.type.name==='ArrivalFields')
   return nodes(fieldset.type(fieldset.props))
  }
+ // Before the live time is known, Confirm is disabled even with a valid future time.
+ const hydrating=nodes(ConfirmJob({...props,arrivalStart:null}))
+ assert.ok(hydrating.some(node=>node.type==='button'&&[node.props.children].flat().includes('Confirm job')&&node.props.disabled===true))
+ clock=Date.now()
  const fresh=nodes(ConfirmJob({...props,arrivalStart:null}))
  const freshFields=fields(fresh)
  const date=freshFields.find(node=>typeof node.type==='function'&&node.type.name==='DateInput')

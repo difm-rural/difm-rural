@@ -14,7 +14,9 @@ export function ThumbImg({ src, ...props }: Props) {
   return <ThumbImgFor key={src} src={src} {...props} />
 }
 
-function ThumbImgFor({ src, onError, fallback = null, ...props }: Props) {
+// alt defaults to "": card photos sit beside the card's title, so they're decorative.
+// Callers that show a photo on its own pass a description.
+function ThumbImgFor({ src, onError, fallback = null, alt = '', ...props }: Props) {
   const [failed, setFailed] = useState(false)
   const ref = useRef<HTMLImageElement>(null)
   // A server-rendered image can fail before React hydrates and attaches
@@ -24,7 +26,7 @@ function ThumbImgFor({ src, onError, fallback = null, ...props }: Props) {
     if (img?.complete && img.naturalWidth === 0) setFailed(true)
   }, [src])
   if (failed) return <>{fallback}</>
-  return <img {...props} ref={ref} src={thumbUrl(src)} onError={event => {
+  return <img {...props} alt={alt} ref={ref} src={thumbUrl(src)} onError={event => {
     setFailed(true)
     onError?.(event)
   }} />

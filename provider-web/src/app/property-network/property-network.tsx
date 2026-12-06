@@ -112,13 +112,26 @@ export function PropertyNetwork({owner,initialArea,preferredArea}:{owner:string;
  const lock=useRef(false)
  const pickerRequest=useRef(0)
  const addingService=useRef<{area:string;name:string;key:string}|null>(null)
+ // How each provider is already known to this member (saved, worked together); empty if that read fails.
+ const loadRelationships=useCallback(async():Promise<Record<string,string>>=>{
+  try{const [saved,worked]=await Promise.all([loadSavedProviders(client,owner),loadConnections(client,owner,'locals')]);return Object.fromEntries([...saved.map(person=>[person.id,'Saved in My People']),...worked.map(row=>[row.personId,`Worked together ${row.times} time${row.times===1?'':'s'}`])])}catch{return {}}
+ },[client,owner])
  const load=useCallback(async()=>{
   try{setData(await loadPropertyNetwork(client,owner))
-   try{const [saved,worked]=await Promise.all([loadSavedProviders(client,owner),loadConnections(client,owner,'locals')]);setRelationships(Object.fromEntries([...saved.map(person=>[person.id,'Saved in My People']),...worked.map(row=>[row.personId,`Worked together ${row.times} time${row.times===1?'':'s'}`])]))}catch{setRelationships({})}
+   setRelationships(await loadRelationships())
   }
   catch{setError('Could not load My Property Network. Try again.')}
- },[client,owner])
- useEffect(()=>{void load()},[load])
+ },[client,owner,loadRelationships])
+ // First load: state is set only when the reads resolve, and not after unmount.
+ useEffect(()=>{
+  let active=true
+  loadPropertyNetwork(client,owner).then(network=>{
+   if(!active)return
+   setData(network)
+   return loadRelationships().then(known=>{if(active)setRelationships(known)})
+  }).catch(()=>{if(active)setError('Could not load My Property Network. Try again.')})
+  return ()=>{active=false}
+ },[client,owner,loadRelationships])
  const areas=data?propertyAreas(data):[]
  const active=areas.filter(area=>area.active)
  const current=active.find(area=>area.id===selected)
