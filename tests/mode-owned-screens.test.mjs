@@ -99,6 +99,24 @@ test('web Home follows the mode like the phone: tiles, rows and eyebrow',()=>{
  assert.doesNotMatch(rule('.home-v2 .home-attention .row'),/attention-icon|side-tag/)
 })
 
+test('web Home: no summary tiles repeating the main tiles; counts on the tiles, Customers and Network as mode rows',async()=>{
+ const home=read('provider-web/src/app/page.tsx')
+ // Work: the live count is on the My listings tile ("· 0 live" too); no home-quick/home-work-links summaries.
+ assert.match(home,/const liveListings=listings\.error\?null:\(listings\.data\|\|\[\]\)\.filter\(listing=>listing\.is_active&&!listing\.closed_at\)\.length/)
+ assert.match(home,/\{title:'My listings',text:'Manage or create listings'\+\(liveListings===null\?'':' · '\+liveListings\+' live'\),href:'\/listings',icon:ListChecks\}/)
+ assert.doesNotMatch(home,/home-quick|home-work-links|live listings/)
+ assert.doesNotMatch(css,/home-work-links/)
+ // Work: My Customers is one full-width row straight after the two tiles.
+ assert.match(home,/\{actions\(true\)\}\s*\{\/\*[^*]*\*\/\}\s*<Link href="\/connections\?view=customers" className="home-network-row"><UsersRound size=\{20\} aria-hidden="true"\/><span>\{customersRow\(customerCount\)\}<\/span><ArrowRight size=\{18\} aria-hidden="true"\/><\/Link>/)
+ const {customersRow,propertyNetworkRow}=await import('../shared/homeCompact.ts')
+ assert.equal(customersRow(3),'My Customers · 3 people')
+ assert.equal(propertyNetworkRow(2),'My Property Network · 2 people')
+ // Property: the network row stays below the activity, as on the phone.
+ assert.match(home,/\{propertyActivity\(\)\}[\s\S]*?<Link href="\/property-network" className="home-network-row">/)
+ // Rows take the mode palette (tint, tint border, ink), not brand green.
+ assert.match(rule('.home-network-row'),/border: 1px solid var\(--mode-tint-border, var\(--line\)\); background: var\(--mode-tint, var\(--sage\)\); color: var\(--mode-ink, var\(--forest-deep\)\)/)
+})
+
 test('web nav: no separate My listings (as on the phone); My Network has its own icon',()=>{
  const shell=read('provider-web/src/components/app-shell.tsx')
  assert.doesNotMatch(shell,/label: 'My listings'/)

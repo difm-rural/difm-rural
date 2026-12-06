@@ -5,7 +5,7 @@ import {DismissReview} from '@/components/dismiss-review'
 import {HomeModes} from '@/components/home-modes'
 import {homeCustomerCount,homeAttentionSummary} from '@shared/homeSummary'
 import {uninvitedRecommendationCounts} from '@shared/recommendationCounts'
-import {attentionGroup,attentionLine,goLine,propertyNetworkRow,rankAttention,rankRecent,unpostedNeeds} from '@shared/homeCompact'
+import {attentionGroup,attentionLine,goLine,customersRow,propertyNetworkRow,rankAttention,rankRecent,unpostedNeeds} from '@shared/homeCompact'
 import {loadPropertyJobs,propertyPostPath} from '@shared/propertyNetworkJobs'
 import {HOME_MODES} from '@shared/homeMode'
 import {loadPropertyNetwork,propertyNetworkPeopleCount} from '@shared/propertyNetwork'
@@ -122,10 +122,12 @@ export default async function HomePage() {
   // already lists that work by name, and the counts overlapped. Invitations
   // keep a single line, since Home has no other way to them.
   const invitationCount=invitations.error?0:invitations.count||0
+  // The live-listing count sits on the My listings tile (no separate summary tile).
+  const liveListings=listings.error?null:(listings.data||[]).filter(listing=>listing.is_active&&!listing.closed_at).length
   function actions(work:boolean){
    const items=work?[
     {title:'Find work',text:'Browse available jobs.',href:'/jobs',icon:Search},
-    {title:'My listings',text:'Manage or create listings',href:'/listings',icon:ListChecks},
+    {title:'My listings',text:'Manage or create listings'+(liveListings===null?'':' · '+liveListings+' live'),href:'/listings',icon:ListChecks},
    ]:[
     {title:'Post a job',text:'Get help with something that needs doing.',href:'/jobs/new',icon:Plus},
     {title:'Find local help',text:'Browse local providers and services.',href:'/browse',icon:Search},
@@ -168,11 +170,8 @@ export default async function HomePage() {
     <header className="home-heading"><div><p className="eyebrow home-eyebrow">{HOME_MODES[1].eyebrow}</p><h1>{HOME_MODES[1].heading}</h1></div></header>
     {invitationCount>0&&<p><Link href="/connections/invitations" className="card-link">{invitationCount} {invitationCount===1?'invitation':'invitations'} to review ›</Link></p>}
     {actions(true)}
-    <div className="home-work-links">
-     <Link href="/connections?view=customers" className="card home-quick"><UsersRound size={22}/><span><strong>My Customers</strong>
-      {customerCount!==null&&customerCount>0&&<small>{customerCount} previous {customerCount===1?'customer':'customers'}</small>}</span><ArrowRight size={17}/></Link>
-     <Link href="/listings" className="card home-quick"><ListChecks size={22}/><span><strong>My listings</strong><small>{listings.error?'Manage your listings':(listings.data||[]).filter(listing=>listing.is_active&&!listing.closed_at).length+' live listings'}</small></span><ArrowRight size={17}/></Link>
-    </div>
+    {/* One full-width row, like the phone's My Customers row. */}
+    <Link href="/connections?view=customers" className="home-network-row"><UsersRound size={20} aria-hidden="true"/><span>{customersRow(customerCount)}</span><ArrowRight size={18} aria-hidden="true"/></Link>
     {activity('provider')}
    </>}/>
    <SeasonalReminders campaigns={seasonal}/>

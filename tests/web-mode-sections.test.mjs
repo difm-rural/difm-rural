@@ -286,5 +286,5 @@ test('Notifications are unchanged; /listings is reached from Listings (Work) and
  assert.doesNotMatch(read('provider-web/src/app/notifications/page.tsx'),/viewerMode|EnsureMode/)
  assert.doesNotMatch(read('provider-web/src/components/app-shell.tsx'),/href: ?'\/listings'/)
  assert.match(read('provider-web/src/app/browse/page.tsx'),/<Link href="\/listings" className="listing-management-link">/)
- assert.match(read('provider-web/src/app/page.tsx'),/<Link href="\/listings" className="card home-quick">/)
+ assert.match(read('provider-web/src/app/page.tsx'),/\{title:'My listings',text:'Manage or create listings'[^}]*href:'\/listings'/)
 })

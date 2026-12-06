@@ -941,13 +941,12 @@ a.row:hover { background: var(--sage); }
 .home-work-summary { display: grid; grid-template-columns: repeat(4, minmax(0,1fr)); background: var(--sage); border-radius: 14px; margin-bottom: 16px; }
 .home-summary-item { display: grid; gap: 3px; padding: 12px; min-height: 60px; color: var(--forest-deep); text-decoration: none; font-size: 13px; }
 .home-summary-item strong { font-size: 20px; }
-.home-work-links { display: grid; grid-template-columns: repeat(2,minmax(0,1fr)); gap: 10px; margin-bottom: 16px; }
 .home-v2 .home-actions { gap: 14px; margin-bottom: 16px; }
 @media(max-width:580px) {
  .home-mode-row { flex-wrap: wrap; }
  .home-mode-toggle { flex: 1 1 100%; }
  .home-mode-toggle button { padding: 8px 10px; gap: 8px; }
- .home-work-summary, .home-work-links { grid-template-columns: repeat(2,minmax(0,1fr)); }
+ .home-work-summary { grid-template-columns: repeat(2,minmax(0,1fr)); }
  .home-v2 .home-actions { grid-template-columns: repeat(2,minmax(0,1fr)); }
 }
 
@@ -1006,7 +1005,7 @@ a.row:hover { background: var(--sage); }
 .compact-line { flex: 1; min-width: 0; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; color: inherit; text-decoration: none; padding: 10px 0; }
 .compact-action { flex: none; font-weight: 700; }
 .compact-row .dismiss-review { margin: 0; flex: none; }
-.home-network-row { display: flex; align-items: center; gap: 12px; margin: 12px 0; padding: 14px 16px; border-radius: 12px; background: var(--sage); color: var(--forest-deep); font-weight: 700; text-decoration: none; }
+.home-network-row { display: flex; align-items: center; gap: 12px; margin: 12px 0; padding: 14px 16px; border-radius: 12px; border: 1px solid var(--mode-tint-border, var(--line)); background: var(--mode-tint, var(--sage)); color: var(--mode-ink, var(--forest-deep)); font-weight: 700; text-decoration: none; }
 .home-network-row span { flex: 1; min-width: 0; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
 
 /* Listing performance (views · enquiries · bookings) */
