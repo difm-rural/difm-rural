@@ -18,7 +18,6 @@ import { colors } from '../../theme/tokens'
 import { useModeTheme } from '../../theme/modeTheme'
 import ModeStrip from '../../components/ModeStrip'
 import { useMode } from '../../context/ModeContext'
-import { BOOKING_ACTIVE_STATUSES } from '../../lib/lifecycle'
 import Icon from '../../components/Icon'
 import ServiceListCard from '../../components/ServiceListCard'
 import EmptyState from '../../components/EmptyState'
@@ -173,7 +172,8 @@ export default function BrowseTabScreen({ navigation, route }) {
   async function fetchMyListingCounts(uid) {
     const [listings, requests] = await Promise.all([
       supabase.from('services').select('id', { count: 'exact', head: true }).eq('provider_id', uid).is('closed_at', null),
-      supabase.from('bookings').select('id', { count: 'exact', head: true }).eq('provider_id', uid).in('status', BOOKING_ACTIVE_STATUSES),
+      // Only new requests that need your response; the row opens all received requests and bookings.
+      supabase.from('bookings').select('id', { count: 'exact', head: true }).eq('provider_id', uid).eq('status', 'pending'),
     ]).catch(() => [{ error: true }, { error: true }])
     setMyListingCount(listings?.error ? null : listings?.count ?? 0)
     setRequestCount(requests?.error ? null : requests?.count ?? 0)
@@ -278,9 +278,9 @@ export default function BrowseTabScreen({ navigation, route }) {
           style={styles.manageListings}
           onPress={() => navigation.getParent()?.navigate('Activity', { screen: 'ActivityMain', params: { homeFocus: 'requests' } })}
           accessibilityRole="button"
-          accessibilityLabel={requestCount == null ? 'Booking requests' : `Booking requests, ${requestCount}`}>
+          accessibilityLabel={requestCount > 0 ? `Booking requests, ${requestCount} need your response` : 'Booking requests'}>
           <Icon name="calendar-outline" size={20} color={colors.primary}/>
-          <Text style={styles.manageListingsText}>Booking requests{requestCount == null ? '' : ` (${requestCount})`}</Text>
+          <Text style={styles.manageListingsText}>Booking requests{requestCount > 0 ? ` (${requestCount})` : ''}</Text>
           <Icon name="chevron-forward" size={16} color={colors.textMuted}/>
         </TouchableOpacity>
       )}

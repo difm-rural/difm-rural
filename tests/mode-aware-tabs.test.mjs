@@ -138,13 +138,21 @@ test('Listings, Property: browse, search and filters; no manage or requests rows
 test('Listings, Work: Manage my listings first, then Booking requests (n) to Activity; no browsing',()=>{
  const s=renderTab('BrowseTabScreen.js',{mode:'work',states:browseStates()})
  const manage=s.all.findIndex(n=>n.props?.accessibilityLabel==='Manage my listings')
- const requests=s.all.findIndex(n=>n.props?.accessibilityLabel==='Booking requests, 3')
+ const requests=s.all.findIndex(n=>n.props?.accessibilityLabel==='Booking requests, 3 need your response')
  assert.ok(manage>=0&&requests>manage,'manage, then requests')
  assert.ok(s.text.includes('Booking requests (3)'))
  s.all[requests].props.onPress()
  assert.deepEqual(s.calls.pop(),['Activity',{screen:'ActivityMain',params:{homeFocus:'requests'}}])
  assert.ok(!s.find(p=>p.accessibilityLabel==='Search listings'));assert.ok(!s.text.includes('Find local help'))
  assert.ok(!s.find((p,n)=>n.type==='EmptyState'),'has listings: no empty state')
+})
+
+test('Booking requests counts only requests that need a response; no count at 0',()=>{
+ assert.match(read('src/screens/tabs/BrowseTabScreen.js'),/from\('bookings'\)\.select\('id', \{ count: 'exact', head: true \}\)\.eq\('provider_id', uid\)\.eq\('status', 'pending'\)/)
+ const s=renderTab('BrowseTabScreen.js',{mode:'work',states:browseStates({12:0})})
+ const row=s.find(p=>p.accessibilityLabel==='Booking requests')
+ assert.ok(row);assert.ok(s.text.includes('Booking requests'));assert.ok(!s.text.some(t=>/Booking requests \(/.test(t)))
+ row.onPress();assert.deepEqual(s.calls.pop(),['Activity',{screen:'ActivityMain',params:{homeFocus:'requests'}}])
 })
 
 test('Listings, Work with no listings: "No listings yet" + Create a listing',()=>{
