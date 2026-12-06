@@ -25,6 +25,9 @@ import {
 } from '../../lib/bookingActions'
 import { colors } from '../../theme/tokens'
 import { useModeTheme } from '../../theme/modeTheme'
+import ModeStrip from '../../components/ModeStrip'
+import { useMode } from '../../context/ModeContext'
+import { homeRole } from '../../../shared/homeMode'
 import Icon from '../../components/Icon'
 import JobServiceCard, { CARD_WIDTH } from '../../components/JobServiceCard'
 import ReviewModal from '../../components/ReviewModal'
@@ -195,7 +198,17 @@ export default function ActivityTabScreen({ navigation,route }) {
   const [completedJobs, setCompletedJobs] = useState([])
   const [completedBookings, setCompletedBookings] = useState([])
   const [activityView, setActivityView] = useState('progress')  // 'progress' | 'history'
-  const focus=homeWorkFocus(route.params?.homeFocus)
+  // Home mode decides what this tab shows (approved mode table): Property =
+  // jobs you posted and bookings you made; Work = your offers, jobs you're doing
+  // and requests on your listings. Sections are hidden, not removed; the header,
+  // bell, Active/History switch, Messages and My jobs always show.
+  const { mode } = useMode()
+  const propertyMode = mode === 'property'
+  // Focused views (from Home's My Work summary, or Listings' "Booking requests")
+  // are Work-only. 'requests' = received requests and bookings on your listings.
+  const requestedFocus=route.params?.homeFocus
+  const focus=propertyMode?null:requestedFocus==='requests'?'requests':homeWorkFocus(requestedFocus)
+  const focusLabel=focus==='requests'?'Booking requests':focus?homeWorkLabel(focus):''
   const [arrivalError,setArrivalError]=useState(false)
   const [loading, setLoading]     = useState(true)
   const [refreshing, setRefreshing] = useState(false)
@@ -587,8 +600,13 @@ export default function ActivityTabScreen({ navigation,route }) {
 
   const isRequester = true
   const isProvider  = canProvide(profile)
-  const totalActive = activeJobs.length + myBookings.length + activeBidJobs.length + providerBookings.length
+  // Per mode: the header count, the empty state and History cover this mode's side only.
+  const totalActive = propertyMode ? activeJobs.length + myBookings.length : activeBidJobs.length + providerBookings.length
+  const historyJobs = completedJobs.filter(job => job._viewerRole === homeRole(mode))
+  const historyBookings = completedBookings.filter(b => b._viewerRole === homeRole(mode))
+  const historyCount = historyJobs.length + historyBookings.length
   const shownProviderJobs=focus?activeBidJobs.filter(job=>{
+    if(focus==='requests')return false
     if(focus==='offers')return job._bidStatus==='pending'
     if(job._bidStatus!=='accepted')return false
     return focus==='work'||(job._arrivalAt&&homeUpcoming(jobNextMove(job,'provider',{hasArrival:true,arrivalAt:job._arrivalAt})?.tone||'','job',job._arrivalAt))
@@ -599,7 +617,8 @@ export default function ActivityTabScreen({ navigation,route }) {
   if (loading) {
     return (
       <View style={[styles.screen, modePage]}>
-        <View style={[styles.header, modePage, { paddingTop: insets.top + 18 }]}>
+        <ModeStrip topInset={insets.top} />
+        <View style={[styles.header, modePage, { paddingTop: 18 }]}>
           <Text style={styles.brandLabel}>RURAL CONNECTIONS</Text>
           <Text style={styles.headerTitle}>Activity</Text>
         </View>
@@ -610,14 +629,15 @@ export default function ActivityTabScreen({ navigation,route }) {
 
   return (
     <View style={[styles.screen, modePage]}>
-      <View style={[styles.header, modePage, { paddingTop: insets.top + 18 }]}>
+      <ModeStrip topInset={insets.top} />
+      <View style={[styles.header, modePage, { paddingTop: 18 }]}>
         <View style={styles.headerRow}>
           <View style={{ flex: 1 }}>
             <Text style={styles.brandLabel}>RURAL CONNECTIONS</Text>
             <Text style={styles.headerTitle} accessibilityRole="header">Activity</Text>
             <Text style={styles.headerSub}>
               {activityView === 'history'
-                ? `${completedCount} completed`
+                ? `${historyCount} completed`
                 : totalActive > 0
                   ? `${totalActive} active item${totalActive === 1 ? '' : 's'}`
                   : 'No active items'}
@@ -674,7 +694,7 @@ export default function ActivityTabScreen({ navigation,route }) {
 
         {/* Empty state */}
         {focus&&<View style={styles.cardSection}>
-          <Text accessibilityRole="header" style={styles.sectionLabel}>{homeWorkLabel(focus)}</Text>
+          <Text accessibilityRole="header" style={styles.sectionLabel}>{focusLabel}</Text>
           <TouchableOpacity style={styles.myJobsBtn} accessibilityRole="button" onPress={()=>navigation.setParams({homeFocus:null})}>
             <Text style={styles.myJobsBtnText}>Show all activity</Text>
           </TouchableOpacity>
@@ -686,15 +706,13 @@ export default function ActivityTabScreen({ navigation,route }) {
             tone="positive"
             icon="checkmark-circle-outline"
             title="All caught up"
-            body="Your jobs, booking requests and bookings will appear here as they come in."
-            actionLabel={isRequester ? 'Post a job' : isProvider ? 'Browse jobs' : undefined}
-            onAction={
-              isRequester
-                ? () => navigation.navigate('PostJob', { origin: 'Activity' })
-                : isProvider
-                ? () => navigation.getParent()?.navigate('Jobs')
-                : undefined
-            }
+            body={propertyMode
+              ? 'Jobs you post and bookings you make will appear here.'
+              : 'Your offers, jobs you’re doing and booking requests will appear here.'}
+            actionLabel={propertyMode ? 'Post a job' : 'Browse jobs'}
+            onAction={propertyMode
+              ? () => navigation.navigate('PostJob', { origin: 'Activity' })
+              : () => navigation.getParent()?.navigate('Jobs', { screen: 'JobsBoard' })}
           />
         )}
 
@@ -702,7 +720,7 @@ export default function ActivityTabScreen({ navigation,route }) {
         {activityView === 'progress' && (
         <>
         {/* Requester: Posted tasks */}
-        {!focus&&isRequester && activeJobs.length > 0 && (
+        {!focus&&propertyMode&&isRequester && activeJobs.length > 0 && (
           <View style={styles.cardSection}>
             <Text style={styles.sectionLabel}>Posted jobs</Text>
             <View style={{paddingHorizontal:16,gap:12}}>{activeJobs.map(job=><View key={job.id} style={{width:'100%'}}>
@@ -723,7 +741,7 @@ export default function ActivityTabScreen({ navigation,route }) {
         )}
 
         {/* Requester: Booked services */}
-        {!focus&&isRequester && myBookings.length > 0 && (
+        {!focus&&propertyMode&&isRequester && myBookings.length > 0 && (
           <View style={styles.cardSection}>
             <Text style={styles.sectionLabel}>Your requests and bookings</Text>
             <View style={{paddingHorizontal:16,gap:12}}>{myBookings.map(b=><View key={b.id} style={{width:'100%'}}>
@@ -737,7 +755,7 @@ export default function ActivityTabScreen({ navigation,route }) {
         )}
 
         {/* Provider: Jobs doing */}
-        {isProvider && shownProviderJobs.length > 0 && (
+        {!propertyMode && isProvider && shownProviderJobs.length > 0 && (
           <View style={styles.cardSection}>
             <Text style={styles.sectionLabel}>Your jobs and offers</Text>
             <View style={{paddingHorizontal:16,gap:12}}>{shownProviderJobs.map(job=><View key={`bid-job-${job.id}`} style={{width:'100%'}}>
@@ -758,7 +776,7 @@ export default function ActivityTabScreen({ navigation,route }) {
         )}
 
         {/* Provider: Service bookings */}
-        {isProvider && shownProviderBookings.length > 0 && (
+        {!propertyMode && isProvider && shownProviderBookings.length > 0 && (
           <View style={styles.cardSection}>
             <Text style={styles.sectionLabel}>Received requests and bookings</Text>
             <View style={{paddingHorizontal:16,gap:12}}>{shownProviderBookings.map(b=><View key={`prov-booking-${b.id}`} style={{width:'100%'}}>
@@ -781,19 +799,21 @@ export default function ActivityTabScreen({ navigation,route }) {
 
         {/* ── History view — completed jobs & services ── */}
         {!focus&&activityView === 'history' && (
-          completedCount === 0 ? (
+          historyCount === 0 ? (
             <EmptyState
               tone="positive"
               icon="time-outline"
               title="No history yet"
-              body="Completed jobs and bookings will show up here once they're done."
+              body={propertyMode
+                ? 'Jobs and bookings you got help with will show up here once they’re done.'
+                : 'Jobs and bookings you did for others will show up here once they’re done.'}
             />
           ) : (
             <>
-              {completedJobs.length > 0 && (
+              {historyJobs.length > 0 && (
                 <View style={styles.cardSection}>
                   <Text style={styles.sectionLabel}>Completed jobs</Text>
-                  <View style={{paddingHorizontal:16,gap:12}}>{completedJobs.map(job=><View key={job.id+'-'+job._viewerRole} style={{width:'100%'}}>
+                  <View style={{paddingHorizontal:16,gap:12}}>{historyJobs.map(job=><View key={job.id+'-'+job._viewerRole} style={{width:'100%'}}>
                       <JobServiceCard fullWidth
                         item={job}
                         showStatusBadge
@@ -806,10 +826,10 @@ export default function ActivityTabScreen({ navigation,route }) {
                 </View>
               )}
 
-              {completedBookings.length > 0 && (
+              {historyBookings.length > 0 && (
                 <View style={styles.cardSection}>
                   <Text style={styles.sectionLabel}>Completed bookings</Text>
-                  <View style={{paddingHorizontal:16,gap:12}}>{completedBookings.map(b=><View key={b.id+'-'+b._viewerRole} style={{width:'100%'}}>
+                  <View style={{paddingHorizontal:16,gap:12}}>{historyBookings.map(b=><View key={b.id+'-'+b._viewerRole} style={{width:'100%'}}>
                       <BookingWorkCard fullWidth
                         booking={{ ...b, status: 'completed' }}
                         viewerRole={b._viewerRole}

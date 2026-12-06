@@ -16,6 +16,8 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context'
 import { supabase } from '../../lib/supabase'
 import { colors } from '../../theme/tokens'
 import { useModeTheme } from '../../theme/modeTheme'
+import ModeStrip from '../../components/ModeStrip'
+import { useMode } from '../../context/ModeContext'
 import Icon from '../../components/Icon'
 import ServiceListCard from '../../components/ServiceListCard'
 import EmptyState from '../../components/EmptyState'
@@ -75,6 +77,14 @@ export default function BrowseTabScreen({ navigation, route }) {
   const [sort, setSort] = useState('default')
   const [filtersOpen, setFiltersOpen] = useState(false)
   const [signIn, setSignIn] = useState(null) // the shared sign-in prompt (guests)
+  // Work mode: your own listings and the booking requests on them (counts only).
+  const [myListingCount, setMyListingCount] = useState(null)
+  const [requestCount, setRequestCount] = useState(null)
+  // Home mode decides what this tab shows (approved mode table): Property =
+  // browse listings to get help; Work = manage your listings and their requests.
+  // Sections are hidden, not removed; the mode strip and How it works always show.
+  const { mode } = useMode()
+  const propertyMode = mode === 'property'
   const loadingRef = useRef(false)
   // Tapping the active Services tab scrolls back up to the search.
   const scrollRef = useRef(null)
@@ -95,6 +105,7 @@ export default function BrowseTabScreen({ navigation, route }) {
     try {
     const { data: { user } } = await supabase.auth.getUser()
     setCurrentUserId(user?.id || null)
+    if (user?.id) fetchMyListingCounts(user.id)
 
     await fetchServices()
     setLoadError(false)
@@ -156,6 +167,18 @@ export default function BrowseTabScreen({ navigation, route }) {
     }))
   }
 
+  // Counts for the Work-mode rows; a failed read leaves them unknown (null) so
+  // the rows show no number and the empty state stays hidden.
+  async function fetchMyListingCounts(uid) {
+    const [listings, requests] = await Promise.all([
+      supabase.from('services').select('id', { count: 'exact', head: true }).eq('provider_id', uid).is('closed_at', null),
+      // Only new requests that need your response; the row opens all received requests and bookings.
+      supabase.from('bookings').select('id', { count: 'exact', head: true }).eq('provider_id', uid).eq('status', 'pending'),
+    ]).catch(() => [{ error: true }, { error: true }])
+    setMyListingCount(listings?.error ? null : listings?.count ?? 0)
+    setRequestCount(requests?.error ? null : requests?.count ?? 0)
+  }
+
   function onRefresh() {
     if (loadingRef.current) return
     setRefreshing(true)
@@ -181,10 +204,10 @@ export default function BrowseTabScreen({ navigation, route }) {
   return (
     <View style={[styles.screen, modePage]}>
 
+      <ModeStrip topInset={insets.top} />
       <SideHeader
         kind="listing"
         label="LISTINGS · OFFERED"
-        topInset={insets.top}
         right={
           <TouchableOpacity
             style={styles.helpBtn}
@@ -205,6 +228,7 @@ export default function BrowseTabScreen({ navigation, route }) {
         refreshControl={<RefreshControl refreshing={refreshing} onRefresh={onRefresh} tintColor={colors.primary} />}>
       {/* Title, search, chips and Manage scroll with the list; only the
           LISTINGS label above stays fixed. */}
+      {propertyMode && <>
       <View style={[styles.header, modePage, { paddingTop: 0 }]}>
         <Text style={styles.title}>Find local help</Text>
         <Text style={styles.subtitle}>Services, grazing, equipment and rural goods</Text>
@@ -235,7 +259,9 @@ export default function BrowseTabScreen({ navigation, route }) {
       <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{paddingHorizontal:20,gap:8,paddingBottom:8}} style={{flexGrow:0}}>
         {HELP_FILTERS.map(([value,label])=><FilterChip key={value} label={label} selected={kind===value} onPress={()=>setKind(value)}/>)}
       </ScrollView>
-      {currentUserId && (
+      </>}
+      {/* Work: Manage my listings first, then the booking requests on them. */}
+      {currentUserId && !propertyMode && (
         <TouchableOpacity
           style={styles.manageListings}
           onPress={() => navigation.navigate('MyServices')}
@@ -247,6 +273,28 @@ export default function BrowseTabScreen({ navigation, route }) {
 
         </TouchableOpacity>
       )}
+      {currentUserId && !propertyMode && (
+        <TouchableOpacity
+          style={styles.manageListings}
+          onPress={() => navigation.getParent()?.navigate('Activity', { screen: 'ActivityMain', params: { homeFocus: 'requests' } })}
+          accessibilityRole="button"
+          accessibilityLabel={requestCount > 0 ? `Booking requests, ${requestCount} need your response` : 'Booking requests'}>
+          <Icon name="calendar-outline" size={20} color={colors.primary}/>
+          <Text style={styles.manageListingsText}>Booking requests{requestCount > 0 ? ` (${requestCount})` : ''}</Text>
+          <Icon name="chevron-forward" size={16} color={colors.textMuted}/>
+        </TouchableOpacity>
+      )}
+      {currentUserId && !propertyMode && myListingCount === 0 && (
+        <EmptyState
+          icon="pricetags-outline"
+          title="No listings yet"
+          body="Offer a service, grazing, equipment or rural goods to locals."
+          actionLabel="Create a listing"
+          actionIcon="add"
+          onAction={() => navigation.navigate('CreateService', { newListing: Date.now() })}
+        />
+      )}
+      {propertyMode && <>
       <NearbyControls nearby={nearby} unlocated={result.unlocated} />
       {loading ? (
         <SkeletonList count={3} style={{ paddingHorizontal: 16, paddingTop: 16 }} />
@@ -281,6 +329,7 @@ export default function BrowseTabScreen({ navigation, route }) {
         </>
       )}
       {!loading&&!loadError&&isEmpty&&(search.trim()||result.active||kind||availabilityFilter)&&<TouchableOpacity onPress={()=>{if(!currentUserId)requirePostSignIn();else navigation.getParent()?.navigate('Jobs',{screen:'PostJob',params:{origin:'Browse'}})}} accessibilityRole="button" style={{padding:20}}><Text style={{color:colors.primary,fontWeight:'700'}}>Can’t find suitable help? Post a job →</Text></TouchableOpacity>}
+      </>}
       </ScrollView>
       <ListingFiltersSheet
         visible={filtersOpen}

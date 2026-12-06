@@ -19,7 +19,7 @@ import Loading from '../../components/Loading'
 import Icon from '../../components/Icon'
 import {HOME_MODES,homeRole} from '../../../shared/homeMode'
 import {useMode} from '../../context/ModeContext'
-import {modeTheme,useModeTheme} from '../../theme/modeTheme'
+import {MODE_ICONS,modeTheme,useModeTheme} from '../../theme/modeTheme'
 import {homeCustomerCount,homeAttentionSummary} from '../../../shared/homeSummary'
 import {loadPropertyNetwork,propertyNetworkPeopleCount} from '../../../shared/propertyNetwork'
 import {loadPropertyJobs} from '../../../shared/propertyNetworkJobs'
@@ -32,9 +32,6 @@ import FilledNearbySummary from '../../components/FilledNearbySummary'
 import useNearbyBrowsing from '../../hooks/useNearbyBrowsing'
 import { fetchActiveNextMoves } from '../../lib/nextMove'
 import { takeRestartingFlag } from '../../lib/restartFlag'
-
-// House = My Property (getting help), wrench = My Work (offering help).
-const MODE_ICONS={property:'home',work:'build'}
 
 function PrimaryAction({ title, subtitle, onPress, variant = 'primary' }) {
   const isPrimary = variant === 'primary'

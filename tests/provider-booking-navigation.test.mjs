@@ -48,7 +48,7 @@ function screen(file,{states={},route={},record=booking,platform='android'}={}){
   if(name.endsWith('/shared/profileName'))return profileName
   if(name.endsWith('/shared/propertyNetworkJobs'))return {loadPropertyJobs:async()=>null,propertyPostParams:()=>({}),propertyPostPath:()=>'/jobs/new'}
   if(name.includes('/lib/')||name.includes('/shared/'))return {}
-  if(name.endsWith('/theme/modeTheme'))return {modeTheme:()=>({}),useModeTheme:()=>({})}
+  if(name.endsWith('/theme/modeTheme'))return {MODE_ICONS:{property:'home',work:'build'},modeTheme:()=>({}),useModeTheme:()=>({})}
   if(name.endsWith('/context/ModeContext'))return {useMode:()=>({mode:'work',setMode(){}})}
   throw Error('Missing '+name)
  })

@@ -84,13 +84,13 @@ export const MODE_THEMES = {
     page:       '#F7FAF7',
   },
   work: {
-    dark:       '#432454',
-    primary:    '#6B3A87',
+    dark:       '#1F2A30',
+    primary:    '#37474F',
     onPrimary:  '#FFFFFF',
-    tint:       '#F2EBF6',
-    tintBorder: '#DCCBE6',
-    ink:        '#3F1F52',
-    page:       '#FBF8FC',
+    tint:       '#ECEFF1',
+    tintBorder: '#CFD8DC',
+    ink:        '#263238',
+    page:       '#F7F8F9',
   },
 }
 

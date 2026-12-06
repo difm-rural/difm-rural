@@ -60,7 +60,7 @@ function mobile({services=fixture(),kind='',search='',availability='',sort='defa
   if(name.includes('/components/'))return {__esModule:true,default:name.split('/').at(-1)}
   if(name.endsWith('/providerAvailability'))return {availabilityDisplay:()=>({})}
   if(name.includes('/lib/'))return {}
-  if(name.endsWith('/theme/modeTheme'))return {modeTheme:()=>({}),useModeTheme:()=>({})}
+  if(name.endsWith('/theme/modeTheme'))return {MODE_ICONS:{property:'home',work:'build'},modeTheme:()=>({}),useModeTheme:()=>({})}
   if(name.endsWith('/context/ModeContext'))return {useMode:()=>({mode:'property',setMode(){}})}
   throw Error('Missing '+name)
  })
@@ -174,7 +174,8 @@ test('mobile keeps category chips and moves availability options into a Filters 
  assert.equal(m.count,'','no count in the heading on the default view')
  assert.equal(m.text.some(t=>/matching listing/.test(t)),false,'no standalone count row')
  assert.equal(m.text.includes(availabilityDiscovery.LEAD_TIME_SORT_NOTE),false)
- assert.ok(m.all.some(n=>n.props?.accessibilityLabel==='Manage my listings'),'Manage my listings stays')
+ // Manage my listings is Work-only now (approved mode table); this view is My Property.
+ assert.ok(!m.all.some(n=>n.props?.accessibilityLabel==='Manage my listings'),'Manage my listings is Work-only')
  assert.ok(m.all.some(n=>n.type==='NearbyControls'),'location controls stay')
  m.filters.props.onPress();assert.deepEqual(m.sets.pop(),[9,true],'Filters opens the sheet')
  m.sheet.props.onApply({availability:'lead_time',sort:'lead_time'});assert.deepEqual(m.sets,[[7,'lead_time'],[8,'lead_time'],[9,false]])

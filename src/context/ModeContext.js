@@ -2,6 +2,8 @@ import React, { createContext, useCallback, useContext, useEffect, useRef, useSt
 import AsyncStorage from '@react-native-async-storage/async-storage'
 import { homeMode, homeModeKey } from '../../shared/homeMode'
 import { useUser } from './UserContext'
+import { registerModeController } from '../lib/modeSwitch'
+import ModeSwitchToast from '../components/ModeSwitchToast'
 
 // The Home mode (My Property / My Work), shared by every screen so the app
 // frame can follow it (src/theme/modeTheme.js). Remembered per member under
@@ -32,7 +34,18 @@ export function ModeProvider({ children }) {
     if (ownerRef.current) void AsyncStorage.setItem(homeModeKey(ownerRef.current), value).catch(() => {})
   }, [])
 
-  return <ModeContext.Provider value={{ mode, setMode }}>{children}</ModeContext.Provider>
+  // Notification taps and referral links switch the mode through ensureMode()
+  // (src/lib/modeSwitch.js), outside React.
+  const modeRef = useRef(mode)
+  modeRef.current = mode
+  useEffect(() => registerModeController({ get: () => modeRef.current, set: setMode }), [setMode])
+
+  return (
+    <ModeContext.Provider value={{ mode, setMode }}>
+      {children}
+      <ModeSwitchToast />
+    </ModeContext.Provider>
+  )
 }
 
 export function useMode() {

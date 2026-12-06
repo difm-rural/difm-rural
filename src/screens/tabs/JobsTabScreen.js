@@ -20,6 +20,9 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context'
 import { supabase } from '../../lib/supabase'
 import { colors } from '../../theme/tokens'
 import { useModeTheme } from '../../theme/modeTheme'
+import ModeStrip from '../../components/ModeStrip'
+import { useMode } from '../../context/ModeContext'
+import { homeRole } from '../../../shared/homeMode'
 import { useUser } from '../../context/UserContext'
 import { canProvide } from '../../lib/roles'
 import { fetchActiveNextMoves, jobNextMove } from '../../lib/nextMove'
@@ -99,6 +102,11 @@ export default function JobsTabScreen({ navigation }) {
   // Root background follows the Home mode (MODE layer); nothing else here does.
   const modePage = { backgroundColor: useModeTheme().page }
   const { profile } = useUser()
+  // Home mode decides what this tab shows (approved mode table, PR "mode-aware
+  // tabs"): Property = your posted jobs; Work = the board and your offers.
+  // Sections are hidden, not removed; the mode strip and How it works always show.
+  const { mode } = useMode()
+  const propertyMode = mode === 'property'
   const isRequester = true
   const isProvider  = canProvide(profile)
 
@@ -310,7 +318,8 @@ export default function JobsTabScreen({ navigation }) {
   // On the go: agreed jobs you're doing or that someone is doing for you. Open
   // jobs and pending offers already have their own rows above, so only
   // accepted jobs appear here. Waiting-on-you first, at most 3, one line each.
-  const onTheGo = jobsOnTheGo(inFlight)
+  // Split by side: the jobs you're getting done (Property) or doing (Work).
+  const onTheGo = jobsOnTheGo(inFlight.filter(item => item.viewerRole === homeRole(mode)))
   function openInFlight(item) {
     if (item.viewerRole === 'provider') navigation.navigate('JobDetail', { job: item.item })
     else navigation.navigate('ManageTask', { job: item.item, bidCount: 0 })
@@ -333,11 +342,14 @@ export default function JobsTabScreen({ navigation }) {
 
   // Any personal section above the board? If so, draw a divider before it so the
   // switch from "your stuff" to the open board reads clearly.
-  const hasPersonalSection =
-    isRequester ||
-    (isRequester && myOpenJobs.length > 0) ||
-    myBidJobs.length > 0 ||
-    onTheGo.total > 0
+  const hasPersonalSection = propertyMode
+    ? isRequester || myOpenJobs.length > 0 || onTheGo.total > 0
+    : myBidJobs.length > 0 || onTheGo.total > 0
+  // Nothing of this mode's own to show: a short line + the mode's main action.
+  const propertyEmpty = propertyMode && myOpenJobs.length === 0 && onTheGo.total === 0
+  const workEmpty = !propertyMode && myBidJobs.length === 0 && onTheGo.total === 0
+  // The board (and its search, sort, distance and alerts) is Work only.
+  const showBoard = !propertyMode
 
   // A JSX element, not a component: the search TextInput must not remount
   // on each render or the keyboard closes after every letter.
@@ -345,8 +357,8 @@ export default function JobsTabScreen({ navigation }) {
     <View>
       <View style={[styles.header, modePage, { paddingTop: 0 }]}>
         <Text style={styles.headerTitle} accessibilityRole="header">Jobs</Text>
-        <Text style={styles.headerSub}>The community job board</Text>
-        <View style={styles.searchWrap}>
+        {showBoard && <Text style={styles.headerSub}>The community job board</Text>}
+        {showBoard && <View style={styles.searchWrap}>
           <Icon name="search-outline" size={18} color={colors.textMuted} />
           <TextInput
             style={styles.searchInput}
@@ -367,12 +379,22 @@ export default function JobsTabScreen({ navigation }) {
               <Icon name="close-circle" size={18} color={colors.textMuted} />
             </TouchableOpacity>
           )}
-        </View>
+        </View>}
       </View>
 
       {/* Post a job — compact intro + full-width button. Shown for everyone,
           since anyone can request (post jobs) now. */}
-      {isRequester && (
+      {propertyEmpty && (
+        <EmptyState
+          icon="briefcase-outline"
+          title="No jobs posted"
+          body="Need something done? Post a job and nearby locals will quote you."
+          actionLabel="Post a job"
+          actionIcon="add"
+          onAction={() => navigation.navigate('PostJob', { origin: 'Jobs' })}
+        />
+      )}
+      {isRequester && propertyMode && !propertyEmpty && (
         <View style={styles.postBlock}>
           <Text style={styles.postIntro}>
             Need something done? Post a job and nearby locals will quote you.
@@ -386,7 +408,7 @@ export default function JobsTabScreen({ navigation }) {
         </View>
       )}
 
-      {isRequester && myOpenJobs.length > 0 && (
+      {isRequester && propertyMode && myOpenJobs.length > 0 && (
         <View style={styles.railSection}>
           {myWorkHeader('Your open jobs', myOpenJobs.length)}
           <View style={styles.myWorkList}>
@@ -407,7 +429,20 @@ export default function JobsTabScreen({ navigation }) {
       )}
 
       {/* Offers you've placed, awaiting an answer */}
-      {myBidJobs.length > 0 && (
+      {workEmpty && (
+        <View style={styles.postBlock}>
+          <Text style={styles.postIntro}>No offers yet</Text>
+          <Button
+            title="Browse jobs near you"
+            icon="search-outline"
+            variant="secondary"
+            onPress={() => { if (visibleJobs.length > 0) listRef.current?.scrollToIndex?.({ index: 0, viewPosition: 0 }) }}
+            accessibilityLabel="Browse jobs near you"
+          />
+        </View>
+      )}
+
+      {!propertyMode && myBidJobs.length > 0 && (
         <View style={styles.railSection}>
           {myWorkHeader('Your offers', myBidJobs.length)}
           <View style={styles.myWorkList}>
@@ -447,9 +482,10 @@ export default function JobsTabScreen({ navigation }) {
       )}
 
       {/* Divider marks the switch from your own items to the open board */}
-      {hasPersonalSection && <View style={styles.sectionDivider} />}
+      {hasPersonalSection && showBoard && <View style={styles.sectionDivider} />}
 
-      {/* Board heading + distance / sort controls */}
+      {/* Board heading + distance / sort controls (Work only) */}
+      {showBoard && <>
       <View style={styles.boardHeader}>
         <Text style={styles.boardTitle} numberOfLines={1}>
           {isProvider ? 'Open jobs' : 'What others need'}
@@ -475,6 +511,7 @@ export default function JobsTabScreen({ navigation }) {
           </TouchableOpacity>
         </View>
       )}
+      </>}
     </View>
   )
 
@@ -515,7 +552,8 @@ export default function JobsTabScreen({ navigation }) {
   if (loading) {
     return (
       <View style={[styles.screen, modePage]}>
-        <SideHeader kind="job" label="JOBS · WANTED" topInset={insets.top} />
+        <ModeStrip topInset={insets.top} />
+        <SideHeader kind="job" label="JOBS · WANTED" />
         <View style={[styles.header, modePage, { paddingTop: 0 }]}>
           <Text style={styles.headerTitle} accessibilityRole="header">Jobs</Text>
         </View>
@@ -580,10 +618,10 @@ export default function JobsTabScreen({ navigation }) {
           </View>
         </View>
       </Modal>
+      <ModeStrip topInset={insets.top} />
       <SideHeader
         kind="job"
         label="JOBS · WANTED"
-        topInset={insets.top}
         right={
           <TouchableOpacity
             style={styles.helpBtn}
@@ -596,7 +634,7 @@ export default function JobsTabScreen({ navigation }) {
       />
       <FlatList
         ref={listRef}
-        data={boardError ? [] : visibleJobs}
+        data={boardError || !showBoard ? [] : visibleJobs}
         keyExtractor={job => job.id}
         ListHeaderComponent={listHeader}
         renderItem={({ item: job }) => (
@@ -614,7 +652,8 @@ export default function JobsTabScreen({ navigation }) {
             />
           </View>
         )}
-        ListEmptyComponent={renderEmpty()}
+        ListEmptyComponent={showBoard ? renderEmpty() : null}
+        onScrollToIndexFailed={() => {}}
         ListFooterComponent={null}
         contentContainerStyle={{ paddingBottom: insets.bottom + 88 }}
         refreshControl={

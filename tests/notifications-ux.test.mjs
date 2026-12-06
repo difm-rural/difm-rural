@@ -81,7 +81,8 @@ test('mark all read keeps ownership, unread condition and cutoff; query errors a
  await assert.rejects(api({error:Error('offline')}).fetchNotificationInbox(),/offline/)
  await assert.rejects(api({error:Error('denied')}).markAllNotificationsRead(),/denied/)
 })
-const openSource=native.slice(native.indexOf('export async function openNotificationTarget'),native.indexOf('export function notificationTimeAgo')).replace('export async function','async function')
+// Mode switching (src/lib/modeSwitch.js) is covered in tests/mode-aware-tabs.test.mjs; a no-op here.
+const openSource='const ensureMode=()=>false,modeForRole=role=>role;'+native.slice(native.indexOf('export async function openNotificationTarget'),native.indexOf('export function notificationTimeAgo')).replace('export async function','async function')
 test('mobile event navigation uses roles, focuses questions and handles missing/transient targets',async()=>{
  for(const [type,owner,result,expected] of [['new_question',true,{id:'j',requester_id:'viewer'},'ManageTask'],['question_answered',false,{id:'j',requester_id:'other'},'JobDetail'],['bid_accepted',false,{id:'j',requester_id:'other'},'JobDetail'],['job_completed',true,{id:'j',requester_id:'viewer'},'ManageTask'],['new_bid',true,null,null]]){
   const navigations=[],alerts=[],reads=[];const query={select(){return query},eq(){return query},maybeSingle:async()=>({data:result}),update(){reads.push(true);return query},then:fn=>Promise.resolve({}).then(fn)}
