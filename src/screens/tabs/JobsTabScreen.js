@@ -61,7 +61,7 @@ function jobMatchesSearch(job, query) {
 const MY_WORK_ROWS = 2
 
 // A compact pill that opens a small option sheet — used for sort + distance.
-function OptionPill({ label, icon, options, value, onChange }) {
+function OptionPill({ label, icon, options, value, onChange, theme }) {
   const [open, setOpen] = useState(false)
   const current = options.find(o => o.value === value)
   return (
@@ -71,7 +71,7 @@ function OptionPill({ label, icon, options, value, onChange }) {
         onPress={() => setOpen(true)}
         accessibilityRole="button"
         accessibilityLabel={`${label}: ${current?.label || ''}`}>
-        {!!icon && <Icon name={icon} size={13} color={colors.primary} />}
+        {!!icon && <Icon name={icon} size={13} color={theme?.ink || colors.primary} />}
         <Text style={styles.pillText} numberOfLines={1}>{current?.label || label}</Text>
         <Icon name="chevron-down" size={14} color={colors.textMuted} />
       </TouchableOpacity>
@@ -87,7 +87,7 @@ function OptionPill({ label, icon, options, value, onChange }) {
                 accessibilityRole="button"
                 accessibilityState={{ selected: o.value === value }}>
                 <Text style={[styles.pickerRowText, o.value === value && styles.pickerRowTextActive]}>{o.label}</Text>
-                {o.value === value && <Icon name="checkmark" size={18} color={colors.primary} />}
+                {o.value === value && <Icon name="checkmark" size={18} color={theme?.primary || colors.primary} />}
               </TouchableOpacity>
             ))}
           </View>
@@ -99,8 +99,10 @@ function OptionPill({ label, icon, options, value, onChange }) {
 
 export default function JobsTabScreen({ navigation }) {
   const insets = useSafeAreaInsets()
-  // Root background follows the Home mode (MODE layer); nothing else here does.
-  const modePage = { backgroundColor: useModeTheme().page }
+  // Mode palette (MODE layer): page colour, plus this tab's main buttons, selected
+  // pills and chips (primary/onPrimary filled, tint/ink soft). Cards keep type colours.
+  const theme = useModeTheme()
+  const modePage = { backgroundColor: theme.page }
   const { profile } = useUser()
   // Home mode decides what this tab shows (approved mode table, PR "mode-aware
   // tabs"): Property = your posted jobs; Work = the board and your offers.
@@ -385,7 +387,7 @@ export default function JobsTabScreen({ navigation }) {
       {/* Post a job — compact intro + full-width button. Shown for everyone,
           since anyone can request (post jobs) now. */}
       {propertyEmpty && (
-        <EmptyState
+        <EmptyState theme={theme}
           icon="briefcase-outline"
           title="No jobs posted"
           body="Need something done? Post a job and nearby locals will quote you."
@@ -399,7 +401,7 @@ export default function JobsTabScreen({ navigation }) {
           <Text style={styles.postIntro}>
             Need something done? Post a job and nearby locals will quote you.
           </Text>
-          <Button
+          <Button theme={theme}
             title="Post a job"
             icon="add"
             onPress={() => navigation.navigate('PostJob', { origin: 'Jobs' })}
@@ -432,7 +434,7 @@ export default function JobsTabScreen({ navigation }) {
       {workEmpty && (
         <View style={styles.postBlock}>
           <Text style={styles.postIntro}>No offers yet</Text>
-          <Button
+          <Button theme={theme}
             title="Browse jobs near you"
             icon="search-outline"
             variant="secondary"
@@ -491,7 +493,7 @@ export default function JobsTabScreen({ navigation }) {
           {isProvider ? 'Open jobs' : 'What others need'}
         </Text>
           <View style={styles.boardControls}>
-          <OptionPill label="Sort" icon="swap-vertical-outline" options={SORT_OPTIONS} value={sort} onChange={setSort} />
+          <OptionPill label="Sort" icon="swap-vertical-outline" options={SORT_OPTIONS} value={sort} onChange={setSort} theme={theme} />
         </View>
       </View>
       <NearbyControls nearby={nearby} unlocated={nearbyResult.unlocated} />
@@ -502,12 +504,12 @@ export default function JobsTabScreen({ navigation }) {
             <Text style={styles.saveSearchSub}>Get notified when similar jobs are posted.</Text>
           </View>
           <TouchableOpacity
-            style={styles.saveSearchButton}
+            style={[styles.saveSearchButton, { backgroundColor: theme.tint, borderColor: theme.tintBorder }]}
             onPress={openSaveSearch}
             accessibilityRole="button"
             accessibilityLabel="Create job alert">
-            <Icon name="notifications-outline" size={17} color={colors.primary} />
-            <Text style={styles.saveSearchButtonText}>Create job alert</Text>
+            <Icon name="notifications-outline" size={17} color={theme.ink} />
+            <Text style={[styles.saveSearchButtonText, { color: theme.ink }]}>Create job alert</Text>
           </TouchableOpacity>
         </View>
       )}
@@ -517,7 +519,7 @@ export default function JobsTabScreen({ navigation }) {
 
   // Empty state — the message depends on WHY nothing is showing.
   function renderEmpty() {
-    if (boardError) return <EmptyState icon="cloud-offline-outline" title="Couldn’t load jobs" body="Check your connection and try again." actionLabel="Retry" onAction={onRefresh} />
+    if (boardError) return <EmptyState theme={theme} icon="cloud-offline-outline" title="Couldn’t load jobs" body="Check your connection and try again." actionLabel="Retry" onAction={onRefresh} />
     if (hasActiveFilter) {
       let title, body
       if (search.trim()) {
@@ -528,7 +530,7 @@ export default function JobsTabScreen({ navigation }) {
         body = 'Try a wider distance or a different search.'
       }
       return (
-        <EmptyState
+        <EmptyState theme={theme}
           panel
           image={require('../../../assets/brand/barn-ghost.png')}
           title={title}
@@ -540,7 +542,7 @@ export default function JobsTabScreen({ navigation }) {
       )
     }
     return (
-      <EmptyState
+      <EmptyState theme={theme}
         panel
         image={require('../../../assets/brand/barn-ghost.png')}
         title="No open jobs right now"
@@ -553,7 +555,7 @@ export default function JobsTabScreen({ navigation }) {
     return (
       <View style={[styles.screen, modePage]}>
         <ModeStrip topInset={insets.top} />
-        <SideHeader kind="job" label="JOBS · WANTED" />
+        <SideHeader kind="job" label="JOBS · WANTED" neutral />
         <View style={[styles.header, modePage, { paddingTop: 0 }]}>
           <Text style={styles.headerTitle} accessibilityRole="header">Jobs</Text>
         </View>
@@ -611,7 +613,7 @@ export default function JobsTabScreen({ navigation }) {
                 </View>
               </View>
             )}
-            <Button title="Create job alert" icon="notifications-outline" onPress={confirmSaveSearch} loading={saving} disabled={!saveName.trim()} style={{ marginTop: 16 }} />
+            <Button theme={theme} title="Create job alert" icon="notifications-outline" onPress={confirmSaveSearch} loading={saving} disabled={!saveName.trim()} style={{ marginTop: 16 }} />
             <TouchableOpacity style={styles.manageLink} onPress={() => { setSaveOpen(false); navigation.navigate('SavedInterests') }}>
               <Text style={styles.manageLinkText}>Manage saved searches & alerts</Text>
             </TouchableOpacity>
@@ -622,6 +624,7 @@ export default function JobsTabScreen({ navigation }) {
       <SideHeader
         kind="job"
         label="JOBS · WANTED"
+        neutral
         right={
           <TouchableOpacity
             style={styles.helpBtn}

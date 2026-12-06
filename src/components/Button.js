@@ -12,10 +12,20 @@ import Icon from './Icon'
 //   disabled (or loading)  muted + non-interactive — for any variant
 //
 // Buttons stretch to fill their container; for a row, pass style={{ flex: 1 }}.
+//
+// theme (a MODE_THEMES palette, from useModeTheme): used on the mode-aware
+// Jobs, Listings and Activity tabs. primary → mode primary + onPrimary;
+// secondary → the soft mode look, tint fill + ink text. Destructive ignores it.
 const VARIANTS = {
   primary:     { bg: colors.primary, border: colors.primary, text: colors.white },
   secondary:   { bg: 'transparent',  border: colors.primary, text: colors.primary },
   destructive: { bg: 'transparent',  border: colors.danger,  text: colors.danger },
+}
+
+function themed(theme, variant, off) {
+  if (off) return { bg: theme.tint, border: theme.tintBorder, text: colors.textMuted }
+  if (variant === 'primary') return { bg: theme.primary, border: theme.primary, text: theme.onPrimary }
+  return { bg: theme.tint, border: theme.tintBorder, text: theme.ink }
 }
 
 const DISABLED = {
@@ -35,9 +45,10 @@ export default function Button({
   style,
   textStyle,
   accessibilityLabel,
+  theme,
 }) {
   const off = disabled || loading
-  const c = off ? DISABLED[variant] : VARIANTS[variant]
+  const c = theme && variant !== 'destructive' ? themed(theme, variant, off) : off ? DISABLED[variant] : VARIANTS[variant]
   const small = size === 'sm'
 
   return (

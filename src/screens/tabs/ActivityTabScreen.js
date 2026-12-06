@@ -181,8 +181,13 @@ function BookingWorkCard({
 
 export default function ActivityTabScreen({ navigation,route }) {
   const insets = useSafeAreaInsets()
-  // Root background follows the Home mode (MODE layer); nothing else here does.
-  const modePage = { backgroundColor: useModeTheme().page }
+  // Mode palette (MODE layer): page colour, plus this tab's main buttons, selected
+  // pills and chips (primary/onPrimary filled, tint/ink soft). Cards keep type colours.
+  const theme = useModeTheme()
+  const modePage = { backgroundColor: theme.page }
+  // Soft mode chips (My jobs, Messages, Show all activity) and the selected Active/History pill.
+  const chip = { backgroundColor: theme.tint, borderWidth: 1, borderColor: theme.tintBorder }
+  const chipText = { color: theme.ink }
   const [profile, setProfile] = useState(null)
   const [unreadCount, setUnreadCount] = useState(0)
 
@@ -655,12 +660,12 @@ export default function ActivityTabScreen({ navigation,route }) {
           </TouchableOpacity>
           {isRequester && (
             <TouchableOpacity
-              style={styles.myJobsBtn}
+              style={[styles.myJobsBtn, chip]}
               onPress={() => navigation.navigate('MyJobs')}
               accessibilityRole="button"
               accessibilityLabel="View all my jobs">
-              <Text style={styles.myJobsBtnText}>My jobs</Text>
-              <Icon name="chevron-forward" size={18} color={colors.primary} />
+              <Text style={[styles.myJobsBtnText, chipText]}>My jobs</Text>
+              <Icon name="chevron-forward" size={18} color={theme.ink} />
             </TouchableOpacity>
           )}
         </View>
@@ -669,11 +674,11 @@ export default function ActivityTabScreen({ navigation,route }) {
           {[['progress', 'Active'], ['history', 'History']].map(([id, label]) => (
             <TouchableOpacity
               key={id}
-              style={[styles.segmentBtn, activityView === id && styles.segmentBtnActive]}
+              style={[styles.segmentBtn, activityView === id && [styles.segmentBtnActive, { backgroundColor: theme.tint }]]}
               onPress={() => {if(focus)navigation.setParams({homeFocus:null});setActivityView(id)}}
               accessibilityRole="button"
               accessibilityState={{ selected: activityView === id }}>
-              <Text style={[styles.segmentText, activityView === id && styles.segmentTextActive]}>{label}</Text>
+              <Text style={[styles.segmentText, activityView === id && [styles.segmentTextActive, chipText]]}>{label}</Text>
             </TouchableOpacity>
           ))}
         </View>
@@ -685,24 +690,24 @@ export default function ActivityTabScreen({ navigation,route }) {
         refreshControl={<RefreshControl refreshing={refreshing} onRefresh={onRefresh} tintColor={colors.primary} />}
         showsVerticalScrollIndicator={false}>
 
-        <TouchableOpacity style={styles.myJobsBtn} onPress={() => navigation.navigate('Messages')}
+        <TouchableOpacity style={[styles.myJobsBtn, chip]} onPress={() => navigation.navigate('Messages')}
           accessibilityRole="button" accessibilityLabel="Messages: jobs, bookings and listing enquiries">
-          <Icon name="chatbubbles-outline" size={20} color={colors.primary} />
-          <Text style={styles.myJobsBtnText}>Messages</Text>
-          <Icon name="chevron-forward" size={18} color={colors.primary} />
+          <Icon name="chatbubbles-outline" size={20} color={theme.ink} />
+          <Text style={[styles.myJobsBtnText, chipText]}>Messages</Text>
+          <Icon name="chevron-forward" size={18} color={theme.ink} />
         </TouchableOpacity>
 
         {/* Empty state */}
         {focus&&<View style={styles.cardSection}>
           <Text accessibilityRole="header" style={styles.sectionLabel}>{focusLabel}</Text>
-          <TouchableOpacity style={styles.myJobsBtn} accessibilityRole="button" onPress={()=>navigation.setParams({homeFocus:null})}>
-            <Text style={styles.myJobsBtnText}>Show all activity</Text>
+          <TouchableOpacity style={[styles.myJobsBtn, chip]} accessibilityRole="button" onPress={()=>navigation.setParams({homeFocus:null})}>
+            <Text style={[styles.myJobsBtnText, chipText]}>Show all activity</Text>
           </TouchableOpacity>
           {focus==='upcoming'&&arrivalError?<Text accessibilityRole="alert">Could not load confirmed arrival times.</Text>:
            !shownProviderJobs.length&&!shownProviderBookings.length&&<Text>No matching work is currently active.</Text>}
         </View>}
         {!focus&&activityView === 'progress' && totalActive === 0 && (
-          <EmptyState
+          <EmptyState theme={theme}
             tone="positive"
             icon="checkmark-circle-outline"
             title="All caught up"
@@ -800,7 +805,7 @@ export default function ActivityTabScreen({ navigation,route }) {
         {/* ── History view — completed jobs & services ── */}
         {!focus&&activityView === 'history' && (
           historyCount === 0 ? (
-            <EmptyState
+            <EmptyState theme={theme}
               tone="positive"
               icon="time-outline"
               title="No history yet"

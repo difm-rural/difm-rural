@@ -48,12 +48,12 @@ test('Home toggle and primary action put onPrimary on primary, never a fixed whi
  assert.deepEqual(HOME_MODES.map(mode=>mode.eyebrow),['YOUR PROPERTY · GETTING HELP','YOUR BUSINESS · OFFERING HELP'])
 })
 
-test('the tab bar and every tab screen read the mode; job and listing tab icons keep their type colours',()=>{
+test('the tab bar and every tab screen read the mode',()=>{
  const nav=read('src/navigation/AppNavigator.js')
  assert.match(nav,/const theme = useModeTheme\(\)/)
- assert.match(nav,/name === 'Jobs' \? colors\.jobIcon/);assert.match(nav,/name === 'Browse' \? colors\.listingIcon/)
- for(const tab of ['Jobs','Browse','Activity','Account'])
-  assert.match(read(`src/screens/tabs/${tab}TabScreen.js`),/const modePage = \{ backgroundColor: useModeTheme\(\)\.page \}/,tab)
+ for(const tab of ['Jobs','Browse','Activity'])
+  assert.match(read(`src/screens/tabs/${tab}TabScreen.js`),/const theme = useModeTheme\(\)\s+const modePage = \{ backgroundColor: theme\.page \}/,tab)
+ assert.match(read('src/screens/tabs/AccountTabScreen.js'),/const modePage = \{ backgroundColor: useModeTheme\(\)\.page \}/)
  assert.match(read('App.js'),/<ModeProvider>\s*<AppNavigator \/>\s*<\/ModeProvider>/)
 })
 

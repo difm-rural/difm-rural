@@ -32,8 +32,9 @@ import {LEAD_TIME_SORT,matchesAvailabilityFilter,sortByLeadTime} from '../../../
 import ListingFiltersSheet from '../../components/ListingFiltersSheet'
 import SignInPrompt from '../../components/SignInPrompt'
 
-function FilterChip({ label, selected, onPress, accessibilityLabel }) {
-  return <TouchableOpacity onPress={onPress} accessibilityRole="button" accessibilityLabel={accessibilityLabel} accessibilityState={{selected:!!selected}} style={[styles.chip,selected&&styles.chipSelected]}><Text style={[styles.chipText,selected&&styles.chipTextSelected]}>{label}</Text></TouchableOpacity>
+// Category pill: soft mode colours when selected (tint/ink), ink text otherwise.
+function FilterChip({ label, selected, onPress, accessibilityLabel, theme }) {
+  return <TouchableOpacity onPress={onPress} accessibilityRole="button" accessibilityLabel={accessibilityLabel} accessibilityState={{selected:!!selected}} style={[styles.chip,selected&&styles.chipSelected,selected&&{backgroundColor:theme.tint}]}><Text style={[styles.chipText,{color:theme.ink},selected&&styles.chipTextSelected]}>{label}</Text></TouchableOpacity>
 }
 
 function ServiceSection({ title, count, items, onPressItem }) {
@@ -62,8 +63,10 @@ export default function BrowseTabScreen({ navigation, route }) {
     setSignIn({ title: 'Sign in to post a job', message: 'Create a free account or sign in. Nothing is posted until you review and send it.', save: () => saveGuestIntent(AsyncStorage, 'post-job') })
   }
   const insets = useSafeAreaInsets()
-  // Root background follows the Home mode (MODE layer); nothing else here does.
-  const modePage = { backgroundColor: useModeTheme().page }
+  // Mode palette (MODE layer): page colour, plus this tab's main buttons, selected
+  // pills and chips (primary/onPrimary filled, tint/ink soft). Cards keep type colours.
+  const theme = useModeTheme()
+  const modePage = { backgroundColor: theme.page }
   const [currentUserId, setCurrentUserId] = useState(null)
   const [services,    setServices]    = useState([])
   const nearby = useNearbyBrowsing()
@@ -208,6 +211,7 @@ export default function BrowseTabScreen({ navigation, route }) {
       <SideHeader
         kind="listing"
         label="LISTINGS · OFFERED"
+        neutral
         right={
           <TouchableOpacity
             style={styles.helpBtn}
@@ -245,19 +249,19 @@ export default function BrowseTabScreen({ navigation, route }) {
           accessibilityLabel="Search listings"
         />
         <TouchableOpacity
-          style={[styles.filtersBtn, filterCount > 0 && styles.filtersBtnActive]}
+          style={[styles.filtersBtn, filterCount > 0 && [styles.filtersBtnActive, { borderColor: theme.tintBorder, backgroundColor: theme.tint }]]}
           onPress={() => setFiltersOpen(true)}
           accessibilityRole="button"
           accessibilityLabel={filterCount > 0 ? `Filters, ${filterCount} active` : 'Filters'}>
-          <Icon name="options-outline" size={20} color={colors.primary}/>
-          <Text style={styles.filtersText}>Filters</Text>
-          {filterCount > 0 && <View style={styles.filtersBadge}><Text style={styles.filtersBadgeText}>{filterCount}</Text></View>}
+          <Icon name="options-outline" size={20} color={theme.ink}/>
+          <Text style={[styles.filtersText, { color: theme.ink }]}>Filters</Text>
+          {filterCount > 0 && <View style={[styles.filtersBadge, { backgroundColor: theme.primary }]}><Text style={[styles.filtersBadgeText, { color: theme.onPrimary }]}>{filterCount}</Text></View>}
         </TouchableOpacity>
         </View>
       </View>
 
       <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{paddingHorizontal:20,gap:8,paddingBottom:8}} style={{flexGrow:0}}>
-        {HELP_FILTERS.map(([value,label])=><FilterChip key={value} label={label} selected={kind===value} onPress={()=>setKind(value)}/>)}
+        {HELP_FILTERS.map(([value,label])=><FilterChip key={value} label={label} selected={kind===value} onPress={()=>setKind(value)} theme={theme}/>)}
       </ScrollView>
       </>}
       {/* Work: Manage my listings first, then the booking requests on them. */}
@@ -267,8 +271,8 @@ export default function BrowseTabScreen({ navigation, route }) {
           onPress={() => navigation.navigate('MyServices')}
           accessibilityRole="button"
           accessibilityLabel="Manage my listings">
-          <Icon name="list-outline" size={20} color={colors.primary}/>
-          <Text style={styles.manageListingsText}>Manage my listings</Text>
+          <Icon name="list-outline" size={20} color={theme.ink}/>
+          <Text style={[styles.manageListingsText, { color: theme.ink }]}>Manage my listings</Text>
           <Icon name="chevron-forward" size={16} color={colors.textMuted}/>
 
         </TouchableOpacity>
@@ -279,13 +283,13 @@ export default function BrowseTabScreen({ navigation, route }) {
           onPress={() => navigation.getParent()?.navigate('Activity', { screen: 'ActivityMain', params: { homeFocus: 'requests' } })}
           accessibilityRole="button"
           accessibilityLabel={requestCount > 0 ? `Booking requests, ${requestCount} need your response` : 'Booking requests'}>
-          <Icon name="calendar-outline" size={20} color={colors.primary}/>
-          <Text style={styles.manageListingsText}>Booking requests{requestCount > 0 ? ` (${requestCount})` : ''}</Text>
+          <Icon name="calendar-outline" size={20} color={theme.ink}/>
+          <Text style={[styles.manageListingsText, { color: theme.ink }]}>Booking requests{requestCount > 0 ? ` (${requestCount})` : ''}</Text>
           <Icon name="chevron-forward" size={16} color={colors.textMuted}/>
         </TouchableOpacity>
       )}
       {currentUserId && !propertyMode && myListingCount === 0 && (
-        <EmptyState
+        <EmptyState theme={theme}
           icon="pricetags-outline"
           title="No listings yet"
           body="Offer a service, grazing, equipment or rural goods to locals."
@@ -299,20 +303,20 @@ export default function BrowseTabScreen({ navigation, route }) {
       {loading ? (
         <SkeletonList count={3} style={{ paddingHorizontal: 16, paddingTop: 16 }} />
       ) : loadError ? (
-        <EmptyState icon="cloud-offline-outline"
+        <EmptyState theme={theme} icon="cloud-offline-outline"
           title="Couldn't load listings"
           body="Check your connection and try again."
           actionLabel="Retry" onAction={onRefresh} />
       ) : isEmpty && result.active ? (
-        <EmptyState icon="location-outline" title={search.trim() ? `No nearby listings match “${search.trim()}”` : `No listings within ${nearby.radius} km`}
+        <EmptyState theme={theme} icon="location-outline" title={search.trim() ? `No nearby listings match “${search.trim()}”` : `No listings within ${nearby.radius} km`}
           body="Try a wider distance or browse All New Zealand." actionLabel="All New Zealand" onAction={() => nearby.setRadius(null)} />
       ) : isEmpty && search.trim() ? (
-        <EmptyState icon="search-outline"
+        <EmptyState theme={theme} icon="search-outline"
           title={`No listings match “${search.trim()}”`}
           body="Try another word or clear your search."
           actionLabel="Clear search" onAction={() => setSearch('')} />
       ) : isEmpty ? (
-          <EmptyState
+          <EmptyState theme={theme}
             icon="pricetags-outline"
             title={kind||availabilityFilter?'No listings match this filter':'No listings available yet'}
             body={availabilityFilter?'Try another availability option or reset filters.':'Check back soon, or post a job to get offers from locals.'}
@@ -328,7 +332,7 @@ export default function BrowseTabScreen({ navigation, route }) {
           <ServiceSection title={result.active ? 'Near you' : 'All listings'} count={optionsActive ? `${filtered.length} listing${filtered.length===1?'':'s'}` : ''} items={filtered} onPressItem={handlePress} />
         </>
       )}
-      {!loading&&!loadError&&isEmpty&&(search.trim()||result.active||kind||availabilityFilter)&&<TouchableOpacity onPress={()=>{if(!currentUserId)requirePostSignIn();else navigation.getParent()?.navigate('Jobs',{screen:'PostJob',params:{origin:'Browse'}})}} accessibilityRole="button" style={{padding:20}}><Text style={{color:colors.primary,fontWeight:'700'}}>Can’t find suitable help? Post a job →</Text></TouchableOpacity>}
+      {!loading&&!loadError&&isEmpty&&(search.trim()||result.active||kind||availabilityFilter)&&<TouchableOpacity onPress={()=>{if(!currentUserId)requirePostSignIn();else navigation.getParent()?.navigate('Jobs',{screen:'PostJob',params:{origin:'Browse'}})}} accessibilityRole="button" style={{padding:20}}><Text style={{color:theme.primary,fontWeight:'700'}}>Can’t find suitable help? Post a job →</Text></TouchableOpacity>}
       </>}
       </ScrollView>
       <ListingFiltersSheet
