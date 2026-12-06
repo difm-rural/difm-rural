@@ -49,7 +49,8 @@ export function ArrivalForm({bookingId,current=null,requested=null}:{bookingId:s
  const endIso = Number.isNaN(arrivalDate.getTime()) ? '' : new Date(arrivalDate.getTime() + GRACE_MS).toISOString()
  // now is null on the server render and hydration (not past yet), then the live time.
  const isPast = now !== null && !Number.isNaN(arrivalDate.getTime()) && arrivalDate.getTime() <= now
- const blocked = isPast || Number.isNaN(arrivalDate.getTime())
+ // Until the live time is known (server render, hydration) the submit stays disabled.
+ const blocked = now === null || isPast || Number.isNaN(arrivalDate.getTime())
  return <ActionForm action={saveBookingSchedule} label="Confirm arrival time" disabled={blocked}>
   <input name="booking_id" type="hidden" value={bookingId}/><input name="intent" type="hidden" value="arrival"/>
   <input name="start" type="hidden" value={iso(arrivalDate)}/><input name="end" type="hidden" value={endIso}/>

@@ -68,7 +68,8 @@ export function ConfirmJob({bidId,jobId,jobTitle,requesterFirst,schedule,availab
  // Mirrors the message confirm_job posts, including how the day relates to the one asked for.
  const dayNote=arrivalDayNote(schedule,arrivalDate?arrival.slice(0,10):null)
  const preview=(!arrivalDate?'Choose an arrival date and time to complete this preview.':`Confirmed: I'll be there around ${nzDateTime(arrivalDate)}${dayNote.suffix}.`)+(dayNote.line?`\n${dayNote.line}`:'')+`\n${paymentLine(amount,pricingType,choice)}`+(noteText?`\nNote: ${noteText}`:'')+(message?`\n\n${message}`:'')
- const blocked=isPast||!arrivalDate
+ // Until the live time is known (server render, hydration) Confirm stays disabled.
+ const blocked=now===null||isPast||!arrivalDate
  // Say what Confirm is waiting for (payment and note are optional).
  const [arrDay,arrTime]=arrival.split('T')
  const missing=!arrDay&&!arrTime?'Choose a day and an arrival time to confirm.':!arrDay?'Choose a day to confirm.':!arrTime?'Choose an arrival time to confirm.':''
@@ -117,7 +118,7 @@ function ChangeTime({jobId,schedule,availableFrom,arrivalStart}:{jobId:string;sc
   {isPast&&<p className="form-error" role="alert">That time has already passed. Pick a time later today or another day.</p>}
   {!d&&arrival.split('T').every(Boolean)&&<p className="form-error" role="alert">Choose a valid New Zealand arrival time.</p>}
   {state.error&&<p className="form-error" role="alert">{state.error}</p>}
-  <button className="lform-save" disabled={isPast||pending||!d}>{pending?'Saving…':'Update time'}</button>
+  <button className="lform-save" disabled={now===null||isPast||pending||!d}>{pending?'Saving…':'Update time'}</button>
  </form>
 }
 
