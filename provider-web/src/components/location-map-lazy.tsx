@@ -1,0 +1,16 @@
+'use client'
+
+import dynamic from 'next/dynamic'
+import type {LocationMapProps} from './location-map'
+
+// The map is client-only: no server render, Google Maps loads in the browser.
+// While it loads, a plain 180px placeholder keeps the card from jumping.
+const LocationMapClient = dynamic(() => import('./location-map').then(m => m.LocationMap), {
+  ssr: false,
+  loading: () => <div className="location-map-frame" aria-hidden="true" style={{height: 180}}/>,
+})
+
+export function LocationMap(props: LocationMapProps) {
+  if (!props.location) return <>{props.fallback ?? null}</>
+  return <LocationMapClient {...props}/>
+}

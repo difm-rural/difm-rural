@@ -383,6 +383,13 @@ a.row:hover { background: var(--sage); }
 .work-description { white-space: pre-wrap; line-height: 1.7; overflow-wrap: anywhere; }
 .work-detail { scroll-margin-top: 24px; }
 .work-detail .lform { margin-top: 20px; }
+/* Location preview (components/location-map.tsx): non-interactive, rounded to sit inside a card. */
+.location-map { margin: 4px 0 12px; }
+.location-map-frame { border-radius: 12px; overflow: hidden; background: var(--sage); border: 1px solid var(--line); }
+.location-map-caption { display: flex; align-items: center; gap: 6px; margin: 8px 0 0; font-size: 14px; }
+.location-map-caption svg { flex: none; color: var(--muted); }
+.location-map-caption .location-map-pin { color: var(--forest); }
+.location-map-note { margin: 4px 0 0; font-size: 13px; }
 .work-card-location { font-size: 12px; margin: 0; padding: 0 16px 16px; color: var(--muted); }
 .work-listing-hero { max-width: 580px; }
 .work-offer { border-top: 1px solid var(--line); padding: 18px 0; }

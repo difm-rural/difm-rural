@@ -6,6 +6,8 @@ import {JobPrimaryImage} from '@/components/job-primary-image'
 import {JobPhotos} from '@/components/job-photos'
 import type {JobPrivatePhoto} from '@/components/job-edit-photos'
 import {jobMapTarget} from '@shared/jobMapTarget'
+import {jobDisplayLocation} from '@shared/displayLocation'
+import {LocationMap} from '@/components/location-map-lazy'
 import {formatMoney as nzMoney,formatDate as nzDate,formatWorkDate} from '@shared/formatting'
 import {jobNextMove,nextMoveHeading} from '@shared/nextMove'
 import Link from '@/components/navigation-link'
@@ -154,14 +156,15 @@ export default async function JobPage({params,searchParams}:{params:Promise<{id:
  if(awarded&&acceptedProviderId)timeline.push('Offer accepted')
  if(job.status==='completed')timeline.push('Completed')
 
- const detailsCard=<article className="card work-detail">{job.category&&<p>Category: {job.category}</p>}<p>Location: {job.location_area || job.location_name || 'To be arranged'}</p><p className="work-description">{job.description}</p>{acceptedOffer&&job.status!=='cancelled'
+ // Shown under the location map (or the Location line when no map renders).
+ const locationPrivateNote=(job.hide_exact_location||job.location_exact===false)?'The exact property location, GPS and location note are shared with the accepted provider.':null
+ const detailsCard=<article className="card work-detail">{job.category&&<p>Category: {job.category}</p>}<LocationMap location={jobDisplayLocation(job)} kind="job" note={locationPrivateNote} fallback={<><p>Location: {job.location_area || job.location_name || 'To be arranged'}</p>{locationPrivateNote&&<p className="muted">{locationPrivateNote}</p>}</>}/><p className="work-description">{job.description}</p>{acceptedOffer&&job.status!=='cancelled'
    ? <><strong>{'Agreed: '+(isSeparateQuote(acceptedOffer.pricing_type)?formatOfferAmount(acceptedOffer.amount,acceptedOffer.pricing_type)+' · '+offerQuoteLine(acceptedOffer):acceptedOffer.amount?formatOfferAmount(acceptedOffer.amount,acceptedOffer.pricing_type):'price to be confirmed')}</strong><p className="muted">{'Posted as: '+(job.price_type==='fixed'?'fixed price '+nzMoney(job.price):'open to offers')}</p></>
    : <strong>{job.price_type==='fixed'?'Fixed price: '+nzMoney(job.price):'Open to offers'}</strong>}{agreed?.arrival?<><p>Start: {agreed.arrival}</p><p className="muted">Requested: {schedule}</p></>
    :agreed?.proposedStart?<><p>Start: {startPending}</p><p className="muted">Requested: {schedule}</p></>
    :<p>{schedule}</p>}<p className="muted">Posted by <Link href={'/people/'+job.requester_id} className="card-link">{names.get(job.requester_id) || 'a community member'}</Link></p>
    {job.location_name&&<p>Property location: {job.location_name}</p>}{job.location_note&&<p className="work-description">Location note: {job.location_note}</p>}
    {mapTarget&&<a className="card-link" href={mapTarget.href} target="_blank" rel="noopener noreferrer">{mapTarget.label}</a>}
-   {(job.hide_exact_location||job.location_exact===false)&&<p className="muted">The exact property location, GPS and location note are shared with the accepted provider.</p>}
    {job.materials_type&&<p>Materials: {MATERIALS[job.materials_type as keyof typeof MATERIALS] || job.materials_type}</p>}
    {job.access_conditions?.length>0&&<p>Site access: {job.access_conditions.map((a:string)=>ACCESS[a as keyof typeof ACCESS] || a).join(', ')}</p>}
    {/* Only when a primary photo exists: requesting it for a job with no photos is a guaranteed 404. */}

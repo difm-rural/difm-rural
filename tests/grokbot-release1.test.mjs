@@ -13,6 +13,7 @@ import * as formatting from '../shared/formatting.js'
 import {formatWorkDate,formatWorkDateTime} from '../shared/formatting.js'
 import * as dates from '../shared/dates.ts'
 import * as offers from '../shared/offers.ts'
+import * as displayLocation from '../shared/displayLocation.ts'
 import {jobReviewStatus} from '../shared/jobReviewStatus.ts'
 import {signInMethodHint} from '../shared/reviewAccount.ts'
 
@@ -333,12 +334,14 @@ test('accepting an offer keeps the existing RPC and navigates to feedback only o
 })
 
 test('posted job displays separate category and location labels and verified acceptance feedback',async()=>{
+ const LocationMap=()=>null
  const job={id:'job',requester_id:'requester',title:'Repair a drain',category:'Water & Drainage',location_area:'Waitoki',status:'accepted',schedule_type:'flexible'}
  const bid={id:'offer',status:'accepted',provider_id:'provider',available_from:'2026-11-20'}
  const rows={jobs_public:job,bids:[bid]}
  let userId='requester'
  const {default:JobPage}=compile(await source('../provider-web/src/app/jobs/[id]/page.tsx'),new Proxy({
   '@shared/jobMapTarget':{jobMapTarget:()=>null},'@shared/agreedJobDetails':{agreedJobDetails}, '@shared/formatting':formatting,
+  '@shared/displayLocation':displayLocation,'@/components/location-map-lazy':{LocationMap},
   '@shared/nextMove':{jobNextMove:()=>null},'@shared/offers':offers,'@shared/jobViews':{recordJobView:async()=>false},
   '@shared/paymentAcknowledgement':{paymentAcknowledgementActor:()=>null,paymentAcknowledgementAvailable:()=>true,agreedPaymentMethodLabels:{}},
   '@/components/navigation-link':{default:'a'},'@/lib/work':{statusLabel:x=>x,jobBoardStatusLabel:x=>x},
@@ -358,8 +361,17 @@ test('posted job displays separate category and location labels and verified acc
  const render=()=>JobPage({params:{id:'job'},searchParams:{accepted:'1'}}).then(nodes)
  const tree=await render()
  function content(node){return [node.props.children].flat(Infinity).filter(value=>typeof value==='string').join('')}
+ function locationLine(tree){return tree.some(node=>node.type===LocationMap&&nodes(node.props.fallback).some(n=>n.type==='p'&&content(n)==='Location: Waitoki'))}
  for(const label of ['Category: Water & Drainage','Location: Waitoki','Available from: Fri 20 Nov 2026','Offer accepted.'])
-  assert.ok(tree.some(node=>node.type==='p'&&content(node)===label),label)
+  assert.ok(label==='Location: Waitoki'?locationLine(tree):tree.some(node=>node.type==='p'&&content(node)===label),label)
+ // A public area becomes an approximate-area map (no pin); the Location line is only its fallback.
+ const map=tree.find(node=>node.type===LocationMap)
+ assert.deepEqual([map.props.location.mode,map.props.location.label,map.props.kind],['area','Waitoki','job'])
+ assert.ok(!tree.some(node=>node.type==='p'&&content(node)==='Location: Waitoki'))
+ // No location at all: no map, just the Location line.
+ job.location_area=null
+ assert.equal((await render()).find(node=>node.type===LocationMap).props.location,null)
+ job.location_area='Waitoki'
  userId='provider'
  assert.ok(!(await render()).some(node=>node.props.role==='status'&&content(node)==='Offer accepted.'))
  userId='requester'
