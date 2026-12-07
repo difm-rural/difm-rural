@@ -4,6 +4,7 @@ import {jobMapTarget} from '../../shared/jobMapTarget'
 import {formatOfferAvailability} from '../../shared/offers'
 import {formatDate as nzDate,formatMoney as nzMoney} from '../../shared/formatting.js'
 import {toLocalIsoDate} from '../../shared/dates'
+import {EDITED_LABEL, QUESTION_MAX_LENGTH, REMOVED_QUESTION_TEXT, REMOVE_QUESTION_CONFIRM, isEditedQuestion, isRemovedQuestion, liveQuestions, questionAuthorActions, questionTextError} from '../../shared/jobQuestions'
 import {offerDefaultDay, requestedLabel} from '../../shared/requestedDate'
 import { localDate } from '../lib/quickPickDates'
 import { useIsFocused } from '@react-navigation/native'
@@ -184,6 +185,9 @@ export default function JobDetailScreen({ route, navigation }) {
   const [answeringId,  setAnsweringId]  = useState(null)
   const [answerText,   setAnswerText]   = useState('')
   const [submittingQ,  setSubmittingQ]  = useState(false)
+  // Editing your own question inline (edit_job_question / remove_job_question).
+  const [editingQuestionId, setEditingQuestionId] = useState(null)
+  const [editQuestionText,  setEditQuestionText]  = useState('')
 
   const [detailsExpanded, setDetailsExpanded] = useState(false)
   const [moreOpen, setMoreOpen] = useState(false)
@@ -326,7 +330,7 @@ export default function JobDetailScreen({ route, navigation }) {
     // Q&A fetch (Feature 2)
     try {
       const { data: qs } = await supabase
-        .from('job_questions').select('*').eq('job_id', currentJob.id).order('created_at', { ascending: true })
+        .from('job_questions_public').select('*').eq('job_id', currentJob.id).order('created_at', { ascending: true })
       if (qs?.length > 0) {
         const askerIds = [...new Set(qs.map(q => q.asker_id).filter(Boolean))]
         const { data: askerProfiles } = await supabase.from('profiles_public').select('id, full_name').in('id', askerIds)
@@ -566,6 +570,46 @@ export default function JobDetailScreen({ route, navigation }) {
     }
   }
 
+  // Your own question: edit it (only while unanswered) or remove it. The
+  // database checks you're the author; neither sends a notification.
+  async function handleSaveQuestionEdit(questionId) {
+    if (questionTextError(editQuestionText) || submittingQ || questionGuard.current) return
+    questionGuard.current = true
+    if (!(await confirmContactDetails(editQuestionText, { context: 'question', jobId: job.id }))) { questionGuard.current = false; return }
+    setSubmittingQ(true)
+    try {
+      const { error } = await supabase.rpc('edit_job_question', { p_question_id: questionId, p_question: editQuestionText.trim() })
+      if (error) { Alert.alert("Couldn't save your question", error.message); fetchData(); return }
+      setEditingQuestionId(null)
+      setEditQuestionText('')
+      fetchData()
+    } finally {
+      setSubmittingQ(false)
+      questionGuard.current = false
+    }
+  }
+
+  function handleRemoveQuestion(questionId) {
+    if (submittingQ || questionGuard.current) return
+    Alert.alert(REMOVE_QUESTION_CONFIRM.title, REMOVE_QUESTION_CONFIRM.body, [
+      { text: REMOVE_QUESTION_CONFIRM.keep, style: 'cancel' },
+      { text: REMOVE_QUESTION_CONFIRM.remove, style: 'destructive', onPress: async () => {
+        if (questionGuard.current) return
+        questionGuard.current = true
+        setSubmittingQ(true)
+        try {
+          const { error } = await supabase.rpc('remove_job_question', { p_question_id: questionId })
+          if (error) { Alert.alert("Couldn't remove your question", error.message); return }
+          if (editingQuestionId === questionId) { setEditingQuestionId(null); setEditQuestionText('') }
+          fetchData()
+        } finally {
+          setSubmittingQ(false)
+          questionGuard.current = false
+        }
+      } },
+    ])
+  }
+
   async function handleAnswerQuestion(questionId) {
     if (!answerText.trim() || submittingQ || questionGuard.current) return
     questionGuard.current = true
@@ -736,8 +780,8 @@ Accepting also shares your exact address with ${(bid.profiles?.full_name || 'the
     }, 50)
   }
 
-  const unansweredQuestions = questions.filter(question => !question.answer)
-  const answeredQuestions = questions.filter(question => !!question.answer)
+  const unansweredQuestions = liveQuestions(questions).filter(question => !question.answer)
+  const answeredQuestions = liveQuestions(questions).filter(question => !!question.answer)
   const focusQuestions = route.params?.focusQuestions === true
 
   // The requester answers questions inline on Manage job now (the separate
@@ -1442,7 +1486,12 @@ Accepting also shares your exact address with ${(bid.profiles?.full_name || 'the
     </>
   )
 
-  const renderQuestion = q => (
+  const renderQuestion = q => isRemovedQuestion(q) ? (
+    // A removed question keeps its place as one muted line: no author, no answer.
+    <View key={q.id} style={styles.questionRemoved} onLayout={event => onQuestionCardLayout(q.id, event)}>
+      <Text style={styles.questionRemovedText}>{REMOVED_QUESTION_TEXT}</Text>
+    </View>
+  ) : (
 
               <View key={q.id} style={[styles.questionCard, highlightQuestionId === q.id && styles.questionHighlight]}
                 onLayout={event => onQuestionCardLayout(q.id, event)}>
@@ -1450,9 +1499,56 @@ Accepting also shares your exact address with ${(bid.profiles?.full_name || 'the
                   <Text style={styles.questionAsker}>{q.askerName}</Text>
                   <Text style={styles.questionDate}>
                     {nzDate(new Date(q.created_at))}
+                    {isEditedQuestion(q) ? ` · ${EDITED_LABEL}` : ''}
                   </Text>
                 </View>
-                <Text style={styles.questionText}>{q.question}</Text>
+                {editingQuestionId === q.id ? (
+                  <View style={styles.answerInputBlock}>
+                    <TextInput
+                      style={[styles.input, styles.multiline]}
+                      value={editQuestionText}
+                      onChangeText={setEditQuestionText}
+                      multiline numberOfLines={3}
+                      maxLength={QUESTION_MAX_LENGTH}
+                      textAlignVertical="top"
+                      autoFocus
+                      accessibilityLabel="Edit your question"
+                    />
+                    <Text style={styles.questionPublicHint}>Questions and answers are public. Keep phone numbers, exact addresses and other private details out of them.</Text>
+                    <View style={styles.qaActionRow}>
+                      <Button
+                        size="sm"
+                        title="Save"
+                        onPress={() => handleSaveQuestionEdit(q.id)}
+                        loading={submittingQ}
+                        disabled={!!questionTextError(editQuestionText)}
+                        accessibilityLabel="Save your question"
+                      />
+                      <TouchableOpacity onPress={() => { setEditingQuestionId(null); setEditQuestionText('') }}
+                        accessibilityRole="button" accessibilityLabel="Cancel editing">
+                        <Text style={styles.cancelEditBtnText}>Cancel</Text>
+                      </TouchableOpacity>
+                    </View>
+                  </View>
+                ) : (
+                  <Text style={styles.questionText}>{q.question}</Text>
+                )}
+                {editingQuestionId !== q.id && (questionAuthorActions(q, currentUser?.id).edit || questionAuthorActions(q, currentUser?.id).remove) && (
+                  <View style={styles.questionOwnActions}>
+                    {questionAuthorActions(q, currentUser?.id).edit && (
+                      <TouchableOpacity style={styles.questionOwnBtn} disabled={submittingQ}
+                        onPress={() => { setEditingQuestionId(q.id); setEditQuestionText(q.question || '') }}
+                        accessibilityRole="button" accessibilityLabel="Edit your question" accessibilityState={{ disabled: submittingQ }}>
+                        <Text style={styles.questionOwnBtnText}>Edit</Text>
+                      </TouchableOpacity>
+                    )}
+                    <TouchableOpacity style={styles.questionOwnBtn} disabled={submittingQ}
+                      onPress={() => handleRemoveQuestion(q.id)}
+                      accessibilityRole="button" accessibilityLabel="Remove your question" accessibilityState={{ disabled: submittingQ }}>
+                      <Text style={styles.questionOwnBtnText}>Remove</Text>
+                    </TouchableOpacity>
+                  </View>
+                )}
                 {q.answer ? (
                   <View style={styles.answerBlock}>
                     <Text style={styles.answerLabel}>Answer:</Text>
@@ -2148,6 +2244,11 @@ const styles = StyleSheet.create({
   answerBtnText:     { fontSize: 13, color: colors.primary, fontWeight: '600' },
   answerInputBlock:  { marginTop: 8 },
   qaActionRow:       { flexDirection: 'row', gap: 12, alignItems: 'center', marginTop: 8 },
+  questionOwnActions: { flexDirection: 'row', gap: spacing.md, marginBottom: spacing.xs },
+  questionOwnBtn:     { minHeight: touchTarget.minHeight, justifyContent: 'center', paddingRight: spacing.sm },
+  questionOwnBtnText: { fontSize: typography.sizeSm, color: colors.primary, fontWeight: '600' },
+  questionRemoved:    { paddingVertical: spacing.sm, marginBottom: 10 },
+  questionRemovedText: { fontSize: typography.sizeSm, color: colors.textMuted, fontStyle: 'italic' },
 
   // Provider accepted view
   completedBanner:      { flexDirection: 'row', alignItems: 'center', gap: 12, backgroundColor: colors.primary, borderRadius: 12, padding: 18, marginBottom: 12 },

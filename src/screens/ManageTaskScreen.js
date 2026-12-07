@@ -22,7 +22,7 @@ import { supabase } from '../lib/supabase'
 import { isJobActive, isJobAwarded, jobStatusLabel } from '../lib/lifecycle'
 import { cancelJob, deleteJob, acceptBid as apiAcceptBid } from '../lib/jobActions'
 import { OFFER_MATERIALS_LABELS, formatOfferAmount, isSeparateQuote, offerQuoteLine } from '../lib/offers'
-import { colors } from '../theme/tokens'
+import { colors, typography } from '../theme/tokens'
 import ReviewModal from '../components/ReviewModal'
 import PropertyNetworkSuggestion from '../components/PropertyNetworkSuggestion'
 import CancelModal from '../components/CancelModal'
@@ -30,6 +30,7 @@ import Icon from '../components/Icon'
 import SideHeader from '../components/SideHeader'
 import Button from '../components/Button'
 import { jobReviewStatus } from '../../shared/jobReviewStatus'
+import { EDITED_LABEL, REMOVED_QUESTION_TEXT, isEditedQuestion, isRemovedQuestion, liveQuestions } from '../../shared/jobQuestions'
 import JobPaymentHandoff from '../components/JobPaymentHandoff'
 import { paymentAcknowledgementAvailable } from '../../shared/paymentAcknowledgement'
 import { loadReview, saveReview, skipReviewPrompt } from '../lib/reviews'
@@ -191,8 +192,11 @@ export default function ManageTaskScreen({ navigation, route }) {
     fetchRequesterProfile()
   }, [job.requester_id])
 
-  const unansweredQuestions = questions.filter(question => !question.answer)
-  const answeredQuestions = questions.filter(question => !!question.answer)
+  const unansweredQuestions = liveQuestions(questions).filter(question => !question.answer)
+  const answeredQuestions = liveQuestions(questions).filter(question => !!question.answer)
+  // Answered and removed questions, in the order they were asked: a removed one
+  // stays in its place as "A question was removed" (no author, no answer).
+  const settledQuestions = questions.filter(question => isRemovedQuestion(question) || !!question.answer)
   const questionCount = unansweredQuestions.length
 
   // focus=questions (Home "Needs attention", a new_question notice): scroll to
@@ -356,8 +360,8 @@ Accepting also shares your exact address with ${provName.split(' ')[0]}.` : ''}`
   async function fetchQuestions() {
     try {
       const { data, error } = await supabase
-        .from('job_questions')
-        .select('id, asker_id, question, answer, answered_at, created_at')
+        .from('job_questions_public')
+        .select('id, asker_id, question, answer, answered_at, created_at, edited_at, removed_at')
         .eq('job_id', job.id)
         .order('created_at', { ascending: true })
       if (error || !data) return
@@ -1004,7 +1008,7 @@ Accepting also shares your exact address with ${provName.split(' ')[0]}.` : ''}`
                 : <View style={styles.bidAvatarFallback}><Text style={styles.bidAvatarInitials}>{getInitials(question.askerName)}</Text></View>}
               <View style={styles.bidProviderInfo}>
                 <Text style={styles.bidProviderName}>{question.askerName}</Text>
-                <Text style={styles.bidProviderMeta}>{nzDate(question.created_at)}</Text>
+                <Text style={styles.bidProviderMeta}>{nzDate(question.created_at)}{isEditedQuestion(question) ? ` · ${EDITED_LABEL}` : ''}</Text>
               </View>
             </View>
             <Text style={styles.questionText}>{question.question}</Text>
@@ -1035,19 +1039,23 @@ Accepting also shares your exact address with ${provName.split(' ')[0]}.` : ''}`
       })}
     </View>
   )
-  const answeredJSX = isTaskOwner && job.status === 'open' && answeredQuestions.length > 0 && (
+  const answeredJSX = isTaskOwner && job.status === 'open' && settledQuestions.length > 0 && (
     <View style={styles.card}>
       <TouchableOpacity style={styles.actionRow} accessibilityRole="button" accessibilityLabel="Questions and answers"
         accessibilityState={{ expanded: answeredExpanded }} onPress={() => setAnsweredExpanded(value => !value)}>
         <View style={styles.actionContent}>
           <Text style={styles.actionLabel}>Questions & answers</Text>
-          <Text style={styles.actionSubtitle}>{`${answeredQuestions.length} answered`}</Text>
+          <Text style={styles.actionSubtitle}>{answeredQuestions.length ? `${answeredQuestions.length} answered` : REMOVED_QUESTION_TEXT}</Text>
         </View>
         <Icon name={answeredExpanded ? 'chevron-up' : 'chevron-down'} size={18} color={colors.textMuted} />
       </TouchableOpacity>
-      {answeredExpanded && answeredQuestions.map((question, idx) => (
-        <View key={question.id} style={[styles.bidCard, idx < answeredQuestions.length - 1 && styles.bidCardBorder]}>
-          <Text style={styles.bidProviderMeta}>{question.askerName} · {nzDate(question.created_at)}</Text>
+      {answeredExpanded && settledQuestions.map((question, idx) => isRemovedQuestion(question) ? (
+        <View key={question.id} style={[styles.bidCard, idx < settledQuestions.length - 1 && styles.bidCardBorder]}>
+          <Text style={styles.questionRemovedText}>{REMOVED_QUESTION_TEXT}</Text>
+        </View>
+      ) : (
+        <View key={question.id} style={[styles.bidCard, idx < settledQuestions.length - 1 && styles.bidCardBorder]}>
+          <Text style={styles.bidProviderMeta}>{question.askerName} · {nzDate(question.created_at)}{isEditedQuestion(question) ? ` · ${EDITED_LABEL}` : ''}</Text>
           <Text style={styles.questionText}>{question.question}</Text>
           <Text style={styles.answerLabel}>Your answer</Text>
           <Text style={styles.answerText}>{question.answer}</Text>
@@ -1544,6 +1552,7 @@ const styles = StyleSheet.create({
   // Inline answers ("Needs your answer")
   questionCountBadge: { backgroundColor: colors.warningLight },
   questionCountText: { color: colors.warning },
+  questionRemovedText: { fontSize: typography.sizeSm, color: colors.textMuted, fontStyle: 'italic' },
   questionHighlight: { backgroundColor: colors.warningLight },
   questionText: { fontSize: 15, color: colors.textPrimary, lineHeight: 21, marginBottom: 10 },
   answerInput: {
