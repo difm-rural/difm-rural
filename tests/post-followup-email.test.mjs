@@ -13,7 +13,7 @@ const listing = over => ({kind: 'service', title: 'Post & wire fencing', url: 'h
 test('one item: named subject, greeting, status, up to three tips and a button', () => {
   const email = buildPostFollowupEmail({name: 'Paul', items: [job({views: 8, tips: [tip('photo', 'Add a photo'), tip('budget', 'Add a budget'), tip('description', 'More detail'), tip('connections', 'Invite')]})]})
   assert.equal(email.subject, 'Thanks for posting "Fix the gate" on Rural Connections')
-  assert.match(email.text, /^Kia ora Paul, thanks for using Rural Connections\./)
+  assert.match(email.text, /^Hello Paul, thanks for using Rural Connections\./)
   assert.match(email.text, /8 providers have viewed it/)
   assert.match(email.text, /- Add a photo: /)
   assert.doesNotMatch(email.text, /Invite/) // only the first three tips
@@ -37,7 +37,7 @@ test('several items: generic subject, each with its own status and button', () =
 
 test('offers and no tips: "off to a good start" instead of tips; statuses omitted when zero', () => {
   const started = buildPostFollowupEmail({items: [job({offers: 1})]})
-  assert.match(started.text, /^Kia ora, thanks/)
+  assert.match(started.text, /^Hello, thanks/)
   assert.match(started.text, /1 offer so far/)
   assert.match(started.text, /You're off to a good start\./)
   assert.doesNotMatch(started.html, /<ul/)
@@ -89,7 +89,7 @@ test('sender: closed items are dropped, all closed cancels, tips switched off ca
   const build = await sender(tables)
   const one = await build(payload([{type: 'job', id: 'j1'}, {type: 'job', id: 'j2'}, {type: 'service', id: 's1'}]))
   assert.equal(one.subject, 'Thanks for posting "Fix the gate" on Rural Connections')
-  assert.match(one.text, /^Kia ora Paul,/)
+  assert.match(one.text, /^Hello Paul,/)
   assert.match(one.text, /1 offer so far/) // the withdrawn offer isn't counted
   assert.doesNotMatch(one.text, /Cancelled job|Closed listing/)
   assert.equal(await build(payload([{type: 'job', id: 'j2'}, {type: 'service', id: 's1'}])), null)
