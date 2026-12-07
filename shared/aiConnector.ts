@@ -15,6 +15,7 @@ import { jobNextMove, bookingNextMove, type NextMove } from './nextMove.ts'
 import { localityFromAddress } from './locality.ts'
 import { CATEGORIES } from './categories.ts'
 import { cleanPaymentMethods, websiteLinkWithUtm } from './listingWebsite.ts'
+import { EMAIL, FREEPHONE, PHONE } from './contactDetails.ts'
 
 export const MAX_RESULTS = 25
 export const DEFAULT_RESULTS = 10
@@ -64,14 +65,9 @@ const RAPID_NUMBER = /\b(?:rapid|rural\s+delivery|rd)\s*(?:no\.?|number|#)?\s*\d
 const COORDINATES = /-?\d{1,3}\.\d{3,}\s*,\s*-?\d{1,3}\.\d{3,}/g
 const MAP_LINK = /\bhttps?:\/\/(?:www\.)?(?:google\.[a-z.]+\/maps|maps\.google\.[a-z.]+|goo\.gl\/maps|maps\.app\.goo\.gl|maps\.apple\.com|what3words\.com|w3w\.co)\S*/giu
 
-const EMAIL = /[A-Za-z0-9._%+-]+@[A-Za-z0-9-]+(?:\.[A-Za-z0-9-]+)*\.[A-Za-z]{2,}/g
 // NZ bank account: bank (2) branch (4) account (7, sometimes 8) suffix (2-3),
 // with dashes, spaces, dots or nothing between the parts.
 const BANK_ACCOUNT = /(?<![\w$-])\d{2}[\s.-]?\d{4}[\s.-]?\d{7,8}[\s.-]?\d{2,3}(?![\w-])/g
-// NZ phone numbers: mobiles (02x), landlines (03-09), 0800/0508, and +64 / 0064
-// forms, with optional brackets around the area code.
-const PHONE = /(?<![\w$-])(?:(?:\+64|0064)[\s.-]?\(?0?|\(?0)(?:2\d|[3-79])\)?[\s.-]?\d{3,4}[\s.-]?\d{3,5}(?![\w-])/g
-const FREEPHONE = /(?<![\w$-])0(?:800|508)[\s.-]?\d{3}[\s.-]?\d{3,4}(?![\w-])/g
 
 // Remove anything private from free text (descriptions, chat) before it leaves
 // Rural Connections: what pinpoints a property, and contact or bank details.

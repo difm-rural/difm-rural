@@ -40,6 +40,7 @@ import { jobNextMove } from '../lib/nextMove'
 import NextMoveBanner from '../components/NextMoveBanner'
 import { markNotificationsReadFor } from '../lib/notifications'
 import { requestBadgeRefresh } from '../lib/badgeEvents'
+import { confirmContactDetails } from '../lib/contactWarning'
 import ListingPerformanceCard from '../components/ListingPerformanceCard'
 import { fetchJobListingPerformance } from '../lib/listingPerformance'
 import WorkScheduleCard from '../components/WorkScheduleCard'
@@ -123,6 +124,7 @@ export default function ManageTaskScreen({ navigation, route }) {
   const [receivedReview, setReceivedReview] = useState(undefined)
   const reviewInFlight = useRef(false)
   const acceptingOfferRef = useRef(false)
+  const answerGuard = useRef(false)
   const [acceptingBidId, setAcceptingBidId] = useState(null)
   const arrivalInFlight = useRef(false)
   const [reviewVisible, setReviewVisible] = useState(false)
@@ -373,7 +375,9 @@ Accepting also shares your exact address with ${provName.split(' ')[0]}.` : ''}`
   // Same mutation as the old Q&A screen; the asker is notified by a trigger.
   async function sendAnswer(question) {
     const text = (answerDrafts[question.id] || '').trim()
-    if (!text || sendingAnswerId) return
+    if (!text || sendingAnswerId || answerGuard.current) return
+    answerGuard.current = true
+    if (!(await confirmContactDetails(text, { context: 'answer', jobId: job.id }))) { answerGuard.current = false; return }
     setSendingAnswerId(question.id)
     try {
       const answeredAt = new Date().toISOString()
@@ -396,6 +400,7 @@ Accepting also shares your exact address with ${provName.split(' ')[0]}.` : ''}`
       Alert.alert('Could not send answer', e?.message || 'Check your connection and try again.')
     } finally {
       setSendingAnswerId(null)
+      answerGuard.current = false
     }
   }
 

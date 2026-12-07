@@ -34,6 +34,7 @@ import { colors, spacing, radius, touchTarget, typography } from '../theme/token
 import PressableCard from '../components/PressableCard'
 import ReviewModal from '../components/ReviewModal'
 import { trackEvent } from '../lib/analytics'
+import { confirmContactDetails } from '../lib/contactWarning'
 import { addToWatchlist, removeFromWatchlist } from '../lib/watchlist'
 import { loadReview, saveReview, skipReviewPrompt } from '../lib/reviews'
 import { fetchProviderStats } from '../lib/providerStats'
@@ -110,6 +111,7 @@ export default function JobDetailScreen({ route, navigation }) {
   const [currentUser, setCurrentUser] = useState(null)
   const [profile, setProfile] = useState(null)
   const submittingBidRef = useRef(false)
+  const questionGuard = useRef(false)
   const [offerFeedback, setOfferFeedback] = useState('')
   const [alreadyBid, setAlreadyBid] = useState(false)
   const [myBid, setMyBid] = useState(null)
@@ -543,7 +545,9 @@ export default function JobDetailScreen({ route, navigation }) {
   }
 
   async function handleAskQuestion() {
-    if (!askText.trim()) return
+    if (!askText.trim() || submittingQ || questionGuard.current) return
+    questionGuard.current = true
+    if (!(await confirmContactDetails(askText, { context: 'question', jobId: job.id }))) { questionGuard.current = false; return }
     setSubmittingQ(true)
     try {
       const { error } = await supabase.from('job_questions').insert({
@@ -558,11 +562,14 @@ export default function JobDetailScreen({ route, navigation }) {
       fetchData()
     } finally {
       setSubmittingQ(false)
+      questionGuard.current = false
     }
   }
 
   async function handleAnswerQuestion(questionId) {
-    if (!answerText.trim()) return
+    if (!answerText.trim() || submittingQ || questionGuard.current) return
+    questionGuard.current = true
+    if (!(await confirmContactDetails(answerText, { context: 'answer', jobId: job.id }))) { questionGuard.current = false; return }
     setSubmittingQ(true)
     try {
       const { error } = await supabase.from('job_questions').update({
@@ -576,6 +583,7 @@ export default function JobDetailScreen({ route, navigation }) {
       fetchData()
     } finally {
       setSubmittingQ(false)
+      questionGuard.current = false
     }
   }
 
@@ -1528,6 +1536,7 @@ Accepting also shares your exact address with ${(bid.profiles?.full_name || 'the
                     autoFocus
                     accessibilityLabel="Your question"
                   />
+                  <Text style={styles.questionPublicHint}>Questions and answers are public. Keep phone numbers, exact addresses and other private details out of them.</Text>
                   <View style={styles.qaActionRow}>
                     <Button
                       size="sm"
@@ -2126,6 +2135,7 @@ const styles = StyleSheet.create({
   noChangeText:    { fontSize: 14, color: colors.textSecondary, textDecorationLine: 'underline' },
   makeOfferLink:   { fontSize: 14, fontWeight: '700', color: colors.primary },
   answerCheckHint: { fontSize: 13, color: colors.textSecondary, marginBottom: 6 },
+  questionPublicHint: { fontSize: 12, color: colors.textMuted, lineHeight: 17, marginTop: 6 },
   questionRow:     { flexDirection: 'row', justifyContent: 'space-between', marginBottom: 4 },
   questionAsker:   { fontSize: 13, fontWeight: '700', color: colors.textPrimary },
   questionDate:    { fontSize: 12, color: colors.textMuted },
