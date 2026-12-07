@@ -689,3 +689,19 @@ accepted provider (others get the area name and ~1 km points; hidden-location
 jobs get no point), and `service_private_locations` only to the listing owner
 and a requester with a confirmed booking. Example:
 `psql -X -v ON_ERROR_STOP=1 -f tests/location-map-privacy.sql`.
+
+## Editing and removing your own question
+
+Run `node --import ./tests/support/ts-resolve.mjs --test --test-isolation=none tests/question-edit-remove.test.mjs`
+for the shared rules and wiring. The server-side rules are checked against the
+linked dev database, inside one transaction that always rolls back:
+
+`npx supabase db query --linked -f tests/db/question_edit_remove_check.sql`
+
+Success is the error "QUESTION_EDIT_REMOVE_CHECKS_PASSED (n checks)". It covers:
+a late edit saved and marked edited, a quick edit (within 5 minutes) saved but
+not marked, an answered question can't be edited, direct table edits blocked,
+empty/over-long text rejected, another user or the job owner can't edit or
+remove, removal drops the count, the placeholder has no text/author/answer, the
+poster can't answer a removed question, only admins read the history, anon
+sees only the placeholder, and no notification is sent for an edit or removal.

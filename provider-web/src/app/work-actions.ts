@@ -15,6 +15,7 @@ import type { ActionState } from '@/components/action-form'
 import { offerInput } from '@/lib/offer-input'
 import { pricingRevision, pricingSnapshot,selectedRate,durationFields,validateGrazingQuantity, bookingResponseActions } from '@/lib/booking-detail'
 import { BOOKING_COLUMNS } from '@shared/selectColumns'
+import { questionTextError } from '@shared/jobQuestions'
 
 const text = (data: FormData, name: string) => String(data.get(name) || '').trim()
 const failed = (): ActionState => ({ error: 'Could not save. Check your connection, refresh this page and try again.' })
@@ -232,6 +233,26 @@ export async function jobQuestion(_:ActionState,data:FormData):Promise<ActionSta
    if(result.error)return failed()
  }
  revalidatePath('/jobs/'+id);return {error:'',success:questionId?'Answer saved.':'Question posted.'}
+}
+// Your own question: edit it while it has no answer, or remove it. The
+// database (edit_job_question / remove_job_question) checks you asked it and
+// that an edited question is still unanswered; neither sends a notification.
+const questionRpcError=(error:{code?:string;message?:string}|null)=>error?.code==='42501'||error?.code==='22023'?{error:error.message||'Could not save.'}:failed()
+export async function editJobQuestion(_:ActionState,data:FormData):Promise<ActionState>{
+ const {supabase}=await requireProvider(),id=text(data,'job_id'),questionId=text(data,'question_id'),content=text(data,'question')
+ if(!validId(id)||!validId(questionId))return failed()
+ const invalid=questionTextError(content)
+ if(invalid)return {error:invalid}
+ const {error}=await supabase.rpc('edit_job_question',{p_question_id:questionId,p_question:content})
+ if(error){revalidatePath('/jobs/'+id);return questionRpcError(error)}
+ revalidatePath('/jobs/'+id);return {error:'',success:'Question saved.'}
+}
+export async function removeJobQuestion(_:ActionState,data:FormData):Promise<ActionState>{
+ const {supabase}=await requireProvider(),id=text(data,'job_id'),questionId=text(data,'question_id')
+ if(!validId(id)||!validId(questionId))return failed()
+ const {error}=await supabase.rpc('remove_job_question',{p_question_id:questionId})
+ if(error)return questionRpcError(error)
+ revalidatePath('/jobs/'+id);return {error:'',success:'Question removed.'}
 }
 
 export async function sendOffer(_: ActionState, data: FormData): Promise<ActionState> {

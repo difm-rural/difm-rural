@@ -35,6 +35,8 @@ import { PropertyNetworkSuggestion } from '@/components/work/property-network-su
 import { PostFeedback } from '@/components/post-feedback'
 import { SHOW_POST_FEEDBACK } from '@/lib/feature-flags'
 import { ConfirmJob } from './confirm-job'
+import { OwnQuestion } from './own-question'
+import { EDITED_LABEL, REMOVED_QUESTION_TEXT, isEditedQuestion, isRemovedQuestion, liveQuestions, questionAuthorActions } from '@shared/jobQuestions'
 import { PaymentSorted } from './payment-requester'
 import { agreedPaymentMethodLabels, paymentAcknowledgementActor, paymentAcknowledgementAvailable } from '@shared/paymentAcknowledgement'
 import { workActions, workRole, type ActivityWork } from '@/lib/activity-policy'
@@ -58,7 +60,7 @@ export default async function JobPage({params,searchParams}:{params:Promise<{id:
   process.env.NEXT_PUBLIC_JOB_PRIMARY_MEDIA==='true'?supabase.rpc('list_job_private_photos',{p_job:id}):Promise.resolve({data:null}),
   supabase.from('watchlist').select('id').eq('user_id',user.id).eq('job_id',id).maybeSingle(),
   offerQuery,
-  supabase.from('job_questions').select('id,asker_id,question,answer,created_at').eq('job_id',id).order('created_at',{ascending:true}),
+  supabase.from('job_questions_public').select('id,asker_id,question,answer,created_at,edited_at,removed_at').eq('job_id',id).order('created_at',{ascending:true}),
   own?supabase.from('job_invites').select('id,provider_id,status,revision').eq('job_id',id).eq('requester_id',user.id):Promise.resolve({data:[],error:null}),
   !own&&job.status==='open'?supabase.from('job_invites').select('id,status,revision').eq('job_id',id).eq('provider_id',user.id).in('status',ACTIVE_JOB_INVITATIONS).maybeSingle():Promise.resolve({data:null}),
   job.status==='completed'?supabase.from('reviews').select('id,reviewer_id,reviewer_role,rating,comment,created_at').eq('job_id',id):Promise.resolve(null),
@@ -66,7 +68,7 @@ export default async function JobPage({params,searchParams}:{params:Promise<{id:
  ])
  await viewRecorded
  const additionalPhotos=(gallery as JobPrivatePhoto[]|null)?.filter(photo=>photo.slot!==0)??[]
- const ids=[...new Set([job.requester_id,...(sentInvites || []).map(i=>i.provider_id),...(offers || []).map(b=>b.provider_id),...(questions || []).map(q=>q.asker_id)])]
+ const ids=[...new Set([job.requester_id,...(sentInvites || []).map(i=>i.provider_id),...(offers || []).map(b=>b.provider_id),...(questions || []).map(q=>q.asker_id).filter(Boolean)])]
  const {data:people}=await supabase.from('profiles_public').select('id,full_name').in('id',ids)
  const names=new Map((people || []).map(p=>[p.id,p.full_name]))
  // Recommendations for the owner's job (as the app's Recommended section): who,
@@ -114,7 +116,7 @@ export default async function JobPage({params,searchParams}:{params:Promise<{id:
  const payMethod=acceptedOffer?.payment_method || null
  let workArrival:string|null=null
  if(showPayment)workArrival=workSchedule?.arrival_start_at || null
- const next=nextRole?jobNextMove(job,nextRole,{otherName:nextOtherName,bidCount:own&&!offerError?offers?.filter(offer=>offer.status==='pending').length||0:0,unansweredQuestionCount:own?(questions?.filter(q=>!q.answer).length||0):0,hasPendingBid:myOffer?.status==='pending',hasArrival:!!workArrival,arrivalAt:workArrival}):null
+ const next=nextRole?jobNextMove(job,nextRole,{otherName:nextOtherName,bidCount:own&&!offerError?offers?.filter(offer=>offer.status==='pending').length||0:0,unansweredQuestionCount:own?liveQuestions(questions).filter(q=>!q.answer).length:0,hasPendingBid:myOffer?.status==='pending',hasArrival:!!workArrival,arrivalAt:workArrival}):null
  const confirmationCard=showPayment&&acceptedOffer&&isAcceptedProvider&&['accepted','in_progress'].includes(job.status)
    ? <ConfirmJob bidId={acceptedOffer.id} jobId={id} jobTitle={job.title} requesterFirst={otherFirst} schedule={jobSchedule} availableFrom={acceptedOffer.available_from} availableTime={acceptedOffer.available_time} arrivalStart={workArrival} amount={acceptedOffer.amount} pricingType={acceptedOffer.pricing_type}/>
    : null
@@ -151,7 +153,8 @@ export default async function JobPage({params,searchParams}:{params:Promise<{id:
 
  // Compact timeline — only steps with real data; no invented timestamps.
  const timeline:string[]=['Posted '+nzDate(job.created_at)]
- if(questions?.length)timeline.push(questions.length+(questions.length===1?' question':' questions'))
+ const questionCount=liveQuestions(questions).length
+ if(questionCount)timeline.push(questionCount+(questionCount===1?' question':' questions'))
  if(own&&offers?.length)timeline.push(offers.length+(offers.length===1?' offer':' offers'))
  if(awarded&&acceptedProviderId)timeline.push('Offer accepted')
  if(job.status==='completed')timeline.push('Completed')
@@ -173,7 +176,7 @@ export default async function JobPage({params,searchParams}:{params:Promise<{id:
    {!paymentCard&&<p className="muted">Arrange payment directly with the other person. Rural Connections doesn&apos;t handle or verify payments.</p>}
   </article>
 
- const qaSection=<section className="card"><h2 id="questions" tabIndex={-1} style={{scrollMarginTop:96}}>Questions & answers</h2><p className="muted">Questions and answers are public. Keep phone numbers, exact addresses and other private details out of them.</p>{questionError?<p role="alert">Could not load questions. Refresh to try again.</p>:<>{!questions?.length&&<p>No questions yet.</p>}{questions?.map(q=><article className="work-offer" key={q.id} id={'question-'+q.id} tabIndex={-1} style={{scrollMarginTop:96}}><h3>{q.asker_id===user.id?'You asked':(names.get(q.asker_id) || 'Community member')+' asks'}{q.asker_id===user.id&&q.answer?<span className="work-badge"> Answered ✓</span>:null}</h3><p className="work-description">{q.question}</p>{q.answer&&<div className="account-current"><strong>Requester&apos;s answer</strong><p className="work-description">{q.answer}</p></div>}{own&&job.status==='open'&&<details className="activity-action"><summary>{q.answer?'Edit answer':'Answer question'}</summary><ActionForm action={jobQuestion} label="Save answer" pendingLabel="Saving answer…" closeOnSuccess contactWarning={{context:'answer',jobId:id}}><input type="hidden" name="job_id" value={id}/><input type="hidden" name="question_id" value={q.id}/><label className="lform-field">Public answer<textarea name="answer" rows={3} maxLength={2000} required defaultValue={q.answer || ''}/></label></ActionForm></details>}</article>)}{canAskQuestion&&<ActionForm action={jobQuestion} label="Post question" pendingLabel="Posting question…" contactWarning={{context:'question',jobId:id}}><input type="hidden" name="job_id" value={id}/><label className="lform-field">Your question{job.visibility==='public'&&<small id="question-visibility" className="muted">Your question and the reply are visible to anyone who can view this job</small>}<textarea aria-describedby={job.visibility==='public'?'question-visibility':undefined} name="question" rows={3} maxLength={2000} required/></label></ActionForm>}</>}</section>
+ const qaSection=<section className="card"><h2 id="questions" tabIndex={-1} style={{scrollMarginTop:96}}>Questions & answers</h2><p className="muted">Questions and answers are public. Keep phone numbers, exact addresses and other private details out of them.</p>{questionError?<p role="alert">Could not load questions. Refresh to try again.</p>:<>{!questions?.length&&<p>No questions yet.</p>}{questions?.map(q=>isRemovedQuestion(q)?<p className="muted" key={q.id} id={'question-'+q.id}><em>{REMOVED_QUESTION_TEXT}</em></p>:<article className="work-offer" key={q.id} id={'question-'+q.id} tabIndex={-1} style={{scrollMarginTop:96}}><h3>{q.asker_id===user.id?'You asked':(names.get(q.asker_id) || 'Community member')+' asks'}{q.asker_id===user.id&&q.answer?<span className="work-badge"> Answered ✓</span>:null}</h3><p className="muted"><small>{nzDate(q.created_at)}{isEditedQuestion(q)?' · '+EDITED_LABEL:''}</small></p>{q.asker_id===user.id?<OwnQuestion jobId={id} questionId={q.id} question={q.question || ''} canEdit={questionAuthorActions(q,user.id).edit} canRemove={questionAuthorActions(q,user.id).remove}/>:<p className="work-description">{q.question}</p>}{q.answer&&<div className="account-current"><strong>Requester&apos;s answer</strong><p className="work-description">{q.answer}</p></div>}{own&&job.status==='open'&&<details className="activity-action"><summary>{q.answer?'Edit answer':'Answer question'}</summary><ActionForm action={jobQuestion} label="Save answer" pendingLabel="Saving answer…" closeOnSuccess contactWarning={{context:'answer',jobId:id}}><input type="hidden" name="job_id" value={id}/><input type="hidden" name="question_id" value={q.id}/><label className="lform-field">Public answer<textarea name="answer" rows={3} maxLength={2000} required defaultValue={q.answer || ''}/></label></ActionForm></details>}</article>)}{canAskQuestion&&<ActionForm action={jobQuestion} label="Post question" pendingLabel="Posting question…" contactWarning={{context:'question',jobId:id}}><input type="hidden" name="job_id" value={id}/><label className="lform-field">Your question{job.visibility==='public'&&<small id="question-visibility" className="muted">Your question and the reply are visible to anyone who can view this job</small>}<textarea aria-describedby={job.visibility==='public'?'question-visibility':undefined} name="question" rows={3} maxLength={2000} required/></label></ActionForm>}</>}</section>
 
  const offersSection=offerError?<p role="alert" className="card">Could not load offers. Refresh to try again.</p>:<section className="card" id="offer"><h2>{own?'Offers':myOffer?'Your offer':'Send an offer'}</h2>
    {own&&!offers?.length&&<p className="muted">Offers will appear here when people respond.</p>}
