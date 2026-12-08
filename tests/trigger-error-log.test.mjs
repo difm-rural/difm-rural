@@ -17,6 +17,6 @@ test('notification triggers log their error and still return new',()=>{
  for(const name of ['notify_new_message','notify_bid_placed','notify_bid_status_change']){
   const body=sql.slice(sql.indexOf(`create or replace function public.${name}()`))
   const handler=body.slice(body.indexOf('exception when others then'),body.indexOf('$$;'))
-  assert.match(handler,new RegExp(`perform public\.log_trigger_error\('${name}', sqlstate, sqlerrm, new\.id\);\s+return new;\s+end;`),name)
+  assert.match(handler,new RegExp(String.raw`perform public\.log_trigger_error\('${name}', sqlstate, sqlerrm, new\.id\);\s+return new;\s+end;`),name)
  }
 })
