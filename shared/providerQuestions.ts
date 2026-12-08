@@ -10,6 +10,8 @@
 //             edited_at after the answer) or when the provider chooses on the
 //             job page after the answer: "No change needed" (choice no_change)
 //             or "Not making an offer" (not_offering); either choice clears.
+//   passed    "Not interested" (choice not_offering, any time): the job drops
+//             out entirely, so a later answer doesn't bring a nudge back.
 //
 // Only open jobs are passed in, so when a job is accepted by someone else,
 // cancelled or completed, its asked / offer / answered items all drop.
@@ -39,9 +41,11 @@ export function providerQuestionStates(questions: Question[] = [], openJobIds: I
   bids.filter(b => b.status !== 'rejected').forEach(b => offerAt.set(b.job_id, Math.max(offerAt.get(b.job_id) || 0, time(b.created_at), time(b.edited_at))))
   const checkedAt = new Map<string, number>()
   checks.forEach(c => checkedAt.set(c.job_id, Math.max(checkedAt.get(c.job_id) || 0, time(c.checked_at))))
+  const passed = new Set(checks.filter(c => c.choice === 'not_offering').map(c => c.job_id))
 
   const states: QuestionState[] = []
   byJob.forEach((list, jobId) => {
+    if (passed.has(jobId)) return
     const answered = list.filter(q => q.answer).sort((a, b) => time(b.answered_at) - time(a.answered_at))
     const latest = answered[0]
     const answerAt = latest ? time(latest.answered_at) || 1 : 0

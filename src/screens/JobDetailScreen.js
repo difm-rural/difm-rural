@@ -4,6 +4,7 @@ import {jobMapTarget} from '../../shared/jobMapTarget'
 import {formatOfferAvailability} from '../../shared/offers'
 import {formatDate as nzDate,formatMoney as nzMoney} from '../../shared/formatting.js'
 import {toLocalIsoDate} from '../../shared/dates'
+import { NOT_INTERESTED, PASSED_CHOICE, canPassOnJob, hasPassed } from '../../shared/notInterested'
 import {ANSWER_PLACEHOLDER, NEW_ANSWER_LABEL, QUESTION_MAX_LENGTH, REMOVED_QUESTION_TEXT, newAnswerQuestionIds, REMOVE_QUESTION_CONFIRM, isEditedQuestion, isRemovedQuestion, liveQuestions, questionAuthorActions, questionAuthorName, questionByline, questionTextError} from '../../shared/jobQuestions'
 import {offerDefaultDay, requestedLabel} from '../../shared/requestedDate'
 import { localDate } from '../lib/quickPickDates'
@@ -181,6 +182,8 @@ export default function JobDetailScreen({ route, navigation }) {
   const [answerCheckedAt, setAnswerCheckedAt] = useState(null)
   // Your questions answered since you last looked (unread question_answered notices).
   const [newAnswerIds, setNewAnswerIds] = useState(() => new Set())
+  // Your private choice on this job: 'no_change', or 'not_offering' ("Not interested").
+  const [answerChoice, setAnswerChoice] = useState(null)
   const [savingAnswerCheck, setSavingAnswerCheck] = useState(false)
   const [highlightQuestionId, setHighlightQuestionId] = useState(null)
   const [showAskInput, setShowAskInput] = useState(false)
@@ -323,9 +326,10 @@ export default function JobDetailScreen({ route, navigation }) {
     // Best-effort: none yet if the table isn't there.
     if (currentJob.requester_id !== user.id) {
       try {
-        const { data: check } = await supabase.from('job_answer_checks').select('checked_at')
+        const { data: check } = await supabase.from('job_answer_checks').select('checked_at, choice')
           .eq('provider_id', user.id).eq('job_id', currentJob.id).maybeSingle()
         setAnswerCheckedAt(check?.checked_at || null)
+        setAnswerChoice(check?.choice || null)
       } catch { /* ignore */ }
       // Answers to your questions you haven't seen: badge them for this visit,
       // then mark their notices read (the visit is the "seen").
@@ -750,7 +754,7 @@ Accepting also shares your exact address with ${(bid.profiles?.full_name || 'the
   // yet) → make or update the offer, or "No change needed" (shared/providerQuestions).
   const myQuestionState = !isJobOwner && currentUser?.id && job.status === 'open'
     ? providerQuestionStates(questions.filter(q => q.asker_id === currentUser.id), [job.id],
-        myBid ? [{ ...myBid, job_id: job.id }] : [], answerCheckedAt ? [{ job_id: job.id, checked_at: answerCheckedAt }] : [])[0] || null
+        myBid ? [{ ...myBid, job_id: job.id }] : [], answerCheckedAt ? [{ job_id: job.id, checked_at: answerCheckedAt, choice: answerChoice }] : [])[0] || null
     : null
   const answerNeedsCheck = myQuestionState?.state === 'answered'
   // choice: 'no_change' ("No change needed", you have an offer) or
@@ -765,6 +769,30 @@ Accepting also shares your exact address with ${(bid.profiles?.full_name || 'the
         .select('checked_at').single()
       if (error) throw error
       setAnswerCheckedAt(data?.checked_at || new Date().toISOString())
+      setAnswerChoice(choice)
+      requestBadgeRefresh()
+    } catch {
+      Alert.alert('Could not save', 'Check your connection and try again.')
+    } finally {
+      setSavingAnswerCheck(false)
+    }
+  }
+  // "Not interested" (shared/notInterested): private, the requester isn't told.
+  function confirmNotInterested() {
+    Alert.alert(NOT_INTERESTED.confirmTitle, NOT_INTERESTED.confirmBody, [
+      { text: NOT_INTERESTED.cancel, style: 'cancel' },
+      { text: NOT_INTERESTED.confirm, onPress: () => saveAnswerChoice(PASSED_CHOICE) },
+    ])
+  }
+  async function undoNotInterested() {
+    if (savingAnswerCheck) return
+    setSavingAnswerCheck(true)
+    try {
+      const { error } = await supabase.from('job_answer_checks').delete()
+        .eq('provider_id', currentUser.id).eq('job_id', job.id).eq('choice', PASSED_CHOICE)
+      if (error) throw error
+      setAnswerCheckedAt(null)
+      setAnswerChoice(null)
       requestBadgeRefresh()
     } catch {
       Alert.alert('Could not save', 'Check your connection and try again.')
@@ -1575,9 +1603,9 @@ Accepting also shares your exact address with ${(bid.profiles?.full_name || 'the
                           onPress={() => openJobScrollRef.current?.scrollToEnd({ animated: true })}>
                           <Text style={styles.makeOfferLink}>Make an offer</Text>
                         </TouchableOpacity>
-                        <TouchableOpacity style={styles.noChangeBtn} onPress={() => saveAnswerChoice('not_offering')} disabled={savingAnswerCheck}
-                          accessibilityRole="button" accessibilityLabel="Not making an offer" accessibilityState={{ disabled: savingAnswerCheck }}>
-                          <Text style={styles.noChangeText}>Not making an offer</Text>
+                        <TouchableOpacity style={styles.noChangeBtn} onPress={confirmNotInterested} disabled={savingAnswerCheck}
+                          accessibilityRole="button" accessibilityLabel={NOT_INTERESTED.action} accessibilityState={{ disabled: savingAnswerCheck }}>
+                          <Text style={styles.noChangeText}>{NOT_INTERESTED.action}</Text>
                         </TouchableOpacity>
                       </View>
                     )}
@@ -2045,10 +2073,24 @@ Accepting also shares your exact address with ${(bid.profiles?.full_name || 'the
                   </View>
                 )}
               </>
+            ) : !editingBid && hasPassed(answerChoice, alreadyBid) ? (
+              <View style={styles.passedRow}>
+                <Text style={styles.passedText}>{NOT_INTERESTED.passed}</Text>
+                <TouchableOpacity onPress={undoNotInterested} disabled={savingAnswerCheck} style={styles.noChangeBtn}
+                  accessibilityRole="button" accessibilityLabel={`${NOT_INTERESTED.undo}: ${NOT_INTERESTED.passed}`} accessibilityState={{ disabled: savingAnswerCheck }}>
+                  <Text style={styles.makeOfferLink}>{NOT_INTERESTED.undo}</Text>
+                </TouchableOpacity>
+              </View>
             ) : (
               <>
                 <Text style={styles.sectionTitle}>{editingBid ? 'Edit your offer' : 'Make an Offer'}</Text>
                 {bidFormJSX}
+                {!editingBid && canPassOnJob({ own: isJobOwner, hasOffer: alreadyBid, status: job.status }) && (
+                  <TouchableOpacity onPress={confirmNotInterested} disabled={savingAnswerCheck} style={styles.notInterestedBtn}
+                    accessibilityRole="button" accessibilityLabel={NOT_INTERESTED.action} accessibilityState={{ disabled: savingAnswerCheck }}>
+                    <Text style={styles.noChangeText}>{NOT_INTERESTED.action}</Text>
+                  </TouchableOpacity>
+                )}
               </>
             )}
           </View>
@@ -2251,6 +2293,9 @@ const styles = StyleSheet.create({
   questionAsker:   { fontSize: 13, fontWeight: '700', color: colors.textPrimary },
   questionText:    { fontSize: 14, color: '#333', lineHeight: 20, marginBottom: 8 },
   answerBlock:     { backgroundColor: '#f0faf5', borderRadius: 8, padding: 10, borderLeftWidth: 3, borderLeftColor: colors.primary },
+  passedRow:       { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: spacing.sm },
+  passedText:      { fontSize: 14, color: colors.textSecondary, flex: 1 },
+  notInterestedBtn: { alignSelf: 'center', minHeight: touchTarget.minHeight, justifyContent: 'center', paddingHorizontal: spacing.md, marginTop: spacing.sm },
   newAnswerBadge:  { backgroundColor: colors.warningLight, borderRadius: radius.full, paddingHorizontal: spacing.sm, paddingVertical: 2 },
   newAnswerBadgeText: { fontSize: 12, fontWeight: '700', color: colors.warning },
   answerLabel:     { fontSize: 12, fontWeight: '700', color: colors.primary, marginBottom: 4 },

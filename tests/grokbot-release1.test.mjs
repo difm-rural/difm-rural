@@ -5,6 +5,7 @@ import * as bookingLocation from '../shared/bookingLocation.ts'
 import * as listingPricing from '../shared/listingPricing.ts'
 import * as selectColumns from '../shared/selectColumns.ts'
 import * as jobQuestions from '../shared/jobQuestions.ts'
+import * as notInterested from '../shared/notInterested.ts'
 import test from 'node:test'
 import {readFile} from 'node:fs/promises'
 import {createRequire} from 'node:module'
@@ -25,7 +26,7 @@ const source=path=>readFile(new URL(path,import.meta.url),'utf8')
 function compile(source, imports){
  const code=ts.transpileModule(source,{compilerOptions:{jsx:ts.JsxEmit.ReactJSX,module:ts.ModuleKind.CommonJS,target:ts.ScriptTarget.ES2022}}).outputText
  const exports={}
- vm.runInNewContext(code,{exports,process,performance,require(name){if(name==='react/jsx-runtime')return jsx;if(name==='@shared/selectColumns')return selectColumns;if(name==='@shared/jobQuestions')return jobQuestions;if(name in imports)return imports[name];if(name==='@/components/pending-note'||name==='./pending-note')return {PendingNote:()=>null};if(name==='./contact-details-warning')return {useContactDetailsWarning:()=>({check:()=>null,prompt:null})};if(name==='@/components/date-input')return {DateInput:'input'};if(name==='lucide-react')return {LoaderCircle:()=>null};throw Error(name)}})
+ vm.runInNewContext(code,{exports,process,performance,require(name){if(name==='react/jsx-runtime')return jsx;if(name==='@shared/selectColumns')return selectColumns;if(name==='@shared/jobQuestions')return jobQuestions;if(name==='@shared/notInterested')return notInterested;if(name in imports)return imports[name];if(name==='@/components/pending-note'||name==='./pending-note')return {PendingNote:()=>null};if(name==='./contact-details-warning')return {useContactDetailsWarning:()=>({check:()=>null,prompt:null})};if(name==='@/components/date-input')return {DateInput:'input'};if(name==='lucide-react')return {LoaderCircle:()=>null};throw Error(name)}})
  return exports
 }
 function nodes(node){

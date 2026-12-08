@@ -16,6 +16,7 @@ import { offerInput } from '@/lib/offer-input'
 import { pricingRevision, pricingSnapshot,selectedRate,durationFields,validateGrazingQuantity, bookingResponseActions } from '@/lib/booking-detail'
 import { BOOKING_COLUMNS } from '@shared/selectColumns'
 import { questionTextError } from '@shared/jobQuestions'
+import { NOT_INTERESTED, PASSED_CHOICE, canPassOnJob } from '@shared/notInterested'
 
 const text = (data: FormData, name: string) => String(data.get(name) || '').trim()
 const failed = (): ActionState => ({ error: 'Could not save. Check your connection, refresh this page and try again.' })
@@ -253,6 +254,25 @@ export async function removeJobQuestion(_:ActionState,data:FormData):Promise<Act
  const {error}=await supabase.rpc('remove_job_question',{p_question_id:questionId})
  if(error)return questionRpcError(error)
  revalidatePath('/jobs/'+id);return {error:'',success:'Question removed.'}
+}
+// "Not interested" (shared/notInterested): private to you; the requester isn't told.
+// RLS (20261215090000) lets you pass on any job that isn't yours; Undo deletes your row.
+export async function passOnJob(_:ActionState,data:FormData):Promise<ActionState>{
+ const {supabase,user}=await requireProvider(),id=text(data,'job_id')
+ if(!validId(id))return failed()
+ const [{data:job,error},{data:offer}]=await Promise.all([supabase.from('jobs_public').select('id,status,requester_id').eq('id',id).maybeSingle(),
+  supabase.from('bids').select('id').eq('job_id',id).eq('provider_id',user.id).maybeSingle()])
+ if(error||!job||!canPassOnJob({own:job.requester_id===user.id,hasOffer:!!offer,status:job.status}))return {error:'This job is no longer open. Refresh its status.'}
+ const result=await supabase.from('job_answer_checks').upsert({provider_id:user.id,job_id:id,choice:PASSED_CHOICE},{onConflict:'provider_id,job_id'})
+ if(result.error)return failed()
+ revalidatePath('/jobs/'+id);revalidatePath('/');return {error:'',success:NOT_INTERESTED.passed+'.'}
+}
+export async function undoPassOnJob(_:ActionState,data:FormData):Promise<ActionState>{
+ const {supabase,user}=await requireProvider(),id=text(data,'job_id')
+ if(!validId(id))return failed()
+ const result=await supabase.from('job_answer_checks').delete().eq('provider_id',user.id).eq('job_id',id).eq('choice',PASSED_CHOICE)
+ if(result.error)return failed()
+ revalidatePath('/jobs/'+id);revalidatePath('/');return {error:'',success:''}
 }
 
 export async function sendOffer(_: ActionState, data: FormData): Promise<ActionState> {
