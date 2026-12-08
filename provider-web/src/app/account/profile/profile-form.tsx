@@ -62,7 +62,7 @@ export function ProfileForm({profile,userId,returnTo}:{profile:OwnProfile;userId
       <label className="lform-field">Public town or region *<input name="region" defaultValue={profile.region || ''} required maxLength={120} placeholder="e.g. Cambridge, Waikato"/></label>
       <label className="lform-field">About you (optional)<textarea name="bio" rows={5} defaultValue={profile.bio || ''} maxLength={1500} placeholder="Tell people about your experience and the help you can offer."/></label>
     </section>
-    <section className="card account-form-section"><h2>What can you help with?</h2><p className="muted">Choose the capabilities you want people to know about. These also help match relevant jobs.</p>
+    <section className="card account-form-section" id="capabilities"><h2>What can you help with?</h2><p className="muted">Choose the capabilities you want people to know about. These also help match relevant jobs.</p>
       {Object.entries(CATEGORY_CAPABILITIES).map(([category,skills])=><details className="account-skills" key={category} open={skills.some(s=>profile.skills?.includes(s))}><summary>{category}</summary><div className="account-checkboxes">{skills.map(s=><label key={s}><input type="checkbox" name="skills" value={s} defaultChecked={profile.skills?.includes(s)}/>{s}</label>)}</div></details>)}
       {otherSkills.length>0 && <div className="account-checkboxes"><h3>Other saved capabilities</h3>{otherSkills.map(s=><label key={s}><input type="checkbox" name="skills" value={s} defaultChecked/>{s}</label>)}</div>}
       <label className="lform-field">Qualifications and licences (optional)<textarea name="qualifications" rows={4} defaultValue={(profile.qualifications || []).join('\n')} placeholder="One qualification or licence per line"/></label>
