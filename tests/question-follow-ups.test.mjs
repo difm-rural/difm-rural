@@ -52,7 +52,7 @@ test('migration: parent_id, one level, same job, only the asker, fixed after ins
 
 test('web: threads, a follow-up form under your own question with the contact warning, and parent_id on insert',()=>{
  const page=read('provider-web/src/app/jobs/[id]/page.tsx'),actions=read('provider-web/src/app/work-actions.ts')
- assert.match(page,/questionThreads\(questions\)\.map\(thread=>/)
+ assert.match(page,/questionThreads\(questions\)(\.filter\([^\n]*?\))?\.map\(thread=>/)
  assert.match(page,/thread\.followUps\.map\(followUp=>renderQuestion\(followUp,true\)\)/)
  assert.match(page,/canAddFollowUp\(thread,user\.id,job\.status==='open'\)&&<details className="activity-action question-follow-up-form"><summary>\{FOLLOW_UP_LABEL\}<\/summary><ActionForm action=\{jobQuestion\} label="Post follow-up" pendingLabel="Posting follow-up…" closeOnSuccess contactWarning=\{\{context:'question',jobId:id\}\}>/)
  assert.match(page,/<input type="hidden" name="parent_id" value=\{thread\.question\.id\}\/>/)

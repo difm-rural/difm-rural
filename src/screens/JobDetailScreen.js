@@ -5,6 +5,7 @@ import {formatOfferAvailability} from '../../shared/offers'
 import {formatDate as nzDate,formatMoney as nzMoney} from '../../shared/formatting.js'
 import {toLocalIsoDate} from '../../shared/dates'
 import { NOT_INTERESTED, PASSED_CHOICE, canPassOnJob, hasPassed } from '../../shared/notInterested'
+import { NOT_SELECTED, isNotSelectedView } from '../../shared/notSelected'
 import {ANSWER_PLACEHOLDER, FOLLOW_UP_FIELD_LABEL, FOLLOW_UP_LABEL, FOLLOW_UP_PREFIX, NEW_ANSWER_LABEL, canAddFollowUp, canAskNewQuestion, followUpContext, questionThreads, QUESTION_MAX_LENGTH, REMOVED_QUESTION_TEXT, newAnswerQuestionIds, REMOVE_QUESTION_CONFIRM, isEditedQuestion, isRemovedQuestion, liveQuestions, questionAuthorActions, questionAuthorName, questionByline, questionTextError} from '../../shared/jobQuestions'
 import {offerDefaultDay, requestedLabel} from '../../shared/requestedDate'
 import { localDate } from '../lib/quickPickDates'
@@ -770,6 +771,8 @@ Accepting also shares your exact address with ${(bid.profiles?.full_name || 'the
     if (status === 'responded') setTimeout(() => openJobScrollRef.current?.scrollToEnd({ animated: true }), 50)
   }
   const requesterOpen = isJobOwner && job.status === 'open'
+  // Filled by someone else and your offer was declined (shared/notSelected): never name the winner.
+  const notSelected = isNotSelectedView({ own: isJobOwner, offerStatus: myBid?.status, jobStatus: job.status })
   const requesterAccepted = isJobOwner && job.status === 'accepted'
   const compactRequesterDetails = requesterOpen || requesterAccepted
 
@@ -1977,6 +1980,24 @@ Accepting also shares your exact address with ${(bid.profiles?.full_name || 'the
       <KeyboardAvoidingView style={{ flex: 1 }} behavior={Platform.OS === 'ios' ? 'padding' : 'height'} enabled={Platform.OS === 'android'}>
       <ScrollView ref={openJobScrollRef} style={styles.container} keyboardShouldPersistTaps="handled" automaticallyAdjustKeyboardInsets={true}>
 
+        {notSelected && <>
+          <View style={styles.notSelectedBanner} accessibilityRole="summary">
+            <Text style={styles.notSelectedEyebrow}>{NOT_SELECTED.eyebrow}</Text>
+            <Text style={styles.notSelectedTitle}>{NOT_SELECTED.title}</Text>
+            <Text style={styles.notSelectedBody}>{NOT_SELECTED.body}</Text>
+          </View>
+          {/* Your offer, open rather than tucked away. */}
+          <View style={styles.section}>
+            <Text style={styles.sectionTitle}>Your offer</Text>
+            <View style={styles.myBidSummary}>
+              <Text style={styles.myBidAmount}>{formatOfferAmount(myBid.amount, myBid.pricing_type)}</Text>
+              {isSeparateQuote(myBid.pricing_type) && <Text style={styles.quoteLine}>{offerQuoteLine(myBid)}</Text>}
+              {myBid.message ? <Text style={styles.myBidMessage}>{myBid.message}</Text> : null}
+              <Text style={styles.myBidStatus}>{offerStatusLabel(myBid.status)}</Text>
+            </View>
+          </View>
+        </>}
+
         {myInvite && (
           <View style={styles.invitedBanner}>
             <Icon name="mail-open-outline" size={20} color={colors.primary} />
@@ -2382,6 +2403,10 @@ const styles = StyleSheet.create({
   questionOwnActions: { flexDirection: 'row', gap: spacing.md, marginBottom: spacing.xs },
   questionOwnBtn:     { minHeight: touchTarget.minHeight, justifyContent: 'center', paddingRight: spacing.sm },
   questionOwnBtnText: { fontSize: typography.sizeSm, color: colors.primary, fontWeight: '600' },
+  notSelectedBanner: { backgroundColor: colors.white, borderLeftWidth: 4, borderLeftColor: colors.border, borderRadius: radius.md, padding: spacing.md, marginBottom: spacing.md },
+  notSelectedEyebrow: { fontSize: 12, fontWeight: '700', color: colors.textMuted, textTransform: 'uppercase', marginBottom: 4 },
+  notSelectedTitle: { fontSize: 16, fontWeight: '800', color: colors.textPrimary },
+  notSelectedBody: { fontSize: 14, color: colors.textSecondary, marginTop: 2 },
   followUps:       { marginLeft: spacing.lg, paddingLeft: spacing.md, borderLeftWidth: 2, borderLeftColor: colors.border },
   followUpContext: { fontSize: 12, color: colors.textMuted, fontStyle: 'italic', marginBottom: 6 },
   questionRemoved:    { paddingVertical: spacing.sm, marginBottom: 10 },

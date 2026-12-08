@@ -1000,6 +1000,9 @@ a.row:hover { background: var(--sage); }
 .dismiss-review button { background: none; border: 0; padding: 4px 0; font: inherit; font-size: 13px; color: var(--muted); text-decoration: underline; cursor: pointer; }
 
 /* Completed job: prominent banner (matches the mobile app) */
+.work-not-selected-banner { margin: 0 0 12px; padding: 16px 20px; border-radius: 14px; background: var(--sage); color: var(--forest-deep); border-left: 4px solid var(--line); }
+.work-not-selected-banner h2 { margin: 0; font-size: 20px; font-weight: 800; }
+.work-not-selected-banner p { margin: 4px 0 0; font-size: 15px; }
 .work-completed-banner { display: flex; align-items: center; gap: 14px; margin: 0 0 12px; padding: 18px 20px; border-radius: 14px; background: var(--forest-deep); color: #fff; }
 .work-completed-banner h2 { margin: 0; font-size: 24px; font-weight: 800; color: #fff; }
 .work-completed-banner p { margin: 4px 0 0; font-size: 15px; }
