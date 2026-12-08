@@ -30,7 +30,7 @@ import Icon from '../components/Icon'
 import SideHeader from '../components/SideHeader'
 import Button from '../components/Button'
 import { jobReviewStatus } from '../../shared/jobReviewStatus'
-import { ANSWER_PLACEHOLDER, EDITED_LABEL, REMOVED_QUESTION_TEXT, isEditedQuestion, isRemovedQuestion, liveQuestions } from '../../shared/jobQuestions'
+import { ANSWER_PLACEHOLDER, EDITED_LABEL, FOLLOW_UP_PREFIX, followUpContext, REMOVED_QUESTION_TEXT, isEditedQuestion, isRemovedQuestion, liveQuestions } from '../../shared/jobQuestions'
 import JobPaymentHandoff from '../components/JobPaymentHandoff'
 import { paymentAcknowledgementAvailable } from '../../shared/paymentAcknowledgement'
 import { loadReview, saveReview, skipReviewPrompt } from '../lib/reviews'
@@ -361,7 +361,7 @@ Accepting also shares your exact address with ${provName.split(' ')[0]}.` : ''}`
     try {
       const { data, error } = await supabase
         .from('job_questions_public')
-        .select('id, asker_id, question, answer, answered_at, created_at, edited_at, removed_at')
+        .select('id, asker_id, question, answer, answered_at, created_at, edited_at, removed_at, parent_id')
         .eq('job_id', job.id)
         .order('created_at', { ascending: true })
       if (error || !data) return
@@ -1008,9 +1008,11 @@ Accepting also shares your exact address with ${provName.split(' ')[0]}.` : ''}`
                 : <View style={styles.bidAvatarFallback}><Text style={styles.bidAvatarInitials}>{getInitials(question.askerName)}</Text></View>}
               <View style={styles.bidProviderInfo}>
                 <Text style={styles.bidProviderName}>{question.askerName}</Text>
-                <Text style={styles.bidProviderMeta}>{nzDate(question.created_at)}{isEditedQuestion(question) ? ` · ${EDITED_LABEL}` : ''}</Text>
+                <Text style={styles.bidProviderMeta}>{question.parent_id ? `${FOLLOW_UP_PREFIX} · ` : ''}{nzDate(question.created_at)}{isEditedQuestion(question) ? ` · ${EDITED_LABEL}` : ''}</Text>
               </View>
             </View>
+            {/* A follow-up: what it follows, since it shows on its own here. */}
+            {!!followUpContext(question, questions) && <Text style={styles.followUpContext} numberOfLines={2}>Following up: {followUpContext(question, questions)}</Text>}
             <Text style={styles.questionText}>{question.question}</Text>
             <TextInput
               style={styles.answerInput}
@@ -1055,7 +1057,7 @@ Accepting also shares your exact address with ${provName.split(' ')[0]}.` : ''}`
         </View>
       ) : (
         <View key={question.id} style={[styles.bidCard, idx < settledQuestions.length - 1 && styles.bidCardBorder]}>
-          <Text style={styles.bidProviderMeta}>{question.askerName} · {nzDate(question.created_at)}{isEditedQuestion(question) ? ` · ${EDITED_LABEL}` : ''}</Text>
+          <Text style={styles.bidProviderMeta}>{question.parent_id ? `${FOLLOW_UP_PREFIX} · ` : ''}{question.askerName} · {nzDate(question.created_at)}{isEditedQuestion(question) ? ` · ${EDITED_LABEL}` : ''}</Text>
           <Text style={styles.questionText}>{question.question}</Text>
           <Text style={styles.answerLabel}>Your answer</Text>
           <Text style={styles.answerText}>{question.answer}</Text>
@@ -1554,6 +1556,7 @@ const styles = StyleSheet.create({
   questionCountText: { color: colors.warning },
   questionRemovedText: { fontSize: typography.sizeSm, color: colors.textMuted, fontStyle: 'italic' },
   questionHighlight: { backgroundColor: colors.warningLight },
+  followUpContext: { fontSize: 13, color: colors.textMuted, fontStyle: 'italic', marginBottom: 4 },
   questionText: { fontSize: 15, color: colors.textPrimary, lineHeight: 21, marginBottom: 10 },
   answerInput: {
     minHeight: 76, borderWidth: 1, borderColor: colors.border, borderRadius: 10, backgroundColor: colors.white,

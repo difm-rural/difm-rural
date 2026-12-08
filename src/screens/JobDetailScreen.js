@@ -5,7 +5,7 @@ import {formatOfferAvailability} from '../../shared/offers'
 import {formatDate as nzDate,formatMoney as nzMoney} from '../../shared/formatting.js'
 import {toLocalIsoDate} from '../../shared/dates'
 import { NOT_INTERESTED, PASSED_CHOICE, canPassOnJob, hasPassed } from '../../shared/notInterested'
-import {ANSWER_PLACEHOLDER, NEW_ANSWER_LABEL, QUESTION_MAX_LENGTH, REMOVED_QUESTION_TEXT, newAnswerQuestionIds, REMOVE_QUESTION_CONFIRM, isEditedQuestion, isRemovedQuestion, liveQuestions, questionAuthorActions, questionAuthorName, questionByline, questionTextError} from '../../shared/jobQuestions'
+import {ANSWER_PLACEHOLDER, FOLLOW_UP_FIELD_LABEL, FOLLOW_UP_LABEL, FOLLOW_UP_PREFIX, NEW_ANSWER_LABEL, canAddFollowUp, canAskNewQuestion, followUpContext, questionThreads, QUESTION_MAX_LENGTH, REMOVED_QUESTION_TEXT, newAnswerQuestionIds, REMOVE_QUESTION_CONFIRM, isEditedQuestion, isRemovedQuestion, liveQuestions, questionAuthorActions, questionAuthorName, questionByline, questionTextError} from '../../shared/jobQuestions'
 import {offerDefaultDay, requestedLabel} from '../../shared/requestedDate'
 import { localDate } from '../lib/quickPickDates'
 import { useIsFocused } from '@react-navigation/native'
@@ -178,6 +178,9 @@ export default function JobDetailScreen({ route, navigation }) {
   // Q&A state (Feature 2)
   const [questions,    setQuestions]    = useState([])
   const [askText,      setAskText]      = useState('')
+  // Follow-up under your own question: which thread's box is open, and its text.
+  const [followUpParentId, setFollowUpParentId] = useState(null)
+  const [followUpText, setFollowUpText] = useState('')
   // "No change needed" after an answer to your question (job_answer_checks).
   const [answerCheckedAt, setAnswerCheckedAt] = useState(null)
   // Your questions answered since you last looked (unread question_answered notices).
@@ -581,6 +584,31 @@ export default function JobDetailScreen({ route, navigation }) {
       // The job owner is notified by a database trigger.
       setAskText('')
       setShowAskInput(false)
+      fetchData()
+    } finally {
+      setSubmittingQ(false)
+      questionGuard.current = false
+    }
+  }
+
+  // A follow-up under your own question (one level; the database checks it's
+  // yours). It's a new unanswered row, so the requester answers it as usual.
+  async function handleFollowUp(parentId) {
+    const text = followUpText.trim()
+    if (!text || questionTextError(text) || submittingQ || questionGuard.current) return
+    questionGuard.current = true
+    if (!(await confirmContactDetails(text, { context: 'question', jobId: job.id }))) { questionGuard.current = false; return }
+    setSubmittingQ(true)
+    try {
+      const { error } = await supabase.from('job_questions').insert({
+        job_id:    job.id,
+        asker_id:  currentUser.id,
+        question:  text,
+        parent_id: parentId,
+      })
+      if (error) { Alert.alert("Couldn't post your follow-up", error.message); return }
+      setFollowUpText('')
+      setFollowUpParentId(null)
       fetchData()
     } finally {
       setSubmittingQ(false)
@@ -1528,7 +1556,8 @@ Accepting also shares your exact address with ${(bid.profiles?.full_name || 'the
     </>
   )
 
-  const renderQuestion = q => isRemovedQuestion(q) ? (
+  // nested: shown under its parent in a thread; otherwise a follow-up says what it follows.
+  const renderQuestion = (q, nested = false) => isRemovedQuestion(q) ? (
     // A removed question keeps its place as one muted line: no author, no answer.
     <View key={q.id} style={styles.questionRemoved} onLayout={event => onQuestionCardLayout(q.id, event)}>
       <Text style={styles.questionRemovedText}>{REMOVED_QUESTION_TEXT}</Text>
@@ -1539,12 +1568,15 @@ Accepting also shares your exact address with ${(bid.profiles?.full_name || 'the
                 onLayout={event => onQuestionCardLayout(q.id, event)}>
                 <View style={styles.questionRow}>
                   <Text style={styles.questionAsker}>
-                    {questionByline(questionAuthorName(q.asker_id, currentUser?.id, q.askerName), nzDate(new Date(q.created_at)), isEditedQuestion(q))}
+                    {q.parent_id ? `${FOLLOW_UP_PREFIX} · ` : ''}{questionByline(questionAuthorName(q.asker_id, currentUser?.id, q.askerName), nzDate(new Date(q.created_at)), isEditedQuestion(q))}
                   </Text>
                   {q.answer && q.asker_id === currentUser?.id && newAnswerIds.has(q.id) && (
                     <View style={styles.newAnswerBadge}><Text style={styles.newAnswerBadgeText}>{NEW_ANSWER_LABEL}</Text></View>
                   )}
                 </View>
+                {!nested && !!followUpContext(q, questions) && (
+                  <Text style={styles.followUpContext} numberOfLines={2}>Following up: {followUpContext(q, questions)}</Text>
+                )}
                 {editingQuestionId === q.id ? (
                   <View style={styles.answerInputBlock}>
                     <TextInput
@@ -1647,6 +1679,47 @@ Accepting also shares your exact address with ${(bid.profiles?.full_name || 'the
                 )}
               </View>
   )
+  // Your question with its follow-ups under it; "Add a follow-up" once it's all answered.
+  const renderThread = thread => (
+    <View key={thread.question.id}>
+      {renderQuestion(thread.question)}
+      {thread.followUps.length > 0 && (
+        <View style={styles.followUps}>
+          {thread.followUps.map(followUp => renderQuestion(followUp, true))}
+        </View>
+      )}
+      {canAddFollowUp(thread, currentUser?.id, job.status === 'open') && (
+        followUpParentId === thread.question.id ? (
+          <View style={[styles.followUps, styles.answerInputBlock]}>
+            <TextInput
+              style={[styles.input, styles.multiline]}
+              value={followUpText}
+              onChangeText={setFollowUpText}
+              multiline numberOfLines={3}
+              maxLength={QUESTION_MAX_LENGTH}
+              textAlignVertical="top"
+              autoFocus
+              accessibilityLabel={FOLLOW_UP_FIELD_LABEL}
+            />
+            <Text style={styles.questionPublicHint}>Questions and answers are public. Keep phone numbers, exact addresses and other private details out of them.</Text>
+            <View style={styles.qaActionRow}>
+              <Button size="sm" title="Post follow-up" onPress={() => handleFollowUp(thread.question.id)}
+                loading={submittingQ} disabled={!!questionTextError(followUpText)} accessibilityLabel="Post follow-up" />
+              <TouchableOpacity onPress={() => { setFollowUpParentId(null); setFollowUpText('') }}
+                accessibilityRole="button" accessibilityLabel="Cancel follow-up">
+                <Text style={styles.cancelEditBtnText}>Cancel</Text>
+              </TouchableOpacity>
+            </View>
+          </View>
+        ) : (
+          <TouchableOpacity style={[styles.followUps, styles.noChangeBtn]} onPress={() => { setFollowUpParentId(thread.question.id); setFollowUpText('') }}
+            accessibilityRole="button" accessibilityLabel={FOLLOW_UP_LABEL}>
+            <Text style={styles.makeOfferLink}>{FOLLOW_UP_LABEL}</Text>
+          </TouchableOpacity>
+        )
+      )}
+    </View>
+  )
   const questionsJSX = (
     <>
         {/* Feature 2: Q&A section */}
@@ -1661,8 +1734,9 @@ Accepting also shares your exact address with ${(bid.profiles?.full_name || 'the
                 body="Questions about this job will show up here."
               />
             )}
-            {(requesterOpen ? unansweredQuestions : questions).map(renderQuestion)}
-            {!isJobOwner && currentUser && (
+            {requesterOpen ? unansweredQuestions.map(q => renderQuestion(q)) : questionThreads(questions).map(renderThread)}
+            {/* Once you have a question here, further ones go under it as follow-ups. */}
+            {!isJobOwner && currentUser && canAskNewQuestion(questions, currentUser.id) && (
               showAskInput ? (
                 <View>
                   <TextInput
@@ -1976,7 +2050,7 @@ Accepting also shares your exact address with ${(bid.profiles?.full_name || 'the
               {requesterAccepted && acceptedBid && offerDetails(acceptedBid)}
               {requesterOpen && answeredQuestions.length > 0 && <View>
                 <Text style={styles.sectionTitle}>Answered questions</Text>
-                {answeredQuestions.map(renderQuestion)}
+                {answeredQuestions.map(q => renderQuestion(q))}
               </View>}
             </>}
           </View>
@@ -2308,6 +2382,8 @@ const styles = StyleSheet.create({
   questionOwnActions: { flexDirection: 'row', gap: spacing.md, marginBottom: spacing.xs },
   questionOwnBtn:     { minHeight: touchTarget.minHeight, justifyContent: 'center', paddingRight: spacing.sm },
   questionOwnBtnText: { fontSize: typography.sizeSm, color: colors.primary, fontWeight: '600' },
+  followUps:       { marginLeft: spacing.lg, paddingLeft: spacing.md, borderLeftWidth: 2, borderLeftColor: colors.border },
+  followUpContext: { fontSize: 12, color: colors.textMuted, fontStyle: 'italic', marginBottom: 6 },
   questionRemoved:    { paddingVertical: spacing.sm, marginBottom: 10 },
   questionRemovedText: { fontSize: typography.sizeSm, color: colors.textMuted, fontStyle: 'italic' },
 
