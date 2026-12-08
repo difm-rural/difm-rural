@@ -4,7 +4,7 @@ import {jobMapTarget} from '../../shared/jobMapTarget'
 import {formatOfferAvailability} from '../../shared/offers'
 import {formatDate as nzDate,formatMoney as nzMoney} from '../../shared/formatting.js'
 import {toLocalIsoDate} from '../../shared/dates'
-import {EDITED_LABEL, QUESTION_MAX_LENGTH, REMOVED_QUESTION_TEXT, REMOVE_QUESTION_CONFIRM, isEditedQuestion, isRemovedQuestion, liveQuestions, questionAuthorActions, questionTextError} from '../../shared/jobQuestions'
+import {QUESTION_MAX_LENGTH, REMOVED_QUESTION_TEXT, REMOVE_QUESTION_CONFIRM, isEditedQuestion, isRemovedQuestion, liveQuestions, questionAuthorActions, questionAuthorName, questionByline, questionTextError} from '../../shared/jobQuestions'
 import {offerDefaultDay, requestedLabel} from '../../shared/requestedDate'
 import { localDate } from '../lib/quickPickDates'
 import { useIsFocused } from '@react-navigation/native'
@@ -336,7 +336,7 @@ export default function JobDetailScreen({ route, navigation }) {
         const { data: askerProfiles } = await supabase.from('profiles_public').select('id, full_name').in('id', askerIds)
         setQuestions(qs.map(q => ({
           ...q,
-          askerName: askerProfiles?.find(p => p.id === q.asker_id)?.full_name || 'Provider',
+          askerName: askerProfiles?.find(p => p.id === q.asker_id)?.full_name || null,
         })))
       } else {
         setQuestions(qs || [])
@@ -1496,10 +1496,8 @@ Accepting also shares your exact address with ${(bid.profiles?.full_name || 'the
               <View key={q.id} style={[styles.questionCard, highlightQuestionId === q.id && styles.questionHighlight]}
                 onLayout={event => onQuestionCardLayout(q.id, event)}>
                 <View style={styles.questionRow}>
-                  <Text style={styles.questionAsker}>{q.askerName}</Text>
-                  <Text style={styles.questionDate}>
-                    {nzDate(new Date(q.created_at))}
-                    {isEditedQuestion(q) ? ` · ${EDITED_LABEL}` : ''}
+                  <Text style={styles.questionAsker}>
+                    {questionByline(questionAuthorName(q.asker_id, currentUser?.id, q.askerName), nzDate(new Date(q.created_at)), isEditedQuestion(q))}
                   </Text>
                 </View>
                 {editingQuestionId === q.id ? (
@@ -2234,7 +2232,6 @@ const styles = StyleSheet.create({
   questionPublicHint: { fontSize: 12, color: colors.textMuted, lineHeight: 17, marginTop: 6 },
   questionRow:     { flexDirection: 'row', justifyContent: 'space-between', marginBottom: 4 },
   questionAsker:   { fontSize: 13, fontWeight: '700', color: colors.textPrimary },
-  questionDate:    { fontSize: 12, color: colors.textMuted },
   questionText:    { fontSize: 14, color: '#333', lineHeight: 20, marginBottom: 8 },
   answerBlock:     { backgroundColor: '#f0faf5', borderRadius: 8, padding: 10, borderLeftWidth: 3, borderLeftColor: colors.primary },
   answerLabel:     { fontSize: 12, fontWeight: '700', color: colors.primary, marginBottom: 4 },

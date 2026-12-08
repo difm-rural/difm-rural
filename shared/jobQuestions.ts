@@ -22,6 +22,7 @@ export type JobQuestionRow = {
   answer?: string | null
   edited_at?: string | null
   removed_at?: string | null
+  parent_id?: string | null
 }
 
 export function isRemovedQuestion(question: Pick<JobQuestionRow, 'removed_at'> | null | undefined): boolean {
@@ -31,6 +32,23 @@ export function isRemovedQuestion(question: Pick<JobQuestionRow, 'removed_at'> |
 // Questions that still count (the "N questions" count, unanswered counts).
 export function liveQuestions<T extends Pick<JobQuestionRow, 'removed_at'>>(questions: T[] | null | undefined): T[] {
   return (questions || []).filter(question => !isRemovedQuestion(question))
+}
+
+// The "N questions" count on a job: top-level posts that weren't removed.
+// A follow-up under your own question belongs to that question.
+export function questionCount(questions: Pick<JobQuestionRow, 'removed_at' | 'parent_id'>[] | null | undefined): number {
+  return liveQuestions(questions).filter(question => !question.parent_id).length
+}
+
+// Who posted, kept neutral: "You" for your own, otherwise their name.
+export function questionAuthorName(askerId: string | null | undefined, viewerId: string | null | undefined, name?: string | null): string {
+  if (askerId && viewerId && askerId === viewerId) return 'You'
+  return (name || '').trim() || 'Community member'
+}
+
+// "<name> · <date>", plus " · edited" when the database marked it edited.
+export function questionByline(name: string, date: string, edited = false): string {
+  return [name, date, edited ? EDITED_LABEL : ''].filter(Boolean).join(' · ')
 }
 
 // "edited" shows only when the database set edited_at (edits more than five
