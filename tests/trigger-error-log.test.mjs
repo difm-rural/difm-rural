@@ -2,7 +2,7 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 import {readFileSync} from 'node:fs'
 
-const sql=readFileSync(new URL('../supabase/migrations/20261217090000_trigger_error_log.sql',import.meta.url),'utf8').replace(/\r\n/g,'\n')
+const sql=readFileSync(new URL('../supabase/migrations/20261219090000_trigger_error_log.sql',import.meta.url),'utf8').replace(/\r\n/g,'\n')
 
 test('trigger_errors: admin read-only, written only by the definer logger',()=>{
  assert.match(sql,/create table if not exists public\.trigger_errors \(\s+id\s+bigint generated always as identity primary key,\s+function_name text not null,\s+error_code\s+text,\s+message\s+text,\s+row_id\s+uuid,\s+created_at\s+timestamptz not null default now\(\)/)
