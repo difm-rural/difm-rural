@@ -44,3 +44,13 @@ test('web: Not interested sits beside the offer form; passed shows Undo instead 
  const pass=actions.match(/export async function passOnJob[\s\S]*?\n\}/)[0]
  assert.doesNotMatch(pass,/notifications|job_questions|messages/)
 })
+
+test('fix: the pass checks the job in jobs_public (base jobs is participants-only)',()=>{
+ const sql=read('supabase/migrations/20261218090000_not_interested_job_visibility.sql')
+ for(const name of ['job_answer_checks_own_insert','job_answer_checks_own_update']){
+  const policy=sql.match(new RegExp('create policy '+name+'[\s\S]*?\);'))[0]
+  assert.match(policy,/choice = 'not_offering'\s+and exists \(select 1 from public\.jobs_public j where j\.id = job_answer_checks\.job_id and j\.requester_id <> auth\.uid\(\)\)/,name)
+  assert.doesNotMatch(policy,/from public\.jobs j/,name)
+  assert.match(policy,/or exists \(select 1 from public\.job_questions q where q\.job_id = job_answer_checks\.job_id and q\.asker_id = auth\.uid\(\)\)/,name)
+ }
+})
