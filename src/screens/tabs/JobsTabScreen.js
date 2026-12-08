@@ -1,6 +1,6 @@
 import {formatMoney as nzMoney} from '../../../shared/formatting.js'
 import { resolvePublicJobLocations } from '../../lib/jobDiscovery'
-import React, { useCallback, useRef, useState } from 'react'
+import React, { useCallback, useEffect, useRef, useState } from 'react'
 import {
   Alert,
   FlatList,
@@ -41,6 +41,8 @@ import NavRow from '../../components/NavRow'
 import NearbyControls from '../../components/NearbyControls'
 import useNearbyBrowsing from '../../hooks/useNearbyBrowsing'
 import { filterNearby } from '../../lib/nearbyBrowsing'
+import { fetchAreaJobIds } from '../../lib/areaSummary'
+import { PATCH_FILTER_LABELS, patchKind } from '../../../shared/patchSummary'
 import { BID_COLUMNS, JOB_LIST_COLUMNS, JOB_PUBLIC_LIST_COLUMNS, LIST_LIMIT } from '../../../shared/selectColumns'
 
 
@@ -97,7 +99,7 @@ function OptionPill({ label, icon, options, value, onChange, theme }) {
   )
 }
 
-export default function JobsTabScreen({ navigation }) {
+export default function JobsTabScreen({ navigation, route }) {
   const insets = useSafeAreaInsets()
   // Mode palette (MODE layer): page colour, plus this tab's main buttons, selected
   // pills and chips (primary/onPrimary filled, tint/ink soft). Cards keep type colours.
@@ -132,6 +134,12 @@ export default function JobsTabScreen({ navigation }) {
   const [savePush, setSavePush]       = useState(true)
   const [saveEmail, setSaveEmail]     = useState(false)
   const [saving, setSaving]           = useState(false)
+  // Home's "Your patch this week" stats open the board filtered to their jobs
+  // (route param `patch`: 'new' | 'offered' | 'need_offer'). null = not loaded yet.
+  const patch = patchKind(route?.params?.patch)
+  const [patchJobs, setPatchJobs]     = useState(null)
+  const [patchError, setPatchError]   = useState(false)
+  const patchRevision = useRef(0)
   const userIdRef = useRef(null)
   const loadingRef = useRef(false)
   // Tapping the active Jobs tab scrolls back up to the search.
@@ -139,6 +147,28 @@ export default function JobsTabScreen({ navigation }) {
   useScrollToTop(listRef)
 
   useFocusEffect(useCallback(() => { load() }, []))
+  useEffect(() => { loadPatch() }, [patch])
+
+  async function loadPatch() {
+    const revision = ++patchRevision.current
+    setPatchJobs(null); setPatchError(false)
+    if (!patch) return
+    try {
+      const ids = await fetchAreaJobIds(patch)
+      let jobs = []
+      if (ids.length) {
+        // Same masking view as the board: ids only come from the RPC.
+        const { data, error } = await supabase.from('jobs_public').select(JOB_PUBLIC_LIST_COLUMNS).in('id', ids)
+        if (error) throw error
+        jobs = await withRequesters(await resolvePublicJobLocations(data || []))
+      }
+      if (revision === patchRevision.current) setPatchJobs(jobs)
+    } catch {
+      if (revision === patchRevision.current) { setPatchJobs([]); setPatchError(true) }
+    }
+  }
+
+  function clearPatch() { navigation.setParams({ patch: undefined }) }
 
   async function load() {
     if (loadingRef.current) return
@@ -173,17 +203,20 @@ export default function JobsTabScreen({ navigation }) {
 
     if (error) throw error
     const raw = await resolvePublicJobLocations((jobsData || []).filter(j => j.requester_id !== uid))
-    if (raw.length === 0) { setBoardJobs([]); return }
+    setBoardJobs(await withRequesters(raw))
+  }
 
+  async function withRequesters(raw) {
+    if (raw.length === 0) return []
     const requesterIds = [...new Set(raw.map(j => j.requester_id))]
     // Offers are private — the board never shows counts.
     const { data: profilesData } = await supabase
       .from('profiles_public').select('id, full_name, avatar_url').in('id', requesterIds)
 
-    setBoardJobs(raw.map(job => ({
+    return raw.map(job => ({
       ...job,
       profiles: profilesData?.find(p => p.id === job.requester_id) || null,
-    })))
+    }))
   }
 
   async function fetchMyOpenJobs(uid) {
@@ -254,6 +287,7 @@ export default function JobsTabScreen({ navigation }) {
   function onRefresh() {
     setRefreshing(true)
     load()
+    if (patch) loadPatch()
   }
 
   function clearFilters() {
@@ -312,7 +346,10 @@ export default function JobsTabScreen({ navigation }) {
   }
 
   const nearbyResult = filterNearby(boardJobs.filter(job => jobMatchesSearch(job, search)), nearby, sort)
-  const visibleJobs = nearbyResult.items
+  // A patch filter already has its own radius, so distance is shown but not filtered on.
+  const visibleJobs = patch
+    ? filterNearby((patchJobs || []).filter(job => jobMatchesSearch(job, search)), { ...nearby, radius: null }, sort).items
+    : nearbyResult.items
 
   // Board jobs the viewing provider has already offered on → surfaced on the card.
   const myOfferByJobId = new Map(myBidJobs.map(b => [b.job_id, b]))
@@ -496,8 +533,27 @@ export default function JobsTabScreen({ navigation }) {
           <OptionPill label="Sort" icon="swap-vertical-outline" options={SORT_OPTIONS} value={sort} onChange={setSort} theme={theme} />
         </View>
       </View>
-      <NearbyControls nearby={nearby} unlocated={nearbyResult.unlocated} />
-      {hasActiveFilter && (
+      {patch && (
+        <View style={styles.saveSearchRow}>
+          <Icon name="location-outline" size={18} color={colors.jobIcon} />
+          <View style={{ flex: 1 }}>
+            <Text style={styles.saveSearchTitle}>{PATCH_FILTER_LABELS[patch]}</Text>
+            <Text style={styles.saveSearchSub}>
+              {patchJobs === null ? 'Loading…' : `${visibleJobs.length} ${visibleJobs.length === 1 ? 'job' : 'jobs'} in your travel area and work types`}
+            </Text>
+          </View>
+          <TouchableOpacity
+            style={[styles.saveSearchButton, { backgroundColor: theme.tint, borderColor: theme.tintBorder }]}
+            onPress={clearPatch}
+            accessibilityRole="button"
+            accessibilityLabel="Show all open jobs">
+            <Icon name="close" size={17} color={theme.ink} />
+            <Text style={[styles.saveSearchButtonText, { color: theme.ink }]}>Show all</Text>
+          </TouchableOpacity>
+        </View>
+      )}
+      {!patch && <NearbyControls nearby={nearby} unlocated={nearbyResult.unlocated} />}
+      {!patch && hasActiveFilter && (
         <View style={styles.saveSearchRow}>
           <View style={{ flex: 1 }}>
             <Text style={styles.saveSearchTitle}>{visibleJobs.length} matching {visibleJobs.length === 1 ? 'job' : 'jobs'}</Text>
@@ -520,6 +576,21 @@ export default function JobsTabScreen({ navigation }) {
   // Empty state — the message depends on WHY nothing is showing.
   function renderEmpty() {
     if (boardError) return <EmptyState theme={theme} icon="cloud-offline-outline" title="Couldn’t load jobs" body="Check your connection and try again." actionLabel="Retry" onAction={onRefresh} />
+    if (patch) {
+      if (patchJobs === null) return <View style={styles.boardCardWrap}><SkeletonCard /></View>
+      if (patchError) return <EmptyState theme={theme} icon="cloud-offline-outline" title="Couldn’t load jobs near you" body="Check your connection and try again." actionLabel="Retry" onAction={loadPatch} />
+      return (
+        <EmptyState theme={theme}
+          panel
+          image={require('../../../assets/brand/barn-ghost.png')}
+          title={search.trim() ? 'No jobs match your search' : 'Nothing here right now'}
+          body="These jobs may have been filled. See every open job instead."
+          actionLabel="Show all jobs"
+          actionIcon="close"
+          onAction={clearPatch}
+        />
+      )
+    }
     if (hasActiveFilter) {
       let title, body
       if (search.trim()) {

@@ -1,0 +1,92 @@
+// "Your patch this week" (Home, My Work): the words and numbers shown on the
+// card, from the provider_area_summary RPC (one row of aggregates; see
+// supabase/migrations/20261214090000_provider_area_summary.sql).
+
+export type AreaSummary = {
+  new_nearby: number
+  offered: number
+  missed: number
+  need_offer: number
+  prev_new_nearby: number
+  radius_km_used: number
+  radius_widened: boolean
+  categories: string[]
+  is_active: boolean
+}
+
+// The three tappable stats; each opens the Jobs board filtered by
+// provider_area_job_ids(kind).
+export type PatchKind = 'new' | 'offered' | 'need_offer'
+export const PATCH_KINDS: PatchKind[] = ['new', 'offered', 'need_offer']
+export const PATCH_STAT_LABELS: Record<PatchKind, string> = {
+  new: 'New nearby',
+  offered: 'You offered',
+  need_offer: 'Need an offer',
+}
+// Banner on the filtered Jobs board. "Need an offer" = open matching jobs near
+// you that you haven't offered on (other providers' offers stay private).
+export const PATCH_FILTER_LABELS: Record<PatchKind, string> = {
+  new: 'New near you this week',
+  offered: 'Jobs you offered on this week',
+  need_offer: 'Open near you, no offer from you yet',
+}
+
+export function patchKind(value: unknown): PatchKind | null {
+  return value === 'new' || value === 'offered' || value === 'need_offer' ? value : null
+}
+
+const count = (value: unknown) => {
+  const n = Number(value)
+  return Number.isFinite(n) && n > 0 ? Math.floor(n) : 0
+}
+
+// The RPC returns a one-row table; supabase-js gives an array (or a bare row).
+export function normaliseAreaSummary(data: unknown): AreaSummary | null {
+  const row = (Array.isArray(data) ? data[0] : data) as Record<string, unknown> | null | undefined
+  if (!row || typeof row !== 'object') return null
+  return {
+    new_nearby: count(row.new_nearby),
+    offered: count(row.offered),
+    missed: count(row.missed),
+    need_offer: count(row.need_offer),
+    prev_new_nearby: count(row.prev_new_nearby),
+    radius_km_used: count(row.radius_km_used) || 40,
+    radius_widened: row.radius_widened === true,
+    categories: Array.isArray(row.categories) ? row.categories.filter((c): c is string => typeof c === 'string' && !!c) : [],
+    is_active: row.is_active === true,
+  }
+}
+
+const jobs = (n: number) => `${n} ${n === 1 ? 'job' : 'jobs'}`
+
+export function patchVerdict(s: AreaSummary): string {
+  if (s.need_offer > 0) return `${jobs(s.need_offer)} near you ${s.need_offer === 1 ? 'needs' : 'need'} an offer`
+  if (s.new_nearby > 0 && s.offered / s.new_nearby >= 0.5) return `You've offered on ${s.offered} of ${s.new_nearby} local jobs, nice work`
+  return `${s.new_nearby} new ${s.new_nearby === 1 ? 'job' : 'jobs'} near you this week`
+}
+
+export function patchTrend(s: AreaSummary): { text: string; label: string; diff: number } {
+  const diff = s.new_nearby - s.prev_new_nearby
+  if (diff === 0) return { text: 'vs last week =', label: 'same as last week', diff }
+  const word = diff > 0 ? 'up' : 'down'
+  return { text: `vs last week ${diff > 0 ? '↑' : '↓'}${Math.abs(diff)}`, label: `${word} ${Math.abs(diff)} on last week`, diff }
+}
+
+export function patchFooter(s: AreaSummary): string {
+  const parts = [
+    `Within ${s.radius_km_used} km${s.radius_widened ? ' (widened, quiet week)' : ''}`,
+    s.categories.length ? s.categories.join(', ') : 'Add the work you do',
+    patchTrend(s).text,
+  ]
+  return parts.join(' · ')
+}
+
+// Screen-reader summary of the whole card.
+export function patchAccessibilityLabel(s: AreaSummary): string {
+  return [
+    patchVerdict(s),
+    `${s.new_nearby} new nearby, you offered on ${s.offered}, ${s.need_offer} need an offer`,
+    `within ${s.radius_km_used} kilometres${s.radius_widened ? ', widened for a quiet week' : ''}`,
+    `new jobs ${patchTrend(s).label}`,
+  ].join('. ')
+}
