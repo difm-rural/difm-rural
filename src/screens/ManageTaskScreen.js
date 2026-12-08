@@ -30,7 +30,7 @@ import Icon from '../components/Icon'
 import SideHeader from '../components/SideHeader'
 import Button from '../components/Button'
 import { jobReviewStatus } from '../../shared/jobReviewStatus'
-import { EDITED_LABEL, REMOVED_QUESTION_TEXT, isEditedQuestion, isRemovedQuestion, liveQuestions } from '../../shared/jobQuestions'
+import { ANSWER_PLACEHOLDER, EDITED_LABEL, REMOVED_QUESTION_TEXT, isEditedQuestion, isRemovedQuestion, liveQuestions } from '../../shared/jobQuestions'
 import JobPaymentHandoff from '../components/JobPaymentHandoff'
 import { paymentAcknowledgementAvailable } from '../../shared/paymentAcknowledgement'
 import { loadReview, saveReview, skipReviewPrompt } from '../lib/reviews'
@@ -1014,7 +1014,7 @@ Accepting also shares your exact address with ${provName.split(' ')[0]}.` : ''}`
             <Text style={styles.questionText}>{question.question}</Text>
             <TextInput
               style={styles.answerInput}
-              placeholder="Write your answer…"
+              placeholder={ANSWER_PLACEHOLDER}
               placeholderTextColor={colors.textMuted}
               value={draft}
               onChangeText={text => setAnswerDrafts(drafts => ({ ...drafts, [question.id]: text }))}

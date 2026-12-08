@@ -4,7 +4,7 @@ import {jobMapTarget} from '../../shared/jobMapTarget'
 import {formatOfferAvailability} from '../../shared/offers'
 import {formatDate as nzDate,formatMoney as nzMoney} from '../../shared/formatting.js'
 import {toLocalIsoDate} from '../../shared/dates'
-import {QUESTION_MAX_LENGTH, REMOVED_QUESTION_TEXT, REMOVE_QUESTION_CONFIRM, isEditedQuestion, isRemovedQuestion, liveQuestions, questionAuthorActions, questionAuthorName, questionByline, questionTextError} from '../../shared/jobQuestions'
+import {ANSWER_PLACEHOLDER, NEW_ANSWER_LABEL, QUESTION_MAX_LENGTH, REMOVED_QUESTION_TEXT, newAnswerQuestionIds, REMOVE_QUESTION_CONFIRM, isEditedQuestion, isRemovedQuestion, liveQuestions, questionAuthorActions, questionAuthorName, questionByline, questionTextError} from '../../shared/jobQuestions'
 import {offerDefaultDay, requestedLabel} from '../../shared/requestedDate'
 import { localDate } from '../lib/quickPickDates'
 import { useIsFocused } from '@react-navigation/native'
@@ -179,6 +179,8 @@ export default function JobDetailScreen({ route, navigation }) {
   const [askText,      setAskText]      = useState('')
   // "No change needed" after an answer to your question (job_answer_checks).
   const [answerCheckedAt, setAnswerCheckedAt] = useState(null)
+  // Your questions answered since you last looked (unread question_answered notices).
+  const [newAnswerIds, setNewAnswerIds] = useState(() => new Set())
   const [savingAnswerCheck, setSavingAnswerCheck] = useState(false)
   const [highlightQuestionId, setHighlightQuestionId] = useState(null)
   const [showAskInput, setShowAskInput] = useState(false)
@@ -325,6 +327,18 @@ export default function JobDetailScreen({ route, navigation }) {
           .eq('provider_id', user.id).eq('job_id', currentJob.id).maybeSingle()
         setAnswerCheckedAt(check?.checked_at || null)
       } catch { /* ignore */ }
+      // Answers to your questions you haven't seen: badge them for this visit,
+      // then mark their notices read (the visit is the "seen").
+      try {
+        const { data: notices } = await supabase.from('notifications').select('id, metadata')
+          .eq('user_id', user.id).eq('read', false).eq('type', 'question_answered').eq('metadata->>job_id', currentJob.id)
+        if (notices?.length) {
+          const ids = newAnswerQuestionIds(notices)
+          setNewAnswerIds(prev => new Set([...prev, ...ids]))
+          await supabase.from('notifications').update({ read: true }).in('id', notices.map(n => n.id)).eq('user_id', user.id)
+          requestBadgeRefresh()
+        }
+      } catch { /* best effort */ }
     }
 
     // Q&A fetch (Feature 2)
@@ -1499,6 +1513,9 @@ Accepting also shares your exact address with ${(bid.profiles?.full_name || 'the
                   <Text style={styles.questionAsker}>
                     {questionByline(questionAuthorName(q.asker_id, currentUser?.id, q.askerName), nzDate(new Date(q.created_at)), isEditedQuestion(q))}
                   </Text>
+                  {q.answer && q.asker_id === currentUser?.id && newAnswerIds.has(q.id) && (
+                    <View style={styles.newAnswerBadge}><Text style={styles.newAnswerBadgeText}>{NEW_ANSWER_LABEL}</Text></View>
+                  )}
                 </View>
                 {editingQuestionId === q.id ? (
                   <View style={styles.answerInputBlock}>
@@ -1570,7 +1587,7 @@ Accepting also shares your exact address with ${(bid.profiles?.full_name || 'the
                     <View style={styles.answerInputBlock}>
                       <TextInput
                         style={[styles.input, styles.multiline]}
-                        placeholder="Type your answer..."
+                        placeholder={ANSWER_PLACEHOLDER}
                         value={answerText}
                         onChangeText={setAnswerText}
                         multiline numberOfLines={3}
@@ -2234,6 +2251,8 @@ const styles = StyleSheet.create({
   questionAsker:   { fontSize: 13, fontWeight: '700', color: colors.textPrimary },
   questionText:    { fontSize: 14, color: '#333', lineHeight: 20, marginBottom: 8 },
   answerBlock:     { backgroundColor: '#f0faf5', borderRadius: 8, padding: 10, borderLeftWidth: 3, borderLeftColor: colors.primary },
+  newAnswerBadge:  { backgroundColor: colors.warningLight, borderRadius: radius.full, paddingHorizontal: spacing.sm, paddingVertical: 2 },
+  newAnswerBadgeText: { fontSize: 12, fontWeight: '700', color: colors.warning },
   answerLabel:     { fontSize: 12, fontWeight: '700', color: colors.primary, marginBottom: 4 },
   answerText:      { fontSize: 14, color: '#333', lineHeight: 20 },
   pendingAnswerText: { fontSize: 13, color: colors.textMuted, fontStyle: 'italic' },
