@@ -46,6 +46,58 @@ export function questionAuthorName(askerId: string | null | undefined, viewerId:
   return (name || '').trim() || 'Community member'
 }
 
+// ── Follow-ups (job_questions.parent_id, one level) ─────────────────────
+// Only the person who asked can add one, under their own question; the
+// database enforces that (20261216090000). Once you have a question on a job,
+// further questions to that requester go there as follow-ups.
+export const FOLLOW_UP_LABEL = 'Add a follow-up'
+export const FOLLOW_UP_FIELD_LABEL = 'Your follow-up'
+
+export type QuestionThread<T> = { question: T; followUps: T[] }
+
+// Top-level questions in the order given, each with its follow-ups (in the
+// order given). A follow-up whose parent isn't in the list stands on its own.
+export function questionThreads<T extends JobQuestionRow>(questions: T[] | null | undefined): QuestionThread<T>[] {
+  const list = questions || []
+  const ids = new Set(list.map(question => question.id))
+  const threads = new Map<string, QuestionThread<T>>()
+  for (const question of list) {
+    if (!question.parent_id || !ids.has(question.parent_id)) threads.set(question.id, { question, followUps: [] })
+  }
+  for (const question of list) {
+    if (question.parent_id && threads.has(question.parent_id)) threads.get(question.parent_id)!.followUps.push(question)
+  }
+  return [...threads.values()]
+}
+
+// The thread is waiting on the requester: its latest live post has no answer.
+// A follow-up after an answer puts the thread back to awaiting an answer.
+export function threadAwaitingAnswer(thread: QuestionThread<JobQuestionRow>): boolean {
+  const latest = liveQuestions([thread.question, ...thread.followUps]).at(-1)
+  return !!latest && !latest.answer
+}
+
+// "Add a follow-up": your own live question, on an open job, once everything
+// in the thread is answered (while it's waiting you can edit instead).
+export function canAddFollowUp(thread: QuestionThread<JobQuestionRow>, userId: string | null | undefined, jobOpen: boolean): boolean {
+  const parent = thread.question
+  return jobOpen && !!userId && !parent.parent_id && !isRemovedQuestion(parent) && parent.asker_id === userId && !threadAwaitingAnswer(thread)
+}
+
+// Where a follow-up shows on its own (the requester's "to answer" list), what
+// it follows: the parent's text, or null for a top-level or removed parent.
+export const FOLLOW_UP_PREFIX = 'Follow-up'
+export function followUpContext(question: JobQuestionRow, questions: JobQuestionRow[] | null | undefined): string | null {
+  if (!question.parent_id) return null
+  const parent = (questions || []).find(item => item.id === question.parent_id)
+  return parent && !isRemovedQuestion(parent) && parent.question ? parent.question : null
+}
+
+// "Ask a question" only until you have a live question of your own on the job.
+export function canAskNewQuestion(questions: JobQuestionRow[] | null | undefined, userId: string | null | undefined): boolean {
+  return !!userId && !liveQuestions(questions).some(question => !question.parent_id && question.asker_id === userId)
+}
+
 // Answer boxes nudge the requester to answer point by point.
 export const ANSWER_PLACEHOLDER = 'Answer each point on its own line'
 

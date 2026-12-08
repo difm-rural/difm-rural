@@ -416,3 +416,26 @@ test('location map replaces the Location line; the line returns only when there 
  const none=await openScreen({userId:'viewer',job:{location_name:null,location_area:null,latitude:null,longitude:null,location_exact:false}})
  assert.equal(none.all().find(n=>n.type==='LocationMap').props.location,null)
 })
+
+test('provider: follow-ups sit under your own question; "Add a follow-up" replaces "Ask a question"',async()=>{
+ const followUp={...mine('fu','Second answer','2026-11-24T00:00:00Z'),parent_id:'mq',question:'And the gate?'}
+ const app=await openScreen({userId:'p',params:{},bids:[],questions:[mine('mq','Yes','2026-11-23T00:00:00Z'),followUp]})
+ assert.ok(!app.all().some(n=>n.props?.title==='Ask a question'),'one question per requester; the rest are follow-ups')
+ assert.match(app.text(),/Follow-up · You · /)
+ assert.ok(app.text().indexOf('Question mq')<app.text().indexOf('And the gate?'))
+ await app.press('Add a follow-up')
+ app.all().find(n=>n.props?.accessibilityLabel==='Your follow-up').props.onChangeText('What about the posts?');await app.settle()
+ await app.press('Post follow-up')
+ const insert=app.log.updates.find(u=>u.insert)
+ assert.deepEqual(insert.insert,{job_id:'job',asker_id:'p',question:'What about the posts?',parent_id:'mq'})
+})
+test('provider: while your follow-up waits, no new follow-up (edit it instead)',async()=>{
+ const app=await openScreen({userId:'p',params:{},bids:[],questions:[mine('mq','Yes','2026-11-23T00:00:00Z'),{...mine('fu'),parent_id:'mq'}]})
+ assert.ok(!app.all().some(n=>n.props?.accessibilityLabel==='Add a follow-up'))
+ assert.ok(app.all().some(n=>n.props?.accessibilityLabel==='Edit your question'))
+})
+test('owner: an unanswered follow-up shows what it follows',async()=>{
+ const app=await openScreen({questions:[{...question('answered','Yes')},{...question('fu'),parent_id:'answered',question:'And the gate?'}]})
+ assert.match(app.text(),/Following up: Question answered/)
+ assert.match(app.text(),/Follow-up · /)
+})

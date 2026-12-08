@@ -220,7 +220,7 @@ export async function markJobPaymentSorted(_:ActionState,data:FormData):Promise<
  return {error:'',success:undo?'Payment received removed.':'Payment received ✓'}
 }
 export async function jobQuestion(_:ActionState,data:FormData):Promise<ActionState>{
- const {supabase,user}=await requireProvider(),id=text(data,'job_id'),questionId=text(data,'question_id'),content=text(data,questionId?'answer':'question')
+ const {supabase,user}=await requireProvider(),id=text(data,'job_id'),questionId=text(data,'question_id'),parentId=text(data,'parent_id'),content=text(data,questionId?'answer':'question')
  if(!validId(id)||!content||content.length>2000)return {error:'Write a question or answer of up to 2,000 characters.'}
  const {data:job,error}=await supabase.from('jobs_public').select('id,status,requester_id').eq('id',id).single()
  if(error || !job || job.status!=='open')return {error:'This job is no longer open for questions. Refresh its status.'}
@@ -230,10 +230,12 @@ export async function jobQuestion(_:ActionState,data:FormData):Promise<ActionSta
    if(result.error || !result.data?.length)return failed()
  }else{
    if(job.requester_id===user.id)return {error:'Use the answer form to reply to a question on your job.'}
-   const result=await supabase.from('job_questions').insert({job_id:id,asker_id:user.id,question:content})
-   if(result.error)return failed()
+   // A follow-up goes under your own question; the database checks it is yours (20261216090000).
+   if(parentId&&!validId(parentId))return failed()
+   const result=await supabase.from('job_questions').insert({job_id:id,asker_id:user.id,question:content,...(parentId?{parent_id:parentId}:{})})
+   if(result.error)return result.error.code==='42501'||result.error.code==='22023'?{error:result.error.message||'Could not save.'}:failed()
  }
- revalidatePath('/jobs/'+id);return {error:'',success:questionId?'Answer saved.':'Question posted.'}
+ revalidatePath('/jobs/'+id);return {error:'',success:questionId?'Answer saved.':parentId?'Follow-up posted.':'Question posted.'}
 }
 // Your own question: edit it while it has no answer, or remove it. The
 // database (edit_job_question / remove_job_question) checks you asked it and
