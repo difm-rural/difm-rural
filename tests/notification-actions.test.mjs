@@ -93,3 +93,8 @@ test('web keeps arrangement time separate from the primary notification body',()
  assert.equal(all.find(n=>n.props?.className==='notification-arrangement').props.children,'Tue 24 Nov 2026, 4:00 pm (NZ time)')
  assert.ok(all.some(n=>n.props?.children==='CONFIRMED'))
 })
+
+test('a "not selected" or cancelled-job notification links to the job',()=>{
+ assert.equal(notificationHint('bid_rejected'),'View job')
+ assert.equal(notificationHint('job_cancelled'),'View job')
+})
