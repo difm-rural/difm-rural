@@ -32,6 +32,8 @@ import FilledNearbySummary from '../../components/FilledNearbySummary'
 import useNearbyBrowsing from '../../hooks/useNearbyBrowsing'
 import { fetchActiveNextMoves } from '../../lib/nextMove'
 import { takeRestartingFlag } from '../../lib/restartFlag'
+import PatchSummaryCard, { PatchPromptCard } from '../../components/PatchSummaryCard'
+import useAreaSummary from '../../hooks/useAreaSummary'
 
 function PrimaryAction({ title, subtitle, onPress, variant = 'primary' }) {
   const isPrimary = variant === 'primary'
@@ -58,6 +60,8 @@ export default function HomeTabScreen({ navigation }) {
   const nearby = useNearbyBrowsing()
   const {mode,setMode}=useMode()
   const theme=useModeTheme()
+  // "Your patch this week" (My Work only): loads on focus while My Work is showing.
+  const area=useAreaSummary({enabled:mode!=='property'})
   const [network,setNetwork]=useState(null)
   const [propertyJobs,setPropertyJobs]=useState(null)
   const [restarting,setRestarting]=useState(false)
@@ -119,6 +123,7 @@ export default function HomeTabScreen({ navigation }) {
   function onRefresh() {
     setRefreshing(true)
     load()
+    if (mode!=='property') area.reload()
   }
 
   function dismissSeasonalReminder(campaign) {
@@ -241,6 +246,14 @@ export default function HomeTabScreen({ navigation }) {
             accessibilityLabel={`${invitationCount} ${invitationCount===1?'invitation':'invitations'} to review`} style={{marginBottom:12}}>
             <Text style={styles.sectionLink}>{invitationCount} {invitationCount===1?'invitation':'invitations'} to review ›</Text>
           </TouchableOpacity>}
+          {/* Top of the jobs group: your patch this week once we know what work you do
+              (or you've offered lately); until then, a prompt to say what you do. */}
+          {area.summary&&!area.summary.is_active
+            ?<PatchPromptCard onPress={()=>navigation.getParent()?.navigate('Account',{screen:'AccountMain',params:{openSection:'skills'}})}/>
+            :<PatchSummaryCard summary={area.summary} loading={area.loading} error={area.error} onRetry={area.reload}
+              hasLocation={area.hasLocation}
+              onOpenStat={kind=>navigation.getParent()?.navigate('Jobs',{screen:'JobsBoard',params:{patch:kind}})}
+              onOpenSettings={()=>navigation.getParent()?.navigate('Account',{screen:'AccountMain',params:{openSection:'notifications'}})}/>}
           <View style={styles.actionsGrid}>
             <PrimaryAction title="Find work" subtitle="Browse available jobs."
               onPress={()=>navigation.getParent()?.navigate('Jobs',{screen:'JobsBoard'})}/>

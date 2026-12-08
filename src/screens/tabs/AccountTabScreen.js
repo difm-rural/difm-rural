@@ -270,6 +270,15 @@ export default function AccountTabScreen({ navigation, route }) {
     navigation.setParams({ openAvailability: undefined })
   }, [route?.params?.openAvailability])
 
+  // Home's "Your patch this week" card: the footer opens Notifications (travel
+  // area), the "Tell us what work you do" prompt opens Skills.
+  useEffect(() => {
+    const target = route?.params?.openSection
+    if (!target || loading) return
+    setSection(target === 'skills' && !canProvide(profile) ? 'profile' : target)
+    navigation.setParams({ openSection: undefined })
+  }, [route?.params?.openSection, loading])
+
   // "Add your business name" from the create-listing prompt.
   useEffect(() => {
     if (!route?.params?.editBusinessName || loading) return
@@ -1107,8 +1116,7 @@ export default function AccountTabScreen({ navigation, route }) {
               })}
             </View>
 
-            {opportunityMode !== 'off' && (
-              <>
+            {/* Travel area shows even with alerts off: it also sets "Your patch this week" on Home. */}
                 <View style={styles.opportunityDivider} />
                 <Text style={styles.opportunityFieldLabel}>Travel area</Text>
                 <View style={styles.radiusOptions}>
@@ -1128,6 +1136,8 @@ export default function AccountTabScreen({ navigation, route }) {
                     </TouchableOpacity>
                   ))}
                 </View>
+            {opportunityMode !== 'off' && (
+              <>
                 {!profile.latitude && (
                   <TouchableOpacity style={styles.locationWarning} onPress={openLocationModal}>
                     <Icon name="location-outline" size={17} color="#9a6700" />
