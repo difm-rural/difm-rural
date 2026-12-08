@@ -30,6 +30,7 @@ import Icon from '../components/Icon'
 import SideHeader from '../components/SideHeader'
 import Button from '../components/Button'
 import { jobReviewStatus } from '../../shared/jobReviewStatus'
+import { removedQuestionsLine } from '../../shared/notSelected'
 import { ANSWER_PLACEHOLDER, EDITED_LABEL, FOLLOW_UP_PREFIX, followUpContext, REMOVED_QUESTION_TEXT, isEditedQuestion, isRemovedQuestion, liveQuestions } from '../../shared/jobQuestions'
 import JobPaymentHandoff from '../components/JobPaymentHandoff'
 import { paymentAcknowledgementAvailable } from '../../shared/paymentAcknowledgement'
@@ -197,6 +198,9 @@ export default function ManageTaskScreen({ navigation, route }) {
   // Answered and removed questions, in the order they were asked: a removed one
   // stays in its place as "A question was removed" (no author, no answer).
   const settledQuestions = questions.filter(question => isRemovedQuestion(question) || !!question.answer)
+  // Closed job: removed questions fold into one muted "N removed" line.
+  const removedSettledCount = job.status !== 'open' ? settledQuestions.filter(isRemovedQuestion).length : 0
+  const shownSettled = removedSettledCount ? settledQuestions.filter(question => !isRemovedQuestion(question)) : settledQuestions
   const questionCount = unansweredQuestions.length
 
   // focus=questions (Home "Needs attention", a new_question notice): scroll to
@@ -1051,18 +1055,21 @@ Accepting also shares your exact address with ${provName.split(' ')[0]}.` : ''}`
         </View>
         <Icon name={answeredExpanded ? 'chevron-up' : 'chevron-down'} size={18} color={colors.textMuted} />
       </TouchableOpacity>
-      {answeredExpanded && settledQuestions.map((question, idx) => isRemovedQuestion(question) ? (
-        <View key={question.id} style={[styles.bidCard, idx < settledQuestions.length - 1 && styles.bidCardBorder]}>
+      {answeredExpanded && shownSettled.map((question, idx) => isRemovedQuestion(question) ? (
+        <View key={question.id} style={[styles.bidCard, idx < shownSettled.length - 1 && styles.bidCardBorder]}>
           <Text style={styles.questionRemovedText}>{REMOVED_QUESTION_TEXT}</Text>
         </View>
       ) : (
-        <View key={question.id} style={[styles.bidCard, idx < settledQuestions.length - 1 && styles.bidCardBorder]}>
+        <View key={question.id} style={[styles.bidCard, idx < shownSettled.length - 1 && styles.bidCardBorder]}>
           <Text style={styles.bidProviderMeta}>{question.parent_id ? `${FOLLOW_UP_PREFIX} · ` : ''}{question.askerName} · {nzDate(question.created_at)}{isEditedQuestion(question) ? ` · ${EDITED_LABEL}` : ''}</Text>
           <Text style={styles.questionText}>{question.question}</Text>
           <Text style={styles.answerLabel}>Your answer</Text>
           <Text style={styles.answerText}>{question.answer}</Text>
         </View>
       ))}
+      {answeredExpanded && removedSettledCount > 0 && (
+        <Text style={[styles.bidCard, styles.questionRemovedText]}>{removedQuestionsLine(removedSettledCount)}</Text>
+      )}
     </View>
   )
 

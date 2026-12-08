@@ -85,7 +85,7 @@ test('web console: same rules on /jobs/[id]',()=>{
  assert.match(page,/from\('job_questions_public'\)\.select\('id,asker_id,question,answer,created_at,edited_at,removed_at,parent_id'\)/)
  assert.match(page,/const questionCount=countQuestions\(questions\)/)
  assert.match(page,/unansweredQuestionCount:own\?liveQuestions\(questions\)\.filter/)
- assert.match(page,/isRemovedQuestion\(q\)\?<p className=\{followUp\?'muted question-follow-up':'muted'\}[^>]*><em>\{REMOVED_QUESTION_TEXT\}<\/em><\/p>/)
+ assert.match(page,/isRemovedQuestion\(q\)\?\(closedQa\?null:<p className=\{followUp\?'muted question-follow-up':'muted'\}[^>]*><em>\{REMOVED_QUESTION_TEXT\}<\/em><\/p>/)
  assert.match(page,/questionByline\(questionAuthorName\(q\.asker_id,user\.id,names\.get\(q\.asker_id\)\),nzDate\(q\.created_at\),isEditedQuestion\(q\)\)/)
  assert.doesNotMatch(page,/You asked|' asks'/)
  assert.match(own,/contactWarning=\{\{ context: 'question', jobId \}\}/)
