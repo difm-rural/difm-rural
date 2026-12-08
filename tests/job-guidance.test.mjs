@@ -20,8 +20,8 @@ test('description guidance comes from the Property Network service, then the cat
  // Every category has its own short guidance.
  for(const category of CATEGORIES){
   const {prompts}=jobDescriptionGuidance({category})
-  assert.ok(prompts.length>=2&&prompts.length<=3,category)
-  assert.ok(prompts.every(prompt=>prompt.length<=90),category)
+  assert.ok(prompts.length>=2&&prompts.length<=4,category)
+  assert.ok(prompts.every(prompt=>prompt.length<=105),category)
  }
  // Most Property Network services have specific guidance.
  const names=SUPPORT_AREAS.flatMap(area=>area.services.map(service=>service.name))
@@ -62,4 +62,10 @@ test('Step 3 shows the guidance, keeps it optional, and the Property Network pas
  assert.equal((network.match(/post\(null,postCategory,service\.name\)/g)||[]).length,2)
  const context=readFileSync(new URL('../src/context/PostJobContext.js',import.meta.url),'utf8')
  assert.match(context,/propertyService: +'',/)
+})
+
+test('earthworks and building jobs ask about consents and located underground services',()=>{
+ for(const category of ['Earthworks & Driveways','Buildings & Maintenance'])
+  assert.ok(jobDescriptionGuidance({category}).prompts.some(p=>/consents/i.test(p)&&/underground services \(power, water, phone\)/.test(p)),category)
+ assert.ok(!jobDescriptionGuidance({category:'Fencing & Gates'}).prompts.some(p=>/underground/i.test(p)))
 })
