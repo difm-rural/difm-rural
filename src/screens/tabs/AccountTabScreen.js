@@ -22,7 +22,9 @@ import DateChips from '../../components/DateChips'
 import NativeDateTimePicker, { openDateTimePicker } from '../../components/NativeDateTimePicker'
 import Constants from 'expo-constants'
 import * as Updates from 'expo-updates'
-import { testPhoneAlert } from '../../lib/push'
+import { registerForPushNotifications, testPhoneAlert } from '../../lib/push'
+import { dismissPushPrompt, loadPushPrompt } from '../../lib/pushPrompt'
+import { PUSH_PROMPT } from '../../../shared/pushPrompt'
 import { useFocusEffect } from '@react-navigation/native'
 import { useSafeAreaInsets } from 'react-native-safe-area-context'
 import { pickAndUploadAvatar, removeAvatar as removeAvatarRecord } from '../../lib/uploadAvatar'
@@ -263,6 +265,32 @@ export default function AccountTabScreen({ navigation, route }) {
   useFocusEffect(useCallback(() => {
     supabase.rpc('ai_connector_status').then(({ data }) => setShowAssistants(showConnectedAssistants(data)), () => {})
   }, []))
+
+  // One-time "Turn on notifications" (shared/pushPrompt): no push token yet.
+  const [pushPrompt, setPushPrompt] = useState(false)
+  useEffect(() => {
+    if (section !== 'notifications' || !userId) return
+    let live = true
+    loadPushPrompt(userId).then(show => { if (live) setPushPrompt(show) })
+    return () => { live = false }
+  }, [section, userId])
+  async function handleTurnOnPush() {
+    const token = await registerForPushNotifications()
+    if (token) {
+      setPushPrompt(false)
+      Alert.alert(PUSH_PROMPT.onTitle, PUSH_PROMPT.onBody)
+    } else {
+      // Already refused once: the phone won't ask again, so point to settings.
+      Alert.alert(PUSH_PROMPT.offTitle, PUSH_PROMPT.offBody, [
+        { text: PUSH_PROMPT.dismiss, style: 'cancel' },
+        { text: PUSH_PROMPT.openSettings, onPress: () => Linking.openSettings() },
+      ])
+    }
+  }
+  function handleDismissPush() {
+    setPushPrompt(false)
+    dismissPushPrompt(userId)
+  }
 
   useEffect(() => {
     if (!route?.params?.openAvailability) return
@@ -1034,6 +1062,13 @@ export default function AccountTabScreen({ navigation, route }) {
   // ─── Notifications section ──────────────────────────────────────────────────
   const notificationsContent = (
     <View style={styles.body}>
+      {pushPrompt && <>
+        <Text style={styles.sectionLabel}>{PUSH_PROMPT.section}</Text>
+        <View style={styles.card}>
+          <MenuRow icon="notifications-outline" label={PUSH_PROMPT.title} sub={PUSH_PROMPT.body} onPress={handleTurnOnPush} />
+          <MenuRow icon="close-outline" label={PUSH_PROMPT.dismiss} last onPress={handleDismissPush} />
+        </View>
+      </>}
       <Text style={styles.sectionLabel}>Email and Home</Text>
       <View style={styles.card}>
         <MenuRow
