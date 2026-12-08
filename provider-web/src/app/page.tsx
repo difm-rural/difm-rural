@@ -17,6 +17,8 @@ import { requireProvider } from '@/lib/auth'
 import { AppShell } from '@/components/app-shell'
 import { LiveRefresh } from '@/components/live-refresh'
 import { ACTIVE_JOBS, ACTIVE_BOOKINGS } from '@/lib/work'
+import { Suspense } from 'react'
+import { PatchSummary, PatchSummarySkeleton } from '@/components/patch-summary'
 export const dynamic = 'force-dynamic'
 
 export default async function HomePage() {
@@ -169,6 +171,8 @@ export default async function HomePage() {
    </>} work={<>
     <header className="home-heading"><div><p className="eyebrow home-eyebrow">{HOME_MODES[1].eyebrow}</p><h1>{HOME_MODES[1].heading}</h1></div></header>
     {invitationCount>0&&<p><Link href="/connections/invitations" className="card-link">{invitationCount} {invitationCount===1?'invitation':'invitations'} to review ›</Link></p>}
+    {/* Top of the jobs group: your patch this week (or a prompt to say what work you do). */}
+    <Suspense fallback={<PatchSummarySkeleton/>}><PatchSummary supabase={supabase} userId={user.id}/></Suspense>
     {actions(true)}
     {/* One full-width row, like the phone's My Customers row. */}
     <Link href="/connections?view=customers" className="home-network-row"><UsersRound size={20} aria-hidden="true"/><span>{customersRow(customerCount)}</span><ArrowRight size={18} aria-hidden="true"/></Link>

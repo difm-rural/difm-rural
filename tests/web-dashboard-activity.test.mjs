@@ -60,6 +60,8 @@ async function dashboard({viewError=false,awardError=false,awardHidden=false,onl
   './property-network/area-icon':{PropertyAreaIcon:()=>null},
   '@shared/homeSummary':{homeCustomerCount,homeUpcoming,homeWorkSummary,homeAttentionSummary},'@shared/recommendationCounts':{uninvitedRecommendationCounts:async()=>new Map()},'@shared/homeMode':homeModes,
   '@/components/home-modes':{HomeModes:({work})=>work},
+  // Your patch this week: streamed in a Suspense boundary; stubbed (it reads its own RPC).
+  'react':{Suspense:'Suspense'},'@/components/patch-summary':{PatchSummary:'PatchSummary',PatchSummarySkeleton:'PatchSummarySkeleton'},
   '@/components/seasonal-reminders':{SeasonalReminders:()=>null},
   '@/lib/seasonal-reminders':{loadSeasonalReminders:()=>[]},
   '@/components/navigation-link':{default:'a'},

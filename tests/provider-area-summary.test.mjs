@@ -66,3 +66,24 @@ test('Jobs board filters to patch jobs through jobs_public; Account opens sectio
   // Travel area is editable even with opportunity alerts off.
   assert.ok(account.indexOf('Travel area</Text>') < account.indexOf("{opportunityMode !== 'off' && ("))
 })
+
+test('provider-web: patch card on Home (My Work), jobs filter, settings anchors', () => {
+  const home = read('provider-web/src/app/page.tsx')
+  // Inside the work mode, above the Find work actions, streamed behind a skeleton.
+  assert.match(home, /<Suspense fallback=\{<PatchSummarySkeleton\/>\}><PatchSummary supabase=\{supabase\} userId=\{user\.id\}\/><\/Suspense>/)
+  assert.ok(home.indexOf('<PatchSummary ') > home.indexOf('work={<>'))
+  assert.ok(home.indexOf('<PatchSummary ') < home.indexOf('{actions(true)}'))
+  const card = read('provider-web/src/components/patch-summary.tsx')
+  assert.match(card, /supabase\.rpc\('provider_area_summary', \{p_days: 7\}\)/)
+  assert.match(card, /href=\{'\/jobs\?patch=' \+ kind\}/)
+  assert.match(card, /href="\/account\/notifications#travel-area"/)
+  assert.match(card, /href="\/account\/profile#capabilities"/)
+  assert.match(card, /Tell us what work you do to see local jobs/)
+  const jobs = read('provider-web/src/app/jobs/page.tsx'), data = read('provider-web/src/lib/discovery-data.ts')
+  assert.match(jobs, /const patch=patchKind\(params\.patch\)/)
+  assert.match(jobs, /patch\?loadPatchJobs\(supabase,patch\):loadDiscoveryJobs\(supabase\)/)
+  assert.match(data, /rpc\('provider_area_job_ids',\{p_kind:kind,p_days:7\}\)/)
+  assert.match(data, /from\('jobs_public'\)[^\n]*\.in\('id',ids\)/)
+  assert.match(read('provider-web/src/app/account/notifications/page.tsx'), /id="travel-area"/)
+  assert.match(read('provider-web/src/app/account/profile/profile-form.tsx'), /id="capabilities"/)
+})
