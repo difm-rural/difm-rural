@@ -3,8 +3,11 @@ import test from 'node:test'
 import {readFile} from 'node:fs/promises'
 import {localityFromAddress} from '../shared/locality.ts'
 
-const account = await readFile(new URL('../src/screens/tabs/AccountTabScreen.js', import.meta.url), 'utf8')
-const providerProfile = await readFile(new URL('../src/screens/ProviderProfileScreen.js', import.meta.url), 'utf8')
+// Line endings normalised: a Windows checkout (core.autocrlf) has CRLF, and
+// these regexes expect LF.
+const lf = text => text.replace(/\r\n/g, '\n')
+const account = lf(await readFile(new URL('../src/screens/tabs/AccountTabScreen.js', import.meta.url), 'utf8'))
+const providerProfile = lf(await readFile(new URL('../src/screens/ProviderProfileScreen.js', import.meta.url), 'utf8'))
 
 test('profile locations show the town, never the street or postcode', () => {
   assert.equal(localityFromAddress('42 Rata Road, Waitoki 0871, New Zealand'), 'Waitoki')
