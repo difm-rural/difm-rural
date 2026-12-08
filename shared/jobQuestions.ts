@@ -46,6 +46,17 @@ export function questionAuthorName(askerId: string | null | undefined, viewerId:
   return (name || '').trim() || 'Community member'
 }
 
+// Answer boxes nudge the requester to answer point by point.
+export const ANSWER_PLACEHOLDER = 'Answer each point on its own line'
+
+// Your question got an answer you haven't seen: the "question_answered"
+// notice for it is still unread. Read the ids before opening the job marks
+// those notices read, so the badge shows on that visit and is gone after.
+export const NEW_ANSWER_LABEL = 'New answer'
+export function newAnswerQuestionIds(notices: { metadata?: { question_id?: unknown } | null }[] | null | undefined): Set<string> {
+  return new Set((notices || []).map(notice => notice?.metadata?.question_id).filter((id): id is string => typeof id === 'string' && !!id))
+}
+
 // "<name> · <date>", plus " · edited" when the database marked it edited.
 export function questionByline(name: string, date: string, edited = false): string {
   return [name, date, edited ? EDITED_LABEL : ''].filter(Boolean).join(' · ')

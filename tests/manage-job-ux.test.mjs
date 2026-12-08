@@ -45,7 +45,7 @@ test('questions are answered inline: no Waiting on you card, Needs your answer f
  assert.equal(n.filter(v=>v.type==='NextMoveBanner').length,0)
  assert.ok(!n.some(v=>v.props?.accessibilityLabel==='Waiting on you: answer provider questions'))
  const t=s.text();assert.ok(t.indexOf('Needs your answer')<t.indexOf('Offers received'));assert.match(t,/1\s+question\b/)
- const input=n.find(v=>v.type==='TextInput');assert.equal(input.props.placeholder,'Write your answer…');assert.equal(input.props.multiline,true);assert.notEqual(input.props.autoFocus,true)
+ const input=n.find(v=>v.type==='TextInput');assert.equal(input.props.placeholder,'Answer each point on its own line');assert.equal(input.props.multiline,true);assert.notEqual(input.props.autoFocus,true)
  assert.ok(t.includes("Don't include exact addresses or gate codes."))
  assert.ok(n.some(v=>v.props?.accessibilityLabel?.startsWith('Accept offer from')))
 })
