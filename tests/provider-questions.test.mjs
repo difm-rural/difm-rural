@@ -47,7 +47,7 @@ test('question next moves: answered needs you, asked waits on the requester',()=
 test('Home data: your questions become one item per job and replace the plain offer row',()=>{
  const lib=source('src/lib/nextMove.js')
  assert.match(lib,/from\('job_questions'\)\.select\('id, job_id, answer, answered_at, created_at'\)\.eq\('asker_id', userId\)/)
- assert.match(lib,/from\('job_answer_checks'\)\.select\('job_id, checked_at'\)\.eq\('provider_id', userId\)/)
+ assert.match(lib,/from\('job_answer_checks'\)\.select\('job_id, checked_at, choice'\)\.eq\('provider_id', userId\)/)
  assert.match(lib,/if \(!job \|\| questionJobIdsShown\.has\(job\.id\)\) return/)
  assert.match(lib,/kind: 'offer',\s+otherName: names\[job\.requester_id\] \|\| null/)
 })
@@ -78,12 +78,15 @@ test('Activity: your question / its answer open the job at that question',async(
  }
 })
 
-test('either choice after the answer clears it; a later answer brings it back',()=>{
+test('either choice after the answer clears it; a later answer brings back no_change, never a pass',()=>{
  const answered=q('a',{answer:'Yes',answeredAt:'2026-12-03T00:00:00Z'})
  for(const choice of ['no_change','not_offering'])
   assert.deepEqual(providerQuestionStates([answered],['j'],[],[{job_id:'j',choice,checked_at:'2026-12-04T00:00:00Z'}]),[],choice)
  const later=q('b',{answer:'Also',answeredAt:'2026-12-05T00:00:00Z'})
- assert.equal(providerQuestionStates([answered,later],['j'],[],[{job_id:'j',choice:'not_offering',checked_at:'2026-12-04T00:00:00Z'}])[0].state,'answered')
+ assert.equal(providerQuestionStates([answered,later],['j'],[],[{job_id:'j',choice:'no_change',checked_at:'2026-12-04T00:00:00Z'}])[0].state,'answered')
+ // "Not interested" drops the job: no answered nudge and no waiting item either.
+ assert.deepEqual(providerQuestionStates([answered,later],['j'],[],[{job_id:'j',choice:'not_offering',checked_at:'2026-12-04T00:00:00Z'}]),[])
+ assert.deepEqual(providerQuestionStates([q('c')],['j'],[],[{job_id:'j',choice:'not_offering',checked_at:'2026-12-01T00:00:00Z'}]),[])
 })
 test('migration: choice column with the same own-row rules; open-job cancellation notifies offers and askers',()=>{
  const sql=source('supabase/migrations/20261210090000_provider_question_tracking.sql')

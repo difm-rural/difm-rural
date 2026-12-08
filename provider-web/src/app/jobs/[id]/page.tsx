@@ -20,7 +20,8 @@ import { recordJobView } from '@shared/jobViews'
 import { markNotificationsReadFor } from '@/lib/notification-read'
 import { ActionForm } from '@/components/action-form'
 import { LiveRefresh } from '@/components/live-refresh'
-import { acceptOffer, changeOffer, jobQuestion, removeJob } from '../../work-actions'
+import { acceptOffer, changeOffer, jobQuestion, passOnJob, removeJob, undoPassOnJob } from '../../work-actions'
+import { NOT_INTERESTED, canPassOnJob, hasPassed } from '@shared/notInterested'
 import { statusLabel, jobBoardStatusLabel } from '@/lib/work'
 import { SCHEDULES, MATERIALS, ACCESS, jobOwnerActions } from '@/lib/job-input'
 import { formatOfferAmount, formatOfferAvailability, OFFER_MATERIALS_LABELS, isSeparateQuote, offerQuoteLine } from '@shared/offers'
@@ -59,6 +60,8 @@ export default async function JobPage({params,searchParams}:{params:Promise<{id:
  // Everything that only needs the job: one round of parallel reads, not a chain.
  // Count a provider view, as the app's job screen does (best effort, in the same round).
  const viewRecorded=recordJobView(supabase,job,user.id)
+ // Your private "Not interested" choice (shared/notInterested); started now, read below.
+ const passCheck=own?Promise.resolve({data:null}):Promise.resolve(supabase.from('job_answer_checks').select('choice').eq('provider_id',user.id).eq('job_id',id).maybeSingle())
  const [{data:gallery},{data:watched,error:watchError},{data:offers,error:offerError},{data:questions,error:questionError},{data:sentInvites,error:sentInviteError},{data:receivedInvitation},reviewResult,{data:workSchedule}]=await Promise.all([
   process.env.NEXT_PUBLIC_JOB_PRIMARY_MEDIA==='true'?supabase.rpc('list_job_private_photos',{p_job:id}):Promise.resolve({data:null}),
   supabase.from('watchlist').select('id').eq('user_id',user.id).eq('job_id',id).maybeSingle(),
@@ -83,6 +86,7 @@ export default async function JobPage({params,searchParams}:{params:Promise<{id:
  const {data:referralPeople}=referralPeopleIds.length?await supabase.from('profiles_public').select('id,full_name,display_name').in('id',referralPeopleIds):{data:null}
  const referralName=(personId:string)=>{const person=(referralPeople||[]).find(p=>p.id===personId);return (person?.display_name||person?.full_name||'').trim()||'A member'}
  const ownerActions=jobOwnerActions(job.status,offerError?1:offers?.length || 0),myOffer=offers?.find(b=>b.provider_id===user.id)
+ const passed=hasPassed((await passCheck).data?.choice,!!myOffer)
  const mapTarget=jobMapTarget(job)
  // What the requester asked for — shown on the offer, confirm and change-time forms.
  const jobSchedule={schedule_type:job.schedule_type,scheduled_date:job.scheduled_date,date_from:job.date_from,date_to:job.date_to}
@@ -190,7 +194,10 @@ export default async function JobPage({params,searchParams}:{params:Promise<{id:
      <details className="activity-action"><summary>Withdraw offer</summary><ActionForm action={changeOffer} label="Withdraw offer"><input type="hidden" name="offer_id" value={b.id}/><input type="hidden" name="intent" value="withdraw"/><p>This removes your pending offer. You can send a new offer while the job is open.</p><label className="account-setting"><input type="checkbox" name="confirmed" required/>I want to withdraw this offer.</label></ActionForm></details></>)}
     {convPlacement==='inline'&&conversation&&convPerson===b.provider_id&&<div className="work-inline-chat"><Conversation compact context={conversation} heading={chatHeading}/></div>}
    </article>)}
-   {!own&&!myOffer&&job.status==='open'&&<OfferForm jobId={id} providerMaterials={job.materials_type==='provider'} schedule={jobSchedule}/>}
+   {canPassOnJob({own,hasOffer:!!myOffer,status:job.status})&&(passed
+    ?<div className="account-current"><p>{NOT_INTERESTED.passed}</p><ActionForm action={undoPassOnJob} label={NOT_INTERESTED.undo} pendingLabel="Undoing…"><input type="hidden" name="job_id" value={id}/></ActionForm></div>
+    :<><OfferForm jobId={id} providerMaterials={job.materials_type==='provider'} schedule={jobSchedule}/>
+     <details className="activity-action"><summary>{NOT_INTERESTED.action}</summary><ActionForm action={passOnJob} label={NOT_INTERESTED.confirm} pendingLabel="Saving…"><input type="hidden" name="job_id" value={id}/><p>{NOT_INTERESTED.confirmBody}</p></ActionForm></details></>)}
    {!own&&!myOffer&&job.status!=='open'&&<p>This job is no longer accepting offers.</p>}
   </section>
 

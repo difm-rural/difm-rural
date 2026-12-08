@@ -77,7 +77,7 @@ export async function fetchActiveNextMoves(userId, isProvider, {strict=false}={}
     Promise.resolve(supabase.from('bids').select('job_id, status, created_at, edited_at').eq('provider_id', userId).in('job_id', questionJobs.map(job => job.id)))
       .then(({ data, error }) => (error ? [] : data || []), () => []),
     // "No change needed" (job_answer_checks); none yet if the table isn't there.
-    Promise.resolve(supabase.from('job_answer_checks').select('job_id, checked_at').eq('provider_id', userId))
+    Promise.resolve(supabase.from('job_answer_checks').select('job_id, checked_at, choice').eq('provider_id', userId))
       .then(({ data, error }) => (error ? [] : data || []), () => []),
   ]) : [[], []]
   const questionStates = providerQuestionStates(myQuestions, questionJobs.map(job => job.id), questionBids, answerChecks)
