@@ -94,6 +94,7 @@ export const ANSWER_TEMPLATES:Record<string,Template>={
  'Roughly how big the job is (length, area or cubic metres)':{about:'the size of the job'},
  'Ground conditions and access for machinery':{about:'the ground and machinery access'},
  'Whether materials are needed':{about:'materials',yes:'Materials are needed.',no:'Materials are not needed.'},
+ 'Consents or engineering needed, and whether underground services (power, water, phone) have been located':{about:'consents, engineering and underground services'},
  'The machine (make, model) and the problem':{about:'the machine and problem'},
  'Where it is: workshop or in the paddock':{about:'where it is'},
  'Whether parts are on hand':{about:'parts',yes:'Parts are on hand.',no:'Parts are not on hand.'},
