@@ -1,4 +1,5 @@
 import * as chatEvents from '../shared/chatEvents.ts'
+import * as chatWindow from '../shared/chatWindow.ts'
 import assert from 'node:assert/strict'
 import { readFile } from 'node:fs/promises'
 import { createRequire } from 'node:module'
@@ -40,7 +41,7 @@ test('blurred chats stop reading notifications; reopening loads and reads only t
     '../components/SideHeader': () => null,
     '../lib/shrinkPhoto': { PHOTO_MAX: 1600, shrinkPhoto: async asset => asset },
     '../lib/photoThumbs': { uploadPhoto: async () => ({ publicUrl: 'https://store/job-photos/p.jpg' }) },
-    '../lib/location': {}, '../../shared/chatEvents': chatEvents, '../lib/notifications': { async markNotificationsReadFor(params) { reads.push(params) } },
+    '../lib/location': {}, '../../shared/chatEvents': chatEvents, '../../shared/chatWindow': chatWindow, '../lib/notifications': { async markNotificationsReadFor(params) { reads.push(params) } },
   }
   const module = { exports: {} }
   vm.runInNewContext(`(function(require,module,exports){${compiled}\n})`, { console, setTimeout })(

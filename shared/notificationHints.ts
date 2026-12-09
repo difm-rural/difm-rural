@@ -1,6 +1,9 @@
 // Suggestions describe where to respond, never whether a historical action is
 // still outstanding. Read state is deliberately not part of this mapping.
-export function notificationHint(type?:string):string|null {
+// chatClosed: the job's chat is read-only now (shared/chatWindow), so a message
+// notice points at the job instead.
+export function notificationHint(type?:string,chatClosed=false):string|null {
+ if(type==='new_message'&&chatClosed)return 'View job'
  return ({new_message:'Reply in chat',new_question:'View question',question_asked:'View question',bid_updated:'Review offer',question_answered:'View answer',
   new_bid:'Review offer',bid_accepted:'View arrangements',new_booking:'Review booking request',
   service_quote_sent:'Review quote',job_completed:'View review options',booking_completed:'View review options',

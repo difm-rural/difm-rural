@@ -21,6 +21,7 @@ export type NotificationRowData={
   id:string; type:string; href:string; read:boolean; body:string; arrangement?:string|null
   iconKey:NotificationIconKey; side:MarketSide|null; tag:string|null
   created_at:string; relative:string; fullDate:string
+  chatClosed?:boolean
 }
 
 type MarkRead=(id:string,options?:{includeMessages?:boolean})=>Promise<{ok:boolean}>
@@ -70,7 +71,7 @@ export function NotificationRow({n,markRead,answerAvailability}:{n:NotificationR
         {n.tag && <span className={'notification-tag '+n.side}>{n.tag}</span>}
         <span className="notification-body">{unread && <span className="sr-only">Unread: </span>}{n.body}</span>
         {n.arrangement&&<span className="notification-arrangement">{n.arrangement}</span>}
-        {notificationHint(n.type)&&<span className="notification-hint">{notificationHint(n.type)}</span>}
+        {notificationHint(n.type,n.chatClosed)&&<span className="notification-hint">{notificationHint(n.type,n.chatClosed)}</span>}
         <time dateTime={n.created_at} title={n.fullDate}>{n.relative}{n.relative!==n.fullDate&&<span className="notification-exact"> · {n.fullDate}</span>}</time>
       </span>
       {unread && <span className="notification-dot" aria-hidden="true"/>}

@@ -1,3 +1,4 @@
+import {jobChatClosed} from '@shared/chatWindow'
 import {chatEventPreview} from '@shared/chatEvents'
 import type { SupabaseClient } from '@supabase/supabase-js'
 import { groupInbox, chatPreview, conversationKey, noticeMatchesConversation, validConversation, type ChatMessage, type ConversationRef, type InboxThread, type Notice } from './messaging'
@@ -59,18 +60,27 @@ export async function loadConversation(client:SupabaseClient,userId:string,ref:C
   }else{
     const [{data:j,error},{data:b,error:bidError}]=await Promise.all([
       client.from('jobs_public').select('title,requester_id,status,visibility').eq('id',ref.id).maybeSingle(),
-      client.from('bids').select('provider_id').eq('job_id',ref.id).eq('status','accepted').maybeSingle(),
+      client.from('bids').select('provider_id,payment_sorted_at').eq('job_id',ref.id).eq('status','accepted').maybeSingle(),
     ])
     if(error || bidError)throw error || bidError
     const expected=j && b && (j.requester_id===userId?b.provider_id:b.provider_id===userId?j.requester_id:null)
     if(!j || expected!==ref.person){if(!messages.length)return null;closed=true}
-    else closed=['completed','cancelled'].includes(j.status)
+    else closed=await jobThreadClosed(client,ref.id,j.status,b?.payment_sorted_at)
     title=j?.title || 'Job'
     privateJob=j?.visibility==='invite_only'
   }
   const {data:p,error}=await client.from('profiles_public').select('full_name,display_name').eq('id',ref.person).maybeSingle()
   if(error)throw error
   return {...ref,title,name:p?.full_name || p?.display_name || 'Community member',closed,privateJob,userId,messages:messages.reverse()}
+}
+// Completing a job no longer closes its chat (shared/chatWindow): it stays open
+// until payment is marked received + CHAT_DAYS_AFTER_PAYMENT days. completed_at
+// is read from base jobs only when that window could have ended (the caller is
+// a participant here, which base jobs allows).
+async function jobThreadClosed(client:SupabaseClient,jobId:string,status:string,paymentReceivedAt:string|null|undefined){
+  if(status!=='completed'||!paymentReceivedAt)return jobChatClosed({status,paymentReceivedAt})
+  const {data}=await client.from('jobs').select('completed_at').eq('id',jobId).maybeSingle()
+  return jobChatClosed({status,paymentReceivedAt,completedAt:data?.completed_at})
 }
 // Whether the viewer may still send in a job or booking thread, without
 // loading the conversation: one parallel round instead of loadConversation's
@@ -87,14 +97,14 @@ export async function sendableThread(client:SupabaseClient,userId:string,ref:Con
   if(ref.kind==='job'){
     const [{data:j,error},{data:b,error:bidError}]=await Promise.all([
       client.from('jobs_public').select('requester_id,status').eq('id',ref.id).maybeSingle(),
-      client.from('bids').select('provider_id').eq('job_id',ref.id).eq('status','accepted').maybeSingle(),
+      client.from('bids').select('provider_id,payment_sorted_at').eq('job_id',ref.id).eq('status','accepted').maybeSingle(),
     ])
     if(error || bidError)throw error || bidError
     // Before acceptance (open-job offer threads) fall back to the full rules.
     if(!j || !b)return null
     const expected=j.requester_id===userId?b.provider_id:b.provider_id===userId?j.requester_id:null
     if(expected!==ref.person)return null
-    return {ok:true,closed:['completed','cancelled'].includes(j.status)}
+    return {ok:true,closed:await jobThreadClosed(client,ref.id,j.status,b.payment_sorted_at)}
   }
   return null
 }
