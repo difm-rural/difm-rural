@@ -13,6 +13,7 @@ import { pushMessageForDevice } from '../../../shared/pushDelivery.js'
 const TITLES: Record<string, string> = {
   new_booking:                    'New booking request',
   new_bid:                        'New bid',
+  bid_withdrawn:                  'Offer withdrawn',
   bid_accepted:                   'You got the job!',
   bid_rejected:                   'Bid update',
   job_cancelled:                  'Job cancelled',

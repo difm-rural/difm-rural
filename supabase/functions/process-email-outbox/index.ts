@@ -18,6 +18,7 @@ const BATCH_SIZE = 50
 
 const SUBJECTS: Record<string, string> = {
   new_bid:                         'You have a new offer',
+  bid_withdrawn:                   'An offer was withdrawn',
   new_booking:                     'You have a new booking request',
   new_job_invite:                  'You have a new job invitation',
   new_question:                    'A provider asked a question',
