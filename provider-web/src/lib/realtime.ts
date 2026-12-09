@@ -25,12 +25,15 @@ export function liveChannel(
     clearTimer = (timer: ReturnType<typeof setTimeout>) => clearTimeout(timer),
     watchVisibility = typeof document !== 'undefined',
     uniqueId = () => (typeof crypto !== 'undefined' && 'randomUUID' in crypto ? crypto.randomUUID() : Math.random().toString(16).slice(2)),
+    onStatus = () => {},
   }: {
     refreshAuth?: () => Promise<unknown>
     setTimer?: (fn: () => void, ms: number) => ReturnType<typeof setTimeout>
     clearTimer?: (timer: ReturnType<typeof setTimeout>) => void
     watchVisibility?: boolean
     uniqueId?: () => string
+    // true once the channel is subscribed; false while it is down or rejoining.
+    onStatus?: (subscribed: boolean) => void
   } = {},
 ): () => void {
   let current: RealtimeChannel | null = null
@@ -46,12 +49,13 @@ export function liveChannel(
     mine.subscribe(status => {
       // Ignore late callbacks from a channel that has been replaced or removed.
       if (stopped || current !== mine) return
-      if (status === 'SUBSCRIBED') { attempt = 0; return }
+      if (status === 'SUBSCRIBED') { attempt = 0; onStatus(true); return }
       if (status === 'CHANNEL_ERROR' || status === 'TIMED_OUT' || status === 'CLOSED') reopen(retryDelay(attempt++))
     })
   }
 
   function reopen(delay: number) {
+    onStatus(false)
     const old = current
     current = null
     if (old) void client.removeChannel(old)
@@ -69,6 +73,7 @@ export function liveChannel(
   if (watchVisibility) document.addEventListener('visibilitychange', onVisible)
   return () => {
     stopped = true
+    onStatus(false)
     if (retry) clearTimer(retry)
     if (watchVisibility) document.removeEventListener('visibilitychange', onVisible)
     const old = current

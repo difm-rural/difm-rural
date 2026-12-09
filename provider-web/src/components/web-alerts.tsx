@@ -3,6 +3,7 @@ import { useEffect, useState } from 'react'
 import { usePathname, useRouter } from 'next/navigation'
 import { createClient, refreshRealtimeAuth } from '@/lib/supabase/client'
 import { isLiveThreadRow, liveChannel } from '@/lib/realtime'
+import { BACKUP_INTERVAL_MS, backupPageRefresh, countsKey, type CheckSource } from '@/lib/alert-refresh'
 
 // Last known badge counts, per signed-in account, for an instant bell on page load.
 const CACHE_KEY='rc:alert-counts'
@@ -25,6 +26,12 @@ export function useWebAlerts(enabled=true,refreshPage=true){
     const client=createClient();let alive=true;let stopChannel:(()=>void)|undefined
     let timer:ReturnType<typeof setTimeout>|undefined;let recount:ReturnType<typeof setTimeout>|undefined
     let busy=false;let again=false;let pageRefresh=false
+    // Realtime subscribed? While it is, the backup checks only re-count badges.
+    let realtimeLive=false
+    // Unread counts at the last check, and whether they have moved since.
+    let lastCounts:string|null=null;let countsMoved=false
+    let check:ReturnType<typeof setTimeout>|undefined;let checkSource:CheckSource|null=null;let checkHidden=0
+    let hiddenAt:number|null=document.visibilityState==='hidden'?Date.now():null
     async function refreshCounts():Promise<void>{
       if(document.visibilityState!=='visible')return
       // A change during a count in flight must not be dropped (that left the bell
@@ -45,6 +52,9 @@ export function useWebAlerts(enabled=true,refreshPage=true){
         if(alive && !all.error && !messages.error){
           const next={messages:messages.count || 0,notifications:all.count || 0}
           setCounts(next)
+          const key=countsKey(next)
+          if(lastCounts!==null&&key!==lastCounts)countsMoved=true
+          lastCounts=key
           try{sessionStorage.setItem(CACHE_KEY,JSON.stringify({user:user.id,...next}))}catch{/* optional */}
         }
       }finally{busy=false}
@@ -61,15 +71,40 @@ export function useWebAlerts(enabled=true,refreshPage=true){
         if(!alive)return
         const page=pageRefresh;pageRefresh=false
         void refreshCounts().catch(()=>{})
-        if(page&&refreshPage){
-          router.refresh()
-          // The refreshed page may mark notifications read as it renders.
-          clearTimeout(recount)
-          recount=setTimeout(()=>{if(alive)void refreshCounts().catch(()=>{})},1500)
-        }
+        if(page&&refreshPage)refreshPageNow()
       },250)
     }
-    const changed=()=>schedule(true)
+    function refreshPageNow(){
+      countsMoved=false
+      router.refresh()
+      // The refreshed page may mark notifications read as it renders.
+      clearTimeout(recount)
+      recount=setTimeout(()=>{if(alive)void refreshCounts().catch(()=>{})},1500)
+    }
+    // Backup checks (interval, focus, tab shown again): counts always; the page
+    // only by the rule in backupPageRefresh. Debounced, as focus and
+    // visibilitychange arrive together.
+    function backupCheck(source:CheckSource,hiddenMs=0){
+      if(document.visibilityState!=='visible')return
+      checkSource=checkSource==='focus'||source==='focus'?'focus':'interval'
+      checkHidden=Math.max(checkHidden,hiddenMs)
+      clearTimeout(check)
+      check=setTimeout(()=>{
+        const from=checkSource||source,hidden=checkHidden;checkSource=null;checkHidden=0
+        void refreshCounts().catch(()=>{}).then(()=>{
+          if(!alive)return
+          const countsChanged=countsMoved;countsMoved=false
+          if(refreshPage&&backupPageRefresh({source:from,realtimeLive,countsChanged,hiddenMs:hidden}))refreshPageNow()
+        })
+      },250)
+    }
+    const hiddenFor=()=>hiddenAt===null?0:Date.now()-hiddenAt
+    const focused=()=>backupCheck('focus',hiddenFor())
+    function visibility(){
+      if(document.visibilityState!=='visible'){hiddenAt=hiddenAt??Date.now();return}
+      const ms=hiddenFor();hiddenAt=null
+      backupCheck('focus',ms)
+    }
     const realtimeChange=(payload:Change)=>schedule(!isLiveThreadRow(payload.table || '',payload.new))
     const readChanged=()=>schedule(false)
     async function start(){
@@ -91,14 +126,14 @@ export function useWebAlerts(enabled=true,refreshPage=true){
             .on('postgres_changes',{event:'INSERT',schema:'public',table,filter:'sender_id=eq.'+user.id},realtimeChange)
         }
         return channel
-      },{refreshAuth:()=>refreshRealtimeAuth(client)})
+      },{refreshAuth:()=>refreshRealtimeAuth(client),onStatus:live=>{realtimeLive=live}})
       if(!alive)stopChannel()
     }
     void start().catch(()=>{})
-    // Backup if realtime is unavailable.
-    const fallback=setInterval(changed,15000)
-    window.addEventListener('focus',changed);window.addEventListener('rural-read-change',readChanged);document.addEventListener('visibilitychange',changed)
-    return ()=>{alive=false;clearTimeout(timer);clearTimeout(recount);clearInterval(fallback);window.removeEventListener('focus',changed);window.removeEventListener('rural-read-change',readChanged);document.removeEventListener('visibilitychange',changed);stopChannel?.()}
+    // Backup if realtime is unavailable; only re-counts badges while it works.
+    const fallback=setInterval(()=>backupCheck('interval'),BACKUP_INTERVAL_MS)
+    window.addEventListener('focus',focused);window.addEventListener('rural-read-change',readChanged);document.addEventListener('visibilitychange',visibility)
+    return ()=>{alive=false;clearTimeout(timer);clearTimeout(recount);clearTimeout(check);clearInterval(fallback);window.removeEventListener('focus',focused);window.removeEventListener('rural-read-change',readChanged);document.removeEventListener('visibilitychange',visibility);stopChannel?.()}
   },[router,enabled,refreshPage])
   return counts
 }
