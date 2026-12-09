@@ -30,8 +30,12 @@ test('fresh enquiries can start only with the listing owner; invalid references 
   assert.equal(await loadConversation(client,me,{kind:'listing',id:'bad),id.eq.other',person:provider}),null)
   assert.equal(client.calls.length,before)
 })
-test('booking context derives both participants from the booking; completed chats are read-only',async()=>{
-  const client=clientFor({bookings:[{id:subject,requester_id:me,provider_id:provider,status:'completed',service:{title:'Water delivery'}}],profiles_public:[{id:provider,full_name:'Peter'}]})
+test('booking context derives both participants from the booking; completed chats close 14 days after payment',async()=>{
+  // Just completed, not yet paid: still open (shared/chatWindow).
+  const open=await loadConversation(clientFor({bookings:[{id:subject,requester_id:me,provider_id:provider,status:'completed',completed_at:new Date().toISOString(),requester_paid_at:null,service:{title:'Water delivery'}}],profiles_public:[{id:provider,full_name:'Peter'}]}),me,{kind:'booking',id:subject,person:provider})
+  assert.equal(open.closed,false)
+  const long=new Date(Date.now()-20*86400000).toISOString()
+  const client=clientFor({bookings:[{id:subject,requester_id:me,provider_id:provider,status:'completed',completed_at:long,requester_paid_at:long,service:{title:'Water delivery'}}],profiles_public:[{id:provider,full_name:'Peter'}]})
   const context=await loadConversation(client,me,{kind:'booking',id:subject,person:provider})
   assert.equal(context.closed,true)
   assert.equal(await loadConversation(client,me,{kind:'booking',id:subject,person:other}),null)

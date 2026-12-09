@@ -1,6 +1,6 @@
 import {arrangementTime} from '../../shared/notificationArrangement'
 import {notificationHint} from '../../shared/notificationHints'
-import {closedJobChatIds} from '../../shared/chatWindow'
+import {closedChatKinds} from '../../shared/chatWindow'
 import {groupByDay,relativeTime} from '../../shared/notificationGroups'
 import {notificationBody} from '../../shared/notificationBody'
 import {notificationSide, sideTag} from '../../shared/marketSide'
@@ -74,9 +74,9 @@ export default function NotificationsScreen({ navigation, route }) {
       if(version!==requestVersion.current)return
       // Message notices for a chat that has since closed say "View job" and open
       // the job (shared/chatWindow), decided now rather than when sent.
-      const closedChats=await closedJobChatIds(supabase,inbox.items)
+      const closedKind=await closedChatKinds(supabase,inbox.items)
       if(version!==requestVersion.current)return
-      list=inbox.items.map(n=>n.type==='new_message'&&closedChats.has(n.metadata?.job_id)?{...n,_chatClosed:true}:n)
+      list=inbox.items.map(n=>{const kind=closedKind(n);return kind?{...n,_chatClosed:kind}:n})
       setUserId(user?.id||null);setItems(list);setUnreadCount(inbox.unreadCount);setError('')
     } catch {
       if(version===requestVersion.current)setError('Could not load notifications. Pull down to retry.')

@@ -31,11 +31,26 @@ export function jobChatClosed(state: JobChatState, now: Date = new Date()): bool
 
 export const CHAT_CLOSED_TEXT = 'This job finished a while ago, so the chat is now read-only.'
 
+// Bookings follow the same window (same CHAT_DAYS_AFTER_PAYMENT). Their payment
+// marker is the requester's "I've paid" (bookings.requester_paid_at). A booking
+// that ended without going ahead (cancelled / withdrawn / declined) closes at once.
+const BOOKING_ENDED = ['cancelled', 'withdrawn', 'declined']
+export function bookingChatClosed(state: JobChatState, now: Date = new Date()): boolean {
+  if (state.status && BOOKING_ENDED.includes(state.status)) return true
+  const closesAt = jobChatClosesAt(state)
+  return !!closesAt && now.getTime() >= closesAt.getTime()
+}
+export const BOOKING_CHAT_CLOSED_TEXT = 'This booking finished a while ago, so the chat is now read-only.'
+
 // Job ids among these notifications whose chat is closed right now. Read when
 // the list is shown (not when the notice was sent), so "Reply in chat" turns
 // into "View job" only once the chat really is read-only. Message notices are
 // only ever sent between the two people on the job, who may read all three.
 type Client = {from:(table:string)=>any}
+const metaId = (n: Notice, key: 'job_id' | 'booking_id') => {
+  const meta = n.metadata && typeof n.metadata === 'object' ? n.metadata as Record<string, unknown> : {}
+  return typeof meta[key] === 'string' ? meta[key] as string : null
+}
 type Notice = {type?:string|null;metadata?:unknown}
 export async function closedJobChatIds(client:Client, notices:readonly Notice[], now:Date = new Date()):Promise<Set<string>> {
   const ids = [...new Set(notices.filter(n => n.type === 'new_message').map(n => {
@@ -56,5 +71,32 @@ export async function closedJobChatIds(client:Client, notices:readonly Notice[],
       .map((j:{id:string}) => j.id))
   } catch {
     return new Set()   // unknown: keep the usual "Reply in chat"
+  }
+}
+
+// Booking ids among these notifications whose chat is closed right now (as
+// closedJobChatIds). Both people on a booking can read its row.
+export async function closedBookingChatIds(client:Client, notices:readonly Notice[], now:Date = new Date()):Promise<Set<string>> {
+  const ids = [...new Set(notices.filter(n => n.type === 'new_message').map(n => metaId(n, 'booking_id')).filter((id): id is string => !!id))]
+  if (!ids.length) return new Set()
+  try {
+    const {data} = await client.from('bookings').select('id,status,requester_paid_at,completed_at').in('id', ids)
+    return new Set((data || []).filter((b:{id:string;status:string;requester_paid_at:string|null;completed_at:string|null}) =>
+      bookingChatClosed({status: b.status, paymentReceivedAt: b.requester_paid_at, completedAt: b.completed_at}, now))
+      .map((b:{id:string}) => b.id))
+  } catch {
+    return new Set()
+  }
+}
+
+// Which closed chat a message notice belongs to, for its hint and where it opens:
+// 'job' / 'booking', or null while the chat is open (or for any other notice).
+export async function closedChatKinds(client:Client, notices:readonly Notice[], now:Date = new Date()):Promise<(n:Notice)=>'job'|'booking'|null> {
+  const [jobs, bookings] = await Promise.all([closedJobChatIds(client, notices, now), closedBookingChatIds(client, notices, now)])
+  return n => {
+    if (n.type !== 'new_message') return null
+    const booking = metaId(n, 'booking_id'), job = metaId(n, 'job_id')
+    if (booking) return bookings.has(booking) ? 'booking' : null
+    return job && jobs.has(job) ? 'job' : null
   }
 }
