@@ -158,6 +158,8 @@ export default function JobDetailScreen({ route, navigation }) {
   const [availableFrom,     setAvailableFrom]     = useState(null)
   const [showDatePicker,    setShowDatePicker]    = useState(false)
   const offerDateDefaulted = useRef(false)
+  // The requested day the new-offer date was prefilled with, so the label can say it is a default.
+  const offerDateDefault = useRef(null)
 
   const [estimatedDuration, setEstimatedDuration] = useState('')
   const [bidPricingType,    setBidPricingType]    = useState('fixed')
@@ -290,6 +292,7 @@ export default function JobDetailScreen({ route, navigation }) {
       if (!offerDateDefaulted.current) {
         offerDateDefaulted.current = true
         const requestedDay = offerDefaultDay(currentJob, toLocalIsoDate(new Date()))
+        offerDateDefault.current = requestedDay || null
         if (requestedDay) setAvailableFrom(current => current || localDate(requestedDay))
       }
     }
@@ -961,7 +964,10 @@ Accepting also shares your exact address with ${(bid.profiles?.full_name || 'the
       completingRef.current = true
       setCompleting(true); setCompleteError('')
       try {
+        // Save latency investigation (fence test: 3–7 s): logged in dev builds.
+        const started = Date.now()
         const { error } = await markJobComplete(job.id)
+        if (typeof __DEV__ !== 'undefined' && __DEV__) console.log(`[timing] markJobComplete ${Date.now() - started}ms`)
         if (error) {
           setCompleteError(error.message || 'Could not update. Please try again.')
           if (error.code === 'stale') fetchData()
@@ -1529,7 +1535,7 @@ Accepting also shares your exact address with ${(bid.profiles?.full_name || 'the
         accessibilityRole="button" accessibilityLabel="Set availability date">
         <Text style={styles.availabilityBtnText}>
           <Icon name="calendar-outline" size={14} color={colors.textSecondary} /> {availableFrom
-            ? `Available from ${formatOfferAvailability(toLocalIsoDate(availableFrom))}`
+            ? `Available from${!editingBid && offerDateDefault.current && toLocalIsoDate(availableFrom) === offerDateDefault.current ? ' (start of job window)' : ''} ${formatOfferAvailability(toLocalIsoDate(availableFrom))}`
             : 'Set availability date (optional)'}
         </Text>
         {availableFrom && (
@@ -2159,7 +2165,6 @@ Accepting also shares your exact address with ${(bid.profiles?.full_name || 'the
                 {myBid?.status === 'pending' && (
                   <View style={styles.offerActionRow}>
                     <Button
-                      variant="secondary"
                       size="sm"
                       title="Edit offer"
                       onPress={() => setEditingBid(true)}

@@ -7,9 +7,15 @@ import { workActions, workRole, type WorkAction } from '@/lib/activity-policy'
 import type { ActionState } from '@/components/action-form'
 
 const value=(data:FormData,key:string)=>String(data.get(key) || '').trim()
+// Save latency investigation (fence test: 3–7 s to confirm / complete). With
+// LOG_TIMINGS=1 on the server each step is logged as "[timing] <label> <ms>ms".
+async function timed<T>(label:string,work:PromiseLike<T>):Promise<T>{
+ const started=Date.now()
+ try{return await work}finally{if(globalThis.process?.env?.LOG_TIMINGS==='1')console.info('[timing] '+label+' '+(Date.now()-started)+'ms')}
+}
 export async function manageArrangement(_:ActionState,data:FormData):Promise<ActionState>{
   const started=performance.now()
-  const {supabase,user}=await requireProvider()
+  const {supabase,user}=await timed('manage.requireProvider',requireProvider())
   const authenticated=performance.now()
   let checked=authenticated,written=authenticated
   const id=value(data,'id'),kind=value(data,'kind'),intent=value(data,'intent') as WorkAction
@@ -17,7 +23,7 @@ export async function manageArrangement(_:ActionState,data:FormData):Promise<Act
   // Completing a booking goes back to the booking page with a banner (?step=completed).
   let completedBooking=false
   try {
-    const work=await loadActivityWork(supabase,kind as 'job'|'booking',id)
+    const work=await timed('manage.loadActivityWork',loadActivityWork(supabase,kind as 'job'|'booking',id))
     checked=written=performance.now()
     if(!work || intent==='review' || !workActions(work,user.id).includes(intent))return {error:'This arrangement has changed or this action is unavailable to you. Refresh and try again.'}
     const reason=value(data,'reason'),note=value(data,'note')
@@ -35,7 +41,7 @@ export async function manageArrangement(_:ActionState,data:FormData):Promise<Act
     }else{
       const status=intent==='complete'?'completed':intent==='request_cancel'?'cancellation_requested':intent==='withdraw'?'withdrawn':'cancelled'
       const patch={status,...(['cancel','withdraw','request_cancel'].includes(intent)?{cancellation_reason:reason,cancellation_note:note || null}:{})}
-      const {data:rows,error}=await supabase.from(kind==='job'?'jobs':'bookings').update(patch).eq('id',id).eq('status',work.status).select('id')
+      const {data:rows,error}=await timed('manage.update '+kind+' '+intent,supabase.from(kind==='job'?'jobs':'bookings').update(patch).eq('id',id).eq('status',work.status).select('id'))
       if(error)throw error
       if(!rows?.length)return {error:'The arrangement has already changed. Refresh to see its current state.'}
       completedBooking=kind==='booking'&&intent==='complete'

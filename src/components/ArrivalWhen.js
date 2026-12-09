@@ -3,7 +3,7 @@ import { Platform, StyleSheet, Text, TouchableOpacity, View } from 'react-native
 import DateChips, { Chip } from './DateChips'
 import NativeDateTimePicker, { openDateTimePicker } from './NativeDateTimePicker'
 import { toLocalIsoDate } from '../../shared/dates'
-import { arrivalDayChoices, arrivalDayMatch, dayLabel } from '../../shared/requestedDate'
+import { arrivalDayChoices, arrivalDayMatch, dayLabel, WRAP_CHIPS_UP_TO } from '../../shared/requestedDate'
 import { arrivalPickerDate, arrivalPickerInstant, quickPickTimes, selectedQuickPickHour, startForDay } from '../lib/quickPickDates'
 import { nzToday } from '../../shared/postingDates'
 import { colors } from '../theme/tokens'
@@ -126,7 +126,7 @@ export default function ArrivalWhen({ value, onChange, job, offerDay, resetKey, 
       </View>
 
       <Text style={styles.label}>Day</Text>
-      <DateChips value={daySelected ? value : null} now={now} arrival wrap requestedLabel={days?.requestedLabel} chips={days?.chips} quickPicks={days?.quickPicks}
+      <DateChips value={daySelected ? value : null} now={now} arrival wrap={(days?.chips?.length || 0) <= WRAP_CHIPS_UP_TO} requestedLabel={days?.requestedLabel} chips={days?.chips} quickPicks={days?.quickPicks}
         onSelect={chooseDay} onOpen={() => openPicker('date')} />
 
       <Text style={styles.label}>Time (New Zealand time)</Text>

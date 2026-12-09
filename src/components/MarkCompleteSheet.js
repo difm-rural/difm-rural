@@ -18,7 +18,7 @@ export default function MarkCompleteSheet({ visible, otherFirstName, busy, error
           {!!error && <Text accessibilityRole="alert" style={styles.error}>{error}</Text>}
           <View style={styles.actions}>
             <Button variant="secondary" title="Not yet" onPress={onClose} disabled={busy} style={styles.action} />
-            <Button title="Complete job" onPress={onConfirm} loading={busy} style={styles.action} />
+            <Button title={busy ? 'Saving…' : 'Complete job'} onPress={onConfirm} loading={busy} disabled={busy} style={styles.action} />
           </View>
         </View>
       </View>
