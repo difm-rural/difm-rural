@@ -42,34 +42,44 @@ export async function loadInbox(client:SupabaseClient,userId:string,notices:Noti
 export type ConversationContext = ConversationRef & {title:string;name:string;closed:boolean;privateJob?:boolean;userId:string;messages:ChatMessage[]}
 export async function loadConversation(client:SupabaseClient,userId:string,ref:ConversationRef):Promise<ConversationContext|null>{
   if(!validConversation(ref) || userId===ref.person)return null
-  const messages=await readMessages(client,ref.kind==='booking'?'service_booking_messages':'messages',userId,ref)
+  // The messages, the other person's name and the subject below don't depend
+  // on each other, so they load together (save latency: this runs on every
+  // job-page render after a save).
+  const messagesRead=readMessages(client,ref.kind==='booking'?'service_booking_messages':'messages',userId,ref)
+  const personRead=Promise.resolve(client.from('profiles_public').select('full_name,display_name').eq('id',ref.person).maybeSingle())
+  messagesRead.catch(()=>{});personRead.catch(()=>{})
   let title='',closed=false,privateJob=false
+  let messages:Awaited<typeof messagesRead>
   if(ref.kind==='listing'){
-    const {data:s,error}=await client.from('services_public').select('id,title,provider_id,is_active,closed_at').eq('id',ref.id).maybeSingle()
+    const [{data:s,error},read]=await Promise.all([client.from('services_public').select('id,title,provider_id,is_active,closed_at').eq('id',ref.id).maybeSingle(),messagesRead])
     if(error)throw error
+    messages=read
     if(!messages.length && (!s || !s.is_active || s.closed_at || ![userId,ref.person].includes(s.provider_id)))return null
     // Only the owner and an enquirer may start a fresh thread.
     if(!messages.length && s?.provider_id!==ref.person)return null
     title=s?.title || 'Enquiry'
   }else if(ref.kind==='booking'){
-    const {data:b,error}=await client.from('bookings').select('requester_id,provider_id,status,service:services_public(title)').eq('id',ref.id).maybeSingle()
+    const [{data:b,error},read]=await Promise.all([client.from('bookings').select('requester_id,provider_id,status,service:services_public(title)').eq('id',ref.id).maybeSingle(),messagesRead])
     if(error)throw error
+    messages=read
     if(!b || ![b.requester_id,b.provider_id].includes(userId) || (userId===b.requester_id?b.provider_id:b.requester_id)!==ref.person)return null
     title=(b.service as unknown as {title?:string})?.title || 'Booking'
     closed=['completed','cancelled','withdrawn','declined'].includes(b.status)
   }else{
-    const [{data:j,error},{data:b,error:bidError}]=await Promise.all([
+    const [{data:j,error},{data:b,error:bidError},read]=await Promise.all([
       client.from('jobs_public').select('title,requester_id,status,visibility').eq('id',ref.id).maybeSingle(),
       client.from('bids').select('provider_id,payment_sorted_at').eq('job_id',ref.id).eq('status','accepted').maybeSingle(),
+      messagesRead,
     ])
     if(error || bidError)throw error || bidError
+    messages=read
     const expected=j && b && (j.requester_id===userId?b.provider_id:b.provider_id===userId?j.requester_id:null)
     if(!j || expected!==ref.person){if(!messages.length)return null;closed=true}
     else closed=await jobThreadClosed(client,ref.id,j.status,b?.payment_sorted_at)
     title=j?.title || 'Job'
     privateJob=j?.visibility==='invite_only'
   }
-  const {data:p,error}=await client.from('profiles_public').select('full_name,display_name').eq('id',ref.person).maybeSingle()
+  const {data:p,error}=await personRead
   if(error)throw error
   return {...ref,title,name:p?.full_name || p?.display_name || 'Community member',closed,privateJob,userId,messages:messages.reverse()}
 }

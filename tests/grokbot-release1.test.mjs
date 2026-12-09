@@ -312,6 +312,8 @@ test('confirmation only returns the saved arrival and success after the RPC succ
 })
 
 test('accepting an offer keeps the existing RPC and navigates to feedback only on success',async()=>{
+ // Save latency: the RPC itself refuses a non-owner / closed job (no pre-reads),
+ // and that refusal reads "no longer accepting", as the old pre-check did.
  let rpcError={message:'Offer no longer available'}, redirectPath, owner='requester'
  const calls=[], revalidated=[]
  const {acceptOffer}=compile(await source('../provider-web/src/app/work-actions.ts'),{
@@ -319,8 +321,8 @@ test('accepting an offer keeps the existing RPC and navigates to feedback only o
   'next/navigation':{redirect(path){redirectPath=path;throw Error('redirect')}},
   'next/cache':{revalidatePath:path=>revalidated.push(path)},
   '@/lib/auth':{requireProvider:async()=>({user:{id:'requester'},supabase:{
-   from:table=>({select:()=>({eq:()=>({single:async()=>({data:table==='bids'?{id:'offer',job_id:'job'}:{requester_id:owner,status:'open'}})})})}),
-   rpc:async(name,payload)=>{calls.push([name,payload.p_offer_id]);return {error:rpcError}},
+   from:table=>({select:()=>({eq:()=>({maybeSingle:async()=>({data:table==='bids'?{id:'offer',job_id:'job'}:null})})})}),
+   rpc:async(name,payload)=>{calls.push([name,payload.p_offer_id]);return {error:owner==='requester'?rpcError:{message:'Only the requester can accept an offer.'}}},
   }})},
   '@/lib/job-input':{},'@shared/bookingLocation':bookingLocation,'@shared/listingPricing':listingPricing,'@shared/propertyNetworkJobs':propertyNetworkJobs,'@shared/flowFeedback':{},'@shared/photos':{},'@shared/categoryArtwork':{categoryArtwork:()=>'/images/general.png'},'@shared/dates':dates,'@/lib/offer-input':{},'@/lib/booking-detail':{},
  })
@@ -331,13 +333,14 @@ test('accepting an offer keeps the existing RPC and navigates to feedback only o
  assert.deepEqual(revalidated,[])
  owner='other'
  assert.match((await acceptOffer({error:''},data)).error,/no longer accepting/)
- assert.equal(calls.length,1)
+ assert.equal(calls.length,2)
+ assert.deepEqual(revalidated,[])
  owner='requester'
  rpcError=null
  await assert.rejects(acceptOffer({error:''},data),/redirect/)
  assert.equal(redirectPath,'/jobs/job?accepted=1')
  assert.deepEqual(revalidated,['/','/jobs/job'])
- assert.deepEqual(calls,[['accept_job_offer','offer'],['accept_job_offer','offer']])
+ assert.deepEqual(calls,[['accept_job_offer','offer'],['accept_job_offer','offer'],['accept_job_offer','offer']])
 })
 
 test('posted job displays separate category and location labels and verified acceptance feedback',async()=>{

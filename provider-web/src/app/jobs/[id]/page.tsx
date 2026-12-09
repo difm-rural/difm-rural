@@ -48,11 +48,16 @@ export default async function JobPage({params,searchParams}:{params:Promise<{id:
  const {id}=await params
  const {thread,reviewed,posted,edited,accepted,offered,propertyLinkFailed,propertyArea}=await searchParams
  const threadParam=Array.isArray(thread)?thread[0]:thread
+ const renderStarted=Date.now()
  const {supabase,user,profile}=await requireProvider('/jobs/'+id)
+ // Save latency (fence test, 3–7 s): the page re-renders after every save, so
+ // reads that don't depend on each other run in the same round: about 5–6
+ // sequential round trips instead of ~11 for an accepted job with a chat.
  // Answers to your questions you haven't seen yet: read before this visit marks their notices read.
- const [{data:job,error},newAnswers]=await Promise.all([supabase.from('jobs_public').select(JOB_PUBLIC_COLUMNS).eq('id',id).maybeSingle(),
-  supabase.from('notifications').select('metadata').eq('user_id',user.id).eq('read',false).eq('type','question_answered').eq('metadata->>job_id',id)
-   .then(async ({data})=>{await markNotificationsReadFor(supabase,user.id,{jobId:id});return newAnswerQuestionIds(data)})])
+ const newAnswersRead=Promise.resolve(supabase.from('notifications').select('metadata').eq('user_id',user.id).eq('read',false).eq('type','question_answered').eq('metadata->>job_id',id)).then(({data})=>newAnswerQuestionIds(data))
+ // The mark-read write follows that read but no longer holds up the job read.
+ const markedRead=newAnswersRead.then(()=>markNotificationsReadFor(supabase,user.id,{jobId:id})).catch(()=>{})
+ const [{data:job,error},newAnswers]=await Promise.all([supabase.from('jobs_public').select(JOB_PUBLIC_COLUMNS).eq('id',id).maybeSingle(),newAnswersRead])
  if(error)throw new Error('Could not load this job. Refresh to try again.');if(!job)notFound()
  const own=job.requester_id===user.id
  const canAskQuestion=!own&&job.status==='open'
@@ -63,6 +68,11 @@ export default async function JobPage({params,searchParams}:{params:Promise<{id:
  const viewRecorded=recordJobView(supabase,job,user.id)
  // Your private "Not interested" choice (shared/notInterested); started now, read below.
  const passCheck=own?Promise.resolve({data:null}):Promise.resolve(supabase.from('job_answer_checks').select('choice').eq('provider_id',user.id).eq('job_id',id).maybeSingle())
+ // Also only need the job, so they start now and are read further down.
+ const referralRead=own?Promise.resolve(supabase.from('referrals').select('id,referrer_id,referred_user_id,note,status,created_at').eq('job_id',id).not('referred_user_id','is',null).neq('status','dismissed').order('created_at',{ascending:false})):Promise.resolve({data:null})
+ const dismissalRead=job.status==='completed'?Promise.resolve(supabase.from('review_prompt_dismissals').select('reviewer_role').eq('user_id',user.id).eq('job_id',id)):Promise.resolve({data:null})
+ // Payment history: RLS returns rows to the two participants only.
+ const historyRead=['accepted','in_progress','awaiting_completion','completed'].includes(job.status)?Promise.resolve(supabase.from('job_history').select('event,actor_id,created_at').eq('job_id',id).order('created_at',{ascending:true})):Promise.resolve({data:null})
  const [{data:gallery},{data:watched,error:watchError},{data:offers,error:offerError},{data:questions,error:questionError},{data:sentInvites,error:sentInviteError},{data:receivedInvitation},reviewResult,{data:workSchedule}]=await Promise.all([
   process.env.NEXT_PUBLIC_JOB_PRIMARY_MEDIA==='true'?supabase.rpc('list_job_private_photos',{p_job:id}):Promise.resolve({data:null}),
   supabase.from('watchlist').select('id').eq('user_id',user.id).eq('job_id',id).maybeSingle(),
@@ -73,18 +83,30 @@ export default async function JobPage({params,searchParams}:{params:Promise<{id:
   job.status==='completed'?supabase.from('reviews').select('id,reviewer_id,reviewer_role,rating,comment,created_at').eq('job_id',id):Promise.resolve(null),
   ['accepted','in_progress','awaiting_completion','completed'].includes(job.status)?supabase.from('work_schedules').select('arrival_start_at').eq('job_id',id).maybeSingle():Promise.resolve({data:null}),
  ])
- await viewRecorded
+ await Promise.all([viewRecorded,markedRead])
+ // The conversation only needs the offers: start it now, alongside the name reads.
+ const earlyAccepted=offers?.find(b=>b.status==='accepted')?.provider_id || null
+ let convPerson:string|null=null,convPlacement:'side'|'inline'|null=null
+ if(job.status!=='open'&&earlyAccepted){convPerson=own?earlyAccepted:(earlyAccepted===user.id?job.requester_id:null);if(convPerson)convPlacement='side'}
+ else if(job.status==='open'){
+   if(own&&threadParam&&offers?.some(b=>b.provider_id===threadParam&&b.status!=='rejected'))convPerson=threadParam,convPlacement='inline'
+   else if(!own&&offers?.some(b=>b.provider_id===user.id))convPerson=job.requester_id,convPlacement='inline'
+ }
+ const conversationRead=convPerson?loadConversation(supabase,user.id,{kind:'job',id,person:convPerson}).catch(()=>null):Promise.resolve(null)
  const additionalPhotos=(gallery as JobPrivatePhoto[]|null)?.filter(photo=>photo.slot!==0)??[]
  const ids=[...new Set([job.requester_id,...(sentInvites || []).map(i=>i.provider_id),...(offers || []).map(b=>b.provider_id),...(questions || []).map(q=>q.asker_id).filter(Boolean)])]
- const {data:people}=await supabase.from('profiles_public').select('id,full_name').in('id',ids)
- const names=new Map((people || []).map(p=>[p.id,p.full_name]))
  // Recommendations for the owner's job (as the app's Recommended section): who,
  // by whom (full name), and their reason.
- const {data:referralRows}=own?await supabase.from('referrals').select('id,referrer_id,referred_user_id,note,status,created_at').eq('job_id',id).not('referred_user_id','is',null).neq('status','dismissed').order('created_at',{ascending:false}):{data:null}
+ const {data:referralRows}=await referralRead
  const seenReferred=new Set<string>()
  const referrals=(referralRows||[]).filter(r=>!seenReferred.has(r.referred_user_id!)&&!!seenReferred.add(r.referred_user_id!))
  const referralPeopleIds=[...new Set(referrals.flatMap(r=>[r.referrer_id,r.referred_user_id!]))]
- const {data:referralPeople}=referralPeopleIds.length?await supabase.from('profiles_public').select('id,full_name,display_name').in('id',referralPeopleIds):{data:null}
+ // Names and referral names in one round (the conversation is already loading).
+ const [{data:people},{data:referralPeople}]=await Promise.all([
+  supabase.from('profiles_public').select('id,full_name').in('id',ids),
+  referralPeopleIds.length?supabase.from('profiles_public').select('id,full_name,display_name').in('id',referralPeopleIds):Promise.resolve({data:null}),
+ ])
+ const names=new Map((people || []).map(p=>[p.id,p.full_name]))
  const referralName=(personId:string)=>{const person=(referralPeople||[]).find(p=>p.id===personId);return (person?.display_name||person?.full_name||'').trim()||'A member'}
  const ownerActions=jobOwnerActions(job.status,offerError?1:offers?.length || 0),myOffer=offers?.find(b=>b.provider_id===user.id)
  const passed=hasPassed((await passCheck).data?.choice,!!myOffer)
@@ -121,9 +143,8 @@ export default async function JobPage({params,searchParams}:{params:Promise<{id:
  const ownReview=reviews?.find(x=>x.reviewer_id===user.id&&x.reviewer_role===manageRole)
  const received=reviews?.find(x=>x.reviewer_id===otherId&&x.reviewer_role!==manageRole)
  // "Not reviewing" chosen for this job (Home or below the form)?
- const {data:reviewDismissal}=job.status==='completed'&&manageRole&&!ownReview
-  ?await supabase.from('review_prompt_dismissals').select('job_id').eq('user_id',user.id).eq('job_id',id).eq('reviewer_role',manageRole).maybeSingle()
-  :{data:null}
+ const {data:dismissals}=await dismissalRead
+ const reviewDismissal=job.status==='completed'&&!!manageRole&&!ownReview&&!!(dismissals as {reviewer_role:string}[]|null)?.some(d=>d.reviewer_role===manageRole)
 
  const showPayment=!!manageRole&&!!acceptedOffer&&['accepted','in_progress','awaiting_completion','completed'].includes(job.status)
  const payMethod=acceptedOffer?.payment_method || null
@@ -154,14 +175,8 @@ export default async function JobPage({params,searchParams}:{params:Promise<{id:
 
  // Conversation: load ONLY the selected thread. Side panel once there is an accepted
  // counterpart; inline under the selected offer before acceptance.
- let convPerson:string|null=null,convPlacement:'side'|'inline'|null=null
- if(awarded&&acceptedProviderId){convPerson=own?acceptedProviderId:(isAcceptedProvider?job.requester_id:null);if(convPerson)convPlacement='side'}
- else if(job.status==='open'){
-   if(own&&threadParam&&offers?.some(b=>b.provider_id===threadParam&&b.status!=='rejected'))convPerson=threadParam,convPlacement='inline'
-   else if(!own&&myOffer)convPerson=job.requester_id,convPlacement='inline'
- }
- let conversation=null
- if(convPerson){try{conversation=await loadConversation(supabase,user.id,{kind:'job',id,person:convPerson})}catch{}}
+ // (convPerson / convPlacement are worked out above, where the read starts.)
+ const conversation=await conversationRead
  const twoCol=convPlacement==='side'&&!!conversation
  const chatFirst=conversation&&conversation.name&&conversation.name!=='Community member'?conversation.name.trim().split(/\s+/)[0]:''
  const chatHeading=chatFirst?'Messages with '+chatFirst:'Messages'
@@ -175,8 +190,8 @@ export default async function JobPage({params,searchParams}:{params:Promise<{id:
  if(job.status==='completed')timeline.push('Completed')
  // Payment received / undone, with who and when (job_history; participants only).
  if(showPayment){
-  const {data:history}=await supabase.from('job_history').select('event,actor_id,created_at').eq('job_id',id).order('created_at',{ascending:true})
-  for(const h of history||[])timeline.push((h.event==='payment_received'?'Payment received':'Payment received undone')+' · '+paymentReceivedStamp(h.created_at)+(names.get(h.actor_id)?' by '+names.get(h.actor_id):''))
+  const {data:history}=await historyRead
+  for(const h of (history||[]) as {event:string;actor_id:string;created_at:string}[])timeline.push((h.event==='payment_received'?'Payment received':'Payment received undone')+' · '+paymentReceivedStamp(h.created_at)+(names.get(h.actor_id)?' by '+names.get(h.actor_id):''))
  }
 
  // Shown under the location map (or the Location line when no map renders).
@@ -268,6 +283,7 @@ export default async function JobPage({params,searchParams}:{params:Promise<{id:
   {own&&ownerActions.delete&&<details className="card activity-action"><summary>Delete job</summary><ActionForm action={removeJob} label="Permanently delete job"><input type="hidden" name="job_id" value={id}/><p>This permanently deletes the job and its offers, messages, questions and associated records. It cannot be undone.</p><label className="account-setting"><input type="checkbox" name="confirmed" required/>I want to permanently delete this job.</label></ActionForm></details>}
  </>
 
+ if(globalThis.process?.env?.LOG_TIMINGS==='1')console.info('[timing] jobPage.render '+(Date.now()-renderStarted)+'ms')
  return <AppShell providerName={profile?.full_name || 'Member'}><EnsureMode mode={own?'property':'work'}/><section className="page work-page"><Link href="/jobs" className="card-link">Back to Jobs</Link><header className="home-heading work-head job-head"><div><SideKicker side="job" label="Jobs · wanted"/><p className="eyebrow">{notSelected?NOT_SELECTED.eyebrow:(next?.badge || (manageRole?statusLabel(job.status):jobBoardStatusLabel(job.status)))}</p><h1>{job.title}</h1></div>{showLiveRefresh({jobStatus:job.status,hasRole:own||!!manageRole})&&<LiveRefresh/>}</header>
   {/* Same prominent banner as the mobile app's completed view. */}
   {job.status==='completed'&&manageRole&&<section className="work-completed-banner" role="status">
