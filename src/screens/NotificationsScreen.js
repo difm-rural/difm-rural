@@ -1,5 +1,6 @@
 import {arrangementTime} from '../../shared/notificationArrangement'
 import {notificationHint} from '../../shared/notificationHints'
+import {closedJobChatIds} from '../../shared/chatWindow'
 import {groupByDay,relativeTime} from '../../shared/notificationGroups'
 import {notificationBody} from '../../shared/notificationBody'
 import {notificationSide, sideTag} from '../../shared/marketSide'
@@ -71,7 +72,11 @@ export default function NotificationsScreen({ navigation, route }) {
       user=auth.data.user
       const inbox=await fetchNotificationInbox({unreadOnly:filter==='unread'})
       if(version!==requestVersion.current)return
-      list=inbox.items
+      // Message notices for a chat that has since closed say "View job" and open
+      // the job (shared/chatWindow), decided now rather than when sent.
+      const closedChats=await closedJobChatIds(supabase,inbox.items)
+      if(version!==requestVersion.current)return
+      list=inbox.items.map(n=>n.type==='new_message'&&closedChats.has(n.metadata?.job_id)?{...n,_chatClosed:true}:n)
       setUserId(user?.id||null);setItems(list);setUnreadCount(inbox.unreadCount);setError('')
     } catch {
       if(version===requestVersion.current)setError('Could not load notifications. Pull down to retry.')
@@ -169,7 +174,7 @@ export default function NotificationsScreen({ navigation, route }) {
           {tag && <Text style={[styles.sideTag, { color: side === 'job' ? colors.jobInk : colors.listingInk }]}>{tag}</Text>}
           <Text style={styles.rowBody}>{notificationBody(item)}</Text>
           {time&&<Text style={styles.rowTime}>{time}</Text>}
-          {notificationHint(item.type)&&<Text style={styles.rowHint}>{notificationHint(item.type)}</Text>}
+          {notificationHint(item.type,item._chatClosed)&&<Text style={styles.rowHint}>{notificationHint(item.type,item._chatClosed)}</Text>}
           {openingId === item.id && <Text accessibilityRole="text" style={styles.rowTime}>Opening…</Text>}
           {item.type === 'availability_check' && !item.read && !item._availabilityAnswered && (
             <View style={styles.quickActions}>

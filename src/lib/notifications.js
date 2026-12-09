@@ -162,7 +162,8 @@ export async function openNotificationTarget(navigation, userId, notification) {
         if(notification.type!=='new_message')markRead()
         return true
       }
-      if (meta.job_id) {
+      // A closed job chat (shared/chatWindow) opens the job instead, below.
+      if (meta.job_id && !notification._chatClosed) {
         const { data: job, error: targetError } = await supabase
           .from('jobs_public').select('title, requester_id').eq('id', meta.job_id).maybeSingle()
       if (!isCurrent() || targetError) return false

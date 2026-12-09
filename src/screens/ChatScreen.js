@@ -23,6 +23,7 @@ import EnquiryPersonCard from '../components/EnquiryPersonCard'
 import { getCurrentLocation, reverseGeocode } from '../lib/location'
 import { markNotificationsReadFor } from '../lib/notifications'
 import { chatEventText } from '../../shared/chatEvents'
+import { CHAT_CLOSED_TEXT, jobChatClosed } from '../../shared/chatWindow'
 
 function parseSpecialMessage(content) {
   try {
@@ -46,6 +47,8 @@ export default function ChatScreen({ route, navigation }) {
   const [text, setText] = useState('')
   const [currentUserId, setCurrentUserId] = useState(null)
   const [jobStatus, setJobStatus] = useState(null)
+  // Job chats stay open after completion (shared/chatWindow): these say when it ends.
+  const [chatWindow, setChatWindow] = useState({ paymentReceivedAt: null, completedAt: null })
   const [jobInfo, setJobInfo] = useState(null)
   const flatListRef = useRef(null)
 
@@ -78,13 +81,17 @@ export default function ChatScreen({ route, navigation }) {
       } else if (!isListingChat) {
         // jobs_public masks location_name for anyone who isn't the owner or the
         // accepted provider — the requester still gets it for the share-address bar.
-        const { data: jobData } = await supabase
-          .from('jobs_public')
-          .select('status, requester_id, hide_exact_location, location_name, location_area, visibility')
-          .eq('id', jobId)
-          .single()
+        const [{ data: jobData }, chatTimes] = await Promise.all([
+          supabase
+            .from('jobs_public')
+            .select('status, requester_id, hide_exact_location, location_name, location_area, visibility')
+            .eq('id', jobId)
+            .single(),
+          fetchJobChatWindow(),
+        ])
         setJobStatus(jobData?.status || null)
         setJobInfo(jobData || null)
+        setChatWindow(chatTimes)
       }
       // A listing (enquiry) chat has no job/booking lifecycle — nothing to fetch.
 
@@ -139,7 +146,11 @@ export default function ChatScreen({ route, navigation }) {
         channel.on(
             'postgres_changes',
             { event: 'UPDATE', schema: 'public', table: 'jobs', filter: `id=eq.${jobId}` },
-            payload => { if (active) setJobStatus(payload.new?.status || null) }
+            payload => {
+              if (!active) return
+              setJobStatus(payload.new?.status || null)
+              fetchJobChatWindow().then(chatTimes => { if (active) setChatWindow(chatTimes) })
+            }
           )
       }
       channel
@@ -156,13 +167,23 @@ export default function ChatScreen({ route, navigation }) {
     }
   }, [chatId, messageTable, idColumn, isServiceBookingChat, isListingChat, otherUserId]))
 
+  // When payment was marked received (accepted offer) and when the job was
+  // completed: both participants can read these (base jobs is participants-only).
+  async function fetchJobChatWindow() {
+    const [{ data: bid }, { data: base }] = await Promise.all([
+      supabase.from('bids').select('payment_sorted_at').eq('job_id', jobId).eq('status', 'accepted').maybeSingle(),
+      supabase.from('jobs').select('completed_at').eq('id', jobId).maybeSingle(),
+    ])
+    return { paymentReceivedAt: bid?.payment_sorted_at || null, completedAt: base?.completed_at || null }
+  }
+
   async function sendMessage() {
     const content = text.trim()
     if (!content) return
 
-    if (!isListingChat) {
+    if (isServiceBookingChat) {
       const { data: latestRecord } = await supabase
-        .from(isServiceBookingChat ? 'bookings' : 'jobs')
+        .from('bookings')
         .select('status')
         .eq('id', chatId)
         .single()
@@ -170,6 +191,18 @@ export default function ChatScreen({ route, navigation }) {
       if (latestRecord?.status === 'completed') {
         setJobStatus('completed')
         Alert.alert('Chat closed', 'This work has been marked complete, so chat is now read-only.')
+        return
+      }
+    } else if (!isListingChat) {
+      // Completing a job doesn't close its chat; only the window after payment does.
+      const [{ data: latestRecord }, chatTimes] = await Promise.all([
+        supabase.from('jobs_public').select('status').eq('id', chatId).single(),
+        fetchJobChatWindow(),
+      ])
+      if (latestRecord?.status) setJobStatus(latestRecord.status)
+      setChatWindow(chatTimes)
+      if (jobChatClosed({ status: latestRecord?.status, ...chatTimes })) {
+        Alert.alert('Chat closed', CHAT_CLOSED_TEXT)
         return
       }
     }
@@ -196,7 +229,11 @@ export default function ChatScreen({ route, navigation }) {
     }
   }
 
-  const isChatClosed = jobStatus === 'completed'
+  // Bookings: read-only once complete (unchanged). Jobs: open after completion
+  // until payment received + CHAT_DAYS_AFTER_PAYMENT days (shared/chatWindow).
+  const isChatClosed = isServiceBookingChat
+    ? jobStatus === 'completed'
+    : !isListingChat && jobChatClosed({ status: jobStatus, ...chatWindow })
 
   // Inserts a message, appends the returned row to local state so the sender
   // sees it immediately (not just via realtime), and surfaces any error.
@@ -385,7 +422,7 @@ export default function ChatScreen({ route, navigation }) {
           <View style={[styles.closedBox, { paddingBottom: insets.bottom + 12 }]}>
             <Text style={styles.closedTitle}>Chat closed</Text>
             <Text style={styles.closedText}>
-              This work has been marked complete. Messages are now read-only.
+              {isServiceBookingChat ? 'This work has been marked complete. Messages are now read-only.' : CHAT_CLOSED_TEXT}
             </Text>
           </View>
         ) : (

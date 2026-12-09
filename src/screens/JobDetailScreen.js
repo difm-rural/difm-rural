@@ -1099,6 +1099,10 @@ Accepting also shares your exact address with ${(bid.profiles?.full_name || 'the
             <Button title={requesterReview ? `Edit review (${requesterReview.rating}/5)` : 'Review requester'}
               variant={requesterReview ? 'secondary' : 'primary'} onPress={() => setReviewVisible(true)}
               accessibilityLabel={requesterReview ? 'Edit requester review' : 'Review requester'} />
+            {/* Completing doesn't close the chat (shared/chatWindow); ChatScreen
+                shows it read-only once the window after payment has passed. */}
+            <Button title={`Chat with ${requesterFirstName}`} icon="chatbubble-ellipses-outline" variant="secondary" size="sm" style={{ marginTop: 10 }}
+              onPress={handleChat} accessibilityLabel={`Chat with ${requesterFirstName}`} />
             {/* The banner already says whether you've reviewed. Their review of you
                 shows once you've left yours, so it doesn't read as a leftover. */}
             {requesterReview && <ReceivedReview review={receivedReview} fromLabel={requesterProfile?.full_name?.trim() || 'the requester'} forTitle={job.title} />}
