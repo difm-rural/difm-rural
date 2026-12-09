@@ -29,7 +29,9 @@ test('answers: one placeholder everywhere, and "New answer" only for unread answ
  for(const src of [page,app,manage])assert.match(src,/placeholder=\{ANSWER_PLACEHOLDER\}/)
  for(const src of [page,app])assert.doesNotMatch(src,/Answered ✓/)
  // Web reads the unread notices before this visit marks them read.
- assert.match(page,/eq\('type','question_answered'\)\.eq\('metadata->>job_id',id\)\s*\.then\(async \(\{data\}\)=>\{await markNotificationsReadFor/)
+ // The unread answers are read first; only then are this job's notices marked read.
+ assert.match(page,/eq\('type','question_answered'\)\.eq\('metadata->>job_id',id\)\)\.then\(\(\{data\}\)=>newAnswerQuestionIds\(data\)\)/)
+ assert.match(page,/const markedRead=newAnswersRead\.then\(\(\)=>markNotificationsReadFor\(/)
  assert.match(page,/className="account-current question-answer"/)
  assert.match(read('provider-web/src/app/globals.css'),/\.account-current\.question-answer \{ border-left: 4px solid var\(--forest\)/)
  assert.match(app,/newAnswerIds\.has\(q\.id\)/)

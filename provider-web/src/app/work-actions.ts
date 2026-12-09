@@ -171,13 +171,14 @@ export async function setJobPaymentMethod(_:ActionState,data:FormData):Promise<A
  return {error:'',success:'Payment details sent to the requester.'}
 }
 
-// Provider: confirm the job — arrival time + how to get paid, in one step.
-// Save latency investigation (fence test: 3–7 s to confirm / complete). With
-// LOG_TIMINGS=1 on the server each step is logged as "[timing] <label> <ms>ms".
+// Save latency (fence test, Dec 2026: 3–7 s per save). With LOG_TIMINGS=1 in
+// the server's environment each step logs "[timing] <label> <ms>ms" (Vercel →
+// Logs). Inline, not a shared module, so the tests' strict import maps hold.
 async function timed<T>(label:string,work:PromiseLike<T>):Promise<T>{
  const started=Date.now()
  try{return await work}finally{if(globalThis.process?.env?.LOG_TIMINGS==='1')console.info('[timing] '+label+' '+(Date.now()-started)+'ms')}
 }
+// Provider: confirm the job — arrival time + how to get paid, in one step.
 export async function confirmJob(_:ActionState,data:FormData):Promise<ActionState & {arrivalStart?:string}>{
  const {supabase}=await timed('confirmJob.requireProvider',requireProvider())
  const bidId=text(data,'bid_id'),jobId=text(data,'job_id'),arrival=text(data,'arrival'),method=text(data,'method')||'agreed',message=text(data,'message'),note=text(data,'note')
@@ -211,11 +212,11 @@ export async function changeJobArrival(_:ActionState,data:FormData):Promise<Acti
 // Either party of the accepted offer: mark payment as all taken care of (or
 // undo it). The RPC enforces who can call it and tells the other person.
 export async function markJobPaymentSorted(_:ActionState,data:FormData):Promise<ActionState>{
- const {supabase}=await requireProvider()
+ const {supabase}=await timed('payment.requireProvider',requireProvider())
  const bidId=text(data,'bid_id'),jobId=text(data,'job_id'),undo=data.get('undo')==='true'
  if(!validId(bidId))return failed()
  try {
-  const {error}=await supabase.rpc('mark_job_payment_sorted',{p_bid:bidId,p_undo:undo})
+  const {error}=await timed('payment.rpc mark_job_payment_sorted',supabase.rpc('mark_job_payment_sorted',{p_bid:bidId,p_undo:undo}))
   if(error)throw error
  } catch {
   return {error:'Could not update the payment record. Please try again.'}
@@ -284,16 +285,19 @@ export async function undoPassOnJob(_:ActionState,data:FormData):Promise<ActionS
 }
 
 export async function sendOffer(_: ActionState, data: FormData): Promise<ActionState> {
-  const { supabase, user } = await requireProvider()
+  const { supabase, user } = await timed('sendOffer.requireProvider',requireProvider())
   const id = text(data,'job_id')
-  const { data: job, error: jobError } = await supabase.from('jobs_public').select('id,requester_id,status,materials_type').eq('id',id).single()
+  // The job and your existing offers in one round (both only need the id).
+  const [{ data: job, error: jobError }, existing] = await timed('sendOffer.checks',Promise.all([
+    supabase.from('jobs_public').select('id,requester_id,status,materials_type').eq('id',id).single(),
+    supabase.from('bids').select('id').eq('job_id',id).eq('provider_id',user.id).in('status',['pending','accepted']),
+  ]))
   if (jobError || !job || job.status !== 'open' || job.requester_id === user.id) return {error:'This job is no longer accepting your offers. Refresh to see its current status.'}
   const input=offerInput(data,job.materials_type==='provider')
   if(!input.ok)return {error:input.error}
-  const existing = await supabase.from('bids').select('id').eq('job_id',id).eq('provider_id',user.id).in('status',['pending','accepted'])
   if (existing.error) return failed()
   if (existing.data?.length) return {error:'You already have an offer on this job. You can track it in Activity.'}
-  const { error } = await supabase.from('bids').insert({...input.value,job_id:id,provider_id:user.id,status:'pending'})
+  const { error } = await timed('sendOffer.insert',supabase.from('bids').insert({...input.value,job_id:id,provider_id:user.id,status:'pending'}))
   if (error) return {error:'Could not send your offer. Your details are kept. Please try again.'}
   revalidatePath('/jobs/'+id)
   revalidatePath('/activity')
@@ -301,17 +305,23 @@ export async function sendOffer(_: ActionState, data: FormData): Promise<ActionS
 }
 
 export async function acceptOffer(_: ActionState, data: FormData): Promise<ActionState> {
-  const { supabase, user } = await requireProvider()
+  const { supabase } = await timed('acceptOffer.requireProvider',requireProvider())
   const id=text(data,'offer_id')
   let jobId:string
   try{
-    const {data:bid,error}=await supabase.from('bids').select('id,job_id').eq('id',id).single()
-    if(error||!bid)return {error:'Could not load this offer. Refresh and try again.'}
-    const {data:job,error:jobError}=await supabase.from('jobs_public').select('requester_id,status').eq('id',bid.job_id).single()
-    if(jobError)return {error:'Could not load this job. Refresh and try again.'}
-    if(!job||job.requester_id!==user.id||job.status!=='open')return {error:'This job is no longer accepting offers.'}
-    const result=await supabase.rpc('accept_job_offer',{p_offer_id:id})
-    if(result.error)throw result.error
+    // accept_job_offer checks everything the old pre-reads did (you own the
+    // job, it is still open, the offer is still pending), so it runs straight
+    // away; the offer's job id (fixed once sent) is read in the same round.
+    const [{data:bid,error},result]=await timed('acceptOffer.rpc accept_job_offer',Promise.all([
+      supabase.from('bids').select('id,job_id').eq('id',id).maybeSingle(),
+      supabase.rpc('accept_job_offer',{p_offer_id:id}),
+    ]))
+    if(result.error){
+      const message=String(result.error.message||'')
+      if(/Only the requester|no longer open|no longer pending|unavailable/.test(message))return {error:'This job is no longer accepting offers.'}
+      throw result.error
+    }
+    if(error||!bid)throw error||new Error('offer')
     jobId=bid.job_id
   }catch{return {error:'Could not confirm that the offer was accepted. Refresh to check before trying again.'}}
   revalidatePath('/')

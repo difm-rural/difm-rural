@@ -7,8 +7,9 @@ import { workActions, workRole, type WorkAction } from '@/lib/activity-policy'
 import type { ActionState } from '@/components/action-form'
 
 const value=(data:FormData,key:string)=>String(data.get(key) || '').trim()
-// Save latency investigation (fence test: 3–7 s to confirm / complete). With
-// LOG_TIMINGS=1 on the server each step is logged as "[timing] <label> <ms>ms".
+// Save latency (fence test, Dec 2026: 3–7 s per save). With LOG_TIMINGS=1 in
+// the server's environment each step logs "[timing] <label> <ms>ms" (Vercel →
+// Logs). Inline, not a shared module, so the tests' strict import maps hold.
 async function timed<T>(label:string,work:PromiseLike<T>):Promise<T>{
  const started=Date.now()
  try{return await work}finally{if(globalThis.process?.env?.LOG_TIMINGS==='1')console.info('[timing] '+label+' '+(Date.now()-started)+'ms')}
