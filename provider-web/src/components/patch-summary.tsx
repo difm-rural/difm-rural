@@ -2,7 +2,7 @@ import type {SupabaseClient} from '@supabase/supabase-js'
 import {ArrowRight, MapPin, Wrench} from 'lucide-react'
 import Link from '@/components/navigation-link'
 import {
-  type AreaSummary, normaliseAreaSummary, PATCH_KINDS, PATCH_STAT_LABELS, patchAccessibilityLabel, patchFooter, patchVerdict,
+  type AreaSummary, normaliseAreaSummary, PATCH_DAYS, PATCH_KINDS, PATCH_STAT_LABELS, patchAccessibilityLabel, patchFooter, patchVerdict,
 } from '@shared/patchSummary'
 
 // "Your patch this week" (Home → My Work), the web twin of the app's
@@ -13,7 +13,7 @@ export async function PatchSummary({supabase, userId}: {supabase: SupabaseClient
   let summary: AreaSummary | null = null, failed = false, hasLocation = true
   try {
     const [{data, error}, place] = await Promise.all([
-      supabase.rpc('provider_area_summary', {p_days: 7}),
+      supabase.rpc('provider_area_summary', {p_days: PATCH_DAYS}),
       supabase.from('profiles').select('latitude,longitude').eq('id', userId).maybeSingle(),
     ])
     if (error) failed = true

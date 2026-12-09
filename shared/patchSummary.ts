@@ -1,6 +1,16 @@
 // "Your patch this week" (Home, My Work): the words and numbers shown on the
 // card, from the provider_area_summary RPC (one row of aggregates; see
-// supabase/migrations/20261214090000_provider_area_summary.sql).
+// supabase/migrations/20261214090000_provider_area_summary.sql and
+// 20261223090000_patch_offered_any_job.sql).
+//
+// The tiles (rolling PATCH_DAYS window):
+//   New nearby    open matching jobs near you posted in the window
+//   You offered   your offers made in the window on matching jobs, whatever
+//                 the job's posted date (so not a subset of New nearby)
+//   Need an offer open matching jobs near you with no active offer from you
+
+// One window for the app and the website.
+export const PATCH_DAYS = 7
 
 export type AreaSummary = {
   new_nearby: number
@@ -27,7 +37,7 @@ export const PATCH_STAT_LABELS: Record<PatchKind, string> = {
 // you that you haven't offered on (other providers' offers stay private).
 export const PATCH_FILTER_LABELS: Record<PatchKind, string> = {
   new: 'New near you this week',
-  offered: 'Jobs you offered on this week',
+  offered: 'Jobs you offered on this week (any posted date)',
   need_offer: 'Open near you, no offer from you yet',
 }
 
@@ -61,15 +71,17 @@ const jobs = (n: number) => `${n} ${n === 1 ? 'job' : 'jobs'}`
 
 export function patchVerdict(s: AreaSummary): string {
   if (s.need_offer > 0) return `${jobs(s.need_offer)} near you ${s.need_offer === 1 ? 'needs' : 'need'} an offer`
-  if (s.new_nearby > 0 && s.offered / s.new_nearby >= 0.5) return `You've offered on ${s.offered} of ${s.new_nearby} local jobs, nice work`
-  return `${s.new_nearby} new ${s.new_nearby === 1 ? 'job' : 'jobs'} near you this week`
+  if (s.new_nearby > 0) return `${s.new_nearby} new ${s.new_nearby === 1 ? 'job' : 'jobs'} near you this week`
+  // Nothing new, but you've been offering: don't read as a dead week.
+  if (s.offered > 0) return `No new jobs this week · you offered on ${jobs(s.offered)}`
+  return 'No new jobs near you this week'
 }
 
 export function patchTrend(s: AreaSummary): { text: string; label: string; diff: number } {
   const diff = s.new_nearby - s.prev_new_nearby
-  if (diff === 0) return { text: 'vs last week =', label: 'same as last week', diff }
+  if (diff === 0) return { text: 'same as last week', label: 'same as last week', diff }
   const word = diff > 0 ? 'up' : 'down'
-  return { text: `vs last week ${diff > 0 ? '↑' : '↓'}${Math.abs(diff)}`, label: `${word} ${Math.abs(diff)} on last week`, diff }
+  return { text: `${diff > 0 ? '+' : '−'}${Math.abs(diff)} vs last week`, label: `${word} ${Math.abs(diff)} on last week`, diff }
 }
 
 export function patchFooter(s: AreaSummary): string {

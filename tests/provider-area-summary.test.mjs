@@ -74,7 +74,8 @@ test('provider-web: patch card on Home (My Work), jobs filter, settings anchors'
   assert.ok(home.indexOf('<PatchSummary ') > home.indexOf('work={<>'))
   assert.ok(home.indexOf('<PatchSummary ') < home.indexOf('{actions(true)}'))
   const card = read('provider-web/src/components/patch-summary.tsx')
-  assert.match(card, /supabase\.rpc\('provider_area_summary', \{p_days: 7\}\)/)
+  // One window for app and web (shared/patchSummary PATCH_DAYS).
+  assert.match(card, /supabase\.rpc\('provider_area_summary', \{p_days: PATCH_DAYS\}\)/)
   assert.match(card, /href=\{'\/jobs\?patch=' \+ kind\}/)
   assert.match(card, /href="\/account\/notifications#travel-area"/)
   assert.match(card, /href="\/account\/profile#capabilities"/)
@@ -82,8 +83,31 @@ test('provider-web: patch card on Home (My Work), jobs filter, settings anchors'
   const jobs = read('provider-web/src/app/jobs/page.tsx'), data = read('provider-web/src/lib/discovery-data.ts')
   assert.match(jobs, /const patch=patchKind\(params\.patch\)/)
   assert.match(jobs, /patch\?loadPatchJobs\(supabase,patch\):loadDiscoveryJobs\(supabase\)/)
-  assert.match(data, /rpc\('provider_area_job_ids',\{p_kind:kind,p_days:7\}\)/)
+  assert.match(data, /rpc\('provider_area_job_ids',\{p_kind:kind,p_days:PATCH_DAYS\}\)/)
+  assert.match(read('shared/patchSummary.ts'), /export const PATCH_DAYS = 7/)
+  assert.match(read('src/lib/areaSummary.js'), /fetchAreaSummary\(days = PATCH_DAYS\)/)
   assert.match(data, /from\('jobs_public'\)[^\n]*\.in\('id',ids\)/)
   assert.match(read('provider-web/src/app/account/notifications/page.tsx'), /id="travel-area"/)
   assert.match(read('provider-web/src/app/account/profile/profile-form.tsx'), /id="capabilities"/)
+})
+
+test('You offered counts offers this week on any matching job; Home refreshes after an offer', () => {
+  const next = read('supabase/migrations/20261223090000_patch_offered_any_job.sql')
+  // Offers made in the window, not "new job AND offered".
+  assert.match(next, /b\.created_at >= box\.new_from\) as offered_in_window/)
+  assert.match(next, /when 'offered'    then pj\.offered\s/)
+  assert.match(next, /count\(\*\) filter \(where pj\.offered\)::integer/)
+  // Hidden-location jobs: only ones you offered on, with no distance check, and never in the other tiles.
+  assert.match(next, /or \(coalesce\(j\.hide_exact_location, false\)\s*and exists \(select 1 from public\.bids b where b\.job_id = j\.id and b\.provider_id = p_uid/)
+  for (const flag of ["c.status <> 'cancelled' and c.created_at >= box.new_from", "c.status = 'open' and not c.mine_active"])
+    assert.ok(next.includes('not c.hidden and ' + flag), flag)
+  // Own jobs and other providers' offers still never count.
+  assert.match(next, /j\.requester_id is distinct from p_uid/)
+  for (const [, where] of next.matchAll(/from public\.bids b where ([^)]*)/g)) assert.match(where, /b\.provider_id = p_uid/, where)
+  // Website: sending or withdrawing an offer revalidates Home.
+  const actions = read('provider-web/src/app/work-actions.ts')
+  assert.match(actions, /revalidatePath\('\/activity'\)\s*revalidatePath\('\/'\)\s*redirect\('\/jobs\/'\+id\+'\?offered=1'\)/)
+  assert.match(actions, /revalidatePath\('\/jobs\/'\+offer\.job_id\);revalidatePath\('\/activity'\);revalidatePath\('\/'\)/)
+  // App: the card reloads on focus, so returning from the job shows the new count.
+  assert.match(read('src/hooks/useAreaSummary.js'), /useFocusEffect\(useCallback\(\(\) => \{\s*if \(enabled\) reload\(\)/)
 })

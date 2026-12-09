@@ -153,7 +153,8 @@ export async function changeOffer(_:ActionState,data:FormData):Promise<ActionSta
  if(input&&!input.ok)return {error:input.error}
  const result=intent==='edit'&&input?.ok?await supabase.rpc('update_pending_job_offer_details',{p_offer_id:id,p_details:input.value}):await supabase.rpc('change_pending_job_offer',{p_offer_id:id,p_intent:'withdraw',p_amount:null,p_message:null})
  if(result.error)return {error:'Could not change your offer. The job may have been accepted or closed. Refresh and try again.'}
- revalidatePath('/jobs/'+offer.job_id);revalidatePath('/activity');return {error:'',success:intent==='withdraw'?'Offer withdrawn.':'Offer updated.'}
+ // '/' too: a withdrawn offer leaves Home's "You offered" count.
+ revalidatePath('/jobs/'+offer.job_id);revalidatePath('/activity');revalidatePath('/');return {error:'',success:intent==='withdraw'?'Offer withdrawn.':'Offer updated.'}
 }
 
 // Provider: record how they'd like to be paid and post the message into the job
@@ -299,8 +300,10 @@ export async function sendOffer(_: ActionState, data: FormData): Promise<ActionS
   if (existing.data?.length) return {error:'You already have an offer on this job. You can track it in Activity.'}
   const { error } = await timed('sendOffer.insert',supabase.from('bids').insert({...input.value,job_id:id,provider_id:user.id,status:'pending'}))
   if (error) return {error:'Could not send your offer. Your details are kept. Please try again.'}
+  // Home's "Your patch this week" counts your offers.
   revalidatePath('/jobs/'+id)
   revalidatePath('/activity')
+  revalidatePath('/')
   redirect('/jobs/'+id+'?offered=1')
 }
 

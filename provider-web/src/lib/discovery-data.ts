@@ -2,6 +2,7 @@ import {LISTING_AVAILABILITY_COLUMNS, type ListingAvailability} from '@shared/li
 import {resolvePublicJobLocations} from './job-discovery'
 import type {SupabaseClient} from '@supabase/supabase-js'
 import {coordinates,type Coordinates} from './discovery'
+import {PATCH_DAYS} from '@shared/patchSummary'
 export async function allRows<T>(makeQuery:()=>{range:(start:number,end:number)=>PromiseLike<{data:T[]|null;error:unknown}>}):Promise<T[]>{
  const rows:T[]=[]
  for(let start=0;;start+=500){const {data,error}=await makeQuery().range(start,start+499);if(error)throw error;rows.push(...(data || []));if(!data||data.length<500)return rows}
@@ -14,7 +15,7 @@ export async function loadDiscoveryJobs(client:SupabaseClient){return resolvePub
 // jobs themselves from jobs_public as on the board. Any status: a job new this
 // week may already be filled.
 export async function loadPatchJobs(client:SupabaseClient,kind:string){
- const {data,error}=await client.rpc('provider_area_job_ids',{p_kind:kind,p_days:7})
+ const {data,error}=await client.rpc('provider_area_job_ids',{p_kind:kind,p_days:PATCH_DAYS})
  if(error)throw error
  const ids=(Array.isArray(data)?data:[]).map(row=>typeof row==='string'?row:(row as {provider_area_job_ids?:string})?.provider_area_job_ids).filter((id):id is string=>!!id)
  if(!ids.length)return []
