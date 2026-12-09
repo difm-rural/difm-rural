@@ -7,7 +7,9 @@ import { useUser } from '../context/UserContext'
 // last summary on screen while it refreshes, so the card doesn't flash back to
 // the skeleton; `loading` is true only until the first answer. `hasLocation` is
 // false once we know the profile has no location (the counts are then all 0).
-export default function useAreaSummary({ enabled = true, days = 7 } = {}) {
+// days: defaults to PATCH_DAYS (shared/patchSummary) via fetchAreaSummary. It
+// reloads on focus, so returning from a job you just offered on shows the new count.
+export default function useAreaSummary({ enabled = true, days } = {}) {
   const [summary, setSummary] = useState(null)
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState(false)
