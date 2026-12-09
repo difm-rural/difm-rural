@@ -1,6 +1,6 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import {jobMapTarget} from '../shared/jobMapTarget.ts'
+import {jobMapTarget,jobLocationNote,jobGpsLine,ACCEPTED_PROVIDER_LOCATION_NOTE,PRIVATE_LOCATION_NOTE} from '../shared/jobMapTarget.ts'
 import {editorScheduleType} from '../shared/postingDates.ts'
 const pin={latitude:-36.637,longitude:174.539}
 test('town-only and masked jobs do not advertise property directions',()=>{
@@ -28,4 +28,19 @@ test('approximate public coordinates are never offered as a pin or directions',(
  assert.ok(jobMapTarget({...exact,location_exact:true}))
  assert.equal(jobMapTarget({latitude:-36.65,longitude:174.51,location_name:'Waitoki',location_area:'Waitoki',location_exact:false}),null)
  assert.equal(jobMapTarget({...exact,location_exact:false}),null)
+})
+
+test('accepted provider: a locality-only address with a saved pin is still a pin',()=>{
+ const participant={latitude:-36.612345,longitude:174.534567,location_name:'Kaukapakapa, New Zealand',location_area:'Kaukapakapa',location_exact:true}
+ assert.equal(jobMapTarget(participant).kind,'pin')
+ assert.equal(jobMapTarget({...participant,location_exact:false,latitude:-36.61,longitude:174.53,location_name:'Kaukapakapa'}),null)
+ assert.equal(jobGpsLine(participant),'GPS: -36.61234, 174.53457')
+ assert.equal(jobGpsLine({...participant,location_exact:false}),null)
+})
+test('location note: accepted provider is told it is shared with them; everyone else keeps the private-location note',()=>{
+ assert.equal(jobLocationNote({hide_exact_location:true,location_exact:true},true),ACCEPTED_PROVIDER_LOCATION_NOTE)
+ assert.equal(jobLocationNote({hide_exact_location:false,location_exact:true},true),ACCEPTED_PROVIDER_LOCATION_NOTE)
+ assert.equal(jobLocationNote({hide_exact_location:false,location_exact:false},false),PRIVATE_LOCATION_NOTE)
+ assert.equal(jobLocationNote({hide_exact_location:true,location_exact:true},false),PRIVATE_LOCATION_NOTE)
+ assert.equal(jobLocationNote({hide_exact_location:false,location_exact:true},false),null)
 })

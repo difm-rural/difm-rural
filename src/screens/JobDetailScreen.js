@@ -1,6 +1,6 @@
 import {JobArrangementSummary,JobStatusNotice} from '../components/JobArrangementSummary'
 import {JobPrivateGallery} from '../components/JobPrimaryImage'
-import {jobMapTarget} from '../../shared/jobMapTarget'
+import {jobGpsLine,jobLocationNote,jobMapTarget} from '../../shared/jobMapTarget'
 import {formatOfferAvailability} from '../../shared/offers'
 import {formatDate as nzDate,formatMoney as nzMoney} from '../../shared/formatting.js'
 import {toLocalIsoDate} from '../../shared/dates'
@@ -1164,7 +1164,9 @@ Accepting also shares your exact address with ${(bid.profiles?.full_name || 'the
                 accessibilityLabel={displayLocation?.mode === 'exact' ? 'View job location pin on map' : undefined}
                 fallback={<Text style={styles.detailValue}>{jobLocation(job)}</Text>}
               />
-              {!!job.location_note && <Text style={styles.detailValue}>{job.location_note}</Text>}
+              {!!jobGpsLine(job) && <Text style={styles.detailValue}>{jobGpsLine(job)}</Text>}
+              {!!job.location_note && <Text style={styles.detailValue}>Location note: {job.location_note}</Text>}
+              {!!jobLocationNote(job, true) && <Text style={styles.locationNote}>{jobLocationNote(job, true)}</Text>}
               <JobPrivateGallery key={job.id} jobId={job.id} revision={focused} style={{ width: '100%', height: 200 }} />
               {job.photos?.map((url, index) => <Image key={index} source={{ uri: url }} style={styles.mapThumbImg} />)}
             </>}
