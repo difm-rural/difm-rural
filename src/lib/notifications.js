@@ -141,8 +141,9 @@ export async function openNotificationTarget(navigation, userId, notification) {
       return true
     }
 
-    // Chat-message notifications open the conversation directly.
-    if (notification.type === 'new_message' && meta.sender_id) {
+    // Chat-message notifications open the conversation directly, unless that
+    // chat has closed (shared/chatWindow): then the job or booking opens below.
+    if (notification.type === 'new_message' && meta.sender_id && !notification._chatClosed) {
       const { data: sender } = await supabase
         .from('profiles_public').select('full_name').eq('id', meta.sender_id).maybeSingle()
       if (!isCurrent()) return false
@@ -162,8 +163,7 @@ export async function openNotificationTarget(navigation, userId, notification) {
         if(notification.type!=='new_message')markRead()
         return true
       }
-      // A closed job chat (shared/chatWindow) opens the job instead, below.
-      if (meta.job_id && !notification._chatClosed) {
+      if (meta.job_id) {
         const { data: job, error: targetError } = await supabase
           .from('jobs_public').select('title, requester_id').eq('id', meta.job_id).maybeSingle()
       if (!isCurrent() || targetError) return false
