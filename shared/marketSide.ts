@@ -29,7 +29,7 @@ const EVENT_LABELS:Record<string,string>={
  new_job_invite:'INVITATION',referral_received:'RECOMMENDED',referral_suggested:'RECOMMENDED',referral_joined:'RECOMMENDED',referral_hired:'RECOMMENDED',job_cancelled:'CANCELLED',job_reopened:'REOPENED',job_ready:'READY',running_late:'ARRIVAL UPDATE',
  work_completion_due:'COMPLETION',opportunity_match:'OPPORTUNITY',opportunity_digest:'OPPORTUNITIES',
  saved_interest_match:'SAVED SEARCH',saved_interest_digest:'SAVED SEARCH',availability_check:'AVAILABILITY',
- payment_details_sent:'PAYMENT',payment_marked_sent:'PAYMENT',payment_sorted:'PAYMENT',payment_unsorted:'PAYMENT',payment_received:'PAYMENT',
+ payment_details_sent:'PAYMENT',payment_marked_sent:'PAYMENT',payment_sorted:'PAYMENT',payment_unsorted:'PAYMENT',payment_received:'PAYMENT',payment_received_undone:'PAYMENT',
  booking_payment_requested:'PAYMENT',booking_payment_sent:'PAYMENT',
 }
 export function sideTag(_side:MarketSide|null,n?:Notice):string|null {

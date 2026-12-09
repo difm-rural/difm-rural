@@ -268,7 +268,7 @@ export default function ChatScreen({ route, navigation }) {
     const isMine   = item.sender_id === currentUserId
     const special  = parseSpecialMessage(item.content)
     const ts = new Date(item.created_at).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })
-    const event = chatEventText(item.content, isMine, otherUserName)
+    const event = chatEventText(item.content, isMine, otherUserName, item.created_at)
 
     // Automatic note (e.g. payment marked sorted) — not something either person typed.
     if (event) {

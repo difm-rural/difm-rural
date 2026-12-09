@@ -4,6 +4,7 @@
 // bubble. Show them as a neutral status line instead, naming who did it (by
 // full display name, like the rest of the booking).
 import { displayName } from './profileName'
+import { paymentReceivedStamp } from './paymentAcknowledgement'
 
 const PAYMENT_EVENTS: Record<string, {mine: string; theirs: (name: string) => string}> = {
   'Payment all taken care of ✓': {
@@ -28,6 +29,16 @@ const PAYMENT_EVENTS: Record<string, {mine: string; theirs: (name: string) => st
   'Booking marked complete ✓': {
     mine: 'You marked the booking complete ✓',
     theirs: name => name + ' marked the booking complete ✓',
+  },
+  // Jobs: mark_job_payment_sorted since 20261221090000. Shown with the time
+  // ("Payment marked received by Paul · 10 Dec, 2:14 pm") when chatEventText gets it.
+  'Payment marked received ✓': {
+    mine: 'Payment marked received by you',
+    theirs: name => 'Payment marked received by ' + name,
+  },
+  'Payment received undone': {
+    mine: "You undid 'payment received'",
+    theirs: name => name + " undid 'payment received'",
   },
   // Jobs: posted when the provider completes (post_job_status_chat_line).
   'Job marked complete ✓': {
@@ -68,7 +79,10 @@ export function isChatEvent(content: unknown): boolean {
 
 // The status text for an automatic note (may span lines), or null for an
 // ordinary message.
-export function chatEventText(content: unknown, mine: boolean, otherName?: string | null): string | null {
+const STAMPED = new Set(['Payment marked received ✓', 'Payment received undone'])
+
+// at: the message's created_at, added to the payment-received lines.
+export function chatEventText(content: unknown, mine: boolean, otherName?: string | null, at?: unknown): string | null {
   if (!isChatEvent(content)) return null
   const text = content as string
   const who = mine ? 'You' : personName(otherName)
@@ -90,7 +104,9 @@ export function chatEventText(content: unknown, mine: boolean, otherName?: strin
   }
   if (isStatusLine(text)) return who + ' ' + text.charAt(0).toLowerCase() + text.slice(1)
   const event = PAYMENT_EVENTS[text.trim()]
-  return mine ? event.mine : event.theirs(who)
+  const line = mine ? event.mine : event.theirs(who)
+  const stamp = STAMPED.has(text.trim()) ? paymentReceivedStamp(at) : ''
+  return stamp ? line + ' · ' + stamp : line
 }
 
 // One line for inbox previews.
