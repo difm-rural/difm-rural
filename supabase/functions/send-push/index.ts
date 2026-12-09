@@ -39,13 +39,16 @@ const TITLES: Record<string, string> = {
   job_confirmed:                  'Job confirmed',
   payment_sorted:                 'Payment sorted',
   payment_unsorted:               'Payment update',
+  payment_received:               'Payment received',
+  payment_received_undone:        'Payment update',
   running_late:                   'Running late',
   work_completion_due:            'Is the work complete?',
 }
 
 // Notification types shown in the app's bell only, never pushed.
 // question_asked: your own question, recorded in Activity (already read).
-const IN_APP_ONLY = new Set(['payment_received', 'question_asked'])
+// payment_received pushes since 20261221090000 (the requester should hear about it).
+const IN_APP_ONLY = new Set(['question_asked'])
 
 Deno.serve(async (req) => {
   if (req.method !== 'POST') return new Response('Method not allowed', { status: 405 })

@@ -3,7 +3,10 @@ import assert from 'node:assert/strict'
 import {readFile} from 'node:fs/promises'
 import {createRequire} from 'node:module'
 import vm from 'node:vm'
-import {paymentAcknowledgement as copy,paymentAcknowledgementActor,paymentAcknowledgementAvailable} from '../shared/paymentAcknowledgement.ts'
+import * as paymentModule from '../shared/paymentAcknowledgement.ts'
+import {paymentAcknowledgement as copy,paymentAcknowledgementActor,paymentAcknowledgementAvailable,paymentReceivedLine} from '../shared/paymentAcknowledgement.ts'
+// What the card shows once marked (date and, when known, who).
+const SORTED_LINE=paymentReceivedLine('2026-11-17T03:00Z')
 const require=createRequire(import.meta.url),ts=require('typescript')
 const webRequire=createRequire(new URL('../provider-web/package.json',import.meta.url))
 const jsx=webRequire('react/jsx-runtime')
@@ -21,7 +24,7 @@ function card({sortedAt=null,canUpdate=true,state={error:''},pending=false}={}){
  vm.runInNewContext(code,{exports:module.exports,require(name){
   if(name==='react/jsx-runtime')return jsx
   if(name==='react')return {useActionState:()=>[state,()=>{},pending],useEffect:()=>{},useId:()=>`id-${++nextId}`,useRef:current=>({current})}
-  if(name==='@shared/paymentAcknowledgement')return {paymentAcknowledgement:copy}
+  if(name==='@shared/paymentAcknowledgement')return paymentModule
   if(name==='../../work-actions')return {markJobPaymentSorted:()=>{}}
   if(name==='@/components/pending-note')return {PendingNote:()=>null}
   throw Error(name)
@@ -41,7 +44,7 @@ test('payment remains visible and shows only authorised primary actions',()=>{
   assert.equal(!!button(unsorted,copy.undo),false)
   const sorted=card({canUpdate,sortedAt:'2026-11-17T03:00Z'})
   assert.ok(text(sorted,'h2','Payment'))
-  assert.ok(text(sorted,'strong',copy.sorted))
+  assert.ok(text(sorted,'strong',SORTED_LINE))
   assert.equal(text(sorted,'p',copy.reminder),false)
   assert.equal(!!button(sorted,copy.undo),canUpdate)
  }
@@ -49,7 +52,7 @@ test('payment remains visible and shows only authorised primary actions',()=>{
 
 test('Undo opens an accessible dialog; cancel does not submit and duplicate submits are blocked',()=>{
  const nodes=card({sortedAt:'2026-11-17T03:00Z'})
- const dialog=nodes.find(n=>n.type==='dialog')
+ const dialog=nodes.find(n=>n.type==='dialog'&&elements(n.props.children).some(c=>c.props?.children===copy.undoTitle))
  let opened=0,closed=0,blocked=0
  dialog.props.ref.current={showModal(){opened++},close(){closed++}}
  assert.equal(button(nodes,copy.undo).props.type,'button')
@@ -57,7 +60,7 @@ test('Undo opens an accessible dialog; cancel does not submit and duplicate subm
  assert.equal(opened,1)
  assert.ok(nodes.some(n=>n.props.id===dialog.props['aria-labelledby']&&n.props.children===copy.undoTitle))
  assert.ok(nodes.some(n=>n.props.id===dialog.props['aria-describedby']&&n.props.children===copy.undoDetail))
- const cancel=button(nodes,'Cancel')
+ const cancel=button(elements(dialog.props.children),'Cancel')
  assert.equal(cancel.props.type,'button')
  cancel.props.onClick()
  const form=dialog.props.children.find(n=>n.type==='form')
@@ -70,17 +73,33 @@ test('Undo opens an accessible dialog; cancel does not submit and duplicate subm
  assert.equal(blocked,1)
 })
 
+test('Mark asks first: "Mark payment received? <Requester> will be notified."',()=>{
+ const nodes=elements(card({}))
+ const dialogs=nodes.filter(n=>n.type==='dialog')
+ const markDialog=dialogs.find(d=>elements(d.props.children).some(n=>n.props?.children===copy.markTitle))
+ assert.ok(markDialog)
+ let opened=0
+ markDialog.props.ref.current={showModal(){opened++},close(){}}
+ assert.equal(button(nodes,copy.mark).props.type,'button')
+ button(nodes,copy.mark).props.onClick()
+ assert.equal(opened,1)
+ const inside=elements(markDialog.props.children)
+ assert.ok(inside.some(n=>n.props?.children===copy.markDetail(null)))
+ assert.ok(inside.some(n=>n.type==='button'&&n.props.children==='Cancel'&&n.props.type==='button'))
+ assert.ok(inside.some(n=>n.type==='button'&&n.props.children===copy.markConfirm&&n.props.type==='submit'))
+})
+
 test('both failures preserve the existing status and feedback is accessible',()=>{
  for(const sortedAt of [null,'2026-11-17T03:00Z']){
   const failed=card({sortedAt,state:{error:copy.error}})
-  assert.equal(text(failed,'strong',copy.sorted),!!sortedAt)
+  assert.equal(text(failed,'strong',SORTED_LINE),!!sortedAt)
   assert.ok(failed.some(n=>n.props.role==='alert'&&n.props.children===copy.error))
   const pending=card({sortedAt,pending:true})
   assert.ok(button(pending,'Saving…').props.disabled)
   const message=sortedAt?copy.sorted:copy.removed
   const updated=card({sortedAt,state:{error:'',success:message}})
   assert.equal(updated.filter(n=>n.props.role==='status').length,1)
-  assert.ok(sortedAt?text(updated,'strong',message):text(updated,'p',message))
+  assert.ok(sortedAt?text(updated,'strong',SORTED_LINE):text(updated,'p',message))
  }
 })
 
@@ -119,26 +138,35 @@ test('mobile mark and Undo use one RPC, preserve status on errors, and restore t
    if(fail)return Promise.resolve({error:new Error('fixture failure')})
    return new Promise(resolve=>{respond=()=>resolve({error:null})})
   }}}
-  if(name==='../../shared/paymentAcknowledgement')return {agreedPaymentMethodLabels:{},paymentAcknowledgement:copy,paymentAcknowledgementActor}
+  if(name==='../../shared/paymentAcknowledgement')return {...paymentModule,agreedPaymentMethodLabels:{}}
   if(name==='./Button')return {default:Button}
   throw Error(name)
  }})
  const render=()=>{cursor=0;return elements(module.exports.default({bidId:'award',canUpdate:true}))}
  const act=label=>render().find(n=>n.type===Button&&n.props.title===label)
  const has=value=>text(render(),'NativeText',value)
+ const marked=()=>render().some(n=>n.type==='NativeText'&&typeof n.props.children==='string'&&n.props.children.startsWith('Payment received · '))
 
+ // Mark asks first; Cancel sends nothing.
+ act(copy.mark).props.onPress()
+ assert.equal(confirmation[0],copy.markTitle)
+ assert.equal(confirmation[1],copy.markDetail(undefined))
+ assert.equal(confirmation[2][0].text,'Cancel')
+ assert.equal(confirmation[2][1].text,copy.markConfirm)
+ assert.equal(calls.length,0)
  fail=true
- await act(copy.mark).props.onPress()
+ await confirmation[2][1].onPress()
  assert.ok(has(copy.providerReminder)&&has(copy.error))
  fail=false
- const mark=act(copy.mark)
- const marking=mark.props.onPress()
- await mark.props.onPress()
+ act(copy.mark).props.onPress()
+ const confirmMark=confirmation[2][1].onPress
+ const marking=confirmMark()
+ await confirmMark()
  assert.deepEqual(calls.slice(1),[['mark_job_payment_sorted','award',false]])
  assert.ok(act('Saving…').props.disabled)
  respond()
  await marking
- assert.ok(has(copy.sorted))
+ assert.ok(marked())
 
 
  act(copy.undo).props.onPress()
@@ -147,14 +175,14 @@ test('mobile mark and Undo use one RPC, preserve status on errors, and restore t
  assert.equal(calls.length,2)
  fail=true
  await confirmation[2][1].onPress()
- assert.ok(has(copy.sorted)&&has(copy.error))
+ assert.ok(marked()&&has(copy.error))
  fail=false
  act(copy.undo).props.onPress()
  const undoing=confirmation[2][1].onPress()
  assert.deepEqual(calls.at(-1),['mark_job_payment_sorted','award',true])
  respond()
  await undoing
- assert.ok(has(copy.providerReminder)&&has(copy.removed)&&!has(copy.sorted))
+ assert.ok(has(copy.providerReminder)&&has(copy.removed)&&!marked())
 })
 
 test('web completion ignores a legacy payment checkbox and both participants can review completed work',async()=>{

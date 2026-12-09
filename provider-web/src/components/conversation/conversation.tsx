@@ -118,7 +118,7 @@ export function Conversation({context,compact=false,heading}:{context:Conversati
     {readError && <p className="form-error" role="alert">{readError}</p>}
     <div className="enq-messages message-scroll" ref={scrollRef} onScroll={()=>{const el=scrollRef.current;if(el)nearBottom.current=el.scrollHeight-el.scrollTop-el.clientHeight<120}}>
       {!messages.length && <p className="empty">No messages yet. Send a message to get started.</p>}
-      {messages.map(m=>{const event=chatEventText(m.content,m.sender_id===context.userId,context.name)
+      {messages.map(m=>{const event=chatEventText(m.content,m.sender_id===context.userId,context.name,m.created_at)
         if(event)return <p key={m.id} className="chat-event" role="note">{event} <time className="bubble-time" dateTime={m.created_at}>{nzDateTime(new Date(m.created_at))}</time></p>
         const body=attachment(m.content);return <article key={m.id} className={m.sender_id===context.userId?'bubble mine':'bubble theirs'}>
         <span className="sr-only">{m.sender_id===context.userId?'You':context.name}:</span>

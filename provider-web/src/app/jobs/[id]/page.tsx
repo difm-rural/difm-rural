@@ -40,7 +40,7 @@ import { ConfirmJob } from './confirm-job'
 import { OwnQuestion } from './own-question'
 import { ANSWER_PLACEHOLDER, FOLLOW_UP_FIELD_LABEL, FOLLOW_UP_LABEL, NEW_ANSWER_LABEL, REMOVED_QUESTION_TEXT, canAddFollowUp, canAskNewQuestion, questionThreads, isEditedQuestion, newAnswerQuestionIds, isRemovedQuestion, liveQuestions, questionAuthorActions, questionAuthorName, questionByline, questionCount as countQuestions } from '@shared/jobQuestions'
 import { PaymentSorted } from './payment-requester'
-import { agreedPaymentMethodLabels, paymentAcknowledgementActor, paymentAcknowledgementAvailable } from '@shared/paymentAcknowledgement'
+import { agreedPaymentMethodLabels, paymentAcknowledgementActor, paymentAcknowledgementAvailable, paymentReceivedStamp } from '@shared/paymentAcknowledgement'
 import { workActions, workRole, type ActivityWork } from '@/lib/activity-policy'
 import { JOB_PUBLIC_COLUMNS } from '@shared/selectColumns'
 
@@ -146,6 +146,8 @@ export default async function JobPage({params,searchParams}:{params:Promise<{id:
    ? <PaymentSorted key={acceptedOffer.id} bidId={acceptedOffer.id} jobId={id} sortedAt={acceptedOffer.payment_sorted_at}
        actor={paymentAcknowledgementActor(acceptedOffer.payment_sorted_by,job.requester_id,acceptedProviderId)}
        methodLabel={payMethod ? agreedPaymentMethodLabels[payMethod] : undefined}
+       requesterName={names.get(job.requester_id)}
+       sortedByName={acceptedOffer.payment_sorted_by ? names.get(acceptedOffer.payment_sorted_by) : undefined}
        canUpdate={paymentAcknowledgementAvailable(job.status,acceptedOffer.status,manageRole==='provider')}/>
    : null
 
@@ -171,6 +173,11 @@ export default async function JobPage({params,searchParams}:{params:Promise<{id:
  if(own&&offers?.length)timeline.push(offers.length+(offers.length===1?' offer':' offers'))
  if(awarded&&acceptedProviderId)timeline.push('Offer accepted')
  if(job.status==='completed')timeline.push('Completed')
+ // Payment received / undone, with who and when (job_history; participants only).
+ if(showPayment){
+  const {data:history}=await supabase.from('job_history').select('event,actor_id,created_at').eq('job_id',id).order('created_at',{ascending:true})
+  for(const h of history||[])timeline.push((h.event==='payment_received'?'Payment received':'Payment received undone')+' · '+paymentReceivedStamp(h.created_at)+(names.get(h.actor_id)?' by '+names.get(h.actor_id):''))
+ }
 
  // Shown under the location map (or the Location line when no map renders).
  // The accepted provider is told the exact location is theirs; everyone else

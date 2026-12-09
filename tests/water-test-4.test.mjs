@@ -85,9 +85,9 @@ test('6. Rate options list the standard rate first', () => {
   assert.match(read('public-web/src/components/public-listing-detail.tsx'), /<h3>Rate options<\/h3><p>\{STANDARD_RATE_LABEL\}: \{formatRate\(/)
 })
 
-test('7. payment received notifies the requester in the app only', () => {
+test('7. payment received notifies the requester (push too since 20261221090000)', () => {
   assert.match(sql, /values \(v_job\.requester_id, 'payment_received',/)
-  assert.match(read('supabase/functions/send-push/index.ts'), /const IN_APP_ONLY = new Set\(\['payment_received', 'question_asked'\]\)/)
+  assert.match(read('supabase/functions/send-push/index.ts'), /const IN_APP_ONLY = new Set\(\['question_asked'\]\)/)
   assert.doesNotMatch(sql, /enqueue_notification_email/, 'not added to the email list')
 })
 

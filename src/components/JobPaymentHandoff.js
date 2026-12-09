@@ -2,15 +2,18 @@ import React, { useEffect, useRef, useState } from 'react'
 import { Alert, StyleSheet, Text, View } from 'react-native'
 import { colors } from '../theme/tokens'
 import { supabase } from '../lib/supabase'
-import { agreedPaymentMethodLabels, paymentAcknowledgement as copy, paymentAcknowledgementActor } from '../../shared/paymentAcknowledgement'
+import { agreedPaymentMethodLabels, paymentAcknowledgement as copy, paymentAcknowledgementActor, paymentReceivedLine } from '../../shared/paymentAcknowledgement'
 import Button from './Button'
 
 export default function JobPaymentHandoff({
   bidId, method, sortedAt, sortedBy, requesterId, providerId, canUpdate, canEditMethod, onChanged,
+  requesterName, providerName,
 }) {
   const saving = useRef(false)
   const [busy, setBusy] = useState(false)
   const [sorted, setSorted] = useState(!!sortedAt)
+  // When it was marked: the saved time, or now right after marking it here.
+  const [sortedWhen, setSortedWhen] = useState(sortedAt || null)
   const [actor, setActor] = useState(paymentAcknowledgementActor(sortedBy, requesterId, providerId))
   const [feedback, setFeedback] = useState('')
   const [error, setError] = useState('')
@@ -18,6 +21,7 @@ export default function JobPaymentHandoff({
 
   useEffect(() => {
     setSorted(!!sortedAt)
+    setSortedWhen(sortedAt || null)
     setActor(paymentAcknowledgementActor(sortedBy, requesterId, providerId))
   }, [sortedAt, sortedBy, requesterId, providerId])
 
@@ -31,7 +35,8 @@ export default function JobPaymentHandoff({
       const { error: rpcError } = await supabase.rpc('mark_job_payment_sorted', { p_bid: bidId, p_undo: undo })
       if (rpcError) throw rpcError
       setSorted(!undo)
-      setActor(null)
+      setSortedWhen(undo ? null : new Date().toISOString())
+      setActor(undo ? null : 'provider')
       setFeedback(undo ? copy.removed : '')
     } catch {
       setError(copy.error)
@@ -41,6 +46,14 @@ export default function JobPaymentHandoff({
       setBusy(false)
     }
     onChanged?.()
+  }
+
+  // Marking tells the requester (notice + chat line), so confirm first.
+  function mark() {
+    Alert.alert(copy.markTitle, copy.markDetail(requesterName), [
+      { text: 'Cancel', style: 'cancel' },
+      { text: copy.markConfirm, onPress: () => save(false) },
+    ], { cancelable: true })
   }
 
   function undo() {
@@ -76,14 +89,14 @@ export default function JobPaymentHandoff({
   return (
     <View style={styles.card}>
       <Text accessibilityRole="header" style={styles.title}>Payment</Text>
-      {sorted && <Text accessibilityLiveRegion="polite" style={styles.status}>{copy.sorted}</Text>}
+      {sorted && <Text accessibilityLiveRegion="polite" style={styles.status}>{paymentReceivedLine(sortedWhen, actor === 'requester' ? requesterName : providerName)}</Text>}
       {!sorted && <Text style={styles.body}>{canUpdate ? copy.providerReminder : copy.reminder}</Text>}
       {agreedPaymentMethodLabels[method] && <Text style={styles.body}>Agreed method: {agreedPaymentMethodLabels[method]}</Text>}
       {canUpdate && (
         <Button
           variant="secondary"
           title={busy ? 'Saving…' : sorted ? copy.undo : copy.mark}
-          onPress={sorted ? undo : () => save(false)}
+          onPress={sorted ? undo : mark}
           disabled={busy}
           loading={busy}
         />

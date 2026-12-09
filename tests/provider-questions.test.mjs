@@ -60,7 +60,7 @@ test('Activity: "You asked a question" (in-app, already read, never pushed) and 
  assert.match(sql,/format\('%s answered your question on "%s"'/)
  assert.match(sql,/create table if not exists public\.job_answer_checks/)
  assert.match(sql,/new\.checked_at := now\(\)/)
- assert.match(source('supabase/functions/send-push/index.ts'),/IN_APP_ONLY = new Set\(\['payment_received', 'question_asked'\]\)/)
+ assert.match(source('supabase/functions/send-push/index.ts'),/IN_APP_ONLY = new Set\(\['question_asked'\]\)/)
  assert.equal(sideTag('job',{type:'question_asked'}),'QUESTION')
  assert.equal(notificationIconKey('question_asked'),'question')
  assert.equal(notificationHint('question_asked'),'View question')

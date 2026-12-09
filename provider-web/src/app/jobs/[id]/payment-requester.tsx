@@ -2,20 +2,25 @@
 
 import { useActionState, useEffect, useId, useRef, type FormEvent } from 'react'
 import { PendingNote } from '@/components/pending-note'
-import { paymentAcknowledgement as copy } from '@shared/paymentAcknowledgement'
+import { paymentAcknowledgement as copy, paymentReceivedLine } from '@shared/paymentAcknowledgement'
 import { markJobPaymentSorted } from '../../work-actions'
 
-export function PaymentSorted({ bidId, jobId, sortedAt, actor, methodLabel, canUpdate }: {
+export function PaymentSorted({ bidId, jobId, sortedAt, actor, methodLabel, canUpdate, requesterName, sortedByName }: {
   bidId: string
   jobId: string
   sortedAt: string | null
   actor: 'requester' | 'provider' | null
   methodLabel?: string
   canUpdate: boolean
+  requesterName?: string | null
+  sortedByName?: string | null
 }) {
   const [state, submit, pending] = useActionState(markJobPaymentSorted, { error: '' })
   const justSorted = state.success === copy.sorted && !!sortedAt
   const dialog = useRef<HTMLDialogElement>(null)
+  const markDialog = useRef<HTMLDialogElement>(null)
+  const markTitleId = useId()
+  const markDetailId = useId()
   const feedback = useRef<HTMLParagraphElement>(null)
   const submitting = useRef(false)
   const titleId = useId()
@@ -33,12 +38,13 @@ export function PaymentSorted({ bidId, jobId, sortedAt, actor, methodLabel, canU
     }
     submitting.current = true
     if (undo) dialog.current?.close()
+    else markDialog.current?.close()
   }
 
   return (
     <section className="card payment-card">
       <h2>Payment</h2>
-      {sortedAt && <p role={justSorted ? "status" : undefined} tabIndex={justSorted ? -1 : undefined} ref={justSorted ? feedback : undefined}><strong>{copy.sorted}</strong></p>}
+      {sortedAt && <p role={justSorted ? "status" : undefined} tabIndex={justSorted ? -1 : undefined} ref={justSorted ? feedback : undefined}><strong>{paymentReceivedLine(sortedAt, sortedByName)}</strong></p>}
       {!sortedAt && <p>{canUpdate ? copy.providerReminder : copy.reminder}</p>}
       <p className="muted">Rural Connections doesn&apos;t handle or verify payments.</p>
       {methodLabel && <p>Agreed method: {methodLabel}</p>}
@@ -47,12 +53,21 @@ export function PaymentSorted({ bidId, jobId, sortedAt, actor, methodLabel, canU
           {pending ? 'Saving…' : copy.undo}
         </button>
       ) : (
-        <form action={submit} onSubmit={startSubmission}>
+        <button type="button" className="lform-save payment-ack-button" disabled={pending} onClick={() => markDialog.current?.showModal()}>
+          {pending ? 'Saving…' : copy.mark}
+        </button>
+      ))}
+      {/* Marking notifies the requester (notice + chat line), so confirm first. */}
+      <dialog ref={markDialog} className="publishing-location-dialog" aria-labelledby={markTitleId} aria-describedby={markDetailId}>
+        <h2 id={markTitleId}>{copy.markTitle}</h2>
+        <p id={markDetailId}>{copy.markDetail(requesterName)}</p>
+        <form action={submit} onSubmit={event => startSubmission(event)} className="lform-actions">
           <input type="hidden" name="bid_id" value={bidId} />
           <input type="hidden" name="job_id" value={jobId} />
-          <button type="submit" className="lform-save payment-ack-button" disabled={pending}>{pending ? 'Saving…' : copy.mark}</button>
+          <button type="button" autoFocus className="lform-cancel payment-ack-button" onClick={() => markDialog.current?.close()}>Cancel</button>
+          <button type="submit" className="lform-save payment-ack-button" disabled={pending}>{copy.markConfirm}</button>
         </form>
-      ))}
+      </dialog>
       {canUpdate && <PendingNote pending={pending}/>}
       <dialog ref={dialog} className="publishing-location-dialog" aria-labelledby={titleId} aria-describedby={detailId}>
         <h2 id={titleId}>{copy.undoTitle}</h2>
