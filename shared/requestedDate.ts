@@ -14,7 +14,12 @@ export type DayChip = { day: string; label: string; kind: 'requested' | 'range' 
 
 const WEEKDAYS = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat']
 const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec']
-const MAX_RANGE_CHIPS = 7
+// One chip per day of the job window (fence test: a 2-week window showed only
+// the first 7). Capped so a months-long window doesn't draw hundreds of chips;
+// the date field stays for anything further out.
+export const MAX_RANGE_CHIPS = 62
+// More chips than this: show them in one sideways-scrolling row.
+export const WRAP_CHIPS_UP_TO = 7
 
 // Calendar maths in UTC so a day never shifts with the device timezone.
 const utc = (day: string) => new Date(day + 'T12:00:00Z')
@@ -73,7 +78,7 @@ export function requestedLabel(job: JobSchedule | null | undefined, today?: stri
 // The day chips for choosing an arrival day, driven by what was requested:
 //   specific (today or later) → "Use requested date · Sat 15", pre-selected; the
 //                               usual quick picks follow.
-//   range                     → the days in the range from today on (max 7);
+//   range                     → every day in the range from today on (max 62);
 //                               preselect only a single-day request.
 //   flexible / asap / passed  → no special chips; the usual quick picks.
 //   offer later than asked    → an extra "You offered · Mon 17", not pre-selected.
@@ -114,12 +119,17 @@ export function arrivalDayMatch(job: JobSchedule | null | undefined, day: string
 }
 
 // The extra wording confirm_job adds to its message:
-//   match    → suffix " (the day you asked for)" after the date
+//   exact    → suffix " (the day you asked for)" after the date: only when the
+//              day IS the requested day (a specific date or a one-day range)
+//   inside a longer range → nothing extra (it wasn't "the day" they asked for)
 //   mismatch → line "Note: that's Sat 16 Nov, not the Fri 15 Nov you asked for."
 //   flexible → nothing
 export function arrivalDayNote(job: JobSchedule | null | undefined, day: string | null): { suffix: string; line: string } {
   const match = arrivalDayMatch(job, day)
-  if (match === 'match') return { suffix: ' (the day you asked for)', line: '' }
+  if (match === 'match') {
+    const requested = requestedDate(job)
+    return { suffix: requested.from === requested.to ? ' (the day you asked for)' : '', line: '' }
+  }
   if (match === 'mismatch') {
     const requested = requestedDate(job)
     return { suffix: '', line: `Note: that's ${dayLabel(day!)}, not the ${rangeLabel(requested.from!, requested.to!)} you asked for.` }

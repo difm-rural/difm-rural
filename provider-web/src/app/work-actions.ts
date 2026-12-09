@@ -172,8 +172,14 @@ export async function setJobPaymentMethod(_:ActionState,data:FormData):Promise<A
 }
 
 // Provider: confirm the job — arrival time + how to get paid, in one step.
+// Save latency investigation (fence test: 3–7 s to confirm / complete). With
+// LOG_TIMINGS=1 on the server each step is logged as "[timing] <label> <ms>ms".
+async function timed<T>(label:string,work:PromiseLike<T>):Promise<T>{
+ const started=Date.now()
+ try{return await work}finally{if(globalThis.process?.env?.LOG_TIMINGS==='1')console.info('[timing] '+label+' '+(Date.now()-started)+'ms')}
+}
 export async function confirmJob(_:ActionState,data:FormData):Promise<ActionState & {arrivalStart?:string}>{
- const {supabase}=await requireProvider()
+ const {supabase}=await timed('confirmJob.requireProvider',requireProvider())
  const bidId=text(data,'bid_id'),jobId=text(data,'job_id'),arrival=text(data,'arrival'),method=text(data,'method')||'agreed',message=text(data,'message'),note=text(data,'note')
  if(!validId(bidId))return failed()
  if(!['bank_transfer','cash','invoice','agreed'].includes(method))return {error:'Choose how you would like to be paid.'}
@@ -181,7 +187,7 @@ export async function confirmJob(_:ActionState,data:FormData):Promise<ActionStat
  const when=new Date(arrival)
  if(Number.isNaN(when.getTime())||when.getTime()<=Date.now())return {error:'Choose an arrival time in the future.'}
  if(message.length>2000)return {error:'Keep the message to 2,000 characters.'}
- const {error}=await supabase.rpc('confirm_job',{p_bid:bidId,p_arrival:when.toISOString(),p_method:method,p_message:message,p_note:note||null})
+ const {error}=await timed('confirmJob.rpc confirm_job',supabase.rpc('confirm_job',{p_bid:bidId,p_arrival:when.toISOString(),p_method:method,p_message:message,p_note:note||null}))
  if(error)return {error:'Could not confirm the job. Refresh and try again.'}
  if(validId(jobId))revalidatePath('/jobs/'+jobId)
  revalidatePath('/activity');revalidatePath('/')

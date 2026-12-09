@@ -168,10 +168,13 @@ test('new web arrival requires time; Change time retains the confirmed value',as
  const date=freshFields.find(node=>typeof node.type==='function'&&node.type.name==='DateInput')
  const time=freshFields.find(node=>node.type==='input'&&node.props.type==='time')
  assert.equal(date.props.value,'2099-03-07')
- // A known day starts at 09:00 (tester feedback: an empty time left Confirm silently disabled).
- assert.equal(time.props.value,'09:00')
+ // No made-up 09:00 when the offer gave no start time (fence test, Dec 2026):
+ // the time is empty and Confirm says what it is waiting for, so it isn't silently disabled.
+ assert.equal(time.props.value,'')
  assert.equal(time.props.required,true)
- assert.ok(fresh.some(node=>node.type==='button'&&[node.props.children].flat().includes('Confirm job')&&!node.props.disabled))
+ assert.ok(fresh.some(node=>node.type==='button'&&[node.props.children].flat().includes('Confirm job')&&node.props.disabled))
+ assert.ok(fresh.some(node=>node.props?.className==='muted confirm-missing'&&node.props.children==='Choose an arrival time to confirm.'))
+ assert.ok(freshFields.some(node=>node.type==='small'&&node.props.children==='Choose a time'))
  const saved=arrivalTime.parseArrivalInput('2099-03-07T11:35').toISOString()
  preselect=null
  state={error:'Could not confirm the job.'}

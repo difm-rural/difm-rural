@@ -1073,3 +1073,7 @@ a.row:hover { background: var(--sage); }
 .patch-banner svg { color: var(--job-icon); flex: none; }
 .patch-banner div { flex: 1; min-width: 0; }
 .patch-banner strong { display: block; color: var(--job-ink); }
+
+/* Offer page: Withdraw is a secondary, destructive text link set apart below Edit. */
+.offer-withdraw { margin-top: 24px; border-top: 1px solid var(--line, #e4e7e2); padding-top: 12px; }
+.offer-withdraw > summary.text-danger { color: var(--danger, #a62b28); font-weight: 600; background: none; border: 0; padding: 0; text-decoration: underline; cursor: pointer; }

@@ -21,7 +21,8 @@ begin
     select * from (values
       ('specific match',          'specific', '2026-11-15', null::date, null::date, date '2026-11-15'),
       ('specific mismatch',       'specific', '2026-11-15', null, null, date '2026-11-16'),
-      ('range match (last day)',  'range', null, date '2026-11-15', date '2026-11-18', date '2026-11-18'),
+      ('range inside (no suffix)', 'range', null, date '2026-11-15', date '2026-11-18', date '2026-11-18'),
+      ('one-day range match',     'range', null, date '2026-11-15', date '2026-11-15', date '2026-11-15'),
       ('range mismatch',          'range', null, date '2026-11-15', date '2026-11-18', date '2026-11-21'),
       ('range across months',     'range', null, date '2026-11-28', date '2026-12-02', date '2026-12-05'),
       ('flexible',                'flexible', null, null, null, date '2026-11-15'),

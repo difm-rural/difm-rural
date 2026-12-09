@@ -97,6 +97,8 @@ export default function ConfirmJobSheet({ visible, bidId, jobTitle, requesterFir
     submitting.current = true
     setBusy(true); setError('')
     try {
+      // Save latency investigation (fence test: 3–7 s): logged in dev builds.
+      const started = Date.now()
       const { error: rpcError } = await supabase.rpc('confirm_job', {
         p_bid: bidId,
         p_arrival: arrival.toISOString(),
@@ -104,6 +106,7 @@ export default function ConfirmJobSheet({ visible, bidId, jobTitle, requesterFir
         p_message: paymentMessage,
         p_note: noteText || null,
       })
+      if (typeof __DEV__ !== 'undefined' && __DEV__) console.log(`[timing] confirm_job ${Date.now() - started}ms`)
       if (rpcError) {
         setError(rpcError.message === 'Choose an arrival time in the future and a finish time after it'
           ? 'That time has already passed. Pick a time later today or another day.'
@@ -126,7 +129,7 @@ export default function ConfirmJobSheet({ visible, bidId, jobTitle, requesterFir
       onClose={onClose}
       footer={<>
         {!!missing && <Text style={styles.missing} accessibilityLiveRegion="polite">{missing}</Text>}
-        <Button title="Confirm job" onPress={confirm} loading={busy} disabled={blocked} />
+        <Button title={busy ? 'Saving…' : 'Confirm job'} onPress={confirm} loading={busy} disabled={blocked} />
       </>}>
       <Text style={styles.section}>1. When will you arrive?</Text>
       <ArrivalWhen alwaysOpen value={start} onChange={setStart} job={job} offerDay={availableFrom} resetKey={visible} daySelected={daySelected} onDaySelected={setDaySelected} timeSelected={timeSelected} onTimeSelected={setTimeSelected} />

@@ -58,8 +58,10 @@ check('chips · range already under way starts from today',
   ['2026-11-12', '2026-11-13'])
 
 const longRange = days({ schedule_type: 'range', date_from: '2026-11-15', date_to: '2026-12-15' })
-check('chips · long range is capped at 7 days', longRange.chips.length, 7)
-check('chips · long range last chip', longRange.chips[6].day, '2026-11-21')
+check('chips · the whole window (31 days)', longRange.chips.length, 31)
+check('chips · long range last chip', longRange.chips[30].day, '2026-12-15')
+const veryLong = days({ schedule_type: 'range', date_from: '2026-11-15', date_to: '2027-06-15' })
+check('chips · months-long window capped at 62', veryLong.chips.length, 62)
 
 for (const [name, job] of [['flexible', flexible], ['asap', asap], ['no schedule', {}]] as const) {
   check(`chips · ${name} → offer chip and usual quick picks`, days(job, { offerDay: '2026-11-20' }),
@@ -101,8 +103,9 @@ check('chips · an offer date that has itself passed is dropped',
 check('message · specific match', arrivalDayNote(specific, '2026-11-15'), { suffix: ' (the day you asked for)', line: '' })
 check('message · specific mismatch', arrivalDayNote(specific, '2026-11-16'),
   { suffix: '', line: "Note: that's Mon 16 Nov, not the Sun 15 Nov you asked for." })
-check('message · range match (first day)', arrivalDayNote(range, '2026-11-15'), { suffix: ' (the day you asked for)', line: '' })
-check('message · range match (last day)', arrivalDayNote(range, '2026-11-18'), { suffix: ' (the day you asked for)', line: '' })
+check('message · range match (first day)', arrivalDayNote(range, '2026-11-15'), { suffix: '', line: '' })
+check('message · range match (last day)', arrivalDayNote(range, '2026-11-18'), { suffix: '', line: '' })
+check('message · one-day range', arrivalDayNote({ schedule_type: 'range', date_from: '2026-11-15', date_to: '2026-11-15' }, '2026-11-15'), { suffix: ' (the day you asked for)', line: '' })
 check('message · range mismatch', arrivalDayNote(range, '2026-11-21'),
   { suffix: '', line: "Note: that's Sat 21 Nov, not the 15–18 Nov you asked for." })
 check('message · passed date is still a mismatch', arrivalDayNote(passedSpecific, '2026-11-13'),
