@@ -1,4 +1,4 @@
-import {jobChatClosed} from '@shared/chatWindow'
+import {bookingChatClosed,jobChatClosed} from '@shared/chatWindow'
 import {chatEventPreview} from '@shared/chatEvents'
 import type { SupabaseClient } from '@supabase/supabase-js'
 import { groupInbox, chatPreview, conversationKey, noticeMatchesConversation, validConversation, type ChatMessage, type ConversationRef, type InboxThread, type Notice } from './messaging'
@@ -52,11 +52,12 @@ export async function loadConversation(client:SupabaseClient,userId:string,ref:C
     if(!messages.length && s?.provider_id!==ref.person)return null
     title=s?.title || 'Enquiry'
   }else if(ref.kind==='booking'){
-    const {data:b,error}=await client.from('bookings').select('requester_id,provider_id,status,service:services_public(title)').eq('id',ref.id).maybeSingle()
+    const {data:b,error}=await client.from('bookings').select('requester_id,provider_id,status,requester_paid_at,completed_at,service:services_public(title)').eq('id',ref.id).maybeSingle()
     if(error)throw error
     if(!b || ![b.requester_id,b.provider_id].includes(userId) || (userId===b.requester_id?b.provider_id:b.requester_id)!==ref.person)return null
     title=(b.service as unknown as {title?:string})?.title || 'Booking'
-    closed=['completed','cancelled','withdrawn','declined'].includes(b.status)
+    // Same window as job chats (shared/chatWindow).
+    closed=bookingChatClosed({status:b.status,paymentReceivedAt:b.requester_paid_at,completedAt:b.completed_at})
   }else{
     const [{data:j,error},{data:b,error:bidError}]=await Promise.all([
       client.from('jobs_public').select('title,requester_id,status,visibility').eq('id',ref.id).maybeSingle(),
@@ -89,10 +90,10 @@ async function jobThreadClosed(client:SupabaseClient,jobId:string,status:string,
 export async function sendableThread(client:SupabaseClient,userId:string,ref:ConversationRef):Promise<{ok:boolean;closed:boolean}|null>{
   if(!validConversation(ref) || userId===ref.person)return {ok:false,closed:false}
   if(ref.kind==='booking'){
-    const {data:b,error}=await client.from('bookings').select('requester_id,provider_id,status').eq('id',ref.id).maybeSingle()
+    const {data:b,error}=await client.from('bookings').select('requester_id,provider_id,status,requester_paid_at,completed_at').eq('id',ref.id).maybeSingle()
     if(error)throw error
     const ok=!!b && [b.requester_id,b.provider_id].includes(userId) && (userId===b.requester_id?b.provider_id:b.requester_id)===ref.person
-    return {ok,closed:!!b&&['completed','cancelled','withdrawn','declined'].includes(b.status)}
+    return {ok,closed:!!b&&bookingChatClosed({status:b.status,paymentReceivedAt:b.requester_paid_at,completedAt:b.completed_at})}
   }
   if(ref.kind==='job'){
     const [{data:j,error},{data:b,error:bidError}]=await Promise.all([

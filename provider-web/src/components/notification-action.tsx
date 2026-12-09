@@ -21,7 +21,7 @@ export type NotificationRowData={
   id:string; type:string; href:string; read:boolean; body:string; arrangement?:string|null
   iconKey:NotificationIconKey; side:MarketSide|null; tag:string|null
   created_at:string; relative:string; fullDate:string
-  chatClosed?:boolean
+  chatClosed?:'job'|'booking'|null
 }
 
 type MarkRead=(id:string,options?:{includeMessages?:boolean})=>Promise<{ok:boolean}>

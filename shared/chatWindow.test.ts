@@ -1,6 +1,6 @@
 //   node --import ./tests/support/ts-resolve.mjs shared/chatWindow.test.ts
 import assert from 'node:assert/strict'
-import {CHAT_DAYS_AFTER_PAYMENT, closedJobChatIds, jobChatClosed, jobChatClosesAt} from './chatWindow'
+import {CHAT_DAYS_AFTER_PAYMENT, bookingChatClosed, closedChatKinds, closedJobChatIds, jobChatClosed, jobChatClosesAt} from './chatWindow'
 import {notificationHint} from './notificationHints'
 
 const now = new Date('2026-12-10T02:14:00Z')
@@ -44,4 +44,34 @@ const notices = ['paid-long-ago', 'just-done', 'gone'].map(job_id => ({type: 'ne
 const closed = await closedJobChatIds(fake, [...notices, {type: 'new_bid', metadata: {job_id: 'x'}}], now)
 assert.deepEqual([...closed].sort(), ['gone', 'paid-long-ago'])
 assert.equal((await closedJobChatIds(fake, [{type: 'new_bid', metadata: {job_id: 'x'}}], now)).size, 0)
+// Bookings: the same window, keyed on "I've paid" (requester_paid_at).
+assert.equal(bookingChatClosed({status: 'completed', paymentReceivedAt: null}, now), false)
+assert.equal(bookingChatClosed({status: 'completed', paymentReceivedAt: daysAgo(13)}, now), false)
+assert.equal(bookingChatClosed({status: 'completed', paymentReceivedAt: daysAgo(14)}, now), true)
+assert.equal(bookingChatClosed({status: 'completed', paymentReceivedAt: daysAgo(30), completedAt: daysAgo(2)}, now), false)
+for (const status of ['cancelled', 'withdrawn', 'declined']) assert.equal(bookingChatClosed({status}, now), true, status)
+for (const status of ['pending', 'confirmed', 'in_progress', 'awaiting_completion', 'cancellation_requested']) assert.equal(bookingChatClosed({status}, now), false, status)
+assert.equal(notificationHint('new_message', 'booking'), 'View booking')
+assert.equal(notificationHint('new_message', 'job'), 'View job')
+assert.equal(notificationHint('new_message', null), 'Reply in chat')
+{
+  const rows: Record<string, unknown[]> = {
+    ...tables,
+    bookings: [{id: 'bk-old', status: 'completed', requester_paid_at: daysAgo(20), completed_at: daysAgo(21)}, {id: 'bk-open', status: 'completed', requester_paid_at: null, completed_at: daysAgo(1)}],
+  }
+  const client = {from: (table: string) => {
+    const result = {data: rows[table]}
+    const chain: any = {select: () => chain, in: () => chain, eq: () => chain, then: (resolve: (value: unknown) => unknown) => resolve(result)}
+    return chain
+  }}
+  const list = [
+    {type: 'new_message', metadata: {booking_id: 'bk-old'}},
+    {type: 'new_message', metadata: {booking_id: 'bk-open'}},
+    {type: 'new_message', metadata: {job_id: 'paid-long-ago'}},
+    {type: 'new_message', metadata: {job_id: 'just-done'}},
+    {type: 'booking_completed', metadata: {booking_id: 'bk-old'}},
+  ]
+  const kind = await closedChatKinds(client, list, now)
+  assert.deepEqual(list.map(kind), ['booking', null, 'job', null, null])
+}
 console.log('chatWindow: ok')

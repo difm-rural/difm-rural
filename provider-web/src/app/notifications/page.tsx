@@ -1,5 +1,5 @@
 import {arrangementTime} from '@shared/notificationArrangement'
-import {closedJobChatIds} from '@shared/chatWindow'
+import {closedChatKinds} from '@shared/chatWindow'
 import {formatDateTime as nzDateTime} from '@shared/formatting'
 import {notificationBody} from '@shared/notificationBody'
 import {notificationIconKey} from '@shared/notificationIcons'
@@ -31,13 +31,13 @@ export default async function NotificationsPage({searchParams}:{searchParams:Pro
   const pages=count?Math.ceil(count/PAGE_SIZE):1
   const now=new Date()
   // Message notices for a chat that has since closed say "View job" (shared/chatWindow).
-  const closedChats=await closedJobChatIds(supabase,data || [],now)
+  const closedKind=await closedChatKinds(supabase,data || [],now)
   const rows:NotificationRowData[]=(data || []).map(n=>{
     const side=notificationSide(n)
     return {id:n.id,type:n.type,href:notificationHref(n),read:!!n.read,body:notificationBody(n),arrangement:arrangementTime(n),
       iconKey:notificationIconKey(n.type),side,tag:sideTag(side,n),
       created_at:n.created_at,relative:relativeTime(n.created_at,now),fullDate:nzDateTime(n.created_at),
-      chatClosed:closedChats.has(String((n.metadata as {job_id?:unknown}|null)?.job_id ?? ''))}
+      chatClosed:closedKind(n)}
   })
   return <AppShell providerName={profile?.full_name || 'Member'}><section className="page work-page">
     <header className="home-heading"><div><h1>Notifications</h1></div>

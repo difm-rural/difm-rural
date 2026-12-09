@@ -23,7 +23,7 @@ import EnquiryPersonCard from '../components/EnquiryPersonCard'
 import { getCurrentLocation, reverseGeocode } from '../lib/location'
 import { markNotificationsReadFor } from '../lib/notifications'
 import { chatEventText } from '../../shared/chatEvents'
-import { CHAT_CLOSED_TEXT, jobChatClosed } from '../../shared/chatWindow'
+import { BOOKING_CHAT_CLOSED_TEXT, CHAT_CLOSED_TEXT, bookingChatClosed, jobChatClosed } from '../../shared/chatWindow'
 
 function parseSpecialMessage(content) {
   try {
@@ -74,10 +74,11 @@ export default function ChatScreen({ route, navigation }) {
       if (isServiceBookingChat) {
         const { data: bookingData } = await supabase
           .from('bookings')
-          .select('status')
+          .select('status, requester_paid_at, completed_at')
           .eq('id', bookingId)
           .single()
         setJobStatus(bookingData?.status || null)
+        setChatWindow({ paymentReceivedAt: bookingData?.requester_paid_at || null, completedAt: bookingData?.completed_at || null })
       } else if (!isListingChat) {
         // jobs_public masks location_name for anyone who isn't the owner or the
         // accepted provider — the requester still gets it for the share-address bar.
@@ -140,7 +141,11 @@ export default function ChatScreen({ route, navigation }) {
         channel.on(
             'postgres_changes',
             { event: 'UPDATE', schema: 'public', table: 'bookings', filter: `id=eq.${bookingId}` },
-            payload => { if (active) setJobStatus(payload.new?.status || null) }
+            payload => {
+              if (!active) return
+              setJobStatus(payload.new?.status || null)
+              setChatWindow({ paymentReceivedAt: payload.new?.requester_paid_at || null, completedAt: payload.new?.completed_at || null })
+            }
           )
       } else if (!isListingChat) {
         channel.on(
@@ -182,15 +187,18 @@ export default function ChatScreen({ route, navigation }) {
     if (!content) return
 
     if (isServiceBookingChat) {
+      // Same window as job chats (shared/chatWindow): open after completion
+      // until "I've paid" + CHAT_DAYS_AFTER_PAYMENT days.
       const { data: latestRecord } = await supabase
         .from('bookings')
-        .select('status')
+        .select('status, requester_paid_at, completed_at')
         .eq('id', chatId)
         .single()
-
-      if (latestRecord?.status === 'completed') {
-        setJobStatus('completed')
-        Alert.alert('Chat closed', 'This work has been marked complete, so chat is now read-only.')
+      const bookingTimes = { paymentReceivedAt: latestRecord?.requester_paid_at || null, completedAt: latestRecord?.completed_at || null }
+      if (latestRecord?.status) setJobStatus(latestRecord.status)
+      setChatWindow(bookingTimes)
+      if (bookingChatClosed({ status: latestRecord?.status, ...bookingTimes })) {
+        Alert.alert('Chat closed', BOOKING_CHAT_CLOSED_TEXT)
         return
       }
     } else if (!isListingChat) {
@@ -232,7 +240,7 @@ export default function ChatScreen({ route, navigation }) {
   // Bookings: read-only once complete (unchanged). Jobs: open after completion
   // until payment received + CHAT_DAYS_AFTER_PAYMENT days (shared/chatWindow).
   const isChatClosed = isServiceBookingChat
-    ? jobStatus === 'completed'
+    ? bookingChatClosed({ status: jobStatus, ...chatWindow })
     : !isListingChat && jobChatClosed({ status: jobStatus, ...chatWindow })
 
   // Inserts a message, appends the returned row to local state so the sender
@@ -422,7 +430,7 @@ export default function ChatScreen({ route, navigation }) {
           <View style={[styles.closedBox, { paddingBottom: insets.bottom + 12 }]}>
             <Text style={styles.closedTitle}>Chat closed</Text>
             <Text style={styles.closedText}>
-              {isServiceBookingChat ? 'This work has been marked complete. Messages are now read-only.' : CHAT_CLOSED_TEXT}
+              {isServiceBookingChat ? BOOKING_CHAT_CLOSED_TEXT : CHAT_CLOSED_TEXT}
             </Text>
           </View>
         ) : (
