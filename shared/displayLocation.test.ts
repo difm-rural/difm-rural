@@ -55,10 +55,18 @@ assert.equal(jobDisplayLocation({ ...ownerJob, location_exact: undefined })?.mod
   assert.equal(areaCentre(shown, null), null)
 }
 
-// Owner of a job pinned only at a town centre: no pretend pin, area instead.
+// Base-jobs row (no location_exact flag) pinned only at a town centre: no
+// pretend pin, area instead.
 {
-  const shown = jobDisplayLocation({ location_exact: true, latitude: -37.88, longitude: 175.47, location_name: 'Cambridge', location_area: 'Cambridge' })
+  const shown = jobDisplayLocation({ latitude: -37.88, longitude: 175.47, location_name: 'Cambridge', location_area: 'Cambridge' })
   assert.equal(shown?.mode, 'area')
+}
+
+// jobs_public says this viewer may see the exact location (owner / accepted
+// provider): a rural pin whose address is only a locality is still the pin.
+{
+  const shown = jobDisplayLocation({ location_exact: true, latitude: -36.612345, longitude: 174.534567, location_name: 'Kaukapakapa, New Zealand', location_area: 'Kaukapakapa' })
+  assert.equal(shown?.mode, 'exact')
 }
 
 // Suburb-centre lookup failed or returned junk: fall back to the rounded

@@ -1,3 +1,4 @@
+import * as jobMapTargetModule from '../shared/jobMapTarget.ts'
 import * as propertyNetworkJobs from '../shared/propertyNetworkJobs.ts'
 import {agreedJobDetails} from '../shared/agreedJobDetails.ts'
 import assert from 'node:assert/strict'
@@ -343,7 +344,7 @@ test('posted job displays separate category and location labels and verified acc
  const rows={jobs_public:job,bids:[bid]}
  let userId='requester'
  const {default:JobPage}=compile(await source('../provider-web/src/app/jobs/[id]/page.tsx'),new Proxy({
-  '@shared/jobMapTarget':{jobMapTarget:()=>null},'@shared/agreedJobDetails':{agreedJobDetails}, '@shared/formatting':formatting,
+  '@shared/jobMapTarget':{...jobMapTargetModule,jobMapTarget:()=>null},'@shared/agreedJobDetails':{agreedJobDetails}, '@shared/formatting':formatting,
   '@shared/displayLocation':displayLocation,'@/components/location-map-lazy':{LocationMap},
   '@shared/nextMove':{jobNextMove:()=>null},'@shared/offers':offers,'@shared/jobViews':{recordJobView:async()=>false},
   '@shared/paymentAcknowledgement':{paymentAcknowledgementActor:()=>null,paymentAcknowledgementAvailable:()=>true,agreedPaymentMethodLabels:{}},
