@@ -5,7 +5,7 @@ import {runSubmission} from '../../shared/submission'
 import {travelRangeError,travelRangeValue} from '../../shared/travelRange'
 import {listingAmountError,listingMoneyError} from '../../shared/postingMoney'
 import {listingDateError,nzCalendarDay} from '../../shared/postingDates'
-import {availabilityDraft, AVAILABILITY_OPT_IN_HELP, DISABLE_PAUSED_AVAILABILITY_MESSAGE, listingAvailabilityEditPatch, listingAvailabilityEnabled, listingBookingsPaused} from '../../shared/listingAvailability'
+import {availabilityDraft, availableUntilError, AVAILABLE_UNTIL_HELP, workingHoursError, WORKING_HOURS_HELP, WORKING_HOURS_MAX, AVAILABILITY_OPT_IN_HELP, DISABLE_PAUSED_AVAILABILITY_MESSAGE, listingAvailabilityEditPatch, listingAvailabilityEnabled, listingBookingsPaused} from '../../shared/listingAvailability'
 import {ListingAvailabilityFields} from '../components/ManageListingAvailability'
 import {cleanPaymentMethods,normaliseListingWebsite,PAYMENT_METHOD_OPTIONS,WEBSITE_ERROR,WEBSITE_STILL_MESSAGE} from '../../shared/listingWebsite'
 // Card messages from a website draft: one copy shared with provider-web.
@@ -61,6 +61,7 @@ import {
   KIND_PRICING_DEFAULTS, KIND_PRICING, pricingTypeLabel,
   KIND_COPY, step1Heading, normalizePricingType,
   formatRate as formatRateShared,
+  servicePricingUnits, pricingUnitId, applyPricingUnit, withMaterials,
 } from '../../shared/listingPricing'
 
 const { width: SCREEN_WIDTH } = Dimensions.get('window')
@@ -251,6 +252,9 @@ export default function CreateServiceScreen({ navigation, route }) {
   const [locationName, setLocationName] = useState(editingService?.location_name || '')
   const [locationPin, setLocationPin] = useState(() => existingListingPin(editingService))
   const [locationSelecting, setLocationSelecting] = useState(false)
+  const [workingHours, setWorkingHours] = useState(editingService?.working_hours || '')
+  const [availableUntil, setAvailableUntil] = useState(editingService?.available_until || null)
+  const [moreDetailsOpen, setMoreDetailsOpen] = useState(!!(editingService?.working_hours || editingService?.available_until))
   const [travelRange, setTravelRange] = useState(editingService?.travel_range_km != null ? String(editingService.travel_range_km) : '')
   const [availableFrom,   setAvailableFrom]   = useState(toDateValue(editingService?.availability))
   const [availabilityEnabled, setAvailabilityEnabled] = useState(() => !!editingService && listingAvailabilityEnabled(editingService))
@@ -287,6 +291,19 @@ export default function CreateServiceScreen({ navigation, route }) {
 
   function togglePaymentMethod(id) {
     setPaymentMethods(prev => cleanPaymentMethods(prev.includes(id) ? prev.filter(m => m !== id) : [...prev, id]))
+  }
+
+  // Season end (YYYY-MM-DD). An unchanged saved value is not re-checked, like Available from.
+  function seasonEndDay() {
+    const date = toDateValue(availableUntil)
+    return date ? nzCalendarDay(date) : null
+  }
+  function seasonEndIssue() {
+    const until = seasonEndDay()
+    if (isEditing && until === (editingService?.available_until || null)) return ''
+    const start = !availabilityEnabled ? (toDateValue(availableFrom) ? nzCalendarDay(toDateValue(availableFrom)) : null)
+      : listingAvailabilityDraft?.type === 'earliest_date' ? listingAvailabilityDraft.date || null : null
+    return availableUntilError(until, start)
   }
 
   function availabilityIssue() {
@@ -377,7 +394,7 @@ export default function CreateServiceScreen({ navigation, route }) {
     if (step === 1) return !postingTextError(title,'title') && !!(title.trim() && category)
     if (step === 2) return !postingTextError(description,'description')
     if (step === 3) return !moneyError && !websiteIssue() && (onWebsite || !!(pricingType && (pricingType === 'quote_required' || rate.trim())))
-    if (step === 4) return !travelRangeError(travelRange) && !availabilityIssue() && !publicAreaError(locationName)
+    if (step === 4) return !travelRangeError(travelRange) && !availabilityIssue() && !publicAreaError(locationName) && !workingHoursError(workingHours) && !seasonEndIssue()
     if (step === 5) return !travelRangeError(travelRange) && !moneyError && !websiteIssue() && !!(title.trim() && category && (onWebsite || (pricingType && (pricingType === 'quote_required' || rate.trim()))) && !publicAreaError(locationName))
     return true
   }
@@ -392,7 +409,8 @@ export default function CreateServiceScreen({ navigation, route }) {
   // Thin wrapper over the shared pure formatRate — passes this component's state
   // so web and RN share one rate-display rule (see /shared/listingPricing.ts).
   function formatRate() {
-    return formatRateShared(pricingType, rate, unitLabel,minCharge,onWebsite?normaliseListingWebsite(listingWebsite).url||listingWebsite:null)
+    const price = formatRateShared(pricingType, rate, unitLabel,minCharge,onWebsite?normaliseListingWebsite(listingWebsite).url||listingWebsite:null)
+    return kind === 'service' && !onWebsite ? withMaterials(price, materials) : price
   }
 
   function normalizeCategory(value) {
@@ -899,6 +917,8 @@ export default function CreateServiceScreen({ navigation, route }) {
     if(siteError){Alert.alert('Check your website',siteError);setStep(3);return}
     const dateError=availabilityIssue()
     if(dateError){Alert.alert('Check availability',dateError);setStep(4);return}
+    const detailsError=workingHoursError(workingHours)||seasonEndIssue()
+    if(detailsError){Alert.alert('Check more details',detailsError);setMoreDetailsOpen(true);setStep(4);return}
     const { data: { user } } = await supabase.auth.getUser()
     if (!user) {
       Alert.alert('Sign in required', 'Please sign in to publish your offering.')
@@ -980,6 +1000,8 @@ export default function CreateServiceScreen({ navigation, route }) {
       // No price, payment timing or methods on a website listing (they're on the website).
       ...(onWebsite ? { ...WEBSITE_LISTING_PRICING, payment_methods: [] } : {}),
       materials,
+      working_hours: workingHours.trim() || null,
+      available_until: seasonEndDay(),
       ...(!isEditing || (!availabilityEnabled &&
         nzCalendarDay(availableFrom) !== nzCalendarDay(toDateValue(editingService?.availability)))
         ? {availability: formatAvailabilityPayload(availableFrom)} : {}),
@@ -1425,9 +1447,21 @@ export default function CreateServiceScreen({ navigation, route }) {
 
         {!onWebsite && (
           <>
-        <Text style={styles.fieldLabel}>Pricing type</Text>
+        <Text style={styles.fieldLabel}>{kind === 'service' ? 'Pricing unit' : 'Pricing type'}</Text>
         <View style={styles.segmentGrid}>
-          {cfg.types.map(id => (
+          {kind === 'service' ? servicePricingUnits(pricingUnitId(editingService?.pricing_type, editingService?.unit_label)).map(unit => {
+            const selected = pricingUnitId(pricingType, unitLabel) === unit.id
+            return (
+              <TouchableOpacity
+                key={unit.id}
+                style={[styles.segmentBtn, selected && styles.segmentBtnActive]}
+                onPress={() => { const next = applyPricingUnit(unit.id, unitLabel); setPricingType(next.pricingType); setUnitLabel(next.unitLabel) }}
+                accessibilityRole="button"
+                accessibilityState={{ selected }}>
+                <Text style={[styles.segmentText, selected && styles.segmentTextActive]}>{unit.label}</Text>
+              </TouchableOpacity>
+            )
+          }) : cfg.types.map(id => (
             <TouchableOpacity
               key={id}
               style={[styles.segmentBtn, pricingType === id && styles.segmentBtnActive]}
@@ -1459,9 +1493,9 @@ export default function CreateServiceScreen({ navigation, route }) {
                   accessibilityLabel="Rate in dollars"
                 />
                 {!!rateError && <Text accessibilityRole="alert" style={{color:colors.danger,marginTop:6}}>{rateError}</Text>}
-                <Text style={styles.locationHelp}>Enter 0 if there is no base rate. Any minimum or extra charges still apply. Choose Quote required if the price needs to be agreed.</Text>
+                <Text style={styles.locationHelp}>Enter 0 if there is no base rate. Any minimum or extra charges still apply. Choose {kind === 'service' ? 'Quote on request' : 'Quote required'} if the price needs to be agreed.</Text>
               </View>
-              {pricingType === 'per_unit' && cfg.unit === 'free' && (
+              {pricingType === 'per_unit' && cfg.unit === 'free' && pricingUnitId(pricingType, unitLabel) === 'per_unit' && (
                 <View style={{ flex: 1 }}>
                   <Text style={styles.fieldLabel}>Unit</Text>
                   <TextInput
@@ -1774,7 +1808,7 @@ export default function CreateServiceScreen({ navigation, route }) {
       <>
         <Text style={styles.stepHeading}>Where is it available?</Text>
 
-        <Text style={styles.fieldLabel}>Location</Text>
+        <Text style={styles.fieldLabel}>Service area (town)</Text>
         <View style={attempted && publicAreaError(locationName) ? {borderColor:colors.danger,borderWidth:2,borderRadius:8} : undefined}>
         <AddressAutocomplete
           inline
@@ -1788,7 +1822,7 @@ export default function CreateServiceScreen({ navigation, route }) {
         {attempted && !!publicAreaError(locationName) && <Text accessibilityRole="alert" style={{color:colors.danger}}>{publicAreaError(locationName)}</Text>}
         <Text style={styles.locationHelp}>{locationPin ? 'Map location selected — this offering can appear in nearby searches.' : 'Choose a suggestion, or just type your town — we find it on the map when you publish, so people searching nearby can see your listing.'} This listing location is public; choose a town if you prefer not to show an exact address.</Text>
 
-        <Text style={styles.fieldLabel}>Travel range <Text style={styles.optional}>(optional)</Text></Text>
+        <Text style={styles.fieldLabel}>Radius (km) <Text style={styles.optional}>(optional)</Text></Text>
         <TextInput
           style={[styles.input, !!travelRangeError(travelRange) && {borderColor:colors.danger,borderWidth:2}]}
           placeholder="e.g. 50"
@@ -1796,9 +1830,9 @@ export default function CreateServiceScreen({ navigation, route }) {
           value={travelRange}
           onChangeText={setTravelRange}
           keyboardType="numeric"
-          accessibilityLabel="Travel range in kilometres"
+          accessibilityLabel="Service radius in kilometres"
         />
-        <Text style={styles.locationHelp}>Optional. Enter a whole number from 0 to 2,000 km.</Text>
+        <Text style={styles.locationHelp}>How far from the town you'll travel. Optional; a whole number from 0 to 2,000 km.</Text>
         {!!travelRangeError(travelRange) && <Text accessibilityRole="alert" style={{ color: colors.danger }}>{travelRangeError(travelRange)}</Text>}
 
         <View style={styles.availabilityToggle}>
@@ -1836,6 +1870,43 @@ export default function CreateServiceScreen({ navigation, route }) {
         />
         </>}
 
+        <TouchableOpacity style={styles.moreDetailsToggle} onPress={() => setMoreDetailsOpen(open => !open)}
+          accessibilityRole="button" accessibilityState={{ expanded: moreDetailsOpen }} accessibilityLabel="More details, optional">
+          <Text style={styles.moreDetailsText}>More details <Text style={styles.optional}>(optional)</Text></Text>
+          <Icon name={moreDetailsOpen ? 'chevron-up' : 'chevron-down'} size={18} color={colors.textMuted} />
+        </TouchableOpacity>
+        {moreDetailsOpen && <>
+          <Text style={styles.fieldLabel}>Usual working hours</Text>
+          <TextInput
+            style={[styles.input, !!workingHoursError(workingHours) && {borderColor:colors.danger,borderWidth:2}]}
+            placeholder="e.g. Mon–Fri 7am–5pm"
+            placeholderTextColor={colors.textMuted}
+            value={workingHours}
+            onChangeText={setWorkingHours}
+            maxLength={WORKING_HOURS_MAX}
+            accessibilityLabel="Usual working hours, optional"
+          />
+          <Text style={styles.locationHelp}>{WORKING_HOURS_HELP}</Text>
+          {!!workingHoursError(workingHours) && <Text accessibilityRole="alert" style={{ color: colors.danger }}>{workingHoursError(workingHours)}</Text>}
+          <Text style={styles.fieldLabel}>Available until (season end)</Text>
+          <TouchableOpacity
+            style={[styles.datePickerBtn, !!seasonEndIssue() && {borderColor:colors.danger,borderWidth:2}]}
+            onPress={() => openDateTimePicker({ value: toDateValue(availableUntil) || toDateValue(availableFrom) || new Date(), minimumDate: new Date(), onSelect: setAvailableUntil })}
+            accessibilityRole="button"
+            accessibilityLabel="Select the last day of your season">
+            <Text style={availableUntil ? styles.datePickerValue : styles.datePickerPlaceholder}>
+              {formatDisplayDate(availableUntil) || 'All year'}
+            </Text>
+            <Icon name="calendar-outline" size={18} color={colors.textMuted} />
+          </TouchableOpacity>
+          <Text style={styles.locationHelp}>{AVAILABLE_UNTIL_HELP}{availableFrom && !availabilityEnabled ? ' Your season starts on the "Available from" date above.' : ''}</Text>
+          {!!seasonEndIssue() && <Text accessibilityRole="alert" style={{ color: colors.danger }}>{seasonEndIssue()}</Text>}
+          {!!availableUntil && (
+            <TouchableOpacity onPress={() => setAvailableUntil(null)} style={styles.clearDateBtn}>
+              <Text style={styles.clearDateText}>Clear season end</Text>
+            </TouchableOpacity>
+          )}
+        </>}
       </>
     )
   }
@@ -2341,6 +2412,8 @@ const styles = StyleSheet.create({
   datePickerPlaceholder: { fontSize: 16, color: colors.textMuted, flex: 1 },
   datePickerIcon:        { fontSize: 18, marginLeft: 8 },
   clearDateBtn:          { marginTop: 6, paddingVertical: 4 },
+  moreDetailsToggle:     { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', marginTop: 20, paddingVertical: 12, borderTopWidth: 1, borderTopColor: colors.border },
+  moreDetailsText:       { fontSize: 15, fontWeight: '700', color: colors.textPrimary },
   clearDateText:         { fontSize: 13, color: colors.textMuted, textDecorationLine: 'underline' },
   startContent: { paddingHorizontal: 20, paddingTop: 8, paddingBottom: 28, gap: 12 },
   startOption: {

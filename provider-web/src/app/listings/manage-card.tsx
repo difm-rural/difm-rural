@@ -8,7 +8,7 @@ import { KIND_ENQUIRY,formatRate } from '@shared/listingPricing'
 import { createClient } from '@/lib/supabase/client'
 import { ListingCard, type CardStyle } from './listing-card'
 import { ManageAvailability } from './manage-availability'
-import {listingAvailabilityEnabled, type ListingAvailability} from '@shared/listingAvailability'
+import {listingAvailabilityEnabled, serviceAreaNeedsFix, SERVICE_AREA_FIX_TEXT, type ListingAvailability} from '@shared/listingAvailability'
 import {servicePerformanceLine, type ServicePerformance} from '@shared/servicePerformance'
 
 export type Listing = ListingAvailability & {
@@ -29,6 +29,7 @@ export type Listing = ListingAvailability & {
   card_style: string | null
   category: string | null
   location_name: string | null
+  service_latitude?: number | string | null
 }
 
 const KIND_LABEL: Record<string, string> = {
@@ -107,6 +108,7 @@ export function ManageCard({ s, performance = null }: { s: Listing; performance?
         <div className={closed ? 'manage-actions closed' : 'manage-actions'}>
           {error && <span className="row-err">{error}</span>}
           {performance && <p className="manage-performance" title="Views count signed-in members who opened this offering, once each.">{servicePerformanceLine(performance)}</p>}
+          {!closed && serviceAreaNeedsFix(s) && <p className="manage-area-fix" role="note">{SERVICE_AREA_FIX_TEXT} <Link href={`/listings/${s.id}/edit`}>Fix service area</Link></p>}
           {listingAvailabilityEnabled(s) && <ManageAvailability listing={s} />}
           <div className="manage-actions-row">
             <Link href={`/listings/${s.id}`} className="manage-view" aria-label={'View offering: '+(s.title||'Untitled offering')}><Eye size={15} aria-hidden="true"/> View offering</Link>

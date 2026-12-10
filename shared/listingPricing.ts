@@ -56,7 +56,7 @@ export const PAYMENT_OPTIONS: Option[] = [
 
 export const MATERIALS_OPTIONS: Option[] = [
   { id: 'included', label: 'Included' },
-  { id: 'estimate', label: 'Extra estimate' },
+  { id: 'estimate', label: 'Plus materials' },
   { id: 'requester_supplies', label: 'Requester supplies' },
 ]
 export const materialsLabel = (id: string): string =>
@@ -132,6 +132,45 @@ export const KIND_ENQUIRY_ONLY: ListingKind[] = ['for_sale', 'lease']
 // Per-kind pricing defaults — applied to NEW listings only, still editable.
 // service.pricingType '' == normalizePricingType(undefined), i.e. the canonical
 // pre-L2 new-listing default (so switching to service is byte-for-byte unchanged).
+// Service offerings pick a pricing unit (E2E Dec 2026). "Per metre" is stored
+// as per_unit + unit_label 'metre', so bookings, estimates and the database
+// need nothing new; the requester enters approximate metres. "Other unit"
+// only shows for an offering that already uses another per-unit price.
+export const METRE_UNIT = 'metre'
+const METRE_LABELS = ['metre', 'metres', 'meter', 'meters', 'm', 'lineal metre', 'linear metre', 'lm']
+export function isPerMetre(pricingType?: string | null, unitLabel?: string | null): boolean {
+  return pricingType === 'per_unit' && METRE_LABELS.includes(String(unitLabel || '').trim().toLowerCase())
+}
+export type PricingUnitId = 'hourly' | 'per_metre' | 'day_rate' | 'fixed' | 'quote_required' | 'per_unit'
+export const SERVICE_PRICING_UNITS: {id: PricingUnitId; label: string}[] = [
+  {id: 'hourly', label: 'Per hour'},
+  {id: 'per_metre', label: 'Per metre'},
+  {id: 'day_rate', label: 'Per day'},
+  {id: 'fixed', label: 'Fixed price'},
+  {id: 'quote_required', label: 'Quote on request'},
+]
+export function pricingUnitId(pricingType?: string | null, unitLabel?: string | null): PricingUnitId | '' {
+  if (isPerMetre(pricingType, unitLabel)) return 'per_metre'
+  return (['hourly', 'day_rate', 'fixed', 'quote_required', 'per_unit'].includes(pricingType || '') ? pricingType : '') as PricingUnitId | ''
+}
+export function servicePricingUnits(current?: string | null) {
+  return current === 'per_unit' ? [...SERVICE_PRICING_UNITS, {id: 'per_unit' as const, label: 'Other unit'}] : SERVICE_PRICING_UNITS
+}
+// The pricing_type / unit_label a choice saves as. unitLabel is kept for "Other unit".
+export function applyPricingUnit(id: string, unitLabel = ''): {pricingType: string; unitLabel: string} {
+  if (id === 'per_metre') return {pricingType: 'per_unit', unitLabel: METRE_UNIT}
+  if (id === 'per_unit') return {pricingType: 'per_unit', unitLabel: isPerMetre('per_unit', unitLabel) ? '' : unitLabel}
+  return {pricingType: id, unitLabel: ''}
+}
+// The booking's quantity prompt: per metre asks for approximate metres.
+export function quantityPrompt(pricingType?: string | null, unitLabel?: string | null): string | null {
+  return isPerMetre(pricingType, unitLabel) ? 'Approx. metres' : null
+}
+// "$12/metre + materials" when materials are charged on top.
+export function withMaterials(price: string, materials?: string | null): string {
+  return materials === 'estimate' && price && price !== '—' ? `${price} + materials` : price
+}
+
 export interface KindPricingDefault { pricingType: string; unitLabel: string }
 export const KIND_PRICING_DEFAULTS: Record<ListingKind, KindPricingDefault> = {
   service:  { pricingType: '',         unitLabel: '' },

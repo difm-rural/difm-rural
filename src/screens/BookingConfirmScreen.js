@@ -31,7 +31,7 @@ import AddressAutocomplete from '../components/AddressAutocomplete'
 import {bookingLocationPolicy,bookingPublicArea,bookingLocationFields} from '../../shared/bookingLocation'
 import {newJobId} from '../lib/draftId'
 import {bookingSubmission,bookingSuccess,readableRate,quantityUnit} from '../../shared/findLocalHelp'
-import {bookingOptionLabel,optionPrice} from '../../shared/listingPricing'
+import {bookingOptionLabel,optionPrice,quantityPrompt} from '../../shared/listingPricing'
 import { bookingRequestCopy } from '../lib/bookingRequestCopy'
 import { listingEstimate, reviewBookingQuantity, formatExtraCharge, BASE_ESTIMATE_EXPLANATION, EXTRA_CHARGES_EXPLANATION, bookingQuantityLimits } from '../lib/listingEstimate'
 
@@ -319,7 +319,7 @@ export default function BookingConfirmScreen({ route, navigation }) {
           <SummaryRow label="Provider" value={service.profile?.full_name || 'Provider'} />
           {option?.label ? <SummaryRow label="Rate option" value={option.label} /> : null}
           {effectivePricingType !== 'fixed' && !isQuoteRequired && (
-            <SummaryRow label="Quantity" value={showPrice ? `${qty} ${quantityUnit(unitLabel,qty)}` : `${Number.isFinite(Number(qty)) ? qty : '—'} ${quantityUnit(unitLabel, Number(qty) || 0)}`} />
+            <SummaryRow label={quantityPrompt(effectivePricingType, unitLabel) || 'Quantity'} value={showPrice ? `${qty} ${quantityUnit(unitLabel,qty)}` : `${Number.isFinite(Number(qty)) ? qty : '—'} ${quantityUnit(unitLabel, Number(qty) || 0)}`} />
           )}
           {!showPrice && !isQuoteRequired && <Text accessibilityRole="alert">{quantityProblem()}</Text>}
           <SummaryRow label={isQuoteRequired?'Price':durationCost.period?`Estimated ${durationCost.period==='week'?'weekly':durationCost.period==='month'?'monthly':durationCost.period==='day'?'daily':'hourly'} cost`:'Base estimate'} value={isQuoteRequired?'Awaiting quote':showPrice?nzMoney(durationCost.period?durationCost.periodAmount:total):'Unavailable until the quantity is valid'} />

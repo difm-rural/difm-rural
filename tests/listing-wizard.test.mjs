@@ -36,6 +36,7 @@ function harness(patch={},{defer=false,supabase,mode='edit',confirm=()=>true}={}
  if(name in modules)return modules[name]
  if(name==='next/navigation')return {useRouter:()=>({push:path=>calls.push('navigate:'+path),refresh:()=>calls.push('refresh')})}
  if(name==='@/lib/supabase/client')return {createClient:()=>supabase??({from:()=>{calls.push('database');throw Error('Unexpected database call')}})}
+ if(name==='@/components/town-suggestions')return {TownSuggestions:()=>null}
  if(name==='@/components/publishing-location-warning')return {usePublishingLocationWarning:()=>({check:async()=>{calls.push('location');return true},prompt:null})}
  if(name==='@/components/field-feedback')return {FieldFeedback:()=>null,invalidField:(name,message)=>({id:name,'aria-invalid':message?true:undefined,'aria-describedby':message?name+'-error':undefined})}
  if(name==='./listing-card')return {ListingCard:()=>null,CardImage:()=>null}
