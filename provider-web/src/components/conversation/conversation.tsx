@@ -1,7 +1,8 @@
 'use client'
 import {formatDateTime as nzDateTime} from '@shared/formatting'
-import {chatEventText} from '@shared/chatEvents'
+import {chatEventText,isChatEvent} from '@shared/chatEvents'
 import Link from '@/components/navigation-link'
+import { useRouter } from 'next/navigation'
 import { useCallback, useEffect, useMemo, useRef, useState, type FormEvent } from 'react'
 import { ImagePlus, MapPin, Send, X } from 'lucide-react'
 import { createClient, refreshRealtimeAuth } from '@/lib/supabase/client'
@@ -38,6 +39,7 @@ export function Conversation({context,compact=false,heading}:{context:Conversati
     return ()=>{window.removeEventListener('focus',markRead);document.removeEventListener('visibilitychange',markRead)}
   },[markRead])
   useEffect(()=>{if(nearBottom.current)endRef.current?.scrollIntoView({block:'nearest'})},[messages.length])
+  const router=useRouter()
   // Live: new messages in this thread appear in place, like the app's chat —
   // INSERTs on the thread's table for its job / listing / booking, keeping only
   // messages between the two of you (a listing has many enquirers). Reading is
@@ -56,9 +58,12 @@ export function Conversation({context,compact=false,heading}:{context:Conversati
         const message=payload.new as ChatMessage
         if(!message?.id || !matchesConversation(message,ref,context.userId))return
         setLocal(rows=>rows.some(m=>m.id===message.id)?rows:[...rows,message])
+        // A status line from the other person (arrival time set, payment, completion…)
+        // means the page around the chat has changed too: refresh it.
+        if(message.sender_id!==context.userId&&isChatEvent(message.content))router.refresh()
       }),{refreshAuth:()=>refreshRealtimeAuth(client)})
     return ()=>{stopChannel();stopLive()}
-  },[ref,context.userId])
+  },[ref,context.userId,router])
   useEffect(()=>{
     if(!file)return
     const url=URL.createObjectURL(file)
