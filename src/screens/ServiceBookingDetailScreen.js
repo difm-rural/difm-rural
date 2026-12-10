@@ -3,7 +3,8 @@ import {durationPolicy} from '../../shared/bookingDuration'
 import {bookingLocationHelp,bookingPublicArea} from '../../shared/bookingLocation'
 import {formatDateLabel,formatWorkDateTime} from '../../shared/formatting.js'
 import {formatMoney as nzMoney} from '../../shared/formatting.js'
-import React, { useEffect, useState, useRef } from 'react'
+import React, { useCallback, useEffect, useState, useRef } from 'react'
+import { useFocusEffect } from '@react-navigation/native'
 import {
   Alert,
   KeyboardAvoidingView,
@@ -109,9 +110,11 @@ export default function ServiceBookingDetailScreen({ route, navigation }) {
   const [markingPaid, setMarkingPaid] = useState(false)
   const [savingArrival, setSavingArrival] = useState(false)
 
-  useEffect(() => {
+  // Refetch whenever the screen comes back into view (e.g. from the chat or a
+  // notification), so an arrival time the provider just set shows here.
+  useFocusEffect(useCallback(() => {
     fetchBooking()
-  }, [initialBooking?.id])
+  }, [initialBooking?.id]))
 
   // Load the viewer's own review once the booking is completed.
   useEffect(() => {

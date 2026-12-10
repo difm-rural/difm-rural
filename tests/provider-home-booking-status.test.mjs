@@ -127,8 +127,8 @@ test('native Home shows a safe summary when lifecycle retrieval fails',async()=>
 
 function nativeDetail(role,privateLocation=false,status='pending',overrides={}){
  const jsx=(type,props)=>({type,props}),exports={}
- const react={useState:v=>[typeof v==='function'?v():v,()=>{}],useEffect(){},useRef:v=>({current:v})};react.default=react
- const imports={'../../shared/bookingLifecycleUx':lifecycleUx,'../../shared/bookingDuration':bookingDuration,react:{...react,__esModule:true},'react/jsx-runtime':{jsx,jsxs:jsx,Fragment:'Fragment'},
+ const react={useState:v=>[typeof v==='function'?v():v,()=>{}],useEffect(){},useCallback:f=>f,useRef:v=>({current:v})};react.default=react
+ const imports={'@react-navigation/native':{useFocusEffect(){}},'../../shared/bookingLifecycleUx':lifecycleUx,'../../shared/bookingDuration':bookingDuration,react:{...react,__esModule:true},'react/jsx-runtime':{jsx,jsxs:jsx,Fragment:'Fragment'},
   'react-native':{Platform:{OS:'android'},StyleSheet:{create:v=>v},...Object.fromEntries(['View','Text','TouchableOpacity','ScrollView','KeyboardAvoidingView','TextInput'].map(n=>[n,n]))},
   'react-native-safe-area-context':{useSafeAreaInsets:()=>({top:0,bottom:0})},'../lib/lifecycle':lifecycle,
   '../lib/listingEstimate':estimate,'../lib/nextMove':{bookingNextMove},'../../shared/bookingLocation':location,'../../shared/bookingPayment':bookingPayment,'../../shared/profileName':profileName,
