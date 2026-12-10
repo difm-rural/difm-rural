@@ -7,7 +7,8 @@ import type {LocationMapProps} from './location-map'
 // While it loads, a plain 180px placeholder keeps the card from jumping.
 const LocationMapClient = dynamic(() => import('./location-map').then(m => m.LocationMap), {
   ssr: false,
-  loading: () => <div className="location-map-frame" aria-hidden="true" style={{height: 180}}/>,
+  // Neutral, not the map's green: an empty green box read as a broken map.
+  loading: () => <div className="location-map-frame location-map-loading" aria-hidden="true" style={{height: 180}}/>,
 })
 
 export function LocationMap(props: LocationMapProps) {

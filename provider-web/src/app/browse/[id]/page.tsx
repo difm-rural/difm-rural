@@ -1,6 +1,6 @@
 import {EnsureMode} from '@/components/ensure-mode'
 import {bookingLocationPolicy} from '@shared/bookingLocation'
-import {listingDisplayLocation} from '@shared/displayLocation'
+import {listingDisplayLocation,serviceAreaLocation,serviceCoverText} from '@shared/displayLocation'
 import {LocationMap} from '@/components/location-map-lazy'
 import {readableRate} from '@shared/findLocalHelp'
 import {listingDetailName} from '@shared/profileName'
@@ -33,7 +33,7 @@ export default async function ListingPage({params,searchParams}:{params:Promise<
  // requester with a confirmed (or later) booking. Everyone else gets nothing
  // here and the map shows the public area from services_public.
  const {data:privateLocation}=await supabase.from('service_private_locations').select('location_name,latitude,longitude,service_latitude,service_longitude').eq('service_id',id).maybeSingle()
- const location=listingDisplayLocation(s,privateLocation)
+ const isService=(s.kind||'service')==='service'
  // Views: the owner sees aggregate counts; anyone else opening a live listing
  // counts once (record_service_view skips owners and non-live listings).
  // Best-effort: a failure here never stops the page.
@@ -44,6 +44,10 @@ export default async function ListingPage({params,searchParams}:{params:Promise<
  const websiteUrl:string|null=s.website_url||null,takes=paymentMethodsLabel(s.payment_methods)
  const [{data:owner,error:ownerError},bookings]=await Promise.all([supabase.from('profiles_public').select('full_name,business_name,created_at').eq('id',s.provider_id).maybeSingle(),supabase.from('bookings').select('id,status,created_at').eq('service_id',id).eq(own?'provider_id':'requester_id',user.id).order('created_at',{ascending:false})])
  const ownerFirst=owner?.full_name?.trim().split(/\s+/)[0]
+ // Services: the area covered (town centre + radius), only with a map point;
+ // no point, no map box. Other kinds: exact pin for authorised people, else the area.
+ const location=isService?serviceAreaLocation(s,ownerFirst):listingDisplayLocation(s,privateLocation)
+ const covers=isService?serviceCoverText(s,ownerFirst):null
  let reviews:{rating:number;reviewee_role:string}[]=[],reviewError=false
  try{reviews=(await allPublicReviews(supabase,s.provider_id)).filter(r=>r.reviewee_role==='provider')}catch{reviewError=true}
  const average=reviews.length?reviews.reduce((sum,r)=>sum+r.rating,0)/reviews.length:0
@@ -67,9 +71,9 @@ export default async function ListingPage({params,searchParams}:{params:Promise<
  {own&&<p className="account-current">{s.closed_at?'Closed — visible only to you here':s.is_active?'Live':'Paused — visible only to you here'} · Manage it from My offerings.</p>}
  <article className="card listing-provider-summary"><h2>{ownerError?'Provider profile unavailable':<Link href={'/people/'+s.provider_id}>{listingDetailName(owner,'Provider')}</Link>}</h2>{owner?.created_at&&<p className="muted">Member since {new Date(owner.created_at).toLocaleDateString('en-NZ',{month:'long',year:'numeric'})}</p>}<Link href={'/people/'+s.provider_id+'/reviews?role=provider'} className="card-link">{reviewError?'Read reviews and comments':reviews.length?'★ '+average.toFixed(1)+' · '+reviews.length+' completed-work reviews — read comments':'No reviews yet — view profile'}</Link></article>
  <ListingAvailabilityPanel listing={s} />
- <article className="card work-detail listing-facts"><h2>Offering details</h2>{['for_sale','lease'].includes(s.kind)&&<p>{bookingLocationPolicy(s.kind).help}</p>}<p>{s.category}</p><LocationMap location={location} kind="listing" fallback={<p>{s.location_name || 'Location to be arranged'}</p>}/><strong>{readableRate(s.pricing_type,s.rate,s.unit_label,s.min_charge,s.website_url)}</strong><p className="work-description">{s.description}</p>
+ <article className="card work-detail listing-facts"><h2>Offering details</h2>{['for_sale','lease'].includes(s.kind)&&<p>{bookingLocationPolicy(s.kind).help}</p>}<p>{s.category}</p><LocationMap location={location} kind="listing" fallback={<p>{covers || s.location_name || 'Location to be arranged'}</p>}/><strong>{readableRate(s.pricing_type,s.rate,s.unit_label,s.min_charge,s.website_url)}</strong><p className="work-description">{s.description}</p>
  {location?.mode==='exact'&&<a className="card-link" href={'https://www.google.com/maps/search/?api=1&query='+encodeURIComponent(location.lat+','+location.lng)} target="_blank" rel="noopener noreferrer">Open location in Maps</a>}
- {(s.kind||'service')==='service'&&s.materials&&<p>Materials: {materialsLabel(s.materials)}</p>}{s.travel_range_km>0&&<p>Travel range: {s.travel_range_km} km</p>}{availability.legacy&&<p>Available from {availability.legacy}</p>}
+ {(s.kind||'service')==='service'&&s.materials&&<p>Materials: {materialsLabel(s.materials)}</p>}{!isService&&s.travel_range_km>0&&<p>Travel range: {s.travel_range_km} km</p>}{availability.legacy&&<p>Available from {availability.legacy}</p>}
  {s.min_charge!=null&&<p>Minimum charge: {nzMoney(s.min_charge)}</p>}{s.minimum_units>1&&<p>Minimum quantity: {s.minimum_units}</p>}{s.kind==='grazing'&&s.max_units&&<p>Grazing capacity: {s.max_units} head</p>}
  {!!s.pricing_variants?.length&&<section><h3>Rate options</h3><p>{STANDARD_RATE_LABEL}: {readableRate(s.pricing_type,s.rate,s.unit_label,s.min_charge)}</p>{s.pricing_variants.map((v:Parameters<typeof variantDisplay>[0],i:number)=><p key={i}>{variantDisplay(v)}{Number(v.min_charge)>0?" · Minimum charge: "+nzMoney(v.min_charge)+'':''}</p>)}</section>}
  {!!s.pricing_add_ons?.length&&<section><h3>Extra charges</h3>{s.pricing_add_ons.map((a:Parameters<typeof addOnDisplay>[0],i:number)=><p key={i}>{addOnDisplay(a)}</p>)}<p className="muted">These charges are not included in the base estimate. Agree which apply with the provider.</p></section>}

@@ -386,6 +386,7 @@ a.row:hover { background: var(--sage); }
 /* Location preview (components/location-map.tsx): non-interactive, rounded to sit inside a card. */
 .location-map { margin: 4px 0 12px; }
 .location-map-frame { border-radius: 12px; overflow: hidden; background: var(--sage); border: 1px solid var(--line); }
+.location-map-frame.location-map-loading { background: transparent; }
 .location-map-caption { display: flex; align-items: center; gap: 6px; margin: 8px 0 0; font-size: 14px; }
 .location-map-caption svg { flex: none; color: var(--muted); }
 .location-map-caption .location-map-pin { color: var(--forest); }
