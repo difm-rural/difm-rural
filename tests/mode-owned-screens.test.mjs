@@ -37,7 +37,7 @@ test('mobile Work-only screens use the My Work palette, whatever the current mod
  assert.match(create,/chipTextActive: \{ color: WORK\.onPrimary \}/)
  assert.match(create,/segmentBtnActive: \{ backgroundColor: WORK\.primary, borderColor: WORK\.primary \}/)
  assert.match(create,/segmentTextActive: \{ color: WORK\.onPrimary \}/)
- assert.match(create,/progressPillActive: \{ backgroundColor: WORK\.primary \}/)
+ assert.match(create,/<WizardHeader\s+mode="work"/)
  assert.match(read('src/screens/MyServicesScreen.js'),/toggleSwitchOn: +\{ backgroundColor: WORK\.primary \}/)
  assert.match(read('src/components/ManageListingAvailability.js'),/optionSelected: \{backgroundColor: WORK\.tint, borderColor: WORK\.primary\}/)
  // The availability sheet is only used by Work screens.

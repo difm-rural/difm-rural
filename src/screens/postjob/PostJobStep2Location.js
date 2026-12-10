@@ -421,7 +421,8 @@ const styles = StyleSheet.create({
     zIndex: 999,
     elevation: 999,
     padding: 10,
-    backgroundColor: colors.primary,
+    // Page colour: this used to continue the green wizard header.
+    backgroundColor: colors.background,
   },
 
   // Sits between the address field and the map. Low zIndex so the address
