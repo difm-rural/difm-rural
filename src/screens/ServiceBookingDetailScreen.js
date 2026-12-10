@@ -591,7 +591,7 @@ Complete & Close: ${GRAZING_COMPLETION.close}`, [
             sortedBy={booking.payment_received_by}
             requesterId={booking.requester_id}
             providerId={booking.provider_id}
-            canUpdate={bookingPaymentAcknowledgementAvailable(booking.status, viewerRole === 'provider')}
+            canUpdate={bookingPaymentAcknowledgementAvailable(booking.status, viewerRole)}
             canEditMethod={false}
             requesterName={requester?.full_name}
             providerName={provider?.full_name}

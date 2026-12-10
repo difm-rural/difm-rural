@@ -21,7 +21,15 @@ create table public.bookings (id uuid primary key, service_id uuid, requester_id
 create function public.booking_display_title(p_id uuid) returns text language sql stable as $$ select 'Hedge trimming'::text $$;
 create table public.service_booking_messages (id uuid primary key default gen_random_uuid(), booking_id uuid, sender_id uuid, receiver_id uuid, content text, created_at timestamptz default now());
 create table public.notifications (id uuid primary key default gen_random_uuid(), user_id uuid, type text, body text, metadata jsonb, read boolean default false);
+create table public.jobs (id uuid primary key, requester_id uuid, title text, status text);
+create table public.bids (id uuid primary key, job_id uuid, provider_id uuid, status text, payment_sorted_at timestamptz, payment_sorted_by uuid);
+create table public.messages (id uuid primary key default gen_random_uuid(), job_id uuid, sender_id uuid, receiver_id uuid, content text, created_at timestamptz default now());
+create function public.job_owner_id(p_job_id uuid) returns uuid language sql stable security definer as $$
+  select j.requester_id from public.jobs j where j.id = p_job_id and j.requester_id = auth.uid() $$;
+create function public.is_accepted_provider(p_job_id uuid) returns boolean language sql stable security definer as $$
+  select exists(select 1 from public.bids b where b.job_id = p_job_id and b.provider_id = auth.uid() and b.status = 'accepted') $$;
 grant select, update on public.bookings to authenticated;
+grant select on public.messages to authenticated;
 grant select on public.service_booking_messages, public.notifications to authenticated;
 alter table public.bookings enable row level security;
 create policy participants on public.bookings using (auth.uid() in (requester_id, provider_id));
@@ -31,8 +39,11 @@ insert into public.bookings values
   ('00000000-0000-0000-0000-0000000000b1', null, '00000000-0000-0000-0000-000000000001', '00000000-0000-0000-0000-000000000002', 'confirmed', now() - interval '3 days'),
   ('00000000-0000-0000-0000-0000000000b2', null, '00000000-0000-0000-0000-000000000001', '00000000-0000-0000-0000-000000000002', 'confirmed', now() - interval '3 days'),
   ('00000000-0000-0000-0000-0000000000b3', null, '00000000-0000-0000-0000-000000000001', '00000000-0000-0000-0000-000000000002', 'confirmed', now() - interval '3 days');
+insert into public.jobs values ('00000000-0000-0000-0000-00000000000a', '00000000-0000-0000-0000-000000000001', 'Fence', 'completed');
+insert into public.bids values ('00000000-0000-0000-0000-0000000000d1', '00000000-0000-0000-0000-00000000000a', '00000000-0000-0000-0000-000000000002', 'accepted', null, null);
 commit;
 
+\ir ../supabase/migrations/20261221090000_payment_received_record.sql
 \ir ../supabase/migrations/20261225090000_booking_completion_payment.sql
 
 begin;
@@ -103,6 +114,28 @@ begin
   select count(*) into n from public.notifications where type = 'payment_received'; assert n = 0, 'unread notice withdrawn';
   select count(*) into n from public.notifications where type = 'payment_received_undone'; assert n = 1, 'undo notice';
   select count(*) into n from public.service_booking_messages where content = 'Payment received undone'; assert n = 1, 'undo line';
+
+  -- One rule for jobs and bookings: provider only.
+  assert public.can_mark_payment_received('00000000-0000-0000-0000-000000000002', '00000000-0000-0000-0000-000000000001', '00000000-0000-0000-0000-000000000002'), 'provider may';
+  assert not public.can_mark_payment_received('00000000-0000-0000-0000-000000000001', '00000000-0000-0000-0000-000000000001', '00000000-0000-0000-0000-000000000002'), 'requester may not';
+  assert not public.can_mark_payment_received(null, '00000000-0000-0000-0000-000000000001', '00000000-0000-0000-0000-000000000002'), 'nobody signed in';
+
+  -- Jobs go through the same rule: requester refused, provider marks, the line
+  -- and notice go to the requester.
+  perform set_config('test.uid', '00000000-0000-0000-0000-000000000001', true);
+  begin
+    perform public.mark_job_payment_sorted('00000000-0000-0000-0000-0000000000d1');
+    raise exception 'job requester should be refused';
+  exception when others then assert sqlerrm like 'Only the provider%', sqlerrm; end;
+  perform set_config('test.uid', '00000000-0000-0000-0000-000000000002', true);
+  perform public.mark_job_payment_sorted('00000000-0000-0000-0000-0000000000d1');
+  select count(*) into n from public.messages where content = 'Payment marked received ✓' and receiver_id = '00000000-0000-0000-0000-000000000001';
+  assert n = 1, 'job chat line to requester';
+  select count(*) into n from public.notifications where type = 'payment_received' and user_id = '00000000-0000-0000-0000-000000000001' and metadata ? 'job_id';
+  assert n = 1, 'job notice to requester';
+  perform public.mark_job_payment_sorted('00000000-0000-0000-0000-0000000000d1', true);
+  select count(*) into n from public.notifications where type = 'payment_received' and metadata ? 'job_id';
+  assert n = 0, 'job unread notice withdrawn';
 
   -- Not complete yet: refused.
   begin

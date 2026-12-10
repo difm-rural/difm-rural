@@ -14,6 +14,12 @@
 --     unread "payment received" notice.
 --   * booking_history: readable by the booking's two people only; written only
 --     by these functions. Its detail column is there for later events.
+--   * Who may mark it is ONE rule for jobs and bookings:
+--     public.can_mark_payment_received (provider only for now; decision
+--     pending). mark_job_payment_sorted is redefined to use it too, and both
+--     send the line and notice to the other person, so widening the rule is a
+--     one-line change here plus PAYMENT_RECEIVED_MARKERS in
+--     shared/paymentAcknowledgement.ts.
 --   * is_booking_payment_event also lists the arrival lines from
 --     20261224090000, so these two migrations can land in either order.
 
@@ -97,6 +103,15 @@ returns boolean language sql immutable set search_path = public as $$
 $$;
 
 -- ── 5. Payment received ───────────────────────────────────────────────────
+-- The single "who may mark payment received" rule (jobs + bookings), once the
+-- work is complete. Provider only for now.
+create or replace function public.can_mark_payment_received(p_actor uuid, p_requester uuid, p_provider uuid)
+returns boolean language sql immutable set search_path = public as $$
+  select p_actor is not null and p_actor = p_provider
+$$;
+revoke all on function public.can_mark_payment_received(uuid, uuid, uuid) from public, anon;
+grant execute on function public.can_mark_payment_received(uuid, uuid, uuid) to authenticated;
+
 create or replace function public.mark_booking_payment_received(p_booking uuid, p_undo boolean default false)
 returns void
 language plpgsql
@@ -108,11 +123,12 @@ declare
   v_b public.bookings%rowtype;
   v_name text;
   v_title text;
+  v_other uuid;
 begin
   perform public.refuse_assistant_token();
   select * into v_b from public.bookings where id = p_booking for update;
   if not found then raise exception 'This booking is unavailable.'; end if;
-  if v_actor is null or v_actor is distinct from v_b.provider_id then
+  if not public.can_mark_payment_received(v_actor, v_b.requester_id, v_b.provider_id) then
     raise exception 'Only the provider who did the work can record payment.';
   end if;
   if v_b.status is distinct from 'completed' then
@@ -123,29 +139,30 @@ begin
     return;
   end if;
 
-  v_name := coalesce(public.profile_display_name(v_actor), 'The provider');
+  v_other := case when v_actor = v_b.requester_id then v_b.provider_id else v_b.requester_id end;
+  v_name := coalesce(public.profile_display_name(v_actor), case when v_actor = v_b.requester_id then 'The requester' else 'The provider' end);
   v_title := coalesce(public.booking_display_title(v_b.id), 'your booking');
   perform set_config('app.booking_payment_received', '1', true);
 
   if p_undo then
     update public.bookings set payment_received_at = null, payment_received_by = null where id = v_b.id;
     delete from public.notifications
-     where user_id = v_b.requester_id and type = 'payment_received' and not read
+     where type = 'payment_received' and not read
        and metadata->>'booking_id' = v_b.id::text;
     insert into public.booking_history (booking_id, actor_id, event) values (v_b.id, v_actor, 'payment_received_undone');
     insert into public.service_booking_messages (booking_id, sender_id, receiver_id, content)
-    values (v_b.id, v_actor, v_b.requester_id, 'Payment received undone');
+    values (v_b.id, v_actor, v_other, 'Payment received undone');
     insert into public.notifications (user_id, type, body, metadata)
-    values (v_b.requester_id, 'payment_received_undone',
+    values (v_other, 'payment_received_undone',
       format('%s undid "payment received" for "%s".', v_name, v_title),
       jsonb_build_object('booking_id', v_b.id, 'service_id', v_b.service_id, 'sender_id', v_actor));
   else
     update public.bookings set payment_received_at = now(), payment_received_by = v_actor where id = v_b.id;
     insert into public.booking_history (booking_id, actor_id, event) values (v_b.id, v_actor, 'payment_received');
     insert into public.service_booking_messages (booking_id, sender_id, receiver_id, content)
-    values (v_b.id, v_actor, v_b.requester_id, 'Payment marked received ✓');
+    values (v_b.id, v_actor, v_other, 'Payment marked received ✓');
     insert into public.notifications (user_id, type, body, metadata)
-    values (v_b.requester_id, 'payment_received',
+    values (v_other, 'payment_received',
       format('%s marked payment received for "%s".', v_name, v_title),
       jsonb_build_object('booking_id', v_b.id, 'service_id', v_b.service_id, 'sender_id', v_actor));
   end if;
@@ -154,5 +171,77 @@ end;
 $$;
 revoke all on function public.mark_booking_payment_received(uuid, boolean) from public, anon;
 grant execute on function public.mark_booking_payment_received(uuid, boolean) to authenticated;
+
+-- Jobs: the same rule (body as 20261221090000, but the "who" check is the
+-- shared function and the line + notice go to the other person).
+create or replace function public.mark_job_payment_sorted(p_bid uuid, p_undo boolean default false)
+ returns void
+ language plpgsql
+ security definer
+ set search_path to 'public'
+as $function$
+declare
+  v_actor uuid := auth.uid();
+  v_job_id uuid;
+  v_bid public.bids%rowtype;
+  v_job public.jobs%rowtype;
+  v_name text;
+  v_other uuid;
+begin
+  perform public.refuse_assistant_token();
+  select job_id into v_job_id from public.bids where id = p_bid;
+  if not found then raise exception 'This offer is unavailable.'; end if;
+
+  select * into v_job from public.jobs where id = v_job_id for share;
+  if not found then raise exception 'This offer is unavailable.'; end if;
+
+  select * into v_bid from public.bids where id = p_bid and job_id = v_job_id for update;
+  if not found then raise exception 'This offer is unavailable.'; end if;
+  if v_bid.status is distinct from 'accepted'
+     or not public.can_mark_payment_received(v_actor, v_job.requester_id, v_bid.provider_id) then
+    raise exception 'Only the provider who did the job can record payment.';
+  end if;
+  if v_job.status is distinct from 'completed' then
+    raise exception 'Payment can be recorded once the job is complete.';
+  end if;
+  if v_bid.provider_id = v_job.requester_id
+     or exists (
+       select 1 from public.bids other
+       where other.job_id = v_job.id and other.status = 'accepted' and other.id <> v_bid.id
+     ) then
+    raise exception 'This job does not have a valid winning offer.';
+  end if;
+
+  if coalesce(p_undo, false) = (v_bid.payment_sorted_at is null) then
+    return;
+  end if;
+
+  v_other := case when v_actor = v_job.requester_id then v_bid.provider_id else v_job.requester_id end;
+  v_name := coalesce(public.profile_display_name(v_actor), case when v_actor = v_job.requester_id then 'The requester' else 'The provider' end);
+
+  if p_undo then
+    update public.bids set payment_sorted_at = null, payment_sorted_by = null where id = v_bid.id;
+    delete from public.notifications
+     where type = 'payment_received' and not read
+       and metadata->>'bid_id' = v_bid.id::text;
+    insert into public.job_history (job_id, actor_id, event) values (v_job.id, v_actor, 'payment_received_undone');
+    insert into public.messages (job_id, sender_id, receiver_id, content)
+    values (v_job.id, v_actor, v_other, 'Payment received undone');
+    insert into public.notifications (user_id, type, body, metadata)
+    values (v_other, 'payment_received_undone',
+      format('%s undid "payment received" for "%s".', v_name, coalesce(v_job.title, 'your job')),
+      jsonb_build_object('job_id', v_job.id, 'bid_id', v_bid.id, 'sender_id', v_actor));
+  else
+    update public.bids set payment_sorted_at = now(), payment_sorted_by = v_actor where id = v_bid.id;
+    insert into public.job_history (job_id, actor_id, event) values (v_job.id, v_actor, 'payment_received');
+    insert into public.messages (job_id, sender_id, receiver_id, content)
+    values (v_job.id, v_actor, v_other, 'Payment marked received ✓');
+    insert into public.notifications (user_id, type, body, metadata)
+    values (v_other, 'payment_received',
+      format('%s marked payment received for "%s".', v_name, coalesce(v_job.title, 'your job')),
+      jsonb_build_object('job_id', v_job.id, 'bid_id', v_bid.id, 'sender_id', v_actor));
+  end if;
+end;
+$function$;
 
 commit;

@@ -44,15 +44,28 @@ export function paymentAcknowledgementActor(sortedBy?: string | null, requesterI
   return null
 }
 
-// Only the provider, only once the job is complete (they can undo a mis-tap).
-// The fourth argument is accepted for older callers and ignored.
-export function paymentAcknowledgementAvailable(status: string, bidStatus: string, isProvider: boolean, _sortedAt?: string | null) {
-  return isProvider && bidStatus === 'accepted' && status === 'completed'
+// Who may mark "payment received", for jobs and bookings alike. Decision
+// pending (Dec 2026): provider only for now. Changing this one list (and
+// public.can_mark_payment_received in the database) changes both.
+export type PaymentRole = 'provider' | 'requester'
+export const PAYMENT_RECEIVED_MARKERS: readonly PaymentRole[] = ['provider']
+
+// The single rule: an allowed role, once the work is complete.
+export function canMarkPaymentReceived(role: PaymentRole | null | undefined, workStatus: string | null | undefined) {
+  return !!role && PAYMENT_RECEIVED_MARKERS.includes(role) && workStatus === 'completed'
 }
 
-// Bookings (20261225090000): the same rule, the provider once the booking is complete.
-export function bookingPaymentAcknowledgementAvailable(status: string | null | undefined, isProvider: boolean) {
-  return isProvider && status === 'completed'
+// role: the viewer's role on the job ('provider' for the accepted provider);
+// true / false are still accepted from older callers (true = provider).
+// The fourth argument is accepted for older callers and ignored.
+export function paymentAcknowledgementAvailable(status: string, bidStatus: string, role: PaymentRole | boolean | null | undefined, _sortedAt?: string | null) {
+  const r = role === true ? 'provider' : role === false ? null : role
+  return bidStatus === 'accepted' && canMarkPaymentReceived(r, status)
+}
+
+// Bookings (20261225090000): the same rule.
+export function bookingPaymentAcknowledgementAvailable(status: string | null | undefined, role: PaymentRole | null | undefined) {
+  return canMarkPaymentReceived(role, status)
 }
 
 export const agreedPaymentMethodLabels: Record<string, string> = {

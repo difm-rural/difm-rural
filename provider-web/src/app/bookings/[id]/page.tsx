@@ -104,7 +104,7 @@ export default async function BookingWorkspace({params,searchParams}:{params:Pro
     {work.status==='completed'&&b.work_done_on&&<p className="muted">Work done on {formatWorkDate(b.work_done_on)}</p>}
     {work.status==='completed'&&other&&<PaymentSorted bookingId={id} sortedAt={b.payment_received_at||null}
       actor={paymentAcknowledgementActor(b.payment_received_by,b.requester_id,b.provider_id)}
-      canUpdate={bookingPaymentAcknowledgementAvailable(work.status,role==='provider')}
+      canUpdate={bookingPaymentAcknowledgementAvailable(work.status,role)}
       requesterName={role==='provider'?person?.full_name:null}
       sortedByName={b.payment_received_by===user.id?'you':person?.full_name}/>}
     <section className="card"><h2>Reviews and booking management</h2>
