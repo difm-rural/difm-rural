@@ -53,6 +53,7 @@ export const NOTIFICATION_ICON_KEYS: Record<string, NotificationIconKey> = {
   payment_sorted:                  'done-all',
   payment_received:                'done-all',
   payment_received_undone:         'card',
+  agreed_price_set:                'pricetag',
   payment_unsorted:                'card',
   job_confirmed:                   'done',
 }

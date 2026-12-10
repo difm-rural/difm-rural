@@ -12,6 +12,7 @@ import {addOnDisplay} from '@shared/listingPricing'
 import {QuoteForm} from './quote-form'
 import {respondBooking} from '../work-actions'
 import {preferredTimingLabel,scheduledLabel,upfrontStage} from '@shared/bookingPayment'
+import {estimateLabel,hasAgreedPrice} from '@shared/agreedPrice'
 export type BookingPrivateLocation={location_name:string|null;latitude:number|null;longitude:number|null}
 export function BookingDetails({booking:b,userId,participant,privateLocation,includeResponses=true}:{booking:BookingRecord;userId:string;participant?:ReactNode;privateLocation?:BookingPrivateLocation|null;includeResponses?:boolean}){
  const s=b.service,snapshot=readPricingSnapshot(b.pricing_snapshot),rate=snapshot,role=b.provider_id===userId?'provider':'requester',quote=(snapshot?.pricing_type||s?.pricing_type)==='quote_required'
@@ -20,6 +21,7 @@ export function BookingDetails({booking:b,userId,participant,privateLocation,inc
  const hideBaseEstimate=grazingPrice&&(!hasExpectedDuration||summary.total!==null)
  const periodCost=summary.periodAmount??(grazingPrice&&!hasExpectedDuration?b.total_amount:null)
  const extras=snapshot?.pricing_add_ons||[],terms=snapshot?.pricing_terms,money=nzMoney
+ const agreed=hasAgreedPrice(b)
  const timing=preferredTimingLabel(b.scheduled_date)
  const next=bookingNextMove(b,role)
  const hasPrivate=!!(privateLocation?.location_name||privateLocation?.latitude!=null||b.location_name||b.latitude!=null)
@@ -31,9 +33,9 @@ export function BookingDetails({booking:b,userId,participant,privateLocation,inc
  {s?.kind==='grazing'&&['confirmed','in_progress'].includes(b.status)&&<p>Use Chat to agree the grazing dates, duration, access and payment arrangements.</p>}
  <p>Quantity: {summary.quantityLabel}</p>{snapshot?.option_label&&<p>Selected option: {snapshot.option_label}</p>}
  <p>Rate: {summary.unitRate}</p>
- {!hideBaseEstimate&&<p>{quote?'Initial price: quote required':'Base estimate at request: '+money(snapshot?.base_amount??b.total_amount)}</p>}
+ {!hideBaseEstimate&&<p className={agreed?'muted':undefined}>{quote?'Initial price: quote required':estimateLabel(b)+': '+money(snapshot?.base_amount??b.total_amount)}</p>}
  {snapshot?.min_charge?<p>Minimum charge: {money(snapshot.min_charge)}</p>:null}
- {showDuration&&<><p>Expected duration: {summary.duration}</p>{(summary.period||(grazingPrice&&!hasExpectedDuration))&&<p>{summary.period?summary.periodLabel:'Estimated weekly cost'}: {periodCost==null?'Not recorded':money(periodCost)}</p>}<p><strong>Estimated total: {summary.totalLabel}</strong></p><p className="muted booking-pricing-explanation">{BOOKING_PRICING_EXPLANATION}</p></>}
+ {showDuration&&<><p>Expected duration: {summary.duration}</p>{(summary.period||(grazingPrice&&!hasExpectedDuration))&&<p>{summary.period?summary.periodLabel:'Estimated weekly cost'}: {periodCost==null?'Not recorded':money(periodCost)}</p>}{agreed?<p className="muted">Original estimate (total): {summary.totalLabel}</p>:<p><strong>Estimated total: {summary.totalLabel}</strong></p>}<p className="muted booking-pricing-explanation">{BOOKING_PRICING_EXPLANATION}</p></>}
  {!snapshot&&<p className="muted">This older booking has no saved unit-rate breakdown. Its stored request amount and original notes are retained.</p>}
  {!!extras.length&&<section><h3>Extra charges — outside the base estimate</h3>{extras.map((a,i)=><p key={i}>{addOnDisplay(a)}</p>)}</section>}
  {terms&&<section><h3>Requested pricing terms</h3><p className="work-description">{terms}</p></section>}

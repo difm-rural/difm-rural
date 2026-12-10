@@ -51,6 +51,8 @@ import { bookingTitle, displayName } from '../../shared/profileName'
 import ArrivalWindowModal from '../components/ArrivalWindowModal'
 import MarkCompleteSheet from '../components/MarkCompleteSheet'
 import JobPaymentHandoff from '../components/JobPaymentHandoff'
+import AgreedPriceCard from '../components/AgreedPriceCard'
+import { estimateLabel, hasAgreedPrice } from '../../shared/agreedPrice'
 import { workDatePrefill } from '../../shared/bookingCompletion'
 import { bookingPaymentAcknowledgementAvailable } from '../../shared/paymentAcknowledgement'
 import {
@@ -68,12 +70,13 @@ function formatMoney(amount, service) {
   return `${nzMoney(amount)}`
 }
 
-function DetailRow({ label, value }) {
+// muted: shown smaller, e.g. the "Original estimate" under an agreed price.
+function DetailRow({ label, value, muted = false }) {
   if (value == null || value === '') return null
   return (
     <View style={styles.detailRow}>
-      <Text style={styles.detailLabel}>{label}</Text>
-      <Text style={styles.detailValue}>{value}</Text>
+      <Text style={[styles.detailLabel, muted && styles.mutedText]}>{label}</Text>
+      <Text style={[styles.detailValue, muted && styles.mutedText]}>{value}</Text>
     </View>
   )
 }
@@ -657,6 +660,14 @@ Complete & Close: ${GRAZING_COMPLETION.close}`, [
           <DetailRow label="Pin note" value={booking.location_note} />
         </View>
 
+        <AgreedPriceCard
+          booking={booking}
+          viewerRole={viewerRole}
+          setByName={booking.agreed_price_set_by === booking.requester_id ? requester?.full_name : booking.agreed_price_set_by === booking.provider_id ? provider?.full_name : null}
+          otherFirstName={otherFirst}
+          onSaved={fetchBooking}
+        />
+
         <View style={styles.card}>
           <Text style={styles.cardLabel}>Booking summary</Text>
           <DetailRow label="Service" value={service.title} />
@@ -672,8 +683,8 @@ Complete & Close: ${GRAZING_COMPLETION.close}`, [
           <DetailRow label="Quantity" value={durationSummary.quantityLabel} />
           {showDuration&&<><DetailRow label="Expected duration" value={durationSummary.duration}/>
             {(durationSummary.period||(grazingPrice&&!hasExpectedDuration))&&<DetailRow label={durationSummary.period?durationSummary.periodLabel:'Estimated weekly cost'} value={periodCost==null?'Not recorded':nzMoney(periodCost)}/>}
-            <DetailRow label="Estimated total" value={durationSummary.totalLabel}/><Text style={styles.pricingExplanation}>{BOOKING_PRICING_EXPLANATION}</Text></>}
-          {(!hideBaseEstimate||booking.quote_amount!=null)&&<DetailRow label={booking.quote_amount != null ? 'Quote' : 'Base estimate'} value={isQuoteRequired && booking.quote_amount == null ? 'Quote required' : formatMoney(booking.quote_amount ?? booking.total_amount, service)} />}
+            <DetailRow muted={hasAgreedPrice(booking)} label={hasAgreedPrice(booking) ? 'Original estimate' : 'Estimated total'} value={durationSummary.totalLabel}/><Text style={styles.pricingExplanation}>{BOOKING_PRICING_EXPLANATION}</Text></>}
+          {(!hideBaseEstimate||booking.quote_amount!=null)&&<DetailRow muted={hasAgreedPrice(booking)} label={hasAgreedPrice(booking) ? 'Original estimate' : booking.quote_amount != null ? 'Quote' : estimateLabel(booking)} value={isQuoteRequired && booking.quote_amount == null ? 'Quote required' : formatMoney(booking.quote_amount ?? booking.total_amount, service)} />}
           <DetailRow label="Quote note" value={booking.quote_notes} />
           <DetailRow label="Requester note" value={booking.notes} />
         </View>
@@ -844,6 +855,7 @@ const styles = StyleSheet.create({
   detailRow: { flexDirection: 'row', justifyContent: 'space-between', gap: 12, paddingHorizontal: 16, paddingVertical: 12, borderTopWidth: 1, borderTopColor: '#f2f2f2' },
   detailLabel: { width: 92, fontSize: 13, color: colors.textMuted, fontWeight: '700' },
   pricingExplanation:{fontSize:12,lineHeight:18,fontWeight:'400',textAlign:'left',color:colors.textMuted,paddingHorizontal:16,marginTop:6,marginBottom:10},
+  mutedText: { fontSize: 12, fontWeight: '500', color: colors.textMuted },
   detailValue: { flex: 1, fontSize: 14, color: colors.textPrimary, fontWeight: '600', textAlign: 'right', lineHeight: 20 },
   linkValue: { color: colors.primary, fontWeight: '700' },
 
