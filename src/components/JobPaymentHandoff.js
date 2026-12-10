@@ -5,8 +5,10 @@ import { supabase } from '../lib/supabase'
 import { agreedPaymentMethodLabels, paymentAcknowledgement as copy, paymentAcknowledgementActor, paymentReceivedLine } from '../../shared/paymentAcknowledgement'
 import Button from './Button'
 
+// Jobs pass bidId; bookings pass bookingId (mark_booking_payment_received,
+// 20261225090000) and no method. Same card, same rules, same chat line + notice.
 export default function JobPaymentHandoff({
-  bidId, method, sortedAt, sortedBy, requesterId, providerId, canUpdate, canEditMethod, onChanged,
+  bidId, bookingId = null, method, sortedAt, sortedBy, requesterId, providerId, canUpdate, canEditMethod, onChanged,
   requesterName, providerName,
 }) {
   const saving = useRef(false)
@@ -32,7 +34,9 @@ export default function JobPaymentHandoff({
     setError('')
     setFeedback('')
     try {
-      const { error: rpcError } = await supabase.rpc('mark_job_payment_sorted', { p_bid: bidId, p_undo: undo })
+      const { error: rpcError } = bookingId
+        ? await supabase.rpc('mark_booking_payment_received', { p_booking: bookingId, p_undo: undo })
+        : await supabase.rpc('mark_job_payment_sorted', { p_bid: bidId, p_undo: undo })
       if (rpcError) throw rpcError
       setSorted(!undo)
       setSortedWhen(undo ? null : new Date().toISOString())

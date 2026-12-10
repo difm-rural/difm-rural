@@ -23,7 +23,7 @@ import EnquiryPersonCard from '../components/EnquiryPersonCard'
 import { getCurrentLocation, reverseGeocode } from '../lib/location'
 import { markNotificationsReadFor } from '../lib/notifications'
 import { chatEventText } from '../../shared/chatEvents'
-import { BOOKING_CHAT_CLOSED_TEXT, CHAT_CLOSED_TEXT, bookingChatClosed, jobChatClosed } from '../../shared/chatWindow'
+import { BOOKING_CHAT_CLOSED_TEXT, CHAT_CLOSED_TEXT, bookingChatClosed, bookingPaymentMarkedAt, jobChatClosed } from '../../shared/chatWindow'
 
 function parseSpecialMessage(content) {
   try {
@@ -74,11 +74,11 @@ export default function ChatScreen({ route, navigation }) {
       if (isServiceBookingChat) {
         const { data: bookingData } = await supabase
           .from('bookings')
-          .select('status, requester_paid_at, completed_at')
+          .select('status, requester_paid_at, payment_received_at, completed_at')
           .eq('id', bookingId)
           .single()
         setJobStatus(bookingData?.status || null)
-        setChatWindow({ paymentReceivedAt: bookingData?.requester_paid_at || null, completedAt: bookingData?.completed_at || null })
+        setChatWindow({ paymentReceivedAt: bookingPaymentMarkedAt(bookingData), completedAt: bookingData?.completed_at || null })
       } else if (!isListingChat) {
         // jobs_public masks location_name for anyone who isn't the owner or the
         // accepted provider — the requester still gets it for the share-address bar.
@@ -144,7 +144,7 @@ export default function ChatScreen({ route, navigation }) {
             payload => {
               if (!active) return
               setJobStatus(payload.new?.status || null)
-              setChatWindow({ paymentReceivedAt: payload.new?.requester_paid_at || null, completedAt: payload.new?.completed_at || null })
+              setChatWindow({ paymentReceivedAt: bookingPaymentMarkedAt(payload.new), completedAt: payload.new?.completed_at || null })
             }
           )
       } else if (!isListingChat) {
@@ -191,10 +191,10 @@ export default function ChatScreen({ route, navigation }) {
       // until "I've paid" + CHAT_DAYS_AFTER_PAYMENT days.
       const { data: latestRecord } = await supabase
         .from('bookings')
-        .select('status, requester_paid_at, completed_at')
+        .select('status, requester_paid_at, payment_received_at, completed_at')
         .eq('id', chatId)
         .single()
-      const bookingTimes = { paymentReceivedAt: latestRecord?.requester_paid_at || null, completedAt: latestRecord?.completed_at || null }
+      const bookingTimes = { paymentReceivedAt: bookingPaymentMarkedAt(latestRecord), completedAt: latestRecord?.completed_at || null }
       if (latestRecord?.status) setJobStatus(latestRecord.status)
       setChatWindow(bookingTimes)
       if (bookingChatClosed({ status: latestRecord?.status, ...bookingTimes })) {

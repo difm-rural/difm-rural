@@ -3,6 +3,9 @@ import assert from 'node:assert/strict'
 import {readFileSync} from 'node:fs'
 import {createRequire} from 'node:module'
 import * as offers from '../shared/offers.ts'
+import * as bookingCompletion from '../shared/bookingCompletion.ts'
+import * as sharedFormatting from '../shared/formatting.js'
+import * as sharedDates from '../shared/dates.ts'
 import * as selectColumns from '../shared/selectColumns.ts'
 import * as providerQuestions from '../shared/providerQuestions.ts'
 import * as jobQuestions from '../shared/jobQuestions.ts'
@@ -233,18 +236,42 @@ test('completed provider preserves reviewed state, payment attribution and secon
  assert.ok(app.text().includes('Work completed'))
 })
 
-test('completion sheet uses the requested wording and full-width stacked buttons',()=>{
+function loadMarkCompleteSheet(){
  const src=readFileSync(new URL('../src/components/MarkCompleteSheet.js',import.meta.url),'utf8')
  const compiled=require('@babel/core').transformSync(src,{configFile:false,babelrc:false,plugins:['@babel/plugin-transform-react-jsx','@babel/plugin-transform-modules-commonjs']}).code
- const module={exports:{}};let cancelled=0,completed=0
- const mocks={react:{createElement:(type,props,...children)=>({type,props:{...props,children}})},'react-native':{Modal:'Modal',View:'View',Text:'Text',StyleSheet:{create:v=>v}},'./Button':{__esModule:true,default:'Button'},'../theme/tokens':tokens}
- new Function('require','module','exports',compiled)(name=>mocks[name],module,module.exports)
- const tree=module.exports.default({visible:true,busy:false,onClose:()=>cancelled++,onConfirm:()=>completed++})
+ const module={exports:{}}
+ const mocks={react:{createElement:(type,props,...children)=>({type,props:{...props,children}}),useState:v=>[v,()=>{}]},'react-native':{Modal:'Modal',View:'View',Text:'Text',TouchableOpacity:'TouchableOpacity',StyleSheet:{create:v=>v}},'./Button':{__esModule:true,default:'Button'},'./NativeDateTimePicker':{__esModule:true,default:'NativeDateTimePicker',openDateTimePicker(){}},'../theme/tokens':tokens,'../../shared/formatting.js':sharedFormatting,'../../shared/dates':sharedDates,'../../shared/bookingCompletion':bookingCompletion}
+ new Function('require','module','exports',compiled)(name=>{if(!(name in mocks))throw Error('Missing '+name);return mocks[name]},module,module.exports)
+ return module.exports.default
+}
+
+test('completion sheet uses the requested wording and full-width stacked buttons',()=>{
+ let cancelled=0,completed=0
+ const tree=loadMarkCompleteSheet()({visible:true,busy:false,onClose:()=>cancelled++,onConfirm:()=>completed++})
  assert.ok(text(tree).includes('Mark job as complete?'));assert.ok(text(tree).includes("Confirm that you've finished the work. The requester will be notified and can leave a review."))
  const buttons=nodes(tree).filter(n=>n.type==='Button');assert.deepEqual(buttons.map(n=>n.props.title),['Not yet','Complete job'])
  assert.ok(buttons.every(n=>n.props.style.alignSelf==='stretch'))
  const row=nodes(tree).find(n=>n.type==='View'&&nodes(n).includes(buttons[0])&&n.props.style?.gap===12&&n.props.style?.backgroundColor===undefined)
  assert.notEqual(row.props.style.flexDirection,'row');buttons[0].props.onPress();assert.equal(cancelled,1);assert.equal(completed,0);buttons[1].props.onPress();assert.equal(completed,1)
+})
+
+test('bookings: the sheet shows the prefilled work day, warns when it is still ahead, and needs a day',()=>{
+ const Sheet=loadMarkCompleteSheet(),base={visible:true,busy:false,onClose(){},onConfirm(){},title:'Mark this booking complete?',confirmLabel:'Complete booking',onWorkDateChange(){}}
+ let tree=Sheet({...base,workDate:'2026-12-10'})
+ assert.ok(text(tree).includes('Work done on: '))
+ assert.ok(text(tree).includes(sharedFormatting.formatWorkDate('2026-12-10')))
+ assert.ok(!text(tree).includes("That day hasn't come yet"))
+ assert.equal(nodes(tree).find(n=>n.type==='Button'&&n.props.title==='Complete booking').props.disabled,false)
+ tree=Sheet({...base,workDate:'2099-01-02',arrivalAt:'2099-01-02T20:00:00Z'})
+ assert.ok(text(tree).includes(bookingCompletion.WORK_DATE_AHEAD_TEXT))
+ // One warning, not two.
+ assert.ok(!text(tree).includes('This was booked for'))
+ tree=Sheet({...base,workDate:null})
+ assert.equal(nodes(tree).find(n=>n.type==='Button'&&n.props.title==='Complete booking').props.disabled,true)
+ // Jobs (no onWorkDateChange): no date row, arrival warning as before.
+ tree=Sheet({visible:true,busy:false,onClose(){},onConfirm(){},arrivalAt:'2099-01-02T20:00:00Z'})
+ assert.ok(!text(tree).includes('Work done on'))
+ assert.ok(text(tree).includes('This was booked for'))
 })
 
 for(const status of ['open','accepted','completed','cancelled'])test('provider '+status+' uses one full multiline job heading',async()=>{

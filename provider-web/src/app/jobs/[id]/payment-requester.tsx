@@ -5,9 +5,12 @@ import { PendingNote } from '@/components/pending-note'
 import { paymentAcknowledgement as copy, paymentReceivedLine } from '@shared/paymentAcknowledgement'
 import { markJobPaymentSorted } from '../../work-actions'
 
-export function PaymentSorted({ bidId, jobId, sortedAt, actor, methodLabel, canUpdate, requesterName, sortedByName }: {
-  bidId: string
-  jobId: string
+// Jobs pass bidId + jobId; bookings pass bookingId instead (same card and rules,
+// mark_booking_payment_received since 20261225090000).
+export function PaymentSorted({ bidId = '', jobId = '', bookingId = '', sortedAt, actor, methodLabel, canUpdate, requesterName, sortedByName }: {
+  bidId?: string
+  jobId?: string
+  bookingId?: string
   sortedAt: string | null
   actor: 'requester' | 'provider' | null
   methodLabel?: string
@@ -62,8 +65,8 @@ export function PaymentSorted({ bidId, jobId, sortedAt, actor, methodLabel, canU
         <h2 id={markTitleId}>{copy.markTitle}</h2>
         <p id={markDetailId}>{copy.markDetail(requesterName)}</p>
         <form action={submit} onSubmit={event => startSubmission(event)} className="lform-actions">
-          <input type="hidden" name="bid_id" value={bidId} />
-          <input type="hidden" name="job_id" value={jobId} />
+          {bookingId ? <input type="hidden" name="booking_id" value={bookingId} /> : <><input type="hidden" name="bid_id" value={bidId} />
+          <input type="hidden" name="job_id" value={jobId} /></>}
           <button type="button" autoFocus className="lform-cancel payment-ack-button" onClick={() => markDialog.current?.close()}>Cancel</button>
           <button type="submit" className="lform-save payment-ack-button" disabled={pending}>{copy.markConfirm}</button>
         </form>
@@ -73,8 +76,8 @@ export function PaymentSorted({ bidId, jobId, sortedAt, actor, methodLabel, canU
         <h2 id={titleId}>{copy.undoTitle}</h2>
         <p id={detailId}>{copy.undoDetail}</p>
         <form action={submit} onSubmit={event => startSubmission(event, true)} className="lform-actions">
-          <input type="hidden" name="bid_id" value={bidId} />
-          <input type="hidden" name="job_id" value={jobId} />
+          {bookingId ? <input type="hidden" name="booking_id" value={bookingId} /> : <><input type="hidden" name="bid_id" value={bidId} />
+          <input type="hidden" name="job_id" value={jobId} /></>}
           <input type="hidden" name="undo" value="true" />
           <button type="button" autoFocus className="lform-cancel payment-ack-button" onClick={() => dialog.current?.close()}>Cancel</button>
           <button type="submit" className="lform-save payment-ack-button" disabled={pending}>{copy.undoConfirm}</button>

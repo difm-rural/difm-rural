@@ -18,7 +18,7 @@ test('1. a delivery slot counts as the booked time for the early-complete warnin
   assert.equal(agreedStartAt('2026-11-30T18:00:00.000Z', null), '2026-11-30T18:00:00.000Z')
   assert.equal(agreedStartAt(null, null), null)
   assert.match(read('provider-web/src/app/bookings/[id]/page.tsx'), /arrivalStart=\{agreedStartAt\(arrival\?\.arrival_start_at,b\)\}/)
-  assert.match(read('src/screens/ServiceBookingDetailScreen.js'), /const arrival = agreedStartAt\(workSchedule\?\.arrival_start_at, booking\)/)
+  assert.match(read('src/screens/ServiceBookingDetailScreen.js'), /arrivalAt=\{agreedStartAt\(workSchedule\?\.arrival_start_at, booking\)\}/)
   assert.match(read('provider-web/src/components/work/manage-actions.tsx'), /this was booked for \{formatWorkDateTime\(arrivalStart\)\}, which hasn&apos;t come yet\. Only mark it complete if the work is already done\./)
 })
 

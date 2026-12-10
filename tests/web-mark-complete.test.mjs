@@ -22,6 +22,7 @@ vm.runInNewContext(code,{exports:module.exports,require(name){
  if(name==='@/app/activity/actions')return {manageArrangement:async()=>({error:''})}
  if(name==='@/lib/activity-policy')return {}
  if(name==='@/lib/work')return work.exports
+ if(name==='./work-date-field')return {WorkDateField:({initial,earlyNote})=>React.createElement('input',{type:'date',name:'work_date',required:true,defaultValue:initial,'data-early':earlyNote||undefined})}
  throw Error(name)
 }})
 const render=props=>renderToStaticMarkup(React.createElement(module.exports.ManageActions,{id:'work-1',otherFirst:'Sam',...props}))
@@ -42,6 +43,19 @@ test('marking a booking complete needs no required tick either',()=>{
  assert.equal(requiredTicks(html),0)
  assert.match(html,/Marking complete closes this booking and invites Sam to leave a review/)
  assert.doesNotMatch(html,/name="payment_sorted"/)
+})
+
+test('a booking asks for the work date, prefilled, and the date field carries the early warning',()=>{
+ let html=render({kind:'booking',actions:['complete'],workDate:'2026-12-12'})
+ assert.match(html,/<input type="date"[^>]*name="work_date"[^>]*value="2026-12-12"/)
+ html=render({kind:'booking',actions:['complete'],workDate:'2099-01-02',arrivalStart:'2099-01-02T20:00:00Z'})
+ assert.match(html,/data-early="Heads up: this was booked for/)
+ // One warning only: the server-side early block steps aside for bookings with a date.
+ assert.equal(requiredTicks(html),0)
+ // Jobs are unchanged: no date, the early tick stays.
+ html=render({kind:'job',actions:['complete'],arrivalStart:'2099-01-02T20:00:00Z'})
+ assert.doesNotMatch(html,/work_date/)
+ assert.equal(requiredTicks(html),1)
 })
 
 test('cancel, withdraw, cancellation and close-arrangement actions keep their required tick',()=>{

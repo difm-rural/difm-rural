@@ -29,13 +29,15 @@ test('4. mark complete before the agreed arrival: warned (web needs an extra tic
   // A server component: the request time is read in lib/work.ts (arrivalStillAhead).
   assert.match(web, /const early=arrivalStillAhead\(arrivalStart\)/)
   assert.match(read('provider-web/src/lib/work.ts'), /return !!arrivalStart && new Date\(arrivalStart\)\.getTime\(\) > now/)
-  assert.match(web, /intent==='complete'&&early&&<>[\s\S]*?<input type="checkbox" required\/> Yes, the work is already done\./)
+  assert.match(web, /intent==='complete'&&early&&!\(kind==='booking'&&workDate\)&&<>[\s\S]*?<input type="checkbox" required\/> Yes, the work is already done\./)
   // Bookings: the arrival or a paid-in-advance delivery slot (water test 2).
   assert.match(read('provider-web/src/app/bookings/[id]/page.tsx'), /arrivalStart=\{agreedStartAt\(arrival\?\.arrival_start_at,b\)\}/)
   assert.match(read('provider-web/src/app/jobs/[id]/page.tsx'), /arrivalStart=\{workSchedule\?\.arrival_start_at\|\|null\}/)
-  assert.match(read('src/components/MarkCompleteSheet.js'), /early && <Text style=\{styles\.warning\}>This was booked for/)
+  assert.match(read('src/components/MarkCompleteSheet.js'), /early && <Text style=\{styles\.warning\}>\{EARLY_FINISH_TEXT\(formatWorkDateTime\(arrivalAt\)\)\}/)
   assert.match(read('src/screens/JobDetailScreen.js'), /arrivalAt=\{workSchedule\?\.arrival_start_at\}/)
-  assert.match(read('src/screens/ServiceBookingDetailScreen.js'), /which hasn't come yet\. Only complete it if the work is already done\./)
+  // The booking screen uses the jobs' MarkCompleteSheet (its text lives in shared/bookingCompletion).
+  assert.match(read('src/screens/ServiceBookingDetailScreen.js'), /<MarkCompleteSheet[\s\S]*?arrivalAt=\{agreedStartAt\(workSchedule\?\.arrival_start_at, booking\)\}/)
+  assert.match(read('shared/bookingCompletion.ts'), /which hasn't come yet\. Only complete it if the work is already done\./)
 })
 
 test('5. booking status shows the arrival once set, like jobs', () => {
