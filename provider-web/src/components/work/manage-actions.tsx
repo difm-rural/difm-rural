@@ -3,6 +3,7 @@ import { manageArrangement } from '@/app/activity/actions'
 import type { WorkAction } from '@/lib/activity-policy'
 import { arrivalStillAhead } from '@/lib/work'
 import { formatWorkDateTime } from '@shared/formatting'
+import { WorkDateField } from './work-date-field'
 
 // The management actions for a job or booking. Shared by the job workspace
 // (/jobs/[id]#manage) and the booking manage page. For Mark complete the button
@@ -29,7 +30,7 @@ const ACTIONS: Record<Exclude<WorkAction,'review'>,{label:string;detail:string}>
   relist:{label:'Relist grazing',detail:'Make this grazing available again. The completed arrangement and its reviews remain in History.'},
 }
 
-export function ManageActions({kind,id,actions,otherFirst,embedded=false,arrivalStart=null,paidUpfront=false}:{kind:'job'|'booking';id:string;actions:WorkAction[];otherFirst:string;embedded?:boolean;arrivalStart?:string|null;paidUpfront?:boolean}){
+export function ManageActions({kind,id,actions,otherFirst,embedded=false,arrivalStart=null,paidUpfront=false,workDate=null}:{kind:'job'|'booking';id:string;actions:WorkAction[];otherFirst:string;embedded?:boolean;arrivalStart?:string|null;paidUpfront?:boolean;workDate?:string|null}){
   // Completing before the agreed arrival time is allowed (plans change) but needs an extra tick.
   // A server component: rendered once per request, so it reads the request time (in the helper).
   const early=arrivalStillAhead(arrivalStart)
@@ -51,7 +52,8 @@ export function ManageActions({kind,id,actions,otherFirst,embedded=false,arrival
           : ACTIONS[intent].detail}</p>
         {intent==='withdraw_job' && <><label className="lform-field">Reason *<select name="reason" required defaultValue=""><option value="" disabled>Choose a reason</option>{WITHDRAW_JOB_REASONS.map(r=><option key={r}>{r}</option>)}</select></label><label className="lform-field">Additional details (optional)<textarea name="note" rows={3} maxLength={300}/></label></>}
         {['cancel','withdraw','request_cancel'].includes(intent) && <><label className="lform-field">Reason *<select name="reason" required defaultValue=""><option value="" disabled>Choose a reason</option>{(kind==='job'&&intent==='cancel'?CANCEL_JOB_REASONS:CANCEL_REASONS).map(r=><option key={r}>{r}</option>)}</select></label><label className="lform-field">Additional details (optional)<textarea name="note" rows={3}/></label></>}
-        {intent==='complete'&&early&&<><p className="home-load-error" role="note">Heads up: this was booked for {formatWorkDateTime(arrivalStart)}, which hasn&apos;t come yet. Only mark it complete if the work is already done.</p><label className="activity-confirm"><input type="checkbox" required/> Yes, the work is already done.</label></>}
+        {intent==='complete'&&kind==='booking'&&workDate&&<WorkDateField initial={workDate} earlyNote={early?`Heads up: this was booked for ${formatWorkDateTime(arrivalStart)}, which hasn't come yet. Only mark it complete if the work is already done.`:null}/>}
+        {intent==='complete'&&early&&!(kind==='booking'&&workDate)&&<><p className="home-load-error" role="note">Heads up: this was booked for {formatWorkDateTime(arrivalStart)}, which hasn&apos;t come yet. Only mark it complete if the work is already done.</p><label className="activity-confirm"><input type="checkbox" required/> Yes, the work is already done.</label></>}
         {intent!=='complete'&&<label className="activity-confirm"><input type="checkbox" required/> {(intent==='close_grazing'||intent==='relist_grazing')?'I confirm the selected grazing arrangement has finished.':`I want to ${CONFIRM_TEXT[intent] || ACTIONS[intent].label.toLowerCase()}.`}</label>}
         {['close_grazing','relist_grazing'].includes(intent)&&<button type="reset" className="lform-cancel">Cancel</button>}
       </ActionForm>

@@ -21,6 +21,10 @@ import { PropertyNetworkSuggestion } from '@/components/work/property-network-su
 import { PaidInAdvanceSummary, UpfrontBookingPanel } from '../../activity/upfront-booking'
 import { agreedStartAt, parsePaymentDetails, scheduledLabel, upfrontStage, type PaymentForm } from '@shared/bookingPayment'
 import { displayName } from '@shared/profileName'
+import { workDatePrefill } from '@shared/bookingCompletion'
+import { formatWorkDate } from '@shared/formatting'
+import { bookingPaymentAcknowledgementAvailable, paymentAcknowledgementActor } from '@shared/paymentAcknowledgement'
+import { PaymentSorted } from '../../jobs/[id]/payment-requester'
 
 // The booking workspace — the single home for a service booking: details,
 // schedule, management, reviews and the conversation (sticky side panel). Mirrors
@@ -97,9 +101,15 @@ export default async function BookingWorkspace({params,searchParams}:{params:Pro
     {!upfront&&!!b.payment_details_sent_at&&['confirmed','in_progress','completed','cancellation_requested'].includes(work.status)&&<PaidInAdvanceSummary role={role} otherFirst={otherFirst==='the other person'?(role==='provider'?'The requester':'The provider'):otherFirst} detailsSentAt={b.payment_details_sent_at} paidAt={b.requester_paid_at||null}/>}
     <BookingDetails booking={work.booking!} userId={user.id} participant={headerCard} privateLocation={listingLocation} includeResponses={false}/>
     {work.listingKind!=='grazing' && ['confirmed','in_progress','completed'].includes(work.status) && <BookingSchedule bookingId={id} userId={user.id} providerId={work.providerId!} status={work.status} requested={b.delivery_date||b.scheduled_date} delivery={b.delivery_date?scheduledLabel(b.delivery_date,b.delivery_window):''}/>}
+    {work.status==='completed'&&b.work_done_on&&<p className="muted">Work done on {formatWorkDate(b.work_done_on)}</p>}
+    {work.status==='completed'&&other&&<PaymentSorted bookingId={id} sortedAt={b.payment_received_at||null}
+      actor={paymentAcknowledgementActor(b.payment_received_by,b.requester_id,b.provider_id)}
+      canUpdate={bookingPaymentAcknowledgementAvailable(work.status,role==='provider')}
+      requesterName={role==='provider'?person?.full_name:null}
+      sortedByName={b.payment_received_by===user.id?'you':person?.full_name}/>}
     <section className="card"><h2>Reviews and booking management</h2>
     <BookingResponses booking={b} userId={user.id} embedded/>
-    <ManageActions kind="booking" id={id} actions={actions} otherFirst={otherFirst} embedded arrivalStart={agreedStartAt(arrival?.arrival_start_at,b)} paidUpfront={!!b.payment_details_sent_at}/>
+    <ManageActions kind="booking" id={id} actions={actions} otherFirst={otherFirst} embedded arrivalStart={agreedStartAt(arrival?.arrival_start_at,b)} paidUpfront={!!b.payment_details_sent_at} workDate={actions.includes('complete')?workDatePrefill(arrival?.arrival_start_at,b):null}/>
     {work.status==='completed'&&<ReviewsSection kind="booking" id={id} actions={actions} personName={person?.full_name || null} personId={other} received={received} ownReview={ownReview} reviewError={reviewError} justReviewed={reviewed==='1'} viewerRole={role} dismissed={!!reviewDismissal} forTitle={work.title} embedded/>}
     </section>
     {work.status==='completed'&&role==='requester'&&ownReview&&other&&<PropertyNetworkSuggestion owner={user.id} workKey={'booking:'+id} providerId={other} providerName={person?.full_name||null} category={(b.service as {category?:string|null}|null)?.category} kind={work.listingKind} title={work.title}/>}

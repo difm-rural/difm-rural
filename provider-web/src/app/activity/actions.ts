@@ -41,7 +41,10 @@ export async function manageArrangement(_:ActionState,data:FormData):Promise<Act
       if(!rows?.length)return {error:'This offering has already changed. Refresh to see its current state.'}
     }else{
       const status=intent==='complete'?'completed':intent==='request_cancel'?'cancellation_requested':intent==='withdraw'?'withdrawn':'cancelled'
-      const patch={status,...(['cancel','withdraw','request_cancel'].includes(intent)?{cancellation_reason:reason,cancellation_note:note || null}:{})}
+      // Bookings record the day the work was done (required; the form prefills it).
+      const workDate=String(data.get('work_date')||'')
+      if(kind==='booking'&&intent==='complete'&&!/^\d{4}-\d{2}-\d{2}$/.test(workDate))return {error:'Choose the day the work was done.'}
+      const patch={status,...(['cancel','withdraw','request_cancel'].includes(intent)?{cancellation_reason:reason,cancellation_note:note || null}:{}),...(kind==='booking'&&intent==='complete'?{work_done_on:workDate}:{})}
       const {data:rows,error}=await timed('manage.update '+kind+' '+intent,supabase.from(kind==='job'?'jobs':'bookings').update(patch).eq('id',id).eq('status',work.status).select('id'))
       if(error)throw error
       if(!rows?.length)return {error:'The arrangement has already changed. Refresh to see its current state.'}

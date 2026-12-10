@@ -32,8 +32,15 @@ export function jobChatClosed(state: JobChatState, now: Date = new Date()): bool
 export const CHAT_CLOSED_TEXT = 'This job finished a while ago, so the chat is now read-only.'
 
 // Bookings follow the same window (same CHAT_DAYS_AFTER_PAYMENT). Their payment
-// marker is the requester's "I've paid" (bookings.requester_paid_at). A booking
-// that ended without going ahead (cancelled / withdrawn / declined) closes at once.
+// marker is the provider's "Payment received" (bookings.payment_received_at,
+// 20261225090000), as on jobs; before that existed, the requester's "I've paid"
+// (bookings.requester_paid_at), still used when there's no provider mark. A
+// booking that ended without going ahead (cancelled / withdrawn / declined)
+// closes at once.
+export type BookingPaymentMarks = {payment_received_at?: string | null; requester_paid_at?: string | null}
+export function bookingPaymentMarkedAt(b: BookingPaymentMarks | null | undefined): string | null {
+  return b?.payment_received_at || b?.requester_paid_at || null
+}
 const BOOKING_ENDED = ['cancelled', 'withdrawn', 'declined']
 export function bookingChatClosed(state: JobChatState, now: Date = new Date()): boolean {
   if (state.status && BOOKING_ENDED.includes(state.status)) return true
@@ -80,9 +87,9 @@ export async function closedBookingChatIds(client:Client, notices:readonly Notic
   const ids = [...new Set(notices.filter(n => n.type === 'new_message').map(n => metaId(n, 'booking_id')).filter((id): id is string => !!id))]
   if (!ids.length) return new Set()
   try {
-    const {data} = await client.from('bookings').select('id,status,requester_paid_at,completed_at').in('id', ids)
-    return new Set((data || []).filter((b:{id:string;status:string;requester_paid_at:string|null;completed_at:string|null}) =>
-      bookingChatClosed({status: b.status, paymentReceivedAt: b.requester_paid_at, completedAt: b.completed_at}, now))
+    const {data} = await client.from('bookings').select('id,status,requester_paid_at,payment_received_at,completed_at').in('id', ids)
+    return new Set((data || []).filter((b:{id:string;status:string;requester_paid_at:string|null;payment_received_at:string|null;completed_at:string|null}) =>
+      bookingChatClosed({status: b.status, paymentReceivedAt: bookingPaymentMarkedAt(b), completedAt: b.completed_at}, now))
       .map((b:{id:string}) => b.id))
   } catch {
     return new Set()

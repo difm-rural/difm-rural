@@ -29,6 +29,14 @@ export function updateBookingStatus(bookingId, nextStatus, allowedFrom, staleMes
   return commit(q, staleMessage)
 }
 
+// Provider completes the booking, recording the day the work was done
+// (bookings.work_done_on, 'YYYY-MM-DD'; the DB fills in today if it's missing).
+export function completeBooking(bookingId, workDate, allowedFrom) {
+  let q = supabase.from('bookings').update({ status: BOOKING_STATUS.COMPLETED, work_done_on: workDate || null }).eq('id', bookingId)
+  if (allowedFrom?.length) q = q.in('status', allowedFrom)
+  return commit(q)
+}
+
 // Provider accepts a (non-quote) booking request.
 export function confirmBooking(bookingId) {
   return updateBookingStatus(bookingId, BOOKING_STATUS.CONFIRMED, [BOOKING_STATUS.PENDING],

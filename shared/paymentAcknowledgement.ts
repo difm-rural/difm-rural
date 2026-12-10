@@ -50,6 +50,11 @@ export function paymentAcknowledgementAvailable(status: string, bidStatus: strin
   return isProvider && bidStatus === 'accepted' && status === 'completed'
 }
 
+// Bookings (20261225090000): the same rule, the provider once the booking is complete.
+export function bookingPaymentAcknowledgementAvailable(status: string | null | undefined, isProvider: boolean) {
+  return isProvider && status === 'completed'
+}
+
 export const agreedPaymentMethodLabels: Record<string, string> = {
   bank_transfer: 'Bank transfer',
   cash: 'Cash',
