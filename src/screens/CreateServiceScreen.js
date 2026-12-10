@@ -43,7 +43,7 @@ import { modeTheme } from '../theme/modeTheme'
 // like the Work tabs; screens used in both modes stay brand green.
 const WORK = modeTheme('work')
 import Icon from '../components/Icon'
-import SideHeader from '../components/SideHeader'
+import WizardHeader from '../components/WizardHeader'
 import Button from '../components/Button'
 import AddressAutocomplete from '../components/AddressAutocomplete'
 import { existingListingPin, listingLocationFields } from '../lib/listingLocation'
@@ -166,6 +166,7 @@ export default function CreateServiceScreen({ navigation, route }) {
   }, [])
   const editingService = route?.params?.service || null
   const isEditing = !!editingService?.id
+  const flowName = isEditing ? 'Edit offering' : 'Add an offering'
   const [creationMode, setCreationMode] = useState(isEditing ? 'manual' : (route?.params?.startMode || 'kind'))
   const [kind, setKind] = useState(editingService?.kind || 'service')
   const [websiteInput, setWebsiteInput] = useState('')
@@ -587,18 +588,9 @@ export default function CreateServiceScreen({ navigation, route }) {
   function renderKindChoice() {
     return (
       <View style={styles.screen}>
-        <View style={[styles.header, { paddingTop: insets.top + 12 }]}>
-          <View style={styles.headerActions}>
-            <View />
-            <TouchableOpacity style={styles.headerActionBtn} onPress={cancelCreation} hitSlop={{ top: 10, bottom: 10, left: 10, right: 10 }} accessibilityRole="button" accessibilityLabel="Cancel">
-              <Text style={styles.headerCancelText}>Cancel</Text>
-            </TouchableOpacity>
-          </View>
-          <Text style={styles.kicker}>Rural Connections</Text>
-          <Text style={styles.headerTitle} accessibilityRole="header">What are you offering?</Text>
-          <Text style={styles.headerSub}>Choose what you would like to offer to your local rural community.</Text>
-        </View>
+        <WizardHeader mode="work" flow={flowName} title="What are you offering?" onCancel={cancelCreation} />
         <ScrollView style={styles.scroll} contentContainerStyle={styles.startContent}>
+          <Text style={styles.startIntro}>Choose what you would like to offer to your local rural community.</Text>
           {LISTING_KINDS.map(k => (
             <TouchableOpacity
               key={k.id}
@@ -626,24 +618,11 @@ export default function CreateServiceScreen({ navigation, route }) {
   function renderStartChoice() {
     return (
       <View style={styles.screen}>
-        <View style={[styles.header, { paddingTop: insets.top + 12 }]}>
-          <View style={styles.headerActions}>
-            <View />
-            <TouchableOpacity
-              style={styles.headerActionBtn}
-              onPress={cancelCreation}
-              hitSlop={{ top: 10, bottom: 10, left: 10, right: 10 }}
-              accessibilityRole="button"
-              accessibilityLabel="Cancel adding offering">
-              <Text style={styles.headerCancelText}>Cancel</Text>
-            </TouchableOpacity>
-          </View>
-          <Text style={styles.kicker}>Rural Connections</Text>
-          <Text style={styles.headerTitle} accessibilityRole="header">Advertise a service</Text>
-          <Text style={styles.headerSub}>How would you like to start?</Text>
-        </View>
+        <WizardHeader mode="work" flow={flowName} title="Advertise a service" onCancel={cancelCreation}
+          cancelLabel="Cancel adding offering" />
 
         <ScrollView style={styles.scroll} contentContainerStyle={styles.startContent}>
+          <Text style={styles.startIntro}>How would you like to start?</Text>
           <TouchableOpacity
             style={styles.startOption}
             onPress={() => setCreationMode('manual')}
@@ -681,36 +660,17 @@ export default function CreateServiceScreen({ navigation, route }) {
   function renderWebsiteDraft() {
     return (
       <View style={styles.screen}>
-        <View style={[styles.header, { paddingTop: insets.top + 12 }]}>
-          <View style={styles.headerActions}>
-            <TouchableOpacity
-              style={styles.headerActionBtn}
-              onPress={() => {
-                setWebsiteDraftPreview(null)
-                setWebsiteImages([])
-                setBrokenWebsiteImages([])
-                setCreationMode('choose')
-              }}
-              hitSlop={{ top: 10, bottom: 10, left: 10, right: 10 }}
-              accessibilityRole="button"
-              accessibilityLabel="Go back">
-              <Text style={styles.headerBackBtnText}>Back</Text>
-            </TouchableOpacity>
-            <TouchableOpacity
-              style={styles.headerActionBtn}
-              onPress={cancelCreation}
-              hitSlop={{ top: 10, bottom: 10, left: 10, right: 10 }}
-              accessibilityRole="button"
-              accessibilityLabel="Cancel adding offering">
-              <Text style={styles.headerCancelText}>Cancel</Text>
-            </TouchableOpacity>
-          </View>
-          <Text style={styles.kicker}>Website-to-draft</Text>
-          <Text style={styles.headerTitle} accessibilityRole="header">Create from website</Text>
-          <Text style={styles.headerSub}>Use your existing public website to create a service draft.</Text>
-        </View>
+        <WizardHeader mode="work" flow={flowName} title="Create from website"
+          onBack={() => {
+            setWebsiteDraftPreview(null)
+            setWebsiteImages([])
+            setBrokenWebsiteImages([])
+            setCreationMode('choose')
+          }}
+          onCancel={cancelCreation} cancelLabel="Cancel adding offering" />
 
         <ScrollView style={styles.scroll} contentContainerStyle={styles.startContent} keyboardShouldPersistTaps="handled">
+          <Text style={styles.startIntro}>Use your existing public website to create a service draft.</Text>
           <Text style={styles.fieldLabel}>Website address</Text>
           <TextInput
             style={styles.input}
@@ -1162,16 +1122,6 @@ export default function CreateServiceScreen({ navigation, route }) {
           },
         },
       ]
-    )
-  }
-
-  function renderProgress() {
-    return (
-      <View style={styles.progressWrap}>
-        {STEP_LABELS.map((_, index) => index + 1).map(s => (
-          <TouchableOpacity key={s} accessibilityRole="button" accessibilityLabel={'Go to '+STEP_LABELS[s-1]} disabled={s>=step||submitting} onPress={()=>{setAttempted(false);animateStep(s,'backward')}} style={{flex:1,minHeight:32,justifyContent:'center'}}><View style={[styles.progressPill, {flex:0}, s <= step && styles.progressPillActive]}/></TouchableOpacity>
-        ))}
-      </View>
     )
   }
 
@@ -2102,30 +2052,17 @@ export default function CreateServiceScreen({ navigation, route }) {
 
   return (
     <View style={styles.screen}>
-      <SideHeader
-        kind="listing"
-        label={isEditing ? 'EDIT OFFERING' : 'ADD AN OFFERING'}
-        topInset={insets.top}
+      <WizardHeader
+        mode="work"
+        flow={flowName}
+        title={isEditing ? 'Edit offering' : (KIND_COPY[kind]?.header || 'Advertise what you offer')}
+        step={step}
+        steps={STEP_LABELS}
+        onCancel={cancelCreation}
+        onStepPress={i => { setAttempted(false); animateStep(i + 1, 'backward') }}
+        busy={submitting}
+        cancelLabel={isEditing ? 'Cancel editing service' : 'Cancel creating service'}
       />
-      <View style={[styles.header, { paddingTop: 4 }]}>
-        <View style={styles.headerActions}>
-          <Text style={styles.compactTitle} numberOfLines={1} accessibilityRole="header">
-            {isEditing ? 'Edit offering' : (KIND_COPY[kind]?.header || 'Advertise what you offer')}
-          </Text>
-          <TouchableOpacity
-            style={styles.headerActionBtn}
-            onPress={cancelCreation}
-            hitSlop={{ top: 10, bottom: 10, left: 10, right: 10 }}
-            accessibilityRole="button"
-            accessibilityLabel={isEditing ? 'Cancel editing service' : 'Cancel creating service'}>
-            <Text style={styles.headerCancelText}>Cancel</Text>
-          </TouchableOpacity>
-        </View>
-        <View style={styles.progressRow}>
-          {renderProgress()}
-          <Text style={styles.stepCaption}>{STEP_LABELS[step - 1]}</Text>
-        </View>
-      </View>
 
       <KeyboardAvoidingView
         style={{ flex: 1 }}
@@ -2173,23 +2110,8 @@ const styles = StyleSheet.create({
   keyboardDone: { minHeight: 44, justifyContent: 'center', paddingHorizontal: 20 },
   keyboardDoneText: { color: colors.primary, fontSize: 16, fontWeight: '600' },
   screen: { flex: 1, backgroundColor: colors.background },
-  header: { paddingHorizontal: 20, paddingBottom: 10, backgroundColor: colors.background },
-  compactDetailsHeader: { paddingBottom: 9 },
-  headerBackBtnText: { color: colors.primary, fontSize: 15, fontWeight: '700' },
-  headerActions: { minHeight: 36, flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginBottom: 4 },
-  compactHeaderActions: { minHeight: 30, marginBottom: 8 },
-  compactHeaderBrand: { color: colors.accent, fontSize: 12, fontWeight: '800' },
-  headerActionBtn: { minHeight: 36, justifyContent: 'center', paddingHorizontal: 2 },
-  headerCancelText: { color: colors.danger, fontSize: 15, fontWeight: '700' },
-  compactTitle: { flex: 1, marginRight: 12, fontSize: 18, lineHeight: 22, fontWeight: '700', color: colors.textPrimary },
-  kicker: { fontSize: 13, fontWeight: '700', color: colors.accent, marginBottom: 8 },
-  headerTitle: { fontSize: 34, lineHeight: 38, fontWeight: '700', color: colors.textPrimary, letterSpacing: 0 },
-  headerSub: { fontSize: 15, lineHeight: 22, color: colors.textSecondary, marginTop: 8, marginBottom: 14 },
-  progressRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 12, marginTop: 8 },
-  stepCaption: { fontSize: 12, fontWeight: '600', color: colors.textSecondary },
-  progressWrap: { flex: 1, flexDirection: 'row', gap: 8 },
-  progressPill: { flex: 1, height: 6, borderRadius: 999, backgroundColor: colors.border },
-  progressPillActive: { backgroundColor: WORK.primary },
+  // The start screens' one-line intro, under the WizardHeader.
+  startIntro: { fontSize: 15, lineHeight: 22, color: colors.textSecondary },
   scroll: { flex: 1 },
   scrollContent: { paddingHorizontal: 20, paddingTop: 4, paddingBottom: 28 },
   scrollContentWithFloatingPreview: { paddingTop: 164 },

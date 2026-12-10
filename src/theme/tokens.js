@@ -32,10 +32,8 @@ export const colors = {
   primaryTint:    '#f0faf5',   // light green summary / selected-tile fill
   primaryTintLine:'#c3e6d4',   // its border
   warningLine:    '#f0c98a',   // border of a warning box (fill: warningLight)
-  // Over the green (primary) wizard header.
+  // Frosted white for controls floating over a map.
   glass:          'rgba(255,255,255,0.92)',
-  onPrimaryMuted: 'rgba(255,255,255,0.6)',
-  onPrimaryFaint: 'rgba(255,255,255,0.22)',
 
   // Marketplace side colours. Amber = jobs (work someone wants done),
   // blue = listings (what locals are offering). Green stays for buttons and
@@ -49,11 +47,6 @@ export const colors = {
   listingLine:    '#bcd0ea',
   listingIcon:    '#1565c0',
   listingInk:     '#0f4c94',
-  // Lighter side tints for the icon + label when they sit on a dark/green
-  // header (the ink shades disappear on green). Mirrors provider-web's
-  // --job-icon-on-dark / --listing-icon-on-dark.
-  jobIconOnDark:     '#e9a23b',
-  listingIconOnDark: '#8db8f0',
   // Translucent fills for an approximate area / work area on a map preview
   // (jobIcon / listingIcon at low opacity; their strokes use the solid icon).
   jobAreaFill:       'rgba(186,117,23,0.18)',

@@ -5,6 +5,8 @@ import {createRequire} from 'node:module'
 import vm from 'node:vm'
 import * as cancelLogic from '../shared/postJobCancel.ts'
 import {repeatJobToJobData} from '../src/lib/repeatJob.js'
+import {colors,spacing,typography,MODE_THEMES} from '../src/theme/tokens.js'
+import {HOME_MODES} from '../shared/homeMode.ts'
 
 const {jobDraftChanged,cancelPrompt,wizardExit,wizardIsEdit}=cancelLogic
 const require=createRequire(import.meta.url)
@@ -195,14 +197,19 @@ test('opening a job to edit or repeat is not a change, whatever form its dates a
 
 test('every step shows Back and Cancel correctly; saving disables leaving',()=>{
  const jsx=(type,props)=>({type,props}),seen=[]
- const header=load('screens/postjob/PostJobHeader.js',{react:{},'react/jsx-runtime':{jsx,jsxs:jsx},
+ // PostJobHeader rendered through the real shared WizardHeader.
+ const wizard=load('components/WizardHeader.js',{react:{},'react/jsx-runtime':{jsx,jsxs:jsx},
   'react-native':{StyleSheet:{create:value=>value},View:'View',Text:'Text',TouchableOpacity:'Button'},
+  'react-native-safe-area-context':{useSafeAreaInsets:()=>({top:0})},
+  '../theme/tokens':{colors,spacing,typography},'../theme/modeTheme':{modeTheme:mode=>MODE_THEMES[mode]},
+  '../../shared/homeMode':{HOME_MODES},'./Icon':{default:()=>null,__esModule:true}}).default
+ const header=load('screens/postjob/PostJobHeader.js',{react:{},'react/jsx-runtime':{jsx,jsxs:jsx},
   '@react-navigation/native':{useNavigation:()=>({getState:()=>({routeNames:['PostJob']}),popTo(){}})},
-  'react-native-safe-area-context':{useSafeAreaInsets:()=>({top:0})},'../../theme/tokens':{colors:{}},
-  '../../components/Icon':{default:()=>null,__esModule:true},'../../components/SideHeader':{default:()=>null,__esModule:true},
+  '../../components/WizardHeader':{default:wizard,__esModule:true},
   './usePostJobCancel':{usePostJobCancel:options=>()=>seen.push(options)}}).default
+ const render=props=>{const el=header(props);return el.type(el.props)}
  const nodes=node=>!node||typeof node!=='object'?[]:[node,...[node.props?.children].flat(Infinity).filter(Boolean).flatMap(nodes)]
- const buttons=(props,label)=>nodes(header(props)).filter(node=>node.props?.accessibilityLabel===label)
+ const buttons=(props,label)=>nodes(render(props)).filter(node=>node.props?.accessibilityLabel===label)
  for(const currentStep of [1,2,3,4,5]){
   let back=0
   const props={currentStep,onBack:()=>back++}
