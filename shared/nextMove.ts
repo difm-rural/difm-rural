@@ -237,7 +237,7 @@ export function bookingNextMove(
       : scheduledLabel(arrivalAt ? { scheduled_date: arrivalAt } : booking)
     if (schedule) {
       return move(viewerRole === 'provider' ? 'Waiting on you to complete' : `Waiting on ${other} to complete`,
-        schedule, viewerRole === 'provider' ? 'You are booked for this service' : `${other} is booked`, {
+        schedule, viewerRole === 'provider' ? `${other} booked you` : `${other} is booked`, {
         tone: 'scheduled',
         icon: 'calendar-outline',
       })

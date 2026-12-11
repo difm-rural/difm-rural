@@ -205,7 +205,7 @@ export default async function JobPage({params,searchParams}:{params:Promise<{id:
  // Shown under the location map (or the Location line when no map renders).
  // The accepted provider is told the exact location is theirs; everyone else
  // keeps the "shared with the accepted provider" note (shared/jobMapTarget).
- const locationPrivateNote=jobLocationNote(job,isAcceptedProvider)
+ const locationPrivateNote=jobLocationNote(job,isAcceptedProvider,own&&acceptedProviderId&&job.status!=='open'?providerFirst:null)
  const gpsLine=jobGpsLine(job)
  const detailsCard=<article className="card work-detail">{job.category&&<p>Category: {job.category}</p>}<LocationMap location={jobDisplayLocation(job)} kind="job" note={locationPrivateNote} fallback={<><p>Location: {job.location_area || job.location_name || 'To be arranged'}</p>{locationPrivateNote&&<p className="muted">{locationPrivateNote}</p>}</>}/><p className="work-description">{job.description}</p>{acceptedOffer&&job.status!=='cancelled'
    ? <><strong>{'Agreed: '+(isSeparateQuote(acceptedOffer.pricing_type)?formatOfferAmount(acceptedOffer.amount,acceptedOffer.pricing_type)+' · '+offerQuoteLine(acceptedOffer):acceptedOffer.amount?formatOfferAmount(acceptedOffer.amount,acceptedOffer.pricing_type):'price to be confirmed')}</strong><p className="muted">{'Posted as: '+(job.price_type==='fixed'?'fixed price '+nzMoney(job.price):'open to offers')}</p></>

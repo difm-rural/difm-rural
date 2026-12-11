@@ -6,7 +6,7 @@
 export type NotificationIconKey =
   | 'briefcase' | 'cash' | 'invite' | 'trophy' | 'declined' | 'alert' | 'bell'
   | 'done' | 'done-all' | 'star' | 'question' | 'chat' | 'document'
-  | 'bookmark' | 'calendar' | 'car' | 'card'
+  | 'bookmark' | 'calendar' | 'car' | 'card' | 'pricetag'
 
 export const NOTIFICATION_ICON_KEYS: Record<string, NotificationIconKey> = {
   new_booking:                     'briefcase',
@@ -53,6 +53,7 @@ export const NOTIFICATION_ICON_KEYS: Record<string, NotificationIconKey> = {
   payment_sorted:                  'done-all',
   payment_received:                'done-all',
   payment_received_undone:         'card',
+  agreed_price_set:                'pricetag',
   payment_unsorted:                'card',
   job_confirmed:                   'done',
 }

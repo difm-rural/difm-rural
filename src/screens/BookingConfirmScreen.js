@@ -28,10 +28,10 @@ import { colors } from '../theme/tokens'
 import Icon from '../components/Icon'
 import Button from '../components/Button'
 import AddressAutocomplete from '../components/AddressAutocomplete'
-import {bookingLocationPolicy,bookingPublicArea,bookingLocationFields} from '../../shared/bookingLocation'
+import {BOOKING_LOCATION_PRIVACY,BOOKING_NOTES_HINT,bookingLocationPolicy,bookingPublicArea,bookingLocationFields} from '../../shared/bookingLocation'
 import {newJobId} from '../lib/draftId'
 import {bookingSubmission,bookingSuccess,readableRate,quantityUnit} from '../../shared/findLocalHelp'
-import {bookingOptionLabel,optionPrice} from '../../shared/listingPricing'
+import {bookingOptionLabel,optionPrice,quantityPrompt} from '../../shared/listingPricing'
 import { bookingRequestCopy } from '../lib/bookingRequestCopy'
 import { listingEstimate, reviewBookingQuantity, formatExtraCharge, BASE_ESTIMATE_EXPLANATION, EXTRA_CHARGES_EXPLANATION, bookingQuantityLimits } from '../lib/listingEstimate'
 
@@ -319,7 +319,7 @@ export default function BookingConfirmScreen({ route, navigation }) {
           <SummaryRow label="Provider" value={service.profile?.full_name || 'Provider'} />
           {option?.label ? <SummaryRow label="Rate option" value={option.label} /> : null}
           {effectivePricingType !== 'fixed' && !isQuoteRequired && (
-            <SummaryRow label="Quantity" value={showPrice ? `${qty} ${quantityUnit(unitLabel,qty)}` : `${Number.isFinite(Number(qty)) ? qty : '—'} ${quantityUnit(unitLabel, Number(qty) || 0)}`} />
+            <SummaryRow label={quantityPrompt(effectivePricingType, unitLabel) || 'Quantity'} value={showPrice ? `${qty} ${quantityUnit(unitLabel,qty)}` : `${Number.isFinite(Number(qty)) ? qty : '—'} ${quantityUnit(unitLabel, Number(qty) || 0)}`} />
           )}
           {!showPrice && !isQuoteRequired && <Text accessibilityRole="alert">{quantityProblem()}</Text>}
           <SummaryRow label={isQuoteRequired?'Price':durationCost.period?`Estimated ${durationCost.period==='week'?'weekly':durationCost.period==='month'?'monthly':durationCost.period==='day'?'daily':'hourly'} cost`:'Base estimate'} value={isQuoteRequired?'Awaiting quote':showPrice?nzMoney(durationCost.period?durationCost.periodAmount:total):'Unavailable until the quantity is valid'} />
@@ -419,6 +419,7 @@ export default function BookingConfirmScreen({ route, navigation }) {
         {locationPolicy.collectRequesterLocation&&<View style={[styles.card, styles.locationCard]}>
           <Text style={styles.cardLabel}>{locationPolicy.required?'Where?':locationPolicy.inputLabel}</Text>
           {service.kind==='hire'&&<Text style={[styles.paymentInfoText,{paddingHorizontal:16,marginBottom:10}]}>{locationPolicy.help}</Text>}
+          <Text style={[styles.paymentInfoText,{paddingHorizontal:16,marginBottom:10}]}>{BOOKING_LOCATION_PRIVACY}</Text>
           <View style={styles.inputWrap}>
             <AddressAutocomplete
               value={location}
@@ -458,6 +459,7 @@ export default function BookingConfirmScreen({ route, navigation }) {
         {/* Notes */}
         <View style={styles.card}>
           <Text style={styles.cardLabel}>Notes for provider <Text style={styles.optional}>(optional)</Text></Text>
+          <Text style={[styles.paymentInfoText,{paddingHorizontal:16,marginBottom:10}]}>{BOOKING_NOTES_HINT}</Text>
           <View style={styles.inputWrap}>
             <TextInput
               style={[styles.input, styles.multiline]}

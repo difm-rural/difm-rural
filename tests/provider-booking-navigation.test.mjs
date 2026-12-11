@@ -1,6 +1,7 @@
 import * as displayLocation from '../shared/displayLocation.ts'
 import * as bookingPayment from '../shared/bookingPayment.ts'
 import * as bookingCompletion from '../shared/bookingCompletion.ts'
+import * as agreedPrice from '../shared/agreedPrice.ts'
 import * as paymentAcknowledgement from '../shared/paymentAcknowledgement.ts'
 import * as homeCompact from '../shared/homeCompact.ts'
 import * as profileName from '../shared/profileName.ts'
@@ -27,7 +28,7 @@ const booking={id:'booking',provider_id:'provider',requester_id:'requester',stat
 function screen(file,{states={},route={},record=booking,platform='android'}={}){
  let index=0;const calls=[],writes=[],alerts=[]
  const react={useState(v){const at=index++;return [at in states?states[at]:typeof v==='function'?v():v,()=>{}]},useEffect(){},useCallback:f=>f,useRef:v=>({current:v})};react.default=react
- const mods={'../../shared/bookingCompletion':bookingCompletion,'../../shared/paymentAcknowledgement':paymentAcknowledgement,'../../shared/bookingLifecycleUx':lifecycleUx,'../../shared/bookingDuration':bookingDuration,react:{...react,__esModule:true},'react/jsx-runtime':{jsx,jsxs:jsx,Fragment:'Fragment'},
+ const mods={'../../shared/bookingCompletion':bookingCompletion,'../../shared/agreedPrice':agreedPrice,'../../shared/paymentAcknowledgement':paymentAcknowledgement,'../../shared/bookingLifecycleUx':lifecycleUx,'../../shared/bookingDuration':bookingDuration,react:{...react,__esModule:true},'react/jsx-runtime':{jsx,jsxs:jsx,Fragment:'Fragment'},
   'react-native':{Platform:{OS:platform},StyleSheet:{create:v=>v},Alert:{alert:(...v)=>alerts.push(v)},...Object.fromEntries(['View','Text','TextInput','TouchableOpacity','ScrollView','RefreshControl','FlatList','KeyboardAvoidingView'].map(n=>[n,n]))},
   '@react-navigation/native':{useFocusEffect(){}},'react-native-safe-area-context':{useSafeAreaInsets:()=>({top:0,bottom:0})},
   '@react-native-async-storage/async-storage':{__esModule:true,default:{}},

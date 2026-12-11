@@ -10,7 +10,7 @@ import {travelRangeError,travelRangeValue} from '@shared/travelRange'
 import {listingMoneyError} from '@shared/postingMoney'
 import {listingDateError,nzToday} from '@shared/postingDates'
 import {cleanPaymentMethods, normaliseListingWebsite, paymentMethodsLabel, PAYMENT_METHOD_OPTIONS, websiteDomain, websitePriceLabel, WEBSITE_LISTING_PRICING, WEBSITE_STILL_MESSAGE} from '@shared/listingWebsite'
-import {availabilityDraft, AVAILABILITY_OPT_IN_HELP, DISABLE_PAUSED_AVAILABILITY_MESSAGE, listingAvailabilityEditPatch, listingAvailabilityEnabled, listingBookingsPaused, type ListingAvailability} from '@shared/listingAvailability'
+import {availabilityDraft, availableUntilError, AVAILABLE_UNTIL_HELP, workingHoursError, WORKING_HOURS_HELP, WORKING_HOURS_MAX, AVAILABILITY_OPT_IN_HELP, DISABLE_PAUSED_AVAILABILITY_MESSAGE, listingAvailabilityEditPatch, listingAvailabilityEnabled, listingBookingsPaused, type ListingAvailability} from '@shared/listingAvailability'
 import {createPublicAreaCache,lookupPublicArea} from '@shared/publicJobArea'
 import {removeThumbnails,uploadPhoto} from '@/lib/photo-thumbs'
 import {removedThumbPaths,storagePathFromPublicUrl} from '@shared/photos'
@@ -27,7 +27,9 @@ import {
   pricingTypeLabel, normalizePricingType, formatRate, KIND_COPY,
   type ListingKind,
   STANDARD_RATE_LABEL,
+  servicePricingUnits, pricingUnitId, applyPricingUnit, withMaterials,
 } from '@shared/listingPricing'
+import {TownSuggestions} from '@/components/town-suggestions'
 import { LISTING_CATEGORIES } from '@shared/categories'
 import { suggestServiceCategory } from '@shared/categorySuggestion'
 import { createClient } from '@/lib/supabase/client'
@@ -62,6 +64,8 @@ export type EditListing = ListingAvailability & {
   description: string | null
   location_name: string | null
   travel_range_km: number | null
+  working_hours?: string | null
+  available_until?: string | null
   pricing_type: string | null
   rate: number | null
   unit_label: string | null
@@ -165,6 +169,11 @@ export function ListingForm({
       const areaError=publicAreaError(locationName)
       if(areaError)issues.location=areaError
       const travel=travelRangeError(travelRange);if(travel)issues.travel=travel
+      const hours=workingHoursError(workingHours);if(hours)issues.hours=hours
+      if(!(mode==='edit'&&availableUntil===(listing?.available_until??''))){
+        const seasonStart=!availabilityEnabled?(availMode==='from'?availableFrom:''):(listingAvailabilityDraft.type==='earliest_date'?listingAvailabilityDraft.date:'')
+        const until=availableUntilError(availableUntil,seasonStart||null);if(until)issues.until=until
+      }
       if (availabilityEnabled) {
         try { listingAvailabilityEditPatch(true, listingAvailabilityDraft, listing) }
         catch (error) { issues.availabilityManagement = error instanceof Error ? error.message : 'Check availability settings.' }
@@ -266,6 +275,8 @@ export function ListingForm({
     : ''
   const [availMode, setAvailMode] = useState<'now' | 'from'>(initialAvailFrom ? 'from' : 'now')
   const [availableFrom, setAvailableFrom] = useState(initialAvailFrom)
+  const [workingHours, setWorkingHours] = useState(listing?.working_hours ?? '')
+  const [availableUntil, setAvailableUntil] = useState(listing?.available_until ?? '')
   const [availabilityEnabled, setAvailabilityEnabled] = useState(() => !!listing && listingAvailabilityEnabled(listing))
   const [listingAvailabilityDraft, setListingAvailabilityDraft] = useState(() => availabilityDraft(listing ?? {}))
 
@@ -567,6 +578,8 @@ export function ListingForm({
       location_name: locationName.trim(),
       ...pinFields,
       travel_range_km: parsedTravel,
+      working_hours: workingHours.trim() || null,
+      available_until: availableUntil || null,
       // B2a default-view pricing
       pricing_type: pricingType,
       rate: publishRate,
@@ -902,9 +915,19 @@ export function ListingForm({
           {!onWebsite && <>
           {/* Pricing type */}
           <div className="lform-field">
-            <label>Pricing type</label>
-            <div className="lseg" role="group" aria-label="Pricing type" tabIndex={-1} {...field('pricing')}>
-              {cfg.types.map(id => (
+            <label>{kind === 'service' ? 'Pricing unit' : 'Pricing type'}</label>
+            <div className="lseg" role="group" aria-label={kind === 'service' ? 'Pricing unit' : 'Pricing type'} tabIndex={-1} {...field('pricing')}>
+              {kind === 'service' ? servicePricingUnits(pricingUnitId(listing?.pricing_type, listing?.unit_label)).map(unit => (
+                <button
+                  type="button"
+                  key={unit.id}
+                  className={pricingUnitId(pricingType, unitLabel) === unit.id ? 'lseg-btn active' : 'lseg-btn'}
+                  aria-pressed={pricingUnitId(pricingType, unitLabel) === unit.id}
+                  onClick={() => { const next = applyPricingUnit(unit.id, unitLabel); setPricingType(next.pricingType); setUnitLabel(next.unitLabel) }}
+                >
+                  {unit.label}
+                </button>
+              )) : cfg.types.map(id => (
                 <button
                   type="button"
                   key={id}
@@ -934,9 +957,9 @@ export function ListingForm({
                     value={rate}
                     onChange={e => setRate(e.target.value)}
                     placeholder="120"
-                  />{issue('rate')}<p className="lform-help">Enter 0 if there is no base rate. Any minimum or extra charges still apply. Choose Quote required if the price needs to be agreed.</p>
+                  />{issue('rate')}<p className="lform-help">Enter 0 if there is no base rate. Any minimum or extra charges still apply. Choose {kind === 'service' ? 'Quote on request' : 'Quote required'} if the price needs to be agreed.</p>
                 </div>
-                {pricingType === 'per_unit' && cfg.unit === 'free' && (
+                {pricingType === 'per_unit' && cfg.unit === 'free' && pricingUnitId(pricingType, unitLabel) === 'per_unit' && (
                   <div className="lform-field">
                     <label htmlFor="lf-unit">Unit</label>
                     <input
@@ -1082,7 +1105,7 @@ export function ListingForm({
           {(onWebsite || (pricingType && (pricingType==='quote_required' || !listingAmountError(rate,'Rate',true)) && !listingAmountError(minCharge,'Minimum charge',true,true))) && (
             <div className="lform-preview">
               <span className="lform-preview-label">Displays as</span>
-              <span className="lform-preview-val">{formatRate(pricingType, rate, unitLabel, minCharge, onWebsite ? normaliseListingWebsite(listingWebsite).url || listingWebsite : null)}</span>
+              <span className="lform-preview-val">{kind === 'service' && !onWebsite ? withMaterials(formatRate(pricingType, rate, unitLabel, minCharge, null), materials) : formatRate(pricingType, rate, unitLabel, minCharge, onWebsite ? normaliseListingWebsite(listingWebsite).url || listingWebsite : null)}</span>
             </div>
           )}
 
@@ -1365,20 +1388,21 @@ export function ListingForm({
       <div className="lform-step" hidden={step !== 3}>
       {/* Location */}
       <div className="lform-field">
-        <label htmlFor="lf-location">Service area / location <span className="req">*</span></label>
+        <label htmlFor="lf-location">Service area (town) <span className="req">*</span></label>
         <input
           {...field('location')}
           value={locationName}
           maxLength={150}
+          autoComplete="off"
           onChange={e => setLocationName(e.target.value)}
-          placeholder="e.g. Cambridge, Waikato"
-        />{issue('location')}
-        <small className="muted">A town or district is enough. We find it on the map when you save, so people searching nearby can see your offering.</small>
+          placeholder="Start typing a town, e.g. Cambridge"
+        /><TownSuggestions query={locationName} onPick={setLocationName}/>{issue('location')}
+        <small className="muted">Pick your town from the suggestions. We put it on the map when you save, so people searching nearby can see your offering.</small>
       </div>
 
       {/* Travel range */}
       <div className="lform-field">
-        <label htmlFor="lf-travel">Travel range (km)</label>
+        <label htmlFor="lf-travel">Radius (km)</label>
         <input
           {...field('travel')}
           inputMode="numeric"
@@ -1386,7 +1410,7 @@ export function ListingForm({
           onChange={e => setTravelRange(e.target.value)}
           placeholder="Optional — how far you’ll travel"
         />{issue('travel')}
-        <p className="muted">Optional. Enter a whole number from 0 to 2,000 km.</p>
+        <p className="muted">How far from the town you’ll travel. Optional; a whole number from 0 to 2,000 km.</p>
       </div>
 
       <section className="lform-pricing">
@@ -1430,6 +1454,22 @@ export function ListingForm({
         </div>
       </section>}
 
+      <details className="lform-pricing lform-more" open={!!(listing?.working_hours || listing?.available_until) || !!issues.hours || !!issues.until}>
+        <summary>More details <span className="optional">(optional)</span></summary>
+        <div className="lform-more-body">
+        <div className="lform-field">
+          <label htmlFor="lf-hours">Usual working hours</label>
+          <input {...field('hours')} value={workingHours} maxLength={WORKING_HOURS_MAX} onChange={e => setWorkingHours(e.target.value)} placeholder="e.g. Mon–Fri 7am–5pm"/>{issue('hours')}
+          <small className="muted">{WORKING_HOURS_HELP}</small>
+        </div>
+        <div className="lform-field">
+          <label htmlFor="lf-until">Available until (season end)</label>
+          <DateInput type="date" {...field('until')} value={availableUntil} min={nzToday()} onChange={e => setAvailableUntil(e.target.value)} style={{ maxWidth: 220 }}/>{issue('until')}
+          <small className="muted">{AVAILABLE_UNTIL_HELP}{!availabilityEnabled && availMode === 'from' ? ' Your season starts on the “Available from” date.' : ''}</small>
+        </div>
+        </div>
+      </details>
+
       </div>
       {step === 4 && <section className="lform-review">
         <section className="lform-pricing">
@@ -1463,7 +1503,7 @@ export function ListingForm({
         </section>
         <section className="lform-pricing">
           <div className="lform-review-heading"><h3>Location & availability</h3><button type="button" className="lform-review-edit" onClick={() => goToStep(3)}>Edit location</button></div>
-          <dl><dt>Location</dt><dd>{locationName}</dd>{travelRange && <><dt>Travel range</dt><dd>{travelRange} km</dd></>}{availabilityEnabled ? <><dt>Availability management</dt><dd>Enabled</dd></> : <><dt>Available</dt><dd>{availMode === 'now' ? 'Now' : nzDate(new Date(availableFrom + 'T12:00:00'))}</dd></>}</dl>
+          <dl><dt>Location</dt><dd>{locationName}</dd>{travelRange && <><dt>Radius</dt><dd>{travelRange} km</dd></>}{workingHours.trim() && <><dt>Usual hours</dt><dd>{workingHours.trim()}</dd></>}{availableUntil && <><dt>Available until</dt><dd>{nzDate(new Date(availableUntil + 'T12:00:00'))}</dd></>}{availabilityEnabled ? <><dt>Availability management</dt><dd>Enabled</dd></> : <><dt>Available</dt><dd>{availMode === 'now' ? 'Now' : nzDate(new Date(availableFrom + 'T12:00:00'))}</dd></>}</dl>
         </section>
       </section>}
       {busy && <p className="muted" role="status">{saveStatus}</p>}

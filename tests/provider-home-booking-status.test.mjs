@@ -6,6 +6,7 @@ import {questionNextMove} from '../shared/providerQuestions.ts'
 import * as lifecycleUx from '../shared/bookingLifecycleUx.ts'
 import * as bookingDuration from '../shared/bookingDuration.ts'
 import * as bookingCompletion from '../shared/bookingCompletion.ts'
+import * as agreedPrice from '../shared/agreedPrice.ts'
 import * as paymentAcknowledgement from '../shared/paymentAcknowledgement.ts'
 import test from 'node:test'
 import assert from 'node:assert/strict'
@@ -131,7 +132,7 @@ test('native Home shows a safe summary when lifecycle retrieval fails',async()=>
 function nativeDetail(role,privateLocation=false,status='pending',overrides={}){
  const jsx=(type,props)=>({type,props}),exports={}
  const react={useState:v=>[typeof v==='function'?v():v,()=>{}],useEffect(){},useCallback:f=>f,useRef:v=>({current:v})};react.default=react
- const imports={'@react-navigation/native':{useFocusEffect(){}},'../../shared/bookingLifecycleUx':lifecycleUx,'../../shared/bookingDuration':bookingDuration,'../../shared/bookingCompletion':bookingCompletion,'../../shared/paymentAcknowledgement':paymentAcknowledgement,react:{...react,__esModule:true},'react/jsx-runtime':{jsx,jsxs:jsx,Fragment:'Fragment'},
+ const imports={'@react-navigation/native':{useFocusEffect(){}},'../../shared/bookingLifecycleUx':lifecycleUx,'../../shared/bookingDuration':bookingDuration,'../../shared/bookingCompletion':bookingCompletion,'../../shared/agreedPrice':agreedPrice,'../../shared/paymentAcknowledgement':paymentAcknowledgement,react:{...react,__esModule:true},'react/jsx-runtime':{jsx,jsxs:jsx,Fragment:'Fragment'},
   'react-native':{Platform:{OS:'android'},StyleSheet:{create:v=>v},...Object.fromEntries(['View','Text','TouchableOpacity','ScrollView','KeyboardAvoidingView','TextInput'].map(n=>[n,n]))},
   'react-native-safe-area-context':{useSafeAreaInsets:()=>({top:0,bottom:0})},'../lib/lifecycle':lifecycle,
   '../lib/listingEstimate':estimate,'../lib/nextMove':{bookingNextMove},'../../shared/bookingLocation':location,'../../shared/displayLocation':displayLocation,'../../shared/bookingPayment':bookingPayment,'../../shared/profileName':profileName,
@@ -164,8 +165,8 @@ for(const role of ['requester','provider'])test(`native grazing details show ${r
 })
 for(const role of ['requester','provider'])test(`web grazing details use ${role} wording and keep authorized private data secondary`,()=>{
  const webRequire=createRequire(new URL('../provider-web/package.json',import.meta.url)),jsx=webRequire('react/jsx-runtime'),{renderToStaticMarkup}=webRequire('react-dom/server'),ts=require('typescript')
- const imports={'@shared/bookingPayment':bookingPayment,'@shared/bookingLifecycleUx':lifecycleUx,'@shared/nextMove':{bookingNextMove},'@/lib/work':{statusLabel:lifecycle.bookingStatusLabel},'@shared/bookingDuration':bookingDuration,'react/jsx-runtime':jsx,'@shared/bookingLocation':location,'@shared/formatting':formatting,'@shared/listingPricing':pricing,
-  '@/lib/booking-detail':detail,'@/components/navigation-link':{default:'a'},'@/components/action-form':{ActionForm:({children})=>jsx.jsx('div',{children})},'@/components/location-map-lazy':{LocationMap:()=>null},'@shared/displayLocation':displayLocation,'./quote-form':{QuoteForm:()=>null},'../work-actions':{respondBooking(){throw Error('No writes')}}}
+ const imports={'@shared/agreedPrice':agreedPrice,'@shared/bookingPayment':bookingPayment,'@shared/bookingLifecycleUx':lifecycleUx,'@shared/nextMove':{bookingNextMove},'@/lib/work':{statusLabel:lifecycle.bookingStatusLabel},'@shared/bookingDuration':bookingDuration,'react/jsx-runtime':jsx,'@shared/bookingLocation':location,'@shared/formatting':formatting,'@shared/listingPricing':pricing,
+  '@shared/displayLocation':displayLocation,'@/lib/booking-detail':detail,'@/components/navigation-link':{default:'a'},'@/components/action-form':{ActionForm:({children})=>jsx.jsx('div',{children})},'./quote-form':{QuoteForm:()=>null},'../work-actions':{respondBooking(){throw Error('No writes')}}}
  const code=ts.transpileModule(source('provider-web/src/app/activity/booking-details.tsx'),{compilerOptions:{jsx:ts.JsxEmit.ReactJSX,module:ts.ModuleKind.CommonJS}}).outputText,exports={}
  new Function('exports','require',code)(exports,name=>{assert.ok(name in imports,name);return imports[name]})
  const service={...booking('pending').service,pricing_type:'per_unit',rate:50,unit_label:'head/week',location_name:'123 Private Road, Cambridge 3434, New Zealand'}
@@ -173,15 +174,15 @@ for(const role of ['requester','provider'])test(`web grazing details use ${role}
  const render=b=>renderToStaticMarkup(jsx.jsx(exports.BookingDetails,{booking:b,userId:role==='provider'?'viewer':'customer'}))
  const html=render(record)
  assert.match(html,/Expected duration: 4 weeks/);assert.match(html,/Estimated total: \$400/)
- assert.doesNotMatch(html,/Base estimate at request/);assert.equal((html.match(/Estimated weekly cost/g)||[]).length,1)
+ assert.doesNotMatch(html,/<p>Estimate: /);assert.equal((html.match(/Estimated weekly cost/g)||[]).length,1)
  assert.ok(html.includes('<p class="muted booking-pricing-explanation">'+lifecycleUx.BOOKING_PRICING_EXPLANATION+'</p>'))
  assert.match(html,/Estimated total: \$400<\/strong><\/p><p class="muted booking-pricing-explanation">/)
  for(const pricing_snapshot of [record.pricing_snapshot,null]){
   const legacy=render({...record,expected_duration:null,expected_duration_unit:null,pricing_snapshot,service:{...service,rate:999}})
   assert.match(legacy,/Estimated weekly cost: \$100/);assert.match(legacy,/Estimated total: To be agreed/)
-  assert.doesNotMatch(legacy,/Base estimate at request|Estimated weekly cost: \$1,998/)
+  assert.doesNotMatch(legacy,/<p>Estimate: |Estimated weekly cost: \$1,998/)
  }
- assert.match(render({...record,service:{...service,kind:'service'}}),/Base estimate at request/)
+ assert.match(render({...record,service:{...service,kind:'service'}}),/<p>Estimate: \$/)
 
  assert.ok(html.includes(bookingLocationHelp('grazing',role,'confirmed',service.location_name,false)))
  assert.match(html,/<strong>Cambridge<\/strong>/);assert.doesNotMatch(html,/123 Private Road|Private booking location:/)
@@ -204,9 +205,10 @@ for(const role of ['requester','provider'])test(`native legacy ${role} keeps the
  const copy=all.filter(n=>n.type==='Text').flatMap(n=>n.props.children).join(' ')
  assert.match(copy,/Estimated weekly cost/);assert.match(copy,/\$100/);assert.doesNotMatch(copy,/Base estimate|\$1,998|\$999/)
 })
+// Labelled "Estimate" since the agreed price (it becomes "Original estimate" once one is set).
 test('non-grazing mobile booking retains its base estimate',()=>{
  const all=nativeDetail('provider',false,'confirmed',{expected_duration:null,expected_duration_unit:null,pricing_snapshot:null,service:{kind:'service',pricing_type:'fixed',rate:100}})
- assert.ok(all.some(n=>n.type==='Text'&&n.props.children==='Base estimate'))
+ assert.ok(all.some(n=>n.type==='Text'&&n.props.children==='Estimate'))
 })
 
 test('web pricing explanation uses a small normal-weight left-aligned style',()=>{
