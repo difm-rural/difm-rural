@@ -11,6 +11,7 @@ import {
 import MapView, { Marker } from 'react-native-maps'
 import { useSafeAreaInsets } from 'react-native-safe-area-context'
 import { colors } from '../theme/tokens'
+import { ARRIVAL_DIRECTIONS_HINT, ARRIVAL_DIRECTIONS_PLACEHOLDER } from '../../shared/bookingLocation'
 import Icon from './Icon'
 import { reverseGeocode, getCurrentLocation } from '../lib/location'
 
@@ -199,13 +200,14 @@ export default function LocationPickerScreen({ route, navigation }) {
         )}
         <TextInput
           style={styles.noteInput}
-          placeholder="Add a note for the provider (optional)"
+          placeholder={ARRIVAL_DIRECTIONS_PLACEHOLDER}
           placeholderTextColor={colors.textMuted}
           value={locationNote}
           onChangeText={setLocationNote}
           returnKeyType="done"
-          accessibilityLabel="Location note"
+          accessibilityLabel="Arrival directions"
         />
+        <Text style={styles.noteHint}>{ARRIVAL_DIRECTIONS_HINT}</Text>
       </View>
 
       {/* Footer */}
@@ -323,6 +325,7 @@ const styles = StyleSheet.create({
   infoLabel:   { fontSize: 11, fontWeight: '700', color: colors.textMuted, textTransform: 'uppercase', letterSpacing: 0.8, marginBottom: 4 },
   infoAddress: { fontSize: 14, fontWeight: '600', color: colors.textPrimary, lineHeight: 20, marginBottom: 2 },
   infoCoords:  { fontSize: 11, color: colors.textMuted, marginBottom: 8 },
+  noteHint: { marginTop: 6, fontSize: 12, color: colors.textMuted },
   noteInput: {
     backgroundColor: colors.background,
     borderRadius: 10,

@@ -34,8 +34,11 @@ export function jobMapTarget(job:JobLocation){
 // provider it says they have it.
 export const ACCEPTED_PROVIDER_LOCATION_NOTE='Exact location – shared with you as the accepted provider.'
 export const PRIVATE_LOCATION_NOTE='The exact property location, GPS and location note are shared with the accepted provider.'
-export function jobLocationNote(job:{hide_exact_location?:boolean|null;location_exact?:boolean|null},viewerIsAcceptedProvider:boolean){
+// The requester's own view once a provider is accepted: say who has it now.
+export const ownerSharedLocationNote=(providerFirst:string)=>providerFirst+' can now see the exact property location, GPS and location note.'
+export function jobLocationNote(job:{hide_exact_location?:boolean|null;location_exact?:boolean|null},viewerIsAcceptedProvider:boolean,ownerAcceptedProviderFirst?:string|null){
  if(viewerIsAcceptedProvider&&job.location_exact!==false)return ACCEPTED_PROVIDER_LOCATION_NOTE
+ if(ownerAcceptedProviderFirst)return ownerSharedLocationNote(ownerAcceptedProviderFirst)
  return job.hide_exact_location||job.location_exact===false?PRIVATE_LOCATION_NOTE:null
 }
 // "GPS: -36.63712, 174.53901" for viewers who may see the exact point; null otherwise.
