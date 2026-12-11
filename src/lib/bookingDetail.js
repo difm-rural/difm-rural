@@ -1,9 +1,9 @@
-import { BOOKING_COLUMNS } from '../../shared/selectColumns'
+import { BOOKING_COLUMNS, BOOKING_PRIVATE_LOCATION_EMBED, withBookingPrivateLocation } from '../../shared/selectColumns'
 // Cross-user identity must come from profiles_public: the base profiles table
 // only exposes the viewer's own private profile under RLS.
 export async function fetchBookingDetail(client, bookingId) {
   const { data: booking, error } = await client.from('bookings')
-    .select(`${BOOKING_COLUMNS}, service:services_public(*)`).eq('id', bookingId).single()
+    .select(`${BOOKING_COLUMNS}, service:services_public(*), ${BOOKING_PRIVATE_LOCATION_EMBED}`).eq('id', bookingId).single()
   if (error) throw error
   if (!booking) throw new Error('This booking is unavailable.')
   const ids = [...new Set([booking.requester_id, booking.provider_id].filter(Boolean))]
@@ -14,7 +14,7 @@ export async function fetchBookingDetail(client, bookingId) {
     ...profile, full_name: profile.full_name || profile.display_name,
   }]))
   return {
-    ...booking,
+    ...withBookingPrivateLocation(booking),
     requester: people.get(booking.requester_id) || null,
     provider: people.get(booking.provider_id) || null,
   }
