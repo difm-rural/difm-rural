@@ -6,7 +6,7 @@ import {availabilityFilterValue,LEAD_TIME_SORT,matchesAvailabilityFilter,sortByL
 import type {SupabaseClient} from '@supabase/supabase-js'
 import {point,distance,type Point} from './nearby'
 export const JOB_COLUMNS='id,title,description,category,price_type,price,location_area,photos,created_at,schedule_type,scheduled_date,date_from,date_to,materials_type,access_conditions,hide_exact_location'
-export const LISTING_COLUMNS=`id,provider_id,title,description,category,kind,pricing_type,rate,unit_label,website_url,location_name,photos,created_at,card_headline,card_supporting_text,card_style,min_charge,minimum_units,max_units,pricing_variants,pricing_add_ons,pricing_terms,materials,payment_timing,travel_range_km,availability,${LISTING_AVAILABILITY_COLUMNS}`
+export const LISTING_COLUMNS=`id,provider_id,title,description,category,kind,pricing_type,rate,unit_label,website_url,location_name,photos,created_at,card_headline,card_supporting_text,card_style,min_charge,minimum_units,max_units,pricing_variants,pricing_add_ons,pricing_terms,materials,payment_timing,travel_range_km,availability,working_hours,available_until,${LISTING_AVAILABILITY_COLUMNS}`
 export const UUID=/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
 export function browseFilters(values:Record<string,unknown>){
  const page=Number(values.page)

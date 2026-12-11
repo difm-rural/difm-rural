@@ -9,7 +9,7 @@ const read = path => readFileSync(new URL('../' + path, import.meta.url), 'utf8'
 test('app form: the website switch comes before Pricing type, and pricing is hidden while it is on', () => {
   const form = read('src/screens/CreateServiceScreen.js')
   const step = form.slice(form.indexOf('function renderStep3()'), form.indexOf('function renderStep4()'))
-  assert.ok(step.indexOf('Send customers to your website to book and pay') < step.indexOf('>Pricing type<'))
+  assert.ok(step.indexOf('Send customers to your website to book and pay') < step.indexOf("'Pricing unit' : 'Pricing type'"))
   assert.equal((step.match(/\{!onWebsite && \(/g) || []).length, 2, 'pricing/payment and More pricing options are both wrapped')
   assert.match(form, /\.\.\.\(onWebsite \? \{ \.\.\.WEBSITE_LISTING_PRICING, payment_methods: \[\] \} : \{\}\)/)
 })

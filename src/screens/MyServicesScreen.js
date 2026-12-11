@@ -27,7 +27,7 @@ import EmptyState from '../components/EmptyState'
 import Loading from '../components/Loading'
 import Button from '../components/Button'
 import ManageListingAvailability from '../components/ManageListingAvailability'
-import {listingAvailability} from '../../shared/listingAvailability'
+import {listingAvailability, serviceAreaNeedsFix, SERVICE_AREA_FIX_TEXT} from '../../shared/listingAvailability'
 
 function formatRate(service) {
   if (service.website_url) return websitePriceLabel(service.website_url)
@@ -113,6 +113,12 @@ function ServiceRow({ service, onToggleActive, onEdit, onDelete, onView, onAvail
       <Text style={styles.rowMeta}>
         {service.category}  ·  <Icon name="location-outline" size={11} color={colors.textMuted} /> {service.location_name || '—'}
       </Text>
+      {!service.closed_at && serviceAreaNeedsFix(service) && (
+        <TouchableOpacity style={styles.areaFix} onPress={() => onEdit(service)} accessibilityRole="button" accessibilityLabel={`Fix service area: ${service.title}`}>
+          <Text style={styles.areaFixText}>{SERVICE_AREA_FIX_TEXT}</Text>
+          <Text style={styles.areaFixLink}>Fix service area</Text>
+        </TouchableOpacity>
+      )}
       <Text style={styles.rowDate}>{listedAgo(service.created_at)}</Text>
       {service.performance ? (
         <View style={styles.bookingCountWrap}>
@@ -357,6 +363,9 @@ export default function MyServicesScreen({ navigation, route }) {
 }
 
 const styles = StyleSheet.create({
+  areaFix: { marginTop: 8, padding: 10, borderRadius: 8, borderWidth: 1, borderColor: colors.warningLine, backgroundColor: colors.warningLight, gap: 4 },
+  areaFixText: { fontSize: 13, color: colors.textPrimary, lineHeight: 18 },
+  areaFixLink: { fontSize: 13, fontWeight: '700', color: colors.primary },
   screen: { flex: 1, backgroundColor: colors.background },
 
   header: {

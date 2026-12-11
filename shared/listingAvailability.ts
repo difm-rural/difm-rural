@@ -47,6 +47,8 @@ export type ListingAvailability = {
   availability_updated_at?: string | null
   availability?: string[] | null
   kind?: string | null
+  working_hours?: string | null
+  available_until?: string | null
 }
 
 export function listingAvailabilityEnabled(listing: ListingAvailability) {
@@ -127,9 +129,46 @@ export function listingAvailability(listing: ListingAvailability) {
   const visibleStatus = enabled ? status : ''
   const updated = enabled && listing.availability_updated_at
     ? `Updated ${formatDateLabel(nzCalendarDay(listing.availability_updated_at) ?? '')}` : ''
+  const season = listingSeason(listing)
+  const hours = listing.working_hours?.trim() ? `Usual hours: ${listing.working_hours.trim()}` : ''
   return {
-    enabled, paused, status, visibleStatus, lead, leadLabel, estimate, updated, legacy,
+    enabled, paused, status, visibleStatus, lead, leadLabel, estimate, updated, legacy, hours, season: season.label, seasonEnded: season.ended,
     card: [visibleStatus, lead].filter(Boolean),
     message: enabled ? listing.availability_message : null,
   }
+}
+
+// Optional offering details (20261227090000). The season start is the existing
+// "Available from" date or, with availability management on, its lead-time
+// date; only the end is new.
+export const WORKING_HOURS_MAX = 80
+export const WORKING_HOURS_HELP = 'Optional, e.g. Mon–Fri 7am–5pm.'
+export const AVAILABLE_UNTIL_HELP = 'Optional. The last day of your season; leave empty if you work all year.'
+export function workingHoursError(value: unknown): string {
+  const text = String(value ?? '').trim()
+  if (!text) return ''
+  if (Array.from(text).length > WORKING_HOURS_MAX) return `Usual working hours must be ${WORKING_HOURS_MAX} characters or fewer.`
+  return /[<>"\u0000-\u001f]/.test(text) ? 'Leave out markup and double quotation marks.' : ''
+}
+// until: YYYY-MM-DD or empty. from: the season start, if any.
+export function availableUntilError(until: unknown, from?: string | null, today = nzToday()): string {
+  const end = String(until ?? '').trim()
+  if (!end) return ''
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(end)) return 'Choose the last day of your season.'
+  if (from && end < from) return 'The season must end on or after it starts.'
+  return end < today ? 'Choose a season end that is not in the past.' : ''
+}
+export function listingSeason(listing: {available_until?: string | null}, today = nzToday()) {
+  const end = listing.available_until || ''
+  if (!end) return {label: '', ended: false}
+  const ended = end < today
+  return {label: `${ended ? 'Season ended' : 'Available until'} ${formatDateLabel(end)}`, ended}
+}
+
+// My offerings: a free-text service area that couldn't be put on the map (e.g.
+// left over from before the town picker, 20261227090000) is flagged for the
+// provider to fix by picking their town again.
+export const SERVICE_AREA_FIX_TEXT = "We couldn't find your service area on the map, so nearby searches may miss this offering. Edit it and pick your town."
+export function serviceAreaNeedsFix(listing: {location_name?: string | null; service_latitude?: number | string | null; latitude?: number | string | null; website_url?: string | null}): boolean {
+  return !!String(listing.location_name ?? '').trim() && listing.service_latitude == null && listing.latitude == null
 }

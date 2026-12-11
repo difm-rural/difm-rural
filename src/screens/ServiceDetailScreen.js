@@ -12,6 +12,7 @@ import {
   Share,
   StyleSheet,
   Text,
+  TextInput,
   TouchableOpacity,
   View,
 } from 'react-native'
@@ -34,7 +35,7 @@ import LocationMap from '../components/LocationMap'
 import { listingDisplayLocation } from '../../shared/displayLocation'
 import { listingShareText } from '../../shared/referrals'
 import Button from '../components/Button'
-import { KIND_ENQUIRY, KIND_ENQUIRY_ONLY, STANDARD_RATE_LABEL } from '../../shared/listingPricing'
+import { KIND_ENQUIRY, KIND_ENQUIRY_ONLY, STANDARD_RATE_LABEL, quantityPrompt, withMaterials } from '../../shared/listingPricing'
 import { listingChatParams, PENDING_LISTING_ENQUIRY_KEY } from '../lib/listingEnquiry'
 import SignInPrompt from '../components/SignInPrompt'
 import { listingEstimate, reviewBookingQuantity, formatExtraCharge, BASE_ESTIMATE_EXPLANATION, EXTRA_CHARGES_EXPLANATION, bookingQuantityLimits, clampBookingQuantity, canIncreaseBookingQuantity } from '../lib/listingEstimate'
@@ -72,7 +73,7 @@ function formatVariantValue(v) {
 
 const MATERIALS_LABELS = {
   included:           'Included',
-  estimate:           'Charged as estimate',
+  estimate:           'Plus materials',
   requester_supplies: 'Requester supplies',
 }
 
@@ -134,6 +135,8 @@ export default function ServiceDetailScreen({ route, navigation }) {
     : effectivePricingType === 'day_rate' ? 'day'
     : (selectedOption ? (selectedOption.unit_label || 'unit') : (service.unit_label || 'unit'))
   const isEstimatable = ['hourly', 'per_unit', 'day_rate'].includes(effectivePricingType)
+  // Per metre: the requester types approximate metres instead of tapping +/-.
+  const typedQuantityLabel = quantityPrompt(effectivePricingType, effectiveUnitLabel)
   const isQuoteRequired = effectivePricingType === 'quote_required'
   const baseRateToken = service.pricing_type === 'quote_required'
     ? 'Quote required'
@@ -419,7 +422,7 @@ export default function ServiceDetailScreen({ route, navigation }) {
         showsVerticalScrollIndicator={false}>
 
         <Text style={styles.headerTitle} accessibilityRole="header">{service.title}</Text>
-        <Text style={[styles.headerSub,{color:colors.primary,fontWeight:'700',marginBottom:14}]}>{readableRate(service.pricing_type,service.rate,service.unit_label,service.min_charge)}</Text>
+        <Text style={[styles.headerSub,{color:colors.primary,fontWeight:'700',marginBottom:14}]}>{withMaterials(readableRate(service.pricing_type,service.rate,service.unit_label,service.min_charge),(service.kind||'service')==='service'?service.materials:null)}</Text>
         {isOwnService && (
           <View style={styles.previewNote}>
             <Text style={styles.previewNoteText}>
@@ -545,7 +548,9 @@ export default function ServiceDetailScreen({ route, navigation }) {
           {service.travel_range_km ? (
             <DetailRow label="Travel range" value={`${service.travel_range_km} km`} />
           ) : null}
-          {!!availability.legacy && <DetailRow label="Available from" value={availability.legacy} last={!paymentValue && !takesValue && !websiteUrl} />}
+          {!!availability.legacy && <DetailRow label="Available from" value={availability.legacy} last={!paymentValue && !takesValue && !websiteUrl && !availability.season && !availability.hours} />}
+          {!!availability.season && <DetailRow label="Season" value={availability.season.replace(/^Available until/, 'Until')} last={!paymentValue && !takesValue && !websiteUrl && !availability.hours} />}
+          {!!availability.hours && <DetailRow label="Usual hours" value={service.working_hours.trim()} last={!paymentValue && !takesValue && !websiteUrl} />}
           {paymentValue && (
             <DetailRow label="Payment" value={paymentValue} last={!takesValue && !websiteUrl} />
           )}
@@ -635,7 +640,17 @@ export default function ServiceDetailScreen({ route, navigation }) {
         {!websiteUrl && !isQuoteRequired && !isEnquiryKind && (
           <View style={styles.card}>
             <Text style={styles.cardLabel}>Estimate your cost</Text>
-            {isEstimatable && <View style={styles.estimatorRow}>
+            {isEstimatable && !!typedQuantityLabel && <View style={styles.typedQuantity}>
+              <Text style={styles.estimateLabel}>{typedQuantityLabel}</Text>
+              <TextInput
+                style={styles.typedQuantityInput}
+                value={String(quantity)}
+                onChangeText={text => setQuantity(text.replace(/[^0-9.]/g, ''))}
+                keyboardType="decimal-pad"
+                accessibilityLabel={typedQuantityLabel}
+              />
+            </View>}
+            {isEstimatable && !typedQuantityLabel && <View style={styles.estimatorRow}>
               <TouchableOpacity
                 style={[styles.qtyBtn, fractionalHead && styles.qtyBtnDisabled]}
                 disabled={fractionalHead}
@@ -860,6 +875,8 @@ const styles = StyleSheet.create({
   descText: { fontSize: 14, color: colors.textSecondary, lineHeight: 22, paddingHorizontal: 16, paddingBottom: 16 },
 
 
+  typedQuantity: { paddingHorizontal: 16, marginBottom: 16, gap: 6 },
+  typedQuantityInput: { borderWidth: 1, borderColor: colors.border, borderRadius: 10, paddingHorizontal: 12, paddingVertical: 10, fontSize: 16, color: colors.textPrimary },
   estimatorRow: {
     flexDirection: 'row',
     alignItems: 'center',
