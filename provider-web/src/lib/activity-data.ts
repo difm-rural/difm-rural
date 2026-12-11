@@ -1,13 +1,14 @@
 import type { SupabaseClient } from '@supabase/supabase-js'
 import type { ActivityWork, WorkKind } from './activity-policy'
 import { bookingTitle } from '@shared/profileName'
-import { BOOKING_COLUMNS } from '@shared/selectColumns'
+import { BOOKING_COLUMNS, BOOKING_PRIVATE_LOCATION_EMBED, withBookingPrivateLocation } from '@shared/selectColumns'
 
 export async function loadActivityWork(client: SupabaseClient, kind: WorkKind, id: string): Promise<ActivityWork | null> {
   if (kind === 'booking') {
-    const { data: b, error } = await client.from('bookings').select(`${BOOKING_COLUMNS}, service:services_public(*)` as unknown as '*, service:services_public(*)').eq('id', id).single()
+    const { data, error } = await client.from('bookings').select(`${BOOKING_COLUMNS}, service:services_public(*), ${BOOKING_PRIVATE_LOCATION_EMBED}` as unknown as '*, service:services_public(*)').eq('id', id).single()
     if (error) throw error
-    if (!b) return null
+    if (!data) return null
+    const b = withBookingPrivateLocation(data)
     return {id:b.id,kind,status:b.status,requesterId:b.requester_id,providerId:b.provider_id,
       // "<listing title> — <option label>" (bookings.option_label).
       booking:b,title:bookingTitle(b.service?.title,b.option_label),location:b.location_name,notes:b.notes,

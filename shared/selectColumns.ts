@@ -22,3 +22,15 @@ export const JOB_PUBLIC_COLUMNS = `${JOB_PUBLIC_LIST_COLUMNS}, area_polygon` as 
 export const BID_COLUMNS = 'id, job_id, provider_id, amount, message, status, created_at, line_items, available_from, available_time, estimated_duration, pricing_type, materials, payment_method, payment_details_sent_at, payment_marked_sent_at, payment_message_id, payment_sorted_at, payment_sorted_by, edited_at, quote_sent_via'
 
 export const BOOKING_COLUMNS = 'id, service_id, requester_id, provider_id, quantity, total_amount, payment_timing, status, scheduled_date, scheduled_time, location_name, latitude, longitude, location_note, notes, created_at, quote_amount, quote_notes, quote_sent_at, quote_accepted_at, provider_archive_at, cancellation_reason, cancellation_note, pricing_snapshot, expected_duration, expected_duration_unit, payment_method, payment_details_sent_at, payment_message_id, requester_paid_at, delivery_date, delivery_window, option_label, option_price, completed_at, work_done_on, payment_received_at, payment_received_by'
+
+// bookings holds the approximate area only (locality, 2 dp point, no note).
+// The exact address/pin/note is in booking_private_locations, which RLS shows
+// only to the requester and to the provider once the booking is confirmed
+// (20261228090000). Embed it and lay it over the area when it comes back.
+export const BOOKING_PRIVATE_LOCATION_EMBED = 'private_location:booking_private_locations(location_name, latitude, longitude, location_note)'
+type PrivateLocation = { location_name?: string | null; latitude?: unknown; longitude?: unknown; location_note?: string | null }
+export function withBookingPrivateLocation<T extends object>(row: T): T & { location_exact: boolean } {
+  const { private_location: embedded, ...booking } = row as T & { private_location?: PrivateLocation | PrivateLocation[] | null }
+  const exact = Array.isArray(embedded) ? embedded[0] : embedded
+  return (exact ? { ...booking, ...exact, location_exact: true } : { ...booking, location_exact: false }) as T & { location_exact: boolean }
+}
