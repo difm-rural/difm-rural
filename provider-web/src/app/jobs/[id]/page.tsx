@@ -44,11 +44,19 @@ import { agreedPaymentMethodLabels, paymentAcknowledgementActor, paymentAcknowle
 import { workActions, workRole, type ActivityWork } from '@/lib/activity-policy'
 import { JOB_PUBLIC_COLUMNS } from '@shared/selectColumns'
 
+// Save latency (#54): with LOG_TIMINGS=1 the render time is logged as
+// "[timing] jobPage.render <ms>ms". Outside the component, so rendering stays
+// pure (react-hooks/purity flags Date.now() in a component body).
+function startRenderTiming(label:string){
+ const started=Date.now()
+ return ()=>{if(globalThis.process?.env?.LOG_TIMINGS==='1')console.info('[timing] '+label+' '+(Date.now()-started)+'ms')}
+}
+
 export default async function JobPage({params,searchParams}:{params:Promise<{id:string}>;searchParams:Promise<{thread?:string|string[];reviewed?:string;posted?:string;edited?:string;accepted?:string;offered?:string;propertyLinkFailed?:string;propertyArea?:string}>}){
  const {id}=await params
  const {thread,reviewed,posted,edited,accepted,offered,propertyLinkFailed,propertyArea}=await searchParams
  const threadParam=Array.isArray(thread)?thread[0]:thread
- const renderStarted=Date.now()
+ const endRenderTiming=startRenderTiming('jobPage.render')
  const {supabase,user,profile}=await requireProvider('/jobs/'+id)
  // Save latency (fence test, 3–7 s): the page re-renders after every save, so
  // reads that don't depend on each other run in the same round: about 5–6
@@ -283,7 +291,7 @@ export default async function JobPage({params,searchParams}:{params:Promise<{id:
   {own&&ownerActions.delete&&<details className="card activity-action"><summary>Delete job</summary><ActionForm action={removeJob} label="Permanently delete job"><input type="hidden" name="job_id" value={id}/><p>This permanently deletes the job and its offers, messages, questions and associated records. It cannot be undone.</p><label className="account-setting"><input type="checkbox" name="confirmed" required/>I want to permanently delete this job.</label></ActionForm></details>}
  </>
 
- if(globalThis.process?.env?.LOG_TIMINGS==='1')console.info('[timing] jobPage.render '+(Date.now()-renderStarted)+'ms')
+ endRenderTiming()
  return <AppShell providerName={profile?.full_name || 'Member'}><EnsureMode mode={own?'property':'work'}/><section className="page work-page"><Link href="/jobs" className="card-link">Back to Jobs</Link><header className="home-heading work-head job-head"><div><SideKicker side="job" label="Jobs · wanted"/><p className="eyebrow">{notSelected?NOT_SELECTED.eyebrow:(next?.badge || (manageRole?statusLabel(job.status):jobBoardStatusLabel(job.status)))}</p><h1>{job.title}</h1></div>{showLiveRefresh({jobStatus:job.status,hasRole:own||!!manageRole})&&<LiveRefresh/>}</header>
   {/* Same prominent banner as the mobile app's completed view. */}
   {job.status==='completed'&&manageRole&&<section className="work-completed-banner" role="status">
