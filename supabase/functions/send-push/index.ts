@@ -41,6 +41,7 @@ const TITLES: Record<string, string> = {
   payment_unsorted:               'Payment update',
   payment_received:               'Payment received',
   payment_received_undone:        'Payment update',
+  agreed_price_set:               'Agreed price',
   running_late:                   'Running late',
   work_completion_due:            'Is the work complete?',
 }

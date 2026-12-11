@@ -68,6 +68,12 @@ const DETAIL_BREAK = String.fromCharCode(10)
 const ARRIVAL_PREFIXES: [string, string][] = [['Arrival time set: around ', ' set the arrival time: around '], ['Arrival time changed: around ', ' changed the arrival time: around ']]
 const arrivalLine = (text: string) => ARRIVAL_PREFIXES.find(([prefix]) => text.startsWith(prefix))
 
+// Bookings: set_booking_agreed_price (20261226090000), from whoever set it.
+// "Agreed price set: $450 NZD (materials included).\n<note>" /
+// "Agreed price changed: $450 → $420 NZD." Shown as "<who> set / changed the agreed price: …".
+const AGREED_PREFIXES: [string, string][] = [['Agreed price set: $', ' set the agreed price: $'], ['Agreed price changed: $', ' changed the agreed price: $']]
+const agreedLine = (text: string) => AGREED_PREFIXES.find(([prefix]) => text.startsWith(prefix))
+
 // confirm_job: "Confirmed: I'll be there around <when>.\n<payment line>…\n\n<provider's own note>"
 const CONFIRMED_PREFIX = "Confirmed: I'll be there around "
 
@@ -79,7 +85,7 @@ export function isChatEvent(content: unknown): boolean {
   if (typeof content !== 'string') return false
   return Object.prototype.hasOwnProperty.call(PAYMENT_EVENTS, content.trim()) || content.startsWith(CONFIRMED_PREFIX)
     || content.startsWith(PAYMENT_DETAILS_PREFIX) || content.startsWith(BOOKING_CONFIRMED_PREFIX) || isScheduledLine(content)
-    || isStatusLine(content) || !!arrivalLine(content)
+    || isStatusLine(content) || !!arrivalLine(content) || !!agreedLine(content)
 }
 
 // The status text for an automatic note (may span lines), or null for an
@@ -109,6 +115,8 @@ export function chatEventText(content: unknown, mine: boolean, otherName?: strin
   }
   const arrival = arrivalLine(text)
   if (arrival) return who + arrival[1] + text.slice(arrival[0].length)
+  const agreed = agreedLine(text)
+  if (agreed) return who + agreed[1] + text.slice(agreed[0].length)
   if (isStatusLine(text)) return who + ' ' + text.charAt(0).toLowerCase() + text.slice(1)
   const event = PAYMENT_EVENTS[text.trim()]
   const line = mine ? event.mine : event.theirs(who)

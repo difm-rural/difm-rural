@@ -25,6 +25,7 @@ import { workDatePrefill } from '@shared/bookingCompletion'
 import { formatWorkDate } from '@shared/formatting'
 import { bookingPaymentAcknowledgementAvailable, paymentAcknowledgementActor } from '@shared/paymentAcknowledgement'
 import { PaymentSorted } from '../../jobs/[id]/payment-requester'
+import { AgreedPriceSection } from '@/components/work/agreed-price'
 
 // The booking workspace — the single home for a service booking: details,
 // schedule, management, reviews and the conversation (sticky side panel). Mirrors
@@ -99,6 +100,7 @@ export default async function BookingWorkspace({params,searchParams}:{params:Pro
     {!stepBanner&&next&&work.listingKind!=='grazing'&&<div className={'work-nextstep'+(next.needsAction?' needs-action':'')}>{nextMoveHeading(next)&&<strong>{nextMoveHeading(next)}</strong>}<span>{next.detail}</span></div>}
     {upfront&&<UpfrontBookingPanel bookingId={id} stage={upfront} role={role} otherFirst={otherFirst==='the other person'?(role==='provider'?'The requester':'The provider'):otherFirst} title={work.title} previous={previousPayment} requestedDate={b.scheduled_date}/>}
     {!upfront&&!!b.payment_details_sent_at&&['confirmed','in_progress','completed','cancellation_requested'].includes(work.status)&&<PaidInAdvanceSummary role={role} otherFirst={otherFirst==='the other person'?(role==='provider'?'The requester':'The provider'):otherFirst} detailsSentAt={b.payment_details_sent_at} paidAt={b.requester_paid_at||null}/>}
+    {role&&<AgreedPriceSection booking={b} bookingId={id} role={role} otherFirst={otherFirst} setByName={b.agreed_price_set_by===user.id?'you':b.agreed_price_set_by?person?.full_name:null}/>}
     <BookingDetails booking={work.booking!} userId={user.id} participant={headerCard} privateLocation={listingLocation} includeResponses={false}/>
     {work.listingKind!=='grazing' && ['confirmed','in_progress','completed'].includes(work.status) && <BookingSchedule bookingId={id} userId={user.id} providerId={work.providerId!} status={work.status} requested={b.delivery_date||b.scheduled_date} delivery={b.delivery_date?scheduledLabel(b.delivery_date,b.delivery_window):''}/>}
     {work.status==='completed'&&b.work_done_on&&<p className="muted">Work done on {formatWorkDate(b.work_done_on)}</p>}
