@@ -18,6 +18,6 @@ export async function saveBookingSchedule(_:ActionState,data:FormData):Promise<A
   const result=await supabase.rpc('send_running_late_notice',{p_job_id:null,p_booking_id:id,p_minutes:minutes})
   if(result.error)return {error:'Could not send the update. Check that an arrival window exists and that you have not sent a notice in the last 15 minutes.'}
  }else return {error:'Choose a schedule action.'}
- revalidatePath('/activity/booking/'+id+'/manage');revalidatePath('/activity');revalidatePath('/')
+ revalidatePath('/bookings/'+id);revalidatePath('/activity/booking/'+id+'/manage');revalidatePath('/activity');revalidatePath('/')
  return {error:'',success:intent==='arrival'?'Arrival window saved. The requester has been notified.':'Delay update sent to the other person.'}
 }

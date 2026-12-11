@@ -3,9 +3,10 @@ import {durationPolicy} from '../../shared/bookingDuration'
 import {bookingJobLocation,bookingLocationHelp,bookingPublicArea} from '../../shared/bookingLocation'
 import {serviceCoverText} from '../../shared/displayLocation'
 import LocationMap from '../components/LocationMap'
-import {formatDateLabel,formatWorkDateTime} from '../../shared/formatting.js'
+import {formatDateLabel,formatWorkDate} from '../../shared/formatting.js'
 import {formatMoney as nzMoney} from '../../shared/formatting.js'
-import React, { useEffect, useState, useRef } from 'react'
+import React, { useCallback, useEffect, useState, useRef } from 'react'
+import { useFocusEffect } from '@react-navigation/native'
 import {
   Alert,
   KeyboardAvoidingView,
@@ -38,6 +39,7 @@ import { loadReview, skipReviewPrompt } from '../lib/reviews'
 import {
   cancelBookingByRequester,
   updateBookingStatus,
+  completeBooking,
   sendBookingQuote,
   acceptBookingQuote,
   dismissProviderBooking as dismissBookingApi,
@@ -49,6 +51,10 @@ import { BookingPaymentSheet, DeliveryConfirmSheet } from '../components/Upfront
 import { agreedStartAt, deliveryLabel, preferredTimingLabel, scheduledLabel, upfrontStage, upfrontStatusText } from '../../shared/bookingPayment'
 import { bookingTitle, displayName } from '../../shared/profileName'
 import ArrivalWindowModal from '../components/ArrivalWindowModal'
+import MarkCompleteSheet from '../components/MarkCompleteSheet'
+import JobPaymentHandoff from '../components/JobPaymentHandoff'
+import { workDatePrefill } from '../../shared/bookingCompletion'
+import { bookingPaymentAcknowledgementAvailable } from '../../shared/paymentAcknowledgement'
 import {
   addWorkToPhoneCalendar,
   fetchWorkSchedule,
@@ -110,10 +116,17 @@ export default function ServiceBookingDetailScreen({ route, navigation }) {
   const [deliverySheetVisible, setDeliverySheetVisible] = useState(false)
   const [markingPaid, setMarkingPaid] = useState(false)
   const [savingArrival, setSavingArrival] = useState(false)
+  // Mark complete: the same sheet as jobs, plus the day the work was done.
+  const [completeVisible, setCompleteVisible] = useState(false)
+  const [workDate, setWorkDate] = useState(null)
+  const [completing, setCompleting] = useState(false)
+  const [completeError, setCompleteError] = useState('')
 
-  useEffect(() => {
+  // Refetch whenever the screen comes back into view (e.g. from the chat or a
+  // notification), so an arrival time the provider just set shows here.
+  useFocusEffect(useCallback(() => {
     fetchBooking()
-  }, [initialBooking?.id])
+  }, [initialBooking?.id]))
 
   // Load the viewer's own review once the booking is completed.
   useEffect(() => {
@@ -366,22 +379,26 @@ export default function ServiceBookingDetailScreen({ route, navigation }) {
   }
 
   function markReady() {
-    // Before the agreed arrival time: allowed, but say so first.
-    // The arrival time, or the start of a paid-in-advance delivery slot.
-    const arrival = agreedStartAt(workSchedule?.arrival_start_at, booking)
-    const early = arrival && new Date(arrival).getTime() > Date.now()
-      ? `This was booked for ${formatWorkDateTime(arrival)}, which hasn't come yet. Only complete it if the work is already done.` + '\n\n' : ''
-    Alert.alert(
-      'Mark this booking complete?',
-      `${early}Marking complete closes this booking and invites ${otherUser?.full_name?.trim().split(/\s+/)[0] || 'the requester'} to leave a review. ${booking.payment_details_sent_at ? 'This booking was paid in advance.' : 'Sort payment with them as agreed — cash, bank transfer or invoice.'}`,
-      [
-        { text: 'Not yet', style: 'cancel' },
-        {
-          text: 'Yes, mark complete',
-          onPress: () => updateStatus('completed', BOOKING_UNDERWAY_STATUSES, 'The booking is complete. The requester can now leave a review.'),
-        },
-      ]
-    )
+    // Prefill the work day from the agreed arrival / delivery / requested day.
+    setWorkDate(workDatePrefill(workSchedule?.arrival_start_at, booking))
+    setCompleteError('')
+    setCompleteVisible(true)
+  }
+
+  async function confirmComplete() {
+    if (completing || !workDate) return
+    setCompleting(true)
+    setCompleteError('')
+    const { error } = await completeBooking(booking.id, workDate, BOOKING_UNDERWAY_STATUSES)
+    setCompleting(false)
+    if (error) {
+      setCompleteError(error.code === 'stale' ? error.message : 'Could not complete the booking. Please try again.')
+      if (error.code === 'stale') fetchBooking()
+      return
+    }
+    setCompleteVisible(false)
+    setBooking(prev => ({ ...prev, status: 'completed', work_done_on: workDate }))
+    Alert.alert('Updated', 'The booking is complete. The requester can now leave a review.')
   }
 
   async function completeGrazing(relist) {
@@ -575,6 +592,24 @@ Complete & Close: ${GRAZING_COMPLETION.close}`, [
             onRunningLate={handleRunningLate}
           />
         ) : null}
+
+        {booking.status === 'completed' && !!booking.work_done_on && (
+          <Text style={styles.noticeText}>Work done on {formatWorkDate(booking.work_done_on)}</Text>
+        )}
+        {booking.status === 'completed' && !!booking.provider_id && (
+          <JobPaymentHandoff
+            bookingId={booking.id}
+            sortedAt={booking.payment_received_at}
+            sortedBy={booking.payment_received_by}
+            requesterId={booking.requester_id}
+            providerId={booking.provider_id}
+            canUpdate={bookingPaymentAcknowledgementAvailable(booking.status, viewerRole)}
+            canEditMethod={false}
+            requesterName={requester?.full_name}
+            providerName={provider?.full_name}
+            onChanged={fetchBooking}
+          />
+        )}
 
         <ReputationCard
           label={otherRoleLabel}
@@ -798,6 +833,19 @@ Complete & Close: ${GRAZING_COMPLETION.close}`, [
         requestedDate={booking.scheduled_date}
         onClose={() => setDeliverySheetVisible(false)}
         onConfirmed={fields => { setDeliverySheetVisible(false); setBooking(prev => ({ ...prev, ...fields })); Alert.alert('Booking confirmed', otherFirst + ' has been told the date.') }}
+      />
+      <MarkCompleteSheet
+        visible={completeVisible}
+        title="Mark this booking complete?"
+        confirmLabel="Complete booking"
+        body={`Marking complete closes this booking and invites ${otherUser?.full_name?.trim().split(/\s+/)[0] || 'the requester'} to leave a review. ${booking.payment_details_sent_at ? 'This booking was paid in advance.' : 'Sort payment with them as agreed — cash, bank transfer or invoice.'}`}
+        arrivalAt={agreedStartAt(workSchedule?.arrival_start_at, booking)}
+        workDate={workDate}
+        onWorkDateChange={setWorkDate}
+        busy={completing}
+        error={completeError}
+        onClose={() => setCompleteVisible(false)}
+        onConfirm={confirmComplete}
       />
       <ArrivalWindowModal
         visible={arrivalModalVisible}

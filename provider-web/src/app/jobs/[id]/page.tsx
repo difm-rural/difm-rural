@@ -169,7 +169,7 @@ export default async function JobPage({params,searchParams}:{params:Promise<{id:
        methodLabel={payMethod ? agreedPaymentMethodLabels[payMethod] : undefined}
        requesterName={names.get(job.requester_id)}
        sortedByName={acceptedOffer.payment_sorted_by ? names.get(acceptedOffer.payment_sorted_by) : undefined}
-       canUpdate={paymentAcknowledgementAvailable(job.status,acceptedOffer.status,manageRole==='provider')}/>
+       canUpdate={paymentAcknowledgementAvailable(job.status,acceptedOffer.status,manageRole)}/>
    : null
 
 

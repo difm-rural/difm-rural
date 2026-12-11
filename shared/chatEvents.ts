@@ -63,6 +63,11 @@ const SCHEDULED_FOR = ' Scheduled for '
 const isScheduledLine = (text: string) => text.startsWith(BOOKING_SCHEDULED_PREFIX) && text.includes(SCHEDULED_FOR) && !text.includes(DETAIL_BREAK)
 const DETAIL_BREAK = String.fromCharCode(10)
 
+// Bookings: set_work_arrival_window (20261224090000), from the provider.
+// "Arrival time set: around Sat 12 Dec 2026, 9:00 am." / "Arrival time changed: around …"
+const ARRIVAL_PREFIXES: [string, string][] = [['Arrival time set: around ', ' set the arrival time: around '], ['Arrival time changed: around ', ' changed the arrival time: around ']]
+const arrivalLine = (text: string) => ARRIVAL_PREFIXES.find(([prefix]) => text.startsWith(prefix))
+
 // confirm_job: "Confirmed: I'll be there around <when>.\n<payment line>…\n\n<provider's own note>"
 const CONFIRMED_PREFIX = "Confirmed: I'll be there around "
 
@@ -74,7 +79,7 @@ export function isChatEvent(content: unknown): boolean {
   if (typeof content !== 'string') return false
   return Object.prototype.hasOwnProperty.call(PAYMENT_EVENTS, content.trim()) || content.startsWith(CONFIRMED_PREFIX)
     || content.startsWith(PAYMENT_DETAILS_PREFIX) || content.startsWith(BOOKING_CONFIRMED_PREFIX) || isScheduledLine(content)
-    || isStatusLine(content)
+    || isStatusLine(content) || !!arrivalLine(content)
 }
 
 // The status text for an automatic note (may span lines), or null for an
@@ -102,6 +107,8 @@ export function chatEventText(content: unknown, mine: boolean, otherName?: strin
     const at = text.lastIndexOf(SCHEDULED_FOR)
     return who + ' confirmed ' + text.slice(BOOKING_SCHEDULED_PREFIX.length, at) + text.slice(at)
   }
+  const arrival = arrivalLine(text)
+  if (arrival) return who + arrival[1] + text.slice(arrival[0].length)
   if (isStatusLine(text)) return who + ' ' + text.charAt(0).toLowerCase() + text.slice(1)
   const event = PAYMENT_EVENTS[text.trim()]
   const line = mine ? event.mine : event.theirs(who)

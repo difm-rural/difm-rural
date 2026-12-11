@@ -1052,7 +1052,7 @@ Accepting also shares your exact address with ${(bid.profiles?.full_name || 'the
               providerId={currentUser?.id}
               requesterName={requesterProfile?.full_name}
               providerName={profile?.full_name}
-              canUpdate={paymentAcknowledgementAvailable(job.status, myBid.status, isAcceptedProvider, myBid.payment_sorted_at)}
+              canUpdate={paymentAcknowledgementAvailable(job.status, myBid.status, isAcceptedProvider ? 'provider' : null, myBid.payment_sorted_at)}
               canEditMethod={false /* method changes are agreed in chat */}
               onChanged={fetchData}
             />

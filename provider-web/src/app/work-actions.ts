@@ -214,7 +214,14 @@ export async function changeJobArrival(_:ActionState,data:FormData):Promise<Acti
 // undo it). The RPC enforces who can call it and tells the other person.
 export async function markJobPaymentSorted(_:ActionState,data:FormData):Promise<ActionState>{
  const {supabase}=await timed('payment.requireProvider',requireProvider())
- const bidId=text(data,'bid_id'),jobId=text(data,'job_id'),undo=data.get('undo')==='true'
+ const bidId=text(data,'bid_id'),jobId=text(data,'job_id'),bookingId=text(data,'booking_id'),undo=data.get('undo')==='true'
+ // Bookings: the same card with booking_id (mark_booking_payment_received).
+ if(validId(bookingId)){
+  const {error}=await supabase.rpc('mark_booking_payment_received',{p_booking:bookingId,p_undo:undo})
+  if(error)return {error:'Could not update the payment record. Please try again.'}
+  revalidatePath('/bookings/'+bookingId);revalidatePath('/activity');revalidatePath('/')
+  return {error:'',success:undo?'Payment received removed.':'Payment received ✓'}
+ }
  if(!validId(bidId))return failed()
  try {
   const {error}=await timed('payment.rpc mark_job_payment_sorted',supabase.rpc('mark_job_payment_sorted',{p_bid:bidId,p_undo:undo}))

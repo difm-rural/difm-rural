@@ -51,7 +51,10 @@ export function ArrivalForm({bookingId,current=null,requested=null}:{bookingId:s
  const isPast = now !== null && !Number.isNaN(arrivalDate.getTime()) && arrivalDate.getTime() <= now
  // Until the live time is known (server render, hydration) the submit stays disabled.
  const blocked = now === null || isPast || Number.isNaN(arrivalDate.getTime())
- return <ActionForm action={saveBookingSchedule} label="Confirm arrival time" disabled={blocked}>
+ // Only the submit is blocked (submitDisabled), never the field itself: `disabled`
+ // would also disable the fieldset, so a past time (even one passed through while
+ // typing the date) locked the input and the provider could not correct it.
+ return <ActionForm action={saveBookingSchedule} label="Confirm arrival time" submitDisabled={blocked}>
   <input name="booking_id" type="hidden" value={bookingId}/><input name="intent" type="hidden" value="arrival"/>
   <input name="start" type="hidden" value={iso(arrivalDate)}/><input name="end" type="hidden" value={endIso}/>
   <p className="muted">Enter the time in your browser&apos;s local time zone. The saved time is shown in New Zealand time to both people.</p>

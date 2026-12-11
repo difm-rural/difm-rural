@@ -1,24 +1,53 @@
-import React from 'react'
-import { Modal, StyleSheet, Text, View } from 'react-native'
+import React, { useState } from 'react'
+import { Modal, StyleSheet, Text, TouchableOpacity, View } from 'react-native'
 import Button from './Button'
+import NativeDateTimePicker, { openDateTimePicker } from './NativeDateTimePicker'
 import { colors } from '../theme/tokens'
-import { formatWorkDateTime } from '../../shared/formatting.js'
+import { formatWorkDate, formatWorkDateTime } from '../../shared/formatting.js'
+import { toLocalIsoDate } from '../../shared/dates'
+import { EARLY_FINISH_TEXT, WORK_DATE_AHEAD_TEXT, workDateAhead } from '../../shared/bookingCompletion'
 
 // arrivalAt: the agreed arrival. Completing before it is allowed (plans change),
 // but the sheet says so plainly first.
-export default function MarkCompleteSheet({ visible, otherFirstName, busy, error, onClose, onConfirm, arrivalAt = null }) {
-  const early = !!arrivalAt && new Date(arrivalAt).getTime() > Date.now()
+// Bookings also pass workDate ('YYYY-MM-DD', prefilled by the screen) and
+// onWorkDateChange: the day the work was done, required, with the same warning
+// when it is still ahead. Jobs leave them out and look as before.
+export default function MarkCompleteSheet({
+  visible, otherFirstName, busy, error, onClose, onConfirm, arrivalAt = null,
+  title = 'Mark job as complete?', body, confirmLabel = 'Complete job',
+  workDate = null, onWorkDateChange = null,
+}) {
+  const [picking, setPicking] = useState(false)
+  const withDate = !!onWorkDateChange
+  const dateAhead = withDate && workDateAhead(workDate)
+  const early = !dateAhead && !!arrivalAt && new Date(arrivalAt).getTime() > Date.now()
+  const pickerValue = workDate ? new Date(workDate + 'T12:00:00') : new Date()
+
+  function choose(date) { onWorkDateChange(toLocalIsoDate(date)) }
+  function openPicker() {
+    openDateTimePicker({ value: pickerValue, mode: 'date', onSelect: choose, onShow: () => setPicking(true) })
+  }
+
   return (
     <Modal visible={visible} transparent animationType="fade" onRequestClose={busy ? undefined : onClose}>
       <View style={styles.backdrop}>
         <View style={styles.sheet} accessibilityViewIsModal>
-          <Text accessibilityRole="header" style={styles.title}>Mark job as complete?</Text>
-          {early && <Text style={styles.warning}>This was booked for {formatWorkDateTime(arrivalAt)}, which hasn't come yet. Only complete it if the work is already done.</Text>}
-          <Text style={styles.body}>Confirm that you've finished the work. The requester will be notified and can leave a review.</Text>
+          <Text accessibilityRole="header" style={styles.title}>{title}</Text>
+          {withDate && (
+            <TouchableOpacity style={styles.dateRow} onPress={openPicker} disabled={busy} accessibilityRole="button"
+              accessibilityLabel={`Work done on ${workDate ? formatWorkDate(workDate) : 'not chosen'}. Change`}>
+              <Text style={styles.dateText}><Text style={styles.dateLead}>Work done on: </Text>{workDate ? formatWorkDate(workDate) : 'Choose a day'}</Text>
+              <Text style={styles.change}>Change</Text>
+            </TouchableOpacity>
+          )}
+          {picking && <NativeDateTimePicker visible value={pickerValue} mode="date" onSelect={choose} onDone={() => setPicking(false)} />}
+          {dateAhead && <Text style={styles.warning}>{WORK_DATE_AHEAD_TEXT}</Text>}
+          {early && <Text style={styles.warning}>{EARLY_FINISH_TEXT(formatWorkDateTime(arrivalAt))}</Text>}
+          <Text style={styles.body}>{body || "Confirm that you've finished the work. The requester will be notified and can leave a review."}</Text>
           {!!error && <Text accessibilityRole="alert" style={styles.error}>{error}</Text>}
           <View style={styles.actions}>
             <Button variant="secondary" title="Not yet" onPress={onClose} disabled={busy} style={styles.action} />
-            <Button title={busy ? 'Saving…' : 'Complete job'} onPress={onConfirm} loading={busy} disabled={busy} style={styles.action} />
+            <Button title={busy ? 'Saving…' : confirmLabel} onPress={onConfirm} loading={busy} disabled={busy || (withDate && !workDate)} style={styles.action} />
           </View>
         </View>
       </View>
@@ -33,6 +62,10 @@ const styles = StyleSheet.create({
   body: { color: colors.textSecondary, fontSize: 14, lineHeight: 20 },
   error: { color: colors.danger },
   warning: { color: colors.textPrimary, backgroundColor: colors.accentLight, borderRadius: 10, padding: 12, fontSize: 14, lineHeight: 20 },
+  dateRow: { flexDirection: 'row', alignItems: 'center', gap: 12, minHeight: 48, borderWidth: 1, borderColor: colors.border, borderRadius: 10, paddingHorizontal: 12, paddingVertical: 12 },
+  dateText: { flex: 1, color: colors.textPrimary, fontSize: 15 },
+  dateLead: { fontWeight: '700' },
+  change: { color: colors.primary, fontWeight: '700' },
   actions: { gap: 12 },
   action: { alignSelf: 'stretch' },
 })
