@@ -63,3 +63,12 @@ export function bookingLocationFields(kind:string|null|undefined,input:LocationI
  return {location_name:location||null,latitude,longitude,location_note:note||null}
 }
 
+// Booking request privacy copy, shared by the app and provider-web.
+// Since 20261228090000 the provider sees the requester's area only until they
+// accept: the exact address, pin and arrival directions are shared once the
+// booking is confirmed. General notes go with the request.
+export const BOOKING_LOCATION_PRIVACY = 'The provider sees your area only until they accept. Your exact address, pin and arrival directions are shared once the booking is confirmed. Your notes go with the request.'
+export const BOOKING_NOTES_PRIVACY = 'Your notes are shared with the provider to review your request.'
+export const ARRIVAL_DIRECTIONS_HINT = 'Gate code, which gate, where to park. Kept private until the provider accepts.'
+export const BOOKING_NOTES_HINT = 'Seen with your request. Put gate codes in arrival directions.'
+export const ARRIVAL_DIRECTIONS_PLACEHOLDER = 'Arrival directions, e.g. gate code (optional)'
