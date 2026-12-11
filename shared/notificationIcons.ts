@@ -6,7 +6,7 @@
 export type NotificationIconKey =
   | 'briefcase' | 'cash' | 'invite' | 'trophy' | 'declined' | 'alert' | 'bell'
   | 'done' | 'done-all' | 'star' | 'question' | 'chat' | 'document'
-  | 'bookmark' | 'calendar' | 'car' | 'card'
+  | 'bookmark' | 'calendar' | 'car' | 'card' | 'pricetag'
 
 export const NOTIFICATION_ICON_KEYS: Record<string, NotificationIconKey> = {
   new_booking:                     'briefcase',

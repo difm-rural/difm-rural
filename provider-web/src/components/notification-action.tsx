@@ -3,7 +3,7 @@ import {notificationHint} from '@shared/notificationHints'
 import {useActionState, useState, useTransition} from 'react'
 import {
   Bell, Briefcase, CalendarDays, Car, Check, CheckCheck, CircleAlert, CircleCheck, CircleHelp, CircleX,
-  CreditCard, FileText, Bookmark, Banknote, MailOpen, MessageSquare, Star, Trophy, type LucideIcon,
+  CreditCard, FileText, Bookmark, Banknote, MailOpen, MessageSquare, Star, Tag, Trophy, type LucideIcon,
 } from 'lucide-react'
 import type {NotificationIconKey} from '@shared/notificationIcons'
 import type {MarketSide} from '@shared/marketSide'
@@ -14,7 +14,7 @@ import type {ActionState} from './action-form'
 const ICONS:Record<NotificationIconKey,LucideIcon>={
   briefcase:Briefcase, cash:Banknote, invite:MailOpen, trophy:Trophy, declined:CircleX, alert:CircleAlert,
   bell:Bell, done:CircleCheck, 'done-all':CheckCheck, star:Star, question:CircleHelp, chat:MessageSquare,
-  document:FileText, bookmark:Bookmark, calendar:CalendarDays, car:Car, card:CreditCard,
+  document:FileText, bookmark:Bookmark, calendar:CalendarDays, car:Car, card:CreditCard, pricetag:Tag,
 }
 
 export type NotificationRowData={

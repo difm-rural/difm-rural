@@ -26,6 +26,7 @@ const IONICON_FOR_KEY = {
   calendar:  'calendar-outline',
   car:       'car-outline',
   card:      'card-outline',
+  pricetag:  'pricetag-outline',
 }
 
 export const NOTIFICATION_ICONS = Object.fromEntries(

@@ -69,3 +69,17 @@ test('web: either person sees and can change the agreed price; nothing before co
  assert.match(html,/Set agreed price/)
  assert.equal(render({booking:{status:'pending'}}),'')
 })
+
+test('every notification icon key has an app Ionicon and a web icon', async () => {
+  const { readFileSync } = await import('node:fs')
+  const { NOTIFICATION_ICON_KEYS } = await import('../shared/notificationIcons.ts')
+  const app = readFileSync('src/lib/notifications.js', 'utf8')
+  const appMap = app.slice(app.indexOf('const IONICON_FOR_KEY'), app.indexOf('}', app.indexOf('const IONICON_FOR_KEY')))
+  const web = readFileSync('provider-web/src/components/notification-action.tsx', 'utf8')
+  const webMap = web.slice(web.indexOf('const ICONS'), web.indexOf('}', web.indexOf('const ICONS')))
+  for (const key of new Set(Object.values(NOTIFICATION_ICON_KEYS))) {
+    const quoted = `(?:'${key}'|${key.replace('-', '\\-')})`
+    assert.match(appMap, new RegExp(`(^|[\\s{,])${quoted}\\s*:`, 'm'), 'app icon for ' + key)
+    assert.match(webMap, new RegExp(`(^|[\\s{,])${quoted}\\s*:`, 'm'), 'web icon for ' + key)
+  }
+})
