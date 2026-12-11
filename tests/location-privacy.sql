@@ -5,9 +5,9 @@
 -- through every path a client has: the base table, the public view, the
 -- private table, and PostgREST-style embeds (plain joins under RLS).
 --   bookings: 20261228090000_booking_location_privacy.sql
---   jobs:     20261121093421_job_location_locality_only.sql (unchanged here;
---             the latest jobs_public keeps the same masking, see
---             tests/location-privacy.test.mjs)
+--   jobs:     20261121093421_job_location_locality_only.sql + assistant tokens
+--             20261229090000_assistant_job_location_guard.sql. The latest
+--             jobs_public keeps the same masking (tests/location-privacy.test.mjs).
 -- Run: psql -X -v ON_ERROR_STOP=1 -f tests/location-privacy.sql
 \set ON_ERROR_STOP on
 begin;
@@ -106,6 +106,7 @@ commit;
 
 \ir ../supabase/migrations/20261121093421_job_location_locality_only.sql
 \ir ../supabase/migrations/20261228090000_booking_location_privacy.sql
+\ir ../supabase/migrations/20261229090000_assistant_job_location_guard.sql
 
 -- New bookings go through the trigger, as Rita (the app inserts as the requester).
 begin;
@@ -179,8 +180,11 @@ select pg_temp.check_role('pending provider Pat', 'authenticated', '00000000-000
 select pg_temp.check_role('confirmed provider Cara', 'authenticated', '00000000-0000-0000-0000-000000000003', null, 2, 2, 1, 1);
 select pg_temp.check_role('other provider Otto', 'authenticated', '00000000-0000-0000-0000-000000000004', null, 0, 0, 0, 0);
 select pg_temp.check_role('anon', 'anon', null, null, 0, 0, 0, 0);
--- Rita's own AI connector (OAuth assistant token): area only for bookings.
-select pg_temp.check_role('Rita via assistant token', 'authenticated', '00000000-0000-0000-0000-000000000001', '{"client_id":"claude"}', 3, 0, 3, 3);
+-- Rita's own AI connector (OAuth assistant token): area only, bookings and
+-- her own jobs (20261229090000): no raw jobs rows, nothing exact in jobs_public.
+select pg_temp.check_role('Rita via assistant token', 'authenticated', '00000000-0000-0000-0000-000000000001', '{"client_id":"claude"}', 3, 0, 0, 0);
+-- Cara's assistant: not even the job she was awarded.
+select pg_temp.check_role('Cara via assistant token', 'authenticated', '00000000-0000-0000-0000-000000000003', '{"client_id":"claude"}', 2, 0, 0, 0);
 commit;
 
 -- Pat's pending request becomes visible once confirmed; a decline never does.

@@ -28,6 +28,9 @@ test('can_see_job_location: requester, awarded provider, admin only (no "not hid
   const fn = latest(/create or replace function public\.can_see_job_location/).split('$$;')[0]
   assert.match(fn, /j\.requester_id=auth\.uid\(\) or public\.job_awarded_to\(j\.id,auth\.uid\(\)\)/)
   assert.doesNotMatch(fn, /hide_exact_location/)
+  assert.match(fn, /select not public\.is_assistant_token\(\) and exists/)
+  assert.match(read('supabase/migrations/20261229090000_assistant_job_location_guard.sql'),
+    /create policy "Assistants cannot read raw jobs" on public\.jobs\n as restrictive for select to public using \(not public\.is_assistant_token\(\)\);/)
 })
 
 test('booking private location: provider only once confirmed; no assistant tokens', () => {
