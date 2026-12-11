@@ -32,7 +32,7 @@ import { listingDetailName } from '../../shared/profileName'
 import { paymentMethodsLabel, websiteDomain, websiteLinkWithUtm, websitePriceLabel } from '../../shared/listingWebsite'
 import SideHeader from '../components/SideHeader'
 import LocationMap from '../components/LocationMap'
-import { listingDisplayLocation } from '../../shared/displayLocation'
+import { listingDisplayLocation, serviceAreaLocation, serviceCoverText } from '../../shared/displayLocation'
 import { listingShareText } from '../../shared/referrals'
 import Button from '../components/Button'
 import { KIND_ENQUIRY, KIND_ENQUIRY_ONLY, STANDARD_RATE_LABEL, quantityPrompt, withMaterials } from '../../shared/listingPricing'
@@ -340,8 +340,12 @@ export default function ServiceDetailScreen({ route, navigation }) {
   const availability = listingAvailability(service)
   const photos = Array.isArray(service.photos) ? service.photos : []
   const isOwnService = !!currentUserId && currentUserId === service.provider_id
-  // Exact pin for the owner / booked requester; the public locality otherwise.
-  const displayLocation = listingDisplayLocation(service, privateLocation)
+  // Services: the area covered (town centre + radius), only when the offering
+  // has a map point. Other kinds: exact pin for the owner / booked requester,
+  // the public locality otherwise.
+  const isServiceKind = (service.kind || 'service') === 'service'
+  const providerFirst = String(profile?.full_name || '').trim().split(/\s+/)[0] || null
+  const displayLocation = isServiceKind ? serviceAreaLocation(service, providerFirst) : listingDisplayLocation(service, privateLocation)
   // JobMap isn't registered in every stack (e.g. Account): no tap there.
   const canOpenMap = displayLocation?.mode === 'exact' && !!navigation.getState?.()?.routeNames?.includes('JobMap')
   const openListingMap = () => navigation.navigate('JobMap', {
@@ -545,7 +549,9 @@ export default function ServiceDetailScreen({ route, navigation }) {
           {(service.kind||'service')==='service' && service.materials ? (
             <DetailRow label="Materials" value={MATERIALS_LABELS[service.materials] || service.materials} />
           ) : null}
-          {service.travel_range_km ? (
+          {isServiceKind && serviceCoverText(service) ? (
+            <DetailRow label="Service area" value={serviceCoverText(service).replace(/^Covers: /, '')} />
+          ) : service.travel_range_km ? (
             <DetailRow label="Travel range" value={`${service.travel_range_km} km`} />
           ) : null}
           {!!availability.legacy && <DetailRow label="Available from" value={availability.legacy} last={!paymentValue && !takesValue && !websiteUrl && !availability.season && !availability.hours} />}

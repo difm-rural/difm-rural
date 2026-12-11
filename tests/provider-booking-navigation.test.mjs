@@ -1,3 +1,4 @@
+import * as displayLocation from '../shared/displayLocation.ts'
 import * as bookingPayment from '../shared/bookingPayment.ts'
 import * as bookingCompletion from '../shared/bookingCompletion.ts'
 import * as agreedPrice from '../shared/agreedPrice.ts'
@@ -32,7 +33,7 @@ function screen(file,{states={},route={},record=booking,platform='android'}={}){
   '@react-navigation/native':{useFocusEffect(){}},'react-native-safe-area-context':{useSafeAreaInsets:()=>({top:0,bottom:0})},
   '@react-native-async-storage/async-storage':{__esModule:true,default:{}},
   '../../../shared/homeSummary':summary,'../../../shared/homeMode':modes,'../../../shared/onTheGo':{rankOnTheGo},
-  '../../shared/bookingPayment':bookingPayment,'../../shared/formatting.js':formatting,'../../shared/formatting':formatting,'../../shared/bookingLocation':location,'../../shared/findLocalHelp':help,
+  '../../shared/bookingPayment':bookingPayment,'../../shared/formatting.js':formatting,'../../shared/formatting':formatting,'../../shared/bookingLocation':location,'../../shared/displayLocation':displayLocation,'../../shared/findLocalHelp':help,
  }
  const code=require('@babel/core').transformSync(source('src/screens/'+file),{configFile:false,babelrc:false,presets:[['@babel/preset-react',{runtime:'automatic'}]],plugins:['@babel/plugin-transform-modules-commonjs']}).code
  const exports={};new Function('exports','require',code+(file.includes('ActivityTab')?'\nexports.BookingWorkCard=BookingWorkCard;':''))(exports,name=>{

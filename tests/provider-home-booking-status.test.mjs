@@ -1,3 +1,4 @@
+import * as displayLocation from '../shared/displayLocation.ts'
 import * as bookingPayment from '../shared/bookingPayment.ts'
 import * as profileName from '../shared/profileName.ts'
 import * as homeCompact from '../shared/homeCompact.ts'
@@ -134,7 +135,7 @@ function nativeDetail(role,privateLocation=false,status='pending',overrides={}){
  const imports={'@react-navigation/native':{useFocusEffect(){}},'../../shared/bookingLifecycleUx':lifecycleUx,'../../shared/bookingDuration':bookingDuration,'../../shared/bookingCompletion':bookingCompletion,'../../shared/agreedPrice':agreedPrice,'../../shared/paymentAcknowledgement':paymentAcknowledgement,react:{...react,__esModule:true},'react/jsx-runtime':{jsx,jsxs:jsx,Fragment:'Fragment'},
   'react-native':{Platform:{OS:'android'},StyleSheet:{create:v=>v},...Object.fromEntries(['View','Text','TouchableOpacity','ScrollView','KeyboardAvoidingView','TextInput'].map(n=>[n,n]))},
   'react-native-safe-area-context':{useSafeAreaInsets:()=>({top:0,bottom:0})},'../lib/lifecycle':lifecycle,
-  '../lib/listingEstimate':estimate,'../lib/nextMove':{bookingNextMove},'../../shared/bookingLocation':location,'../../shared/bookingPayment':bookingPayment,'../../shared/profileName':profileName,
+  '../lib/listingEstimate':estimate,'../lib/nextMove':{bookingNextMove},'../../shared/bookingLocation':location,'../../shared/displayLocation':displayLocation,'../../shared/bookingPayment':bookingPayment,'../../shared/profileName':profileName,
   '../../shared/formatting.js':formatting,'../../shared/formatting':formatting,'../../shared/findLocalHelp':help,'../theme/tokens':{colors:{}},
  }
  const code=require('@babel/core').transformSync(source('src/screens/ServiceBookingDetailScreen.js'),{configFile:false,babelrc:false,presets:[['@babel/preset-react',{runtime:'automatic'}]],plugins:['@babel/plugin-transform-modules-commonjs']}).code
@@ -165,7 +166,7 @@ for(const role of ['requester','provider'])test(`native grazing details show ${r
 for(const role of ['requester','provider'])test(`web grazing details use ${role} wording and keep authorized private data secondary`,()=>{
  const webRequire=createRequire(new URL('../provider-web/package.json',import.meta.url)),jsx=webRequire('react/jsx-runtime'),{renderToStaticMarkup}=webRequire('react-dom/server'),ts=require('typescript')
  const imports={'@shared/agreedPrice':agreedPrice,'@shared/bookingPayment':bookingPayment,'@shared/bookingLifecycleUx':lifecycleUx,'@shared/nextMove':{bookingNextMove},'@/lib/work':{statusLabel:lifecycle.bookingStatusLabel},'@shared/bookingDuration':bookingDuration,'react/jsx-runtime':jsx,'@shared/bookingLocation':location,'@shared/formatting':formatting,'@shared/listingPricing':pricing,
-  '@/lib/booking-detail':detail,'@/components/navigation-link':{default:'a'},'@/components/action-form':{ActionForm:({children})=>jsx.jsx('div',{children})},'./quote-form':{QuoteForm:()=>null},'../work-actions':{respondBooking(){throw Error('No writes')}}}
+  '@shared/displayLocation':displayLocation,'@/lib/booking-detail':detail,'@/components/navigation-link':{default:'a'},'@/components/action-form':{ActionForm:({children})=>jsx.jsx('div',{children})},'@/components/location-map-lazy':{LocationMap:()=>null},'./quote-form':{QuoteForm:()=>null},'../work-actions':{respondBooking(){throw Error('No writes')}}}
  const code=ts.transpileModule(source('provider-web/src/app/activity/booking-details.tsx'),{compilerOptions:{jsx:ts.JsxEmit.ReactJSX,module:ts.ModuleKind.CommonJS}}).outputText,exports={}
  new Function('exports','require',code)(exports,name=>{assert.ok(name in imports,name);return imports[name]})
  const service={...booking('pending').service,pricing_type:'per_unit',rate:50,unit_label:'head/week',location_name:'123 Private Road, Cambridge 3434, New Zealand'}
@@ -354,4 +355,34 @@ test('workGoRow and customersRow',()=>{
  assert.deepEqual(homeCompact.workGoRow({entityType:'booking',item:{scheduled_date:'2026-12-09'},nextMove:{label:'x',badge:'Booked',tone:'scheduled'}}),{icon:'calendar-outline',subtitle:'Booked · Wed 9 Dec'})
  assert.deepEqual(homeCompact.workGoRow({entityType:'job',nextMove:{label:'x',badge:'Waiting on Pat',tone:'waiting'}}),{icon:'hammer-outline',subtitle:'Waiting on Pat'})
  assert.equal(homeCompact.customersRow(1),'My Customers · 1 person');assert.equal(homeCompact.customersRow(0),'My Customers');assert.equal(homeCompact.customersRow(null),'My Customers')
+})
+
+// E2E Dec 2026 (PR 5): a service booking's "Job location" is the requester's
+// address; the provider sees only the area until the booking is confirmed.
+// The provider's own listing location is not shown in it.
+for(const [role,status,exact] of [['provider','pending',false],['provider','confirmed',true],['requester','pending',true]])test(`web service booking job location: ${role}, ${status}`,()=>{
+ const webRequire=createRequire(new URL('../provider-web/package.json',import.meta.url)),jsx=webRequire('react/jsx-runtime'),{renderToStaticMarkup}=webRequire('react-dom/server'),ts=require('typescript')
+ const maps=[]
+ const imports={'@shared/agreedPrice':agreedPrice,'@shared/bookingPayment':bookingPayment,'@shared/bookingLifecycleUx':lifecycleUx,'@shared/nextMove':{bookingNextMove},'@/lib/work':{statusLabel:lifecycle.bookingStatusLabel},'@shared/bookingDuration':bookingDuration,'react/jsx-runtime':jsx,'@shared/bookingLocation':location,'@shared/formatting':formatting,'@shared/listingPricing':pricing,
+  '@/lib/booking-detail':detail,'@/components/navigation-link':{default:'a'},'@/components/action-form':{ActionForm:({children})=>jsx.jsx('div',{children})},'@/components/location-map-lazy':{LocationMap:props=>{maps.push(props);return null}},'@shared/displayLocation':displayLocation,'./quote-form':{QuoteForm:()=>null},'../work-actions':{respondBooking(){throw Error('No writes')}}}
+ const code=ts.transpileModule(source('provider-web/src/app/activity/booking-details.tsx'),{compilerOptions:{jsx:ts.JsxEmit.ReactJSX,module:ts.ModuleKind.CommonJS}}).outputText,exports={}
+ new Function('exports','require',code)(exports,name=>{assert.ok(name in imports,name);return imports[name]})
+ const service={...booking('pending').service,kind:'service',pricing_type:'hourly',rate:95,location_name:'Cambridge',travel_range_km:40}
+ const record={...booking(status),service_id:'listing',quantity:4,total_amount:380,pricing_snapshot:null,service,
+  location_name:'12 Rita Road, Waitoki 0871, New Zealand',latitude:-36.6412,longitude:174.7123,location_note:'Gate code 1234'}
+ const html=renderToStaticMarkup(jsx.jsx(exports.BookingDetails,{booking:record,userId:role==='provider'?'viewer':'customer',providerFirst:'Pat',
+  privateLocation:{location_name:'Pat home, 9 Provider Lane, Cambridge',latitude:-37.88,longitude:175.47}}))
+ assert.match(html,/<h2>Job location<\/h2>/)
+ assert.doesNotMatch(html,/Pat home|Provider Lane|View listing location/,'the provider location is not the job location')
+ if(exact){
+  assert.match(html,/12 Rita Road, Waitoki/);assert.match(html,/Gate code 1234/);assert.match(html,/View job location/)
+  assert.equal(maps[0].location.mode,'exact')
+ }else{
+  assert.doesNotMatch(html,/Rita Road|Gate code|View job location|-36\.6412/)
+  assert.match(html,/<strong>Near Waitoki<\/strong>/)
+  assert.equal(maps[0].location.mode,'area');assert.equal(maps[0].location.lat,-36.64)
+  assert.match(maps[0].note,/exact address is shared once you confirm/)
+ }
+ if(role==='requester')assert.match(html,/Pat covers: Cambridge \+ 40 km/)
+ else assert.doesNotMatch(html,/covers:/)
 })

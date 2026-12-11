@@ -18,7 +18,8 @@ export type MapPoint={latitude:number;longitude:number}
 export type ExactLocation={mode:'exact';lat:number;lng:number;label:string;polygon:MapPoint[]|null}
 // lat/lng are a fallback centre. Clients should centre on areaQuery's locality
 // centroid when they can resolve it (see resolveAreaCentre).
-export type AreaLocation={mode:'area';lat:number|null;lng:number|null;radiusM:number;label:string;polygon:MapPoint[]|null;areaQuery:string|null}
+// caption: replaces the default "Approximate area: …" line under the map.
+export type AreaLocation={mode:'area';lat:number|null;lng:number|null;radiusM:number;label:string;polygon:MapPoint[]|null;areaQuery:string|null;caption?:string}
 export type DisplayLocation=ExactLocation|AreaLocation
 
 export const AREA_RADIUS_M=4000
@@ -89,5 +90,33 @@ export function areaCentre(location:AreaLocation,centroid:unknown):MapPoint|null
  return (c&&point(c.latitude,c.longitude))||point(location.lat,location.lng)
 }
 export function areaLabel(location:AreaLocation){
+ if(location.caption)return location.caption
  return location.label?'Approximate area: '+location.label:'Approximate area'
+}
+
+// A service offering's map: the area it covers, i.e. its town's centre and a
+// circle of its radius (travel_range_km; ~4 km when none is set). Only when the
+// offering has a map point (E2E Dec 2026): without one there is no box at all,
+// never an empty map. The caller still shows serviceCoverText as plain text.
+export const SERVICE_AREA_MAX_RADIUS_M=500000
+type ServiceAreaInput=ListingInput&{travel_range_km?:unknown}
+export function serviceRadiusKm(listing:{travel_range_km?:unknown}|null|undefined):number|null{
+ const km=Number(listing?.travel_range_km)
+ return Number.isFinite(km)&&km>0?km:null
+}
+// "Pat covers: Cambridge + 40 km" (who omitted: "Covers: …"); null without a town.
+export function serviceCoverText(listing:ServiceAreaInput|null|undefined,who?:string|null):string|null{
+ const town=placeName(listing?.location_name)
+ if(!town)return null
+ const km=serviceRadiusKm(listing)
+ return (who?.trim()?who.trim()+' covers: ':'Covers: ')+town+(km?' + '+km.toLocaleString('en-NZ')+' km':'')
+}
+export function serviceAreaLocation(listing:ServiceAreaInput|null|undefined,who?:string|null):AreaLocation|null{
+ if(!listing)return null
+ const at=point(listing.discovery_latitude,listing.discovery_longitude)||point(listing.service_latitude,listing.service_longitude)
+ if(!at)return null
+ const town=placeName(listing.location_name)
+ const km=serviceRadiusKm(listing)
+ return {mode:'area',lat:at.latitude,lng:at.longitude,radiusM:km?Math.min(km*1000,SERVICE_AREA_MAX_RADIUS_M):AREA_RADIUS_M,
+  label:town,polygon:null,areaQuery:town||null,caption:serviceCoverText(listing,who)||undefined}
 }

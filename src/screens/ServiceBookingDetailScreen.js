@@ -1,6 +1,8 @@
 import {BOOKING_PRICING_EXPLANATION,BOOKING_ACCEPTED,GRAZING_COMPLETION,grazingCompletionFeedback,bookingAcceptanceMessage,savedBookingSummary} from '../../shared/bookingLifecycleUx'
 import {durationPolicy} from '../../shared/bookingDuration'
-import {bookingLocationHelp,bookingPublicArea} from '../../shared/bookingLocation'
+import {bookingJobLocation,bookingLocationHelp,bookingPublicArea} from '../../shared/bookingLocation'
+import {serviceCoverText} from '../../shared/displayLocation'
+import LocationMap from '../components/LocationMap'
 import {formatDateLabel,formatWorkDate} from '../../shared/formatting.js'
 import {formatMoney as nzMoney} from '../../shared/formatting.js'
 import React, { useCallback, useEffect, useState, useRef } from 'react'
@@ -522,6 +524,13 @@ Complete & Close: ${GRAZING_COMPLETION.close}`, [
   const canReview = booking.status === 'completed'
   const activeGrazing=service.kind==='grazing'&&isBookingUnderway(booking.status)
   const completedGrazing=service.kind==='grazing'&&canReview
+  // Service bookings: "Job location" is the requester's address (exact for the
+  // provider once confirmed, the area before). The provider's own service area
+  // is shown with the provider, not here.
+  const isServiceKind=!['grazing','hire','for_sale','lease'].includes(service.kind)
+  const providerFirstName=String(provider?.full_name||'').trim().split(/\s+/)[0]||null
+  const jobLocation=isServiceKind?bookingJobLocation(booking,viewerRole,providerFirstName||'the provider'):null
+  const providerCovers=isServiceKind?serviceCoverText(service,providerFirstName):null
   const hasPrivateLocation=!!(listingLocation?.location_name||listingLocation?.latitude!=null||booking.location_name||booking.latitude!=null)
 
   return (
@@ -555,7 +564,7 @@ Complete & Close: ${GRAZING_COMPLETION.close}`, [
             <Button variant="secondary" title="Edit review" onPress={()=>setReviewVisible(true)}/>
           </>:<Button title={viewerRole==='requester'?'Leave a review':'Review requester'} onPress={()=>setReviewVisible(true)}/>}
         </View>}
-        {listingLocation&&<View style={styles.card}><Text style={styles.cardLabel}>Private location · booking participants only</Text><Text>{listingLocation.location_name}</Text>{listingLocation.latitude!=null&&listingLocation.longitude!=null&&<Button variant="secondary" title={service.kind==='grazing'?'View grazing location':'View listing location'} onPress={()=>Linking.openURL('https://www.google.com/maps/search/?api=1&query='+encodeURIComponent(listingLocation.latitude+','+listingLocation.longitude))}/>}</View>}
+        {listingLocation&&!isServiceKind&&<View style={styles.card}><Text style={styles.cardLabel}>Private location · booking participants only</Text><Text>{listingLocation.location_name}</Text>{listingLocation.latitude!=null&&listingLocation.longitude!=null&&<Button variant="secondary" title={service.kind==='grazing'?'View grazing location':'View listing location'} onPress={()=>Linking.openURL('https://www.google.com/maps/search/?api=1&query='+encodeURIComponent(listingLocation.latitude+','+listingLocation.longitude))}/>}</View>}
         {/* Just sent from the booking form (no separate success screen). */}
         {route.params?.justSent && viewerRole === 'requester' && booking.status === 'pending' && (
           <View style={styles.sentBanner} accessibilityRole="alert" accessibilityLiveRegion="polite">
@@ -620,6 +629,7 @@ Complete & Close: ${GRAZING_COMPLETION.close}`, [
           ratingCount={otherStats?.ratingCount}
           reviews={otherReviews}
         />
+        {viewerRole === 'requester' && !!providerCovers && <Text style={styles.providerCovers}>{providerCovers}</Text>}
 
         {canReview && (
           <ReceivedReview review={receivedReview} fromLabel={otherFirst} forTitle={workTitle} />
@@ -639,6 +649,30 @@ Complete & Close: ${GRAZING_COMPLETION.close}`, [
           />
         )}
 
+        {jobLocation ? (
+        <View style={styles.card}>
+          <Text style={styles.cardLabel}>Job location</Text>
+          <View style={styles.jobMap}>
+            <LocationMap location={jobLocation.location} kind="job" note={jobLocation.caption}
+              onPress={jobLocation.gps ? openMap : undefined}
+              fallback={<Text style={styles.detailValueLeft}>{jobLocation.caption}</Text>} />
+          </View>
+          <DetailRow label={jobLocation.exact ? 'Address' : 'Area'} value={jobLocation.address || 'Not given'} />
+          {jobLocation.gps ? (
+            <TouchableOpacity
+              style={styles.detailRow}
+              onPress={openMap}
+              accessibilityRole="button"
+              accessibilityLabel="View job location on map">
+              <Text style={styles.detailLabel}>Pin</Text>
+              <Text style={[styles.detailValue, styles.linkValue]}>
+                {`${jobLocation.gps.latitude.toFixed(5)}, ${jobLocation.gps.longitude.toFixed(5)} `}<Icon name="chevron-forward" size={13} color={colors.primary} />
+              </Text>
+            </TouchableOpacity>
+          ) : null}
+          <DetailRow label="Directions" value={jobLocation.note} />
+        </View>
+        ) : (
         <View style={styles.card}>
           <Text style={styles.cardLabel}>{service.kind==='grazing'?'Grazing area':service.kind==='hire'?'Collection / delivery':'Where'}</Text>
           {service.kind==='grazing'&&<Text style={styles.publicArea}>{bookingPublicArea(service.location_name)}</Text>}
@@ -659,6 +693,7 @@ Complete & Close: ${GRAZING_COMPLETION.close}`, [
           ) : null}
           <DetailRow label="Pin note" value={booking.location_note} />
         </View>
+        )}
 
         <AgreedPriceCard
           booking={booking}
@@ -855,6 +890,9 @@ const styles = StyleSheet.create({
   detailRow: { flexDirection: 'row', justifyContent: 'space-between', gap: 12, paddingHorizontal: 16, paddingVertical: 12, borderTopWidth: 1, borderTopColor: '#f2f2f2' },
   detailLabel: { width: 92, fontSize: 13, color: colors.textMuted, fontWeight: '700' },
   pricingExplanation:{fontSize:12,lineHeight:18,fontWeight:'400',textAlign:'left',color:colors.textMuted,paddingHorizontal:16,marginTop:6,marginBottom:10},
+  jobMap: { paddingHorizontal: 16 },
+  detailValueLeft: { fontSize: 14, color: colors.textSecondary, lineHeight: 20, paddingBottom: 12 },
+  providerCovers: { fontSize: 13, color: colors.textSecondary, marginTop: -6, marginBottom: 14, paddingHorizontal: 4 },
   mutedText: { fontSize: 12, fontWeight: '500', color: colors.textMuted },
   detailValue: { flex: 1, fontSize: 14, color: colors.textPrimary, fontWeight: '600', textAlign: 'right', lineHeight: 20 },
   linkValue: { color: colors.primary, fontWeight: '700' },

@@ -1,4 +1,5 @@
 import {localityFromAddress} from './locality'
+import {AREA_RADIUS_M,type DisplayLocation} from './displayLocation'
 
 // Listing kind determines who supplies location; it does not change lifecycle.
 export function bookingLocationPolicy(kind?:string|null) {
@@ -61,6 +62,41 @@ export function bookingLocationFields(kind:string|null|undefined,input:LocationI
   throw new Error('Clear the invalid GPS location or choose it again.')
  if(!location&&(latitude!==null||longitude!==null))throw new Error('Add a delivery location or clear the pin.')
  return {location_name:location||null,latitude,longitude,location_note:note||null}
+}
+
+// Service bookings: the "Job location" is the requester's address. Same rule
+// as jobs (#49): the requester always sees it; the provider sees only the area
+// (town, ~1 km rounded point) until the booking is confirmed, then the exact
+// address, pin and arrival directions.
+export const BOOKING_LOCATION_SHARED_STATUSES=['confirmed','in_progress','awaiting_completion','completed','cancellation_requested']
+type BookingLocationInput={status?:string|null;location_name?:string|null;latitude?:unknown;longitude?:unknown;location_note?:string|null}
+function coordinate(value:unknown,limit:number){
+ if(value===null||value===undefined||String(value).trim()==='')return null
+ const n=Number(value)
+ return Number.isFinite(n)&&Math.abs(n)<=limit&&n!==0?n:null
+}
+export function bookingJobLocation(b:BookingLocationInput|null|undefined,role:'requester'|'provider',providerFirst='the provider'){
+ const shared=BOOKING_LOCATION_SHARED_STATUSES.includes(String(b?.status||''))
+ const exact=role==='requester'||shared
+ const name=String(b?.location_name||'').trim()
+ const lat=coordinate(b?.latitude,90),lng=coordinate(b?.longitude,180)
+ const area=bookingPublicArea(name),town=area==='Area to be confirmed with the provider'?'':area
+ const caption=role==='requester'
+  ?(shared?`Your address. Shared with ${providerFirst} for this booking.`:`Your address. ${providerFirst} sees only the area until the booking is confirmed.`)
+  :(shared?'Exact location: shared with you for this booking.':'Approximate area. The exact address is shared once you confirm the booking.')
+ let location:DisplayLocation|null=null
+ if(exact&&lat!==null&&lng!==null)location={mode:'exact',lat,lng,label:name||'Job location',polygon:null}
+ else if(lat!==null&&lng!==null)location={mode:'area',lat:Math.round(lat*100)/100,lng:Math.round(lng*100)/100,radiusM:AREA_RADIUS_M,label:town,polygon:null,areaQuery:town||null}
+ else if(town)location={mode:'area',lat:null,lng:null,radiusM:AREA_RADIUS_M,label:town,polygon:null,areaQuery:town}
+ return {
+  exact,
+  location,
+  // Text lines: the address and directions only when exact.
+  address:exact?(name||null):(town?'Near '+town:null),
+  note:exact?(String(b?.location_note||'').trim()||null):null,
+  gps:exact&&lat!==null&&lng!==null?{latitude:lat,longitude:lng}:null,
+  caption,
+ }
 }
 
 // Booking request privacy copy, shared by the app and provider-web.

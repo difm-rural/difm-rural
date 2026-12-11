@@ -131,8 +131,9 @@ export function LocationMap({location, kind = 'job', note, fallback = null}: Loc
 
   const noteLine = note ? <p className="muted location-map-note">{note}</p> : null
   if (!location) return fallback
-  // Still looking up the suburb centre (cached after the first time).
-  if (isArea && centroid === undefined) return <div className="location-map-frame" aria-hidden="true" style={{height: MAP_HEIGHT}}/>
+  // Still looking up the suburb centre (cached after the first time). Nothing
+  // yet, like the app: an empty frame read as a blank green map (E2E Dec 2026).
+  if (isArea && centroid === undefined) return null
   if (!drawable || !key || failed) return fallback
 
   const label = location.mode === 'area' ? areaLabel(location) : location.label
