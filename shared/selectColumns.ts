@@ -29,8 +29,8 @@ export const BOOKING_COLUMNS = 'id, service_id, requester_id, provider_id, quant
 // (20261228090000). Embed it and lay it over the area when it comes back.
 export const BOOKING_PRIVATE_LOCATION_EMBED = 'private_location:booking_private_locations(location_name, latitude, longitude, location_note)'
 type PrivateLocation = { location_name?: string | null; latitude?: unknown; longitude?: unknown; location_note?: string | null }
-export function withBookingPrivateLocation<T extends { private_location?: PrivateLocation | PrivateLocation[] | null }>(row: T): Omit<T, 'private_location'> & { location_exact: boolean } {
-  const { private_location: embedded, ...booking } = row
+export function withBookingPrivateLocation<T extends object>(row: T): T & { location_exact: boolean } {
+  const { private_location: embedded, ...booking } = row as T & { private_location?: PrivateLocation | PrivateLocation[] | null }
   const exact = Array.isArray(embedded) ? embedded[0] : embedded
-  return exact ? { ...booking, ...exact, location_exact: true } : { ...booking, location_exact: false }
+  return (exact ? { ...booking, ...exact, location_exact: true } : { ...booking, location_exact: false }) as T & { location_exact: boolean }
 }
