@@ -7,7 +7,7 @@ import { markJobPaymentSorted } from '../../work-actions'
 
 // Jobs pass bidId + jobId; bookings pass bookingId instead (same card and rules,
 // mark_booking_payment_received since 20261225090000).
-export function PaymentSorted({ bidId = '', jobId = '', bookingId = '', sortedAt, actor, methodLabel, canUpdate, requesterName, sortedByName }: {
+export function PaymentSorted({ bidId = '', jobId = '', bookingId = '', sortedAt, methodLabel, canUpdate, requesterName, sortedByName }: {
   bidId?: string
   jobId?: string
   bookingId?: string
