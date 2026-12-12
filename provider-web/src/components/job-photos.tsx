@@ -1,5 +1,4 @@
 'use client'
-/* eslint-disable @next/next/no-img-element -- Member photos from storage. */
 import {useRef,useState} from 'react'
 import {ThumbImg} from './thumb-img'
 

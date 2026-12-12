@@ -13,7 +13,7 @@ import {PropertyAreaJobs} from './property-area-jobs'
 import {propertyNetworkCounts,propertyPostPath,replacePropertyProvider} from '@shared/propertyNetworkJobs'
 import {
  PROPERTY_AREA_DESCRIPTIONS,PROPERTY_NODE_HEIGHT,PROPERTY_NODE_WIDTH,SUPPORT_AREAS,propertyAreaStatus,filterPropertyProviders,discoverPropertyProviders,linkedPropertyProviders,loadPropertyNetwork,
- propertyAreas,propertyDiagramRatio,propertyDiscoveryPath,propertyJobCategory,propertyProviderName,propertyServiceTarget,propertySpokes,
+ propertyAreas,propertyDiagramRatio,propertyDiscoveryPath,propertyProviderName,propertyServiceTarget,propertySpokes,
  savePropertyService,setPropertyArea,setPropertyProvider,
  type AreaId,type NetworkData,type PropertyProvider,type PropertyService,
  PROPERTY_CONTACT_LIMITS,createPropertyContact,deletePropertyContact,linkedPropertyContacts,propertyContactEmailHref,propertyContactFields,

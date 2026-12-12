@@ -97,8 +97,8 @@ export default async function JobPage({params,searchParams}:{params:Promise<{id:
  let convPerson:string|null=null,convPlacement:'side'|'inline'|null=null
  if(job.status!=='open'&&earlyAccepted){convPerson=own?earlyAccepted:(earlyAccepted===user.id?job.requester_id:null);if(convPerson)convPlacement='side'}
  else if(job.status==='open'){
-   if(own&&threadParam&&offers?.some(b=>b.provider_id===threadParam&&b.status!=='rejected'))convPerson=threadParam,convPlacement='inline'
-   else if(!own&&offers?.some(b=>b.provider_id===user.id))convPerson=job.requester_id,convPlacement='inline'
+   if(own&&threadParam&&offers?.some(b=>b.provider_id===threadParam&&b.status!=='rejected')){convPerson=threadParam;convPlacement='inline'}
+   else if(!own&&offers?.some(b=>b.provider_id===user.id)){convPerson=job.requester_id;convPlacement='inline'}
  }
  const conversationRead=convPerson?loadConversation(supabase,user.id,{kind:'job',id,person:convPerson}).catch(()=>null):Promise.resolve(null)
  const additionalPhotos=(gallery as JobPrivatePhoto[]|null)?.filter(photo=>photo.slot!==0)??[]

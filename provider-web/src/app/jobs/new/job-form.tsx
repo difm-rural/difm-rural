@@ -105,6 +105,9 @@ export function JobForm({userId,seed,mode='new',offerCount=0,inviteProvider,priv
    setReady(true)
   })
   return ()=>{active=false}
+ // key already encodes userId, mode and propertyOrigin's owner and area. Listing propertyOrigin
+ // itself would re-run this on every refresh (a new object each time) and re-read the draft.
+ // eslint-disable-next-line react-hooks/exhaustive-deps
  },[key,baseline])
  useEffect(()=>{
   if(!ready||saved||!jobId||state.jobId)return
