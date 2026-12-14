@@ -1,5 +1,6 @@
 import {GUEST_INTENT_KEY, parseGuestIntent, guestIntentDestination} from '../lib/guestIntent'
 import PropertyMapScreen from '../screens/PropertyMapScreen'
+import MyPropertyScreen from '../screens/MyPropertyScreen'
 import PropertyNetworkScreen from '../screens/PropertyNetworkScreen'
 import { setCurrentScreen } from '../lib/currentScreen'
 import { NavigationContainer, useNavigationContainerRef, getFocusedRouteNameFromRoute } from '@react-navigation/native'
@@ -118,6 +119,7 @@ function HomeStackNav() {
       <HomeNav.Screen name="AreaTracer"          component={AreaTracerScreen}         />
       <HomeNav.Screen name="JobMap"              component={JobMapScreen}             />
       <HomeNav.Screen name="Notifications"       component={NotificationsScreen}      />
+      <HomeNav.Screen name="MyProperty" component={MyPropertyScreen} />
       <HomeNav.Screen name="PropertyMap"         component={PropertyMapScreen} />
       <HomeNav.Screen name="PropertyNetwork"     component={PropertyNetworkScreen} />
       <HomeNav.Screen name="Connections"         component={ConnectionsScreen}        />

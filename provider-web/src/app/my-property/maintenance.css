@@ -1,0 +1,60 @@
+.mt{--leaf:var(--mode-primary,var(--forest));--mint:var(--mode-tint,var(--sage));color:var(--mode-ink,var(--ink));min-width:0;overflow-wrap:anywhere}
+.mt :is(h1,h2,h3,p){margin:0}
+.mt h1{font-size:clamp(26px,4vw,38px);letter-spacing:-.04em}
+.mt h2{font-size:20px;flex:1}
+.mt small{font-size:13px;color:#57695d;display:block;font-weight:400}
+.mt-stack,.mt-grid,.mt label{display:grid;gap:16px;align-content:start;min-width:0}
+.mt-grid{grid-template-columns:minmax(0,1.6fr) minmax(320px,1fr);align-items:start}
+.mt-card,.mt dialog{background:white;border:1px solid #dce5dd;border-radius:12px;overflow:hidden;color:inherit}
+.mt-pad{padding:19px}
+.mt-line,.mt button,.mt a,.mt-icon{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+.mt button,.mt a{font:inherit;font-size:14px;font-weight:600;cursor:pointer;color:var(--leaf);padding:10px 12px;border-radius:8px;border:1px solid transparent;background:white;justify-content:center;text-decoration:none}
+.mt button:hover,.mt a:hover,.mt button[aria-pressed=true]{box-shadow:inset 0 0 0 2px var(--leaf)}
+.mt button:disabled{opacity:.55}
+.mt button.mt-primary,.mt .mt-days button[aria-current=date]{background:var(--leaf);color:white}
+.mt .mt-row{width:100%;text-align:left;border-radius:0;border-top:1px solid #edf0ec;justify-content:flex-start;flex-wrap:nowrap;padding:16px;gap:12px;color:var(--mode-ink,var(--ink))}
+.mt .mt-row:hover{background:var(--mode-page,var(--sage));box-shadow:none}
+.mt-icon{padding:10px;background:var(--mint);border-radius:10px}
+.mt-grow,.mt-line>div:first-child{flex:1;min-width:0}
+.mt-end{text-align:right;font-size:12px}
+.mt-end b{display:inline-block;padding:3px 8px;border-radius:14px;margin-bottom:3px}
+.mt-hero{padding:30px;border-radius:15px;background:linear-gradient(90deg,#e7f1e7 23%,#e7f1e7eb 35%,transparent 61%),url(/images/maintenance-hills.svg) right bottom/auto 100% no-repeat,#e7f1e7}
+.mt-hero>div:first-child{max-width:52%}
+.mt-hero small{font-size:11px;letter-spacing:2px;font-weight:700}
+.mt-hero .mt-line{margin-top:18px}
+.mt-tabs{gap:4px}
+.mt-tabs button{font-size:13px;padding:9px}
+.mt-stats{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;padding:0 15px 16px}
+.mt-stats strong{font-size:22px}
+.mt .mt-tone0{background:#fcedea;color:#a5382b}
+.mt .mt-tone1{background:#fff4dd;color:#865306}
+.mt .mt-tone2,.mt .mt-note{background:var(--mint);color:var(--leaf)}
+.mt .mt-note{padding:12px;border-radius:9px;white-space:pre-wrap;justify-content:start}
+.mt-days{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));text-align:center;margin:18px 0;gap:2px}
+.mt-days button{padding:3px;display:block;height:40px}
+.mt-days span{display:flex;justify-content:center;gap:2px;min-height:6px}
+.mt-days i{width:6px;height:6px;border-radius:50%;box-shadow:inset 0 0 0 4px;font-size:0}
+.mt .mt-wide{width:100%;border-color:#dce5dd}
+.mt dialog{width:min(480px,96vw);max-height:92dvh;overflow:auto;padding:0;margin:auto}
+.mt dialog::backdrop{background:#10281ba1}
+.mt fieldset{margin:0;border:0;border-top:1px solid #dce5dd}
+.mt label{font-size:14px;font-weight:600;gap:5px}
+.mt :is(input,select,textarea){width:100%;min-width:0;font:inherit;font-size:16px;font-weight:400;padding:10px;border-radius:8px;background:white;border:1px solid #bfcec2;color:var(--mode-ink,var(--ink))}
+.mt dialog :is(a,button:not(.mt-primary)){border-color:#dce5dd}
+.mt [role=alert]{color:#a5382b}
+@media(min-width:620px){
+ .mt-large .mt-days button{min-height:86px;height:auto;display:flex;flex-direction:column;justify-content:start;background:#f5f9f5;align-items:stretch}
+ .mt-large .mt-days span{flex-direction:column}
+ .mt-large .mt-days i{display:block;padding:3px;font:normal 11px system-ui;box-shadow:none;width:100%;height:auto;border-radius:4px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+}
+@media(max-width:1080px){.mt-grid{grid-template-columns:minmax(0,1fr)}}
+@media(max-width:650px){
+ .mt-hero{padding:16px 14px 96px;background:linear-gradient(#e7f1e7 44%,transparent 78%),url(/images/maintenance-hills.svg) right bottom/auto 140px no-repeat,#e7f1e7}
+ .mt-hero>div:first-child{max-width:100%}
+ .mt .mt-row,.mt-pad{padding:12px;gap:7px}
+ .mt .mt-row>svg:last-child{display:none}
+ .mt .mt-stats button{gap:3px;padding:6px 2px;font-size:12px}
+ .mt-stats{padding:0 8px 10px}
+ .mt .mt-tabs button{padding:6px;font-size:12px}
+ .mt .mt-hero :is(button,a){font-size:13px;padding:10px}
+}

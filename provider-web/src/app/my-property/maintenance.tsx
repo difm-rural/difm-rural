@@ -1,0 +1,160 @@
+'use client'
+import {useEffect,useState,useSyncExternalStore,useRef} from 'react'
+import {ChevronLeft,ChevronRight,History,Map as MapIcon,Plus,RefreshCw,UsersRound,Wrench,X} from 'lucide-react'
+import Link from '@/components/navigation-link'
+import {createClient} from '@/lib/supabase/client'
+import {propertyDiscoveryPath,propertyContactPhoneHref,propertyContactEmailHref} from '@shared/propertyNetwork'
+import {areaFor,basisLabels,calendarDays,displayDate,dueLabel,maintenanceModel,money,nextDate,reminderDay,reminderLabels,repeatLabels,status,statusLabels,tabs,timingLabels,titles,view,type Entry,type Model,type Draft} from '@shared/maintenance'
+import {SUPPORT_AREAS} from '@shared/propertyNetwork'
+import {PropertyAreaIcon} from '../property-network/area-icon'
+import {takeSeed} from './schedule'
+
+function Rows({model,items}:{model:Model;items:Entry[]}){
+ const {today}=model.snapshot()
+ return items.length?<>{items.map(t=>{
+  const a=areaFor(t),i=status(t,today)
+  return <button type="button" className="mt-row" key={t.id} onClick={()=>model.show(t)}>
+   <span className="mt-icon">{a?<PropertyAreaIcon area={a.id}/>:<Wrench size={20}/>}</span>
+   <span className="mt-grow"><strong>{t.name}</strong><small>{[t.asset||a?.label,t.who].filter(Boolean).join(' · ')}</small></span>
+   <span className="mt-end">{t.completed?t.cost?money(Number(t.cost)):'Done':<b className={'mt-tone'+i}>{statusLabels[i]}</b>}
+    <small>{displayDate(t.day,!t.completed&&t.timing==='month')}</small></span><ChevronRight size={16}/>
+  </button>
+ })}</>:<p className="mt-pad">Nothing here yet.</p>
+}
+function Sheet({m}:{m:Model}){
+ const ref=useRef<HTMLDialogElement>(null)
+ const s=m.snapshot(),{panel,entry:t,draft:d,context:c}=s,{past,active,related}=view(s)
+ useEffect(()=>{const el=ref.current;el?.showModal();return ()=>el?.close()},[])
+ const contact=c?.contacts.find(v=>v.id===t?.contact)
+ const choice=(label:string,k:keyof Draft,options:Record<string,string>)=><label>{label}
+  <select value={d[k]||''} onChange={e=>m.patch({[k]:e.target.value,snooze:undefined})}>
+   {Object.entries(options).map(([key,v])=><option key={key} value={key}>{v}</option>)}
+  </select></label>
+ const next=t&&panel==='complete'&&/^\d{4}-\d{2}-\d{2}$/.test(d.day)&&d.day<='9900-12-31'?nextDate(t,d.day):null
+ const flexible=d.timing==='month'&&!past
+ const field=(label:string,k:'name'|'who'|'asset'|'cost',max:number)=><label>{label}
+  <input value={d[k]} maxLength={max} required={k==='name'} inputMode={k==='cost'?'decimal':'text'} onChange={e=>m.patch({[k]:e.target.value,...(k==='who'?{provider:undefined,contact:undefined}:{})})}/>
+ </label>
+ const dated=active.filter(a=>a.day===s.selected)
+ return <dialog ref={ref} aria-label={titles[panel]} onCancel={e=>{e.preventDefault();m.close()}}>
+  <div className="mt-line mt-pad"><h2>{panel==='day'?displayDate(s.selected):panel==='detail'&&t?.completed?'Work history':titles[panel]}</h2>
+   <button aria-label="Close" disabled={s.busy} onClick={m.close}><X size={20}/></button></div>
+  <fieldset disabled={s.busy} className="mt-stack mt-pad">
+  {panel==='alerts'?<Rows model={m} items={view(s).alerts}/>:panel==='day'?<>
+   <Rows model={m} items={dated}/><button className="mt-primary" onClick={()=>m.start({day:s.selected})}>Add maintenance</button>
+  </>:panel==='remove'?<>
+   <p>Remove {t?.name} from your calendar? Completed work stays in history.</p>
+   <button className="mt-primary" onClick={()=>m.save('remove')}>Remove task</button>
+  </>:panel==='detail'&&t?<>
+   <h3>{t.name}</h3><p>{[areaFor(t)?.label,t.asset,t.who].filter(Boolean).join(' · ')}</p>
+   <p>{t.completed?'Completed '+displayDate(t.day)+(t.cost?' · '+money(Number(t.cost)):''):'Due '+dueLabel(t)+' · '+repeatLabels[t.repeat]}</p>
+   {t.notes&&<p className="mt-note">{t.notes}</p>}
+   {t.completed?<button className="mt-primary" onClick={()=>{
+    const current=active.find(x=>x.series_id===t.series_id)
+    if(current)m.show(current)
+    else m.start({area:t.area,name:t.name,who:t.who,asset:t.asset,provider:t.provider,contact:t.contact})
+   }}>{active.some(x=>x.series_id===t.series_id)?'View next maintenance':'Schedule again'}</button>:<>
+    {reminderDay(t)&&<p className="mt-note">In-app reminder from {displayDate(reminderDay(t))}</p>}
+    <button className="mt-primary" onClick={()=>m.show(t,'complete')}>Mark done</button>
+    <button onClick={()=>m.show(t,'edit')}>Edit or reschedule</button>
+    {reminderDay(t)&&reminderDay(t)<=s.today&&<button onClick={()=>m.snooze()}>Snooze reminder for 7 days</button>}
+    {t.provider&&<Link href={'/people/'+encodeURIComponent(t.provider)}>View provider</Link>}
+    {contact?.phone&&<a href={propertyContactPhoneHref(contact.phone)}>Call {contact.name}</a>}
+    {contact?.email&&<a href={propertyContactEmailHref(contact.email)}>Email {contact.name}</a>}
+    <Link href={propertyDiscoveryPath(areaFor(t)?.category||'General Rural Help')}>Find local help</Link>
+    {!!related.length&&<><h3>Previous work</h3><Rows model={m} items={related}/></>}
+    <button onClick={()=>m.show(t,'remove')}>Remove from calendar</button>
+   </>}
+  </>:<form className="mt-stack" onSubmit={e=>{e.preventDefault();if(panel==='create'||panel==='edit'||panel==='log'||panel==='complete')void m.save(panel)}}>
+   {panel==='complete'?<h3>{t?.name}</h3>:<>
+    {panel==='create'&&!!c?.templates.length&&<label>Suggestions from My Network<select value="" onChange={e=>{const v=c.templates[Number(e.target.value)];if(v)m.patch({provider:undefined,contact:undefined,...v})}}>
+     <option value="" disabled>Choose a service (optional)</option>{c.templates.map((a,i)=><option key={i} value={i}>{a.name}</option>)}
+    </select></label>}
+    {field(past?'Work completed':'What needs doing?','name',100)}
+    {choice('Property area','area',{'':'Other',...Object.fromEntries(SUPPORT_AREAS.map(a=>[a.id,a.label]))})}
+    <label>Asset (optional)<input list="mt-assets" maxLength={100} value={d.asset} onChange={e=>m.patch({asset:e.target.value})}/></label>
+    <datalist id="mt-assets">{c?.assets.map((v,i)=><option key={i}>{v}</option>)}</datalist>
+   </>}
+   {!past&&choice('Timing','timing',timingLabels)}
+   <label>{past?'Completed on':'Next due'}<input required type={flexible?'month':'date'} min={flexible?'1900-01':'1900-01-01'} max={past?s.today:flexible?'9900-12':'9900-12-31'} value={flexible?d.day.slice(0,7):d.day}
+    onChange={e=>m.patch({day:e.target.value+(flexible&&e.target.value?'-01':''),snooze:undefined})}/></label>
+   {!past&&<>
+    {flexible&&<small>Due by the last day of the month.</small>}
+    {choice('Repeat','repeat',repeatLabels)}
+    {d.repeat!=='once'&&choice('Calculate next date from','basis',basisLabels)}
+    {choice('In-app reminder','reminder',reminderLabels)}
+   </>}
+   <label>Choose from My Network<select value="" onChange={e=>m.patch({provider:undefined,contact:undefined,...c?.people[Number(e.target.value)]})}>
+    <option value="" disabled>Choose a person</option>{c?.people.map((v,i)=><option key={i} value={i}>{v.who}</option>)}
+   </select></label>
+   {field('Who does it?','who',100)}
+   {past&&field('Cost in NZD (optional)','cost',12)}
+   <label>Notes (optional)<textarea rows={2} maxLength={1200} value={d.notes} onChange={e=>m.patch({notes:e.target.value})}/></label>
+   {next&&<p className="mt-note">Next due {displayDate(next,t?.timing==='month')}</p>}
+   <button type="submit" className="mt-primary">{s.busy?'Saving…':past?'Save to history':'Save maintenance'}</button>
+  </form>}
+  {s.error&&<p role="alert">{s.error}</p>}
+  </fieldset>
+ </dialog>
+}
+
+export function Maintenance({owner}:{owner:string}){
+ const [m]=useState(()=>maintenanceModel(createClient(),owner,()=>crypto.randomUUID()))
+ const s=useSyncExternalStore(m.subscribe,m.snapshot,m.snapshot)
+ useEffect(()=>{
+  void m.load(takeSeed(owner))
+  const timer=setInterval(m.tick,60000)
+  return ()=>clearInterval(timer)
+ },[m,owner])
+ const {context:c,tab}=s,{active,visible,counts,total,alerts}=view(s)
+ const home=tab==='Home',big=tab==='Calendar'
+ if(!c||s.failed)return <section className="page mt">{s.failed?<><p role="alert">{s.error}</p><button onClick={()=>m.load()}>Refresh</button></>:'Loading My Property…'}</section>
+ const calendar=<section className={'mt-card mt-pad'+(big?' mt-large':'')}>
+  <div className="mt-line"><h2>{displayDate(s.month,true)}</h2>
+   <button aria-label="Previous month" onClick={()=>m.month(-1)}><ChevronLeft size={18}/></button>
+   <button aria-label="Next month" onClick={()=>m.month(1)}><ChevronRight size={18}/></button></div>
+  <div className="mt-days">{['Mon','Tue','Wed','Thu','Fri','Sat','Sun'].map(w=><small key={w}>{w}</small>)}
+  {calendarDays(s.month).map((day,i)=>{
+   if(!day)return <span key={i}/>
+   const rows=active.filter(t=>t.day===day)
+   return <button key={day} aria-label={displayDate(day)+', '+rows.length+' due'} aria-current={day===s.today?'date':undefined} onClick={()=>m.day(day)}>
+    {Number(day.slice(-2))}
+    <span>{rows.slice(0,3).map(r=><i key={r.id} className={'mt-tone'+status(r,s.today)}>{big?r.name:''}</i>)}</span>
+   </button>
+  })}</div>
+  <button className="mt-wide" onClick={()=>big?m.month(0):m.tab('Calendar')}>{big?'This month':'Open calendar'}</button>
+ </section>
+ const tools=<section className="mt-card">
+  <h2 className="mt-pad">Property tools</h2>
+  <Link className="mt-row" href="/property-network"><UsersRound/>Property Network</Link>
+  <Link className="mt-row" href="/property-network/map"><MapIcon/>Property Map</Link>
+  <button className="mt-row" onClick={()=>m.tab('History')}><History/>Work history</button>
+ </section>
+ return <section className="page mt mt-stack">
+  <div className={home?'mt-hero':'mt-line'}>
+   <div><small>{home?'MY PROPERTY':c.title}</small><h1>{home?c.title:'Maintenance'}</h1>
+   {home&&<p>{c.subtitle||'Private maintenance calendar'}</p>}</div>
+   <div className="mt-line"><button className="mt-primary" onClick={()=>m.start(big&&!s.today.startsWith(s.month.slice(0,7))?{day:s.month}:{})}><Plus size={18}/>Add maintenance</button>
+    {home&&<Link href="/property-network/map"><MapIcon size={17}/> View map</Link>}</div>
+  </div>
+  <div className="mt-line mt-tabs">{(['Home',...tabs] as const).map(k=><button key={k} aria-pressed={tab===k} onClick={()=>m.tab(k)}>{k==='Home'?'My Property':k}</button>)}
+   <button aria-label="Refresh maintenance" onClick={()=>m.load()}><RefreshCw size={15}/></button></div>
+  {s.message&&<p role="status">{s.message}</p>}
+  {c.partial&&<p role="alert">Some map or network suggestions could not load. Refresh to try again.</p>}
+  {home&&alerts.length>0&&<button className="mt-note" onClick={()=>alerts.length>1?m.alerts():m.show(alerts[0])}>Reminder · {alerts[0].name} · {dueLabel(alerts[0])}{alerts.length>1?' + '+(alerts.length-1)+' more':''}</button>}
+  <div className="mt-grid">
+  {big?calendar:<section className="mt-card">
+   {tab==='History'?<div className="mt-line mt-pad"><h2>Work history</h2><button onClick={()=>m.start({},true)}>Log past work</button></div>:<>
+    <div className="mt-line mt-pad"><h2>{home?'Maintenance':'Upcoming'}</h2><button onClick={()=>m.tab('Upcoming')}>View all <ChevronRight size={16}/></button></div>
+    <div className="mt-stats">{counts.map((n,i)=><button className={'mt-tone'+i} aria-pressed={s.filter===i} key={i} onClick={()=>m.filter(i)}><strong>{n}</strong>{statusLabels[i]}</button>)}</div>
+   </>}
+   <Rows items={visible} model={m}/>
+   {!active.length&&home&&<div className="mt-pad"><p>Add your first task or start from a service in Property Network.</p><button onClick={()=>m.start()}>Add your first task</button></div>}
+  </section>}
+  <div className="mt-stack">
+   {big?<section className="mt-card"><h2 className="mt-pad">Due this month</h2><Rows items={visible} model={m}/></section>:tab==='History'?<section className="mt-card mt-pad"><h2>{total} NZD</h2>Recorded costs across completed work</section>:calendar}
+   {tools}
+  </div></div>
+  {s.panel&&<Sheet key={s.panel+(s.entry?.id||'')} m={m}/>}
+ </section>
+}

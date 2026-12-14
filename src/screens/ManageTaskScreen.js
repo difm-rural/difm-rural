@@ -28,6 +28,7 @@ import PropertyNetworkSuggestion from '../components/PropertyNetworkSuggestion'
 import CancelModal from '../components/CancelModal'
 import Icon from '../components/Icon'
 import SideHeader from '../components/SideHeader'
+import {workSeed} from '../../shared/maintenance'
 import Button from '../components/Button'
 import { jobReviewStatus } from '../../shared/jobReviewStatus'
 import { removedQuestionsLine } from '../../shared/notSelected'
@@ -1252,6 +1253,7 @@ Accepting also shares your exact address with ${provName.split(' ')[0]}.` : ''}`
         </View>
 
         </>}
+        {showCompletedActions&&isTaskOwner&&<Button title="Set maintenance reminder" variant="secondary" onPress={()=>navigation.getParent()?.navigate('Home',{screen:'MyProperty',params:{seed:workSeed('job',job.id,job.title,acceptedBid?.providerId,acceptedBid?.providerName,job.category)}})}/>}
         {/* After the review: offer to add the provider to My Property Network. */}
         {showCompletedActions && isTaskOwner && !!providerReview && !!acceptedBid?.providerId && (
           <PropertyNetworkSuggestion

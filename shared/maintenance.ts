@@ -1,0 +1,199 @@
+import {SUPPORT_AREAS,loadPropertyNetwork,propertyAreas,propertyProviderName,linkedPropertyContacts,linkedPropertyProviders,type NetworkData,type PropertyService} from './propertyNetwork'
+import {loadPropertyMap,FEATURE_TYPES} from './propertyMap'
+import {allRows} from './relationshipHistory'
+
+export const repeatLabels={once:'Once',weekly:'Weekly',monthly:'Monthly',quarter:'Every 3 months',half:'Every 6 months',year:'Yearly',two:'Every 2 years',three:'Every 3 years',five:'Every 5 years'}
+export const reminderLabels={off:'Off',day:'On the day',week:'1 week before',two:'2 weeks before',month:'4 weeks before'}
+export const timingLabels={exact:'Exact date',month:'Whole month'}
+export const basisLabels={done:'Completion date',due:'Scheduled date'}
+export const statusLabels=['Overdue','Due soon','Planned']
+export const tabs=['Upcoming','Calendar','History'] as const
+export const diy='I do this myself'
+export type Draft={
+ name:string;area:string;asset:string;who:string;day:string;notes:string;cost:string
+ repeat:keyof typeof repeatLabels;reminder:keyof typeof reminderLabels;timing:keyof typeof timingLabels
+ basis:keyof typeof basisLabels;anchor?:string;snooze?:string;provider?:string;contact?:string;source?:string
+}
+export type Entry=Draft & {id:string;revision:number;completed:boolean;series_id:string}
+export type Seed=Partial<Draft>
+type Action='create'|'log'|'edit'|'complete'|'remove'
+type Row=Pick<Entry,'id'|'day'|'revision'|'completed'|'series_id'>&{details:Omit<Draft,'day'>}
+type Query={
+ select(fields:string):Query;eq(key:string,value:unknown):Query;order(key:string):Query
+ range(start:number,end:number):PromiseLike<{data:Row[]|null;error:unknown}>
+}
+type Client={from(table:string):Query;rpc(fn:string,params:Record<string,unknown>):PromiseLike<{error:{code?:string}|null}>}
+export function nzToday(now=new Date()){
+ const parts=new Intl.DateTimeFormat('en-NZ',{timeZone:'Pacific/Auckland',year:'numeric',month:'2-digit',day:'2-digit'}).formatToParts(now)
+ return ['year','month','day'].map(k=>parts.find(p=>p.type===k)?.value).join('-')
+}
+function parse(s:string){return new Date(s+'T00:00:00Z')}
+function iso(d:Date){return d.toISOString().slice(0,10)}
+export function plusDays(s:string,n:number){return iso(new Date(parse(s).getTime()+n*86400000))}
+export function monthStart(s:string){return s.slice(0,7)+'-01'}
+export function plusMonths(s:string,n:number,end=false){
+ const d=parse(s)
+ const last=new Date(Date.UTC(d.getUTCFullYear(),d.getUTCMonth()+n+1,0))
+ if(!end)last.setUTCDate(Math.min(last.getUTCDate(),d.getUTCDate()))
+ return iso(last)
+}
+export function calendarDays(month:string){
+ const start=monthStart(month)
+ return [...Array<string>((parse(start).getUTCDay()+6)%7).fill(''),
+  ...Array.from({length:parse(plusMonths(start,0,true)).getUTCDate()},(_,i)=>plusDays(start,i))]
+}
+export function displayDate(s:string,monthOnly=false){
+ return parse(s).toLocaleDateString('en-NZ',{timeZone:'UTC',day:monthOnly?undefined:'numeric',month:monthOnly?'long':'short',year:'numeric'})
+}
+export function dueLabel(t:Draft){return displayDate(t.day,t.timing==='month')+(t.timing==='month'?' · flexible':'')}
+export function nextDate(t:Draft,done:string){
+ if(t.repeat==='once')return null
+ // Preserve the original day through short months (31 Jan, 28 Feb, 31 Mar).
+ const base=t.basis==='due'?t.anchor||t.day:done
+ const cutoff=t.basis==='due'&&t.day>done?t.day:done
+ if(t.repeat==='weekly')return plusDays(base,7*Math.max(1,Math.floor((+parse(cutoff)- +parse(base))/604800000)+1))
+ const step={monthly:1,quarter:3,half:6,year:12,two:24,three:36,five:60}[t.repeat]
+ const a=parse(base),b=parse(cutoff)
+ const distance=(b.getUTCFullYear()-a.getUTCFullYear())*12+b.getUTCMonth()-a.getUTCMonth()
+ const n=Math.max(1,Math.floor(distance/step))
+ const next=plusMonths(base,n*step,t.timing==='month')
+ return next>cutoff?next:plusMonths(base,(n+1)*step,t.timing==='month')
+}
+export function reminderDay(t:Draft){
+ if(!t.reminder||t.reminder==='off')return ''
+ const day=plusDays(t.day,-({day:0,week:7,two:14,month:28}[t.reminder]))
+ return t.snooze&&t.snooze>day?t.snooze:day
+}
+export function status(t:Draft,today:string){return t.day<today?0:t.day<=plusDays(today,14)?1:2}
+export function areaFor(t:Seed){return SUPPORT_AREAS.find(a=>a.id===t.area)}
+export function serviceSeed(data:NetworkData,s:PropertyService):Seed{
+ const person=linkedPropertyProviders(data,s)[0],contact=linkedPropertyContacts(data,s)[0]
+ return {area:s.area,name:s.name,source:'network:'+s.area+':'+s.service_key,
+  ...(person?{who:propertyProviderName(person),provider:person.id}:contact?{who:contact.name,contact:contact.id}:{who:s.status==='self'?diy:'To arrange'})}
+}
+export function workSeed(kind:'job'|'booking',id:string,name:string|null,provider?:string|null,who?:string|null,category?:string|null):Seed{
+ return {name:(name||'').slice(0,100),provider:provider||undefined,who:who||'To arrange',area:SUPPORT_AREAS.find(a=>a.category===category)?.id||'',source:kind+':'+id,repeat:'year',day:plusMonths(nzToday(),12)}
+}
+export function fresh(seed:Seed={}):Draft{
+ return {name:'',area:'',asset:'',who:diy,day:nzToday(),repeat:'once',timing:'exact',basis:'done',reminder:'week',notes:'',cost:'',...seed}
+}
+export function validate(t:Draft,past:boolean,today:string){
+ if(!t.name.trim()||t.name.trim().length>100)return 'Enter a task name up to 100 characters.'
+ if(!/^\d{4}-\d{2}-\d{2}$/.test(t.day)||!Number.isFinite(+parse(t.day))||iso(parse(t.day))!==t.day||t.day<'1900-01-01'||t.day>'9900-12-31')return 'Choose a valid date.'
+ if(past&&t.day>today)return 'Choose today or an earlier completion date.'
+ if(past&&t.cost&&!/^\d{1,9}(\.\d{1,2})?$/.test(t.cost))return 'Enter a positive cost with up to two decimal places, or leave it blank.'
+ return ''
+}
+export const money=(n:number)=>'$'+n.toFixed(2).replace(/\B(?=(\d{3})+(?!\d))/g,',')
+export async function entries(client:unknown,owner:string,activeOnly=false){
+ const records=await allRows<Row>(()=>{
+  const query=(client as Client).from('property_maintenance').select('id,day,revision,completed,series_id,details,maintenance_properties!inner(is_primary)').eq('owner_id',owner).eq('maintenance_properties.is_primary',true)
+  return (activeOnly?query.eq('completed',false):query).order('day').order('id')
+ })
+ return records.map(({details,...row})=>({...details,...row}))
+}
+export async function homeMaintenance(client:unknown,owner:string){
+ const rows=await entries(client,owner,true),today=nzToday()
+ const alerts=rows.filter(t=>reminderDay(t)&&reminderDay(t)<=today)
+ return alerts.length?alerts.length+' maintenance reminder'+(alerts.length===1?'':'s')+' · '+alerts[0].name:null
+}
+async function loadContext(client:unknown,owner:string){
+ const [network,map]=await Promise.all([loadPropertyNetwork(client,owner).catch(()=>null),loadPropertyMap(client,owner).catch(()=>null)])
+ const profile=map?.profile
+ const people:Seed[]=[{who:diy},{who:'To arrange'},
+  ...(network?.people||[]).map(p=>({who:propertyProviderName(p),provider:p.id})),
+  ...(network?.contacts||[]).map(c=>({who:c.name,contact:c.id}))]
+ const assets=(profile?.features||[]).map(f=>f.name||FEATURE_TYPES[f.kind].label)
+ const templates=network?propertyAreas(network).filter(a=>a.active).flatMap(a=>a.services.filter(s=>s.status!=='irrelevant').map(s=>serviceSeed(network,s))):[]
+ return {people,assets,templates,contacts:network?.contacts||[],title:profile?.name||'My Property',
+  subtitle:[profile?.propertyType,profile?.areaHa&&profile.areaHa+' ha'].filter(Boolean).join(' · '),partial:!map||!network}
+}
+export type Context=Awaited<ReturnType<typeof loadContext>>
+export type Panel=Action|'detail'|'day'|'alerts'|''
+type State={
+ rows:Entry[];context?:Context;today:string;month:string;selected:string;tab:typeof tabs[number]|'Home'
+ filter:number;panel:Panel;draft:Draft;entry?:Entry;busy:boolean;error:string;message:string;failed:boolean
+}
+
+export function view(s:State){
+ const active=s.rows.filter(t=>!t.completed), history=s.rows.filter(t=>t.completed).reverse()
+ const visible=s.tab==='History'?history:s.tab==='Calendar'?active.filter(t=>monthStart(t.day)===s.month):s.filter<0?active:active.filter(t=>status(t,s.today)===s.filter)
+ const alerts=active.filter(t=>reminderDay(t)&&reminderDay(t)<=s.today)
+ return {active,history,visible:s.tab==='Home'&&s.filter<0?visible.slice(0,5):visible,alerts,
+  counts:statusLabels.map((_,i)=>active.filter(t=>status(t,s.today)===i).length),
+  total:money(history.reduce((sum,t)=>sum+Number(t.cost||0),0)),
+  related:history.filter(t=>t.series_id===s.entry?.series_id),
+  past:s.panel==='log'||s.panel==='complete'}
+}
+export const titles={alerts:'Maintenance reminders',create:'Add maintenance',detail:'Maintenance details',day:'Selected day',edit:'Edit maintenance',log:'Log past work',complete:'Complete maintenance',remove:'Remove task?', '':''}
+export function maintenanceModel(client:unknown,owner:string,newId:()=>string){
+ let state:State={rows:[],today:nzToday(),month:monthStart(nzToday()),selected:'',filter:-1,tab:'Home',draft:fresh(),panel:'',error:'',message:'',busy:false,failed:false}
+ const listeners=new Set<()=>void>()
+ function set(change:Partial<State>){state={...state,...change};listeners.forEach(fn=>fn())}
+ let generation=0,requestId='',pending:Seed|undefined
+ function start(seed:Seed={},past=false){
+  requestId=newId()
+  set({draft:fresh(seed),panel:past?'log':'create',entry:undefined,error:'',message:''})
+ }
+ function show(entry:Entry,panel:Panel='detail'){
+  const {id,revision,series_id,completed,...draft}=entry
+  set({entry,panel,error:'',message:'',draft:panel==='complete'?{...draft,day:nzToday(),cost:'',notes:'',timing:'exact'}:draft})
+ }
+ async function load(seed?:Seed){
+  if(state.busy)return
+  if(seed)pending=seed
+  const version=++generation
+  try{
+   const [rows,context]=await Promise.all([entries(client,owner),loadContext(client,owner)])
+   if(version!==generation)return
+   set({rows,context,today:nzToday(),failed:false,error:''})
+   if(pending){
+    const match=rows.find(t=>!t.completed&&pending?.source&&t.source===pending.source)
+    if(match)show(match);else start(pending)
+    pending=undefined
+   }
+  }catch{if(version===generation)set({failed:true,error:'Could not load maintenance. Refresh and try again.'})}
+ }
+ async function save(action:Action,draft=state.draft){
+  if(state.busy)return
+  const t=state.entry,past=action==='log'||action==='complete'
+  const problem=validate(draft,past,nzToday())
+  if(problem&&action!=='remove'){set({error:problem});return}
+  const {day,...details}=draft
+  const when=!past&&draft.timing==='month'?plusMonths(day,0,true):day
+  if(!past&&(!details.anchor||t?.day!==when||t?.repeat!==draft.repeat||t?.basis!==draft.basis||t?.timing!==draft.timing))details.anchor=when
+  const next=action==='complete'&&t?nextDate(t,day):null
+  const id=t?.id||requestId
+  ++generation
+  set({busy:true,error:''})
+  try{
+   const {error}=await (client as Client).rpc('save_property_maintenance',{
+    p_owner:owner,p_action:action,p_id:id,p_revision:t?.revision||0,p_day:when,p_next:next,
+    p_details:{...details,name:details.name.trim(),who:details.who.trim()||'To arrange',notes:details.notes.trim(),asset:details.asset.trim()}
+   })
+   if(error)throw error
+   set({panel:'',filter:-1,tab:past?'History':state.tab==='Calendar'?'Calendar':'Upcoming',month:monthStart(when),
+    message:next?'Completed. Next due '+displayDate(next,t?.timing==='month'):past?'Saved to work history':action==='remove'?'Task removed':'Maintenance saved'})
+  }catch(e){
+   const code=(e as {code?:string})?.code
+   set({busy:false,error:code==='P0002'||code==='23505'?'This task changed or was already saved. Close and refresh.':'Could not confirm the save. Check your connection and refresh.'})
+   return
+  }
+  set({busy:false})
+  await load()
+ }
+ return {
+  subscribe:(fn:()=>void)=>{listeners.add(fn);return ()=>{listeners.delete(fn)}},
+  snapshot:()=>state,load,start,show,save,
+  tick:()=>set({today:nzToday()}),
+  close:()=>{if(!state.busy)set({panel:'',error:''})},
+  tab:(tab:State['tab'])=>set({tab,filter:-1,message:''}),
+  filter:(i:number)=>set({filter:state.filter===i?-1:i}),
+  month:(step:number)=>set({month:step?plusMonths(state.month,step):monthStart(nzToday())}),
+  alerts:()=>set({panel:'alerts',error:''}),
+  day:(selected:string)=>set({selected,panel:'day',error:''}),
+  patch:(change:Seed)=>set({draft:{...state.draft,...change},error:''}),
+  snooze:()=>save('edit',{...state.draft,snooze:plusDays(nzToday(),7)})
+ }
+}
+export type Model=ReturnType<typeof maintenanceModel>

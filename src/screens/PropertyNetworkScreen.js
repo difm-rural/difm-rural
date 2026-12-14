@@ -1,3 +1,4 @@
+import {serviceSeed} from '../../shared/maintenance'
 import React,{useCallback,useEffect,useRef,useState} from 'react'
 import {Alert,BackHandler,Image,Linking,Modal,ScrollView,Share,StyleSheet,Text,TextInput,TouchableOpacity,View} from 'react-native'
 import {useFocusEffect} from '@react-navigation/native'
@@ -539,6 +540,7 @@ function PropertyNetworkScreen({navigation,route}){
          <Icon name={choice?PROPERTY_STATUS_ICONS.help:PROPERTY_STATUS_ICONS.unset} size={13} color={choice?colors.jobInk:'#555555'}/>
          <Text style={[styles.tagText,choice&&{color:colors.jobInk}]}>{choice?PROPERTY_STATUS_LABELS.help:PROPERTY_STATUS_LABELS.unset}</Text></View>}
        </View>
+       {choice==='sorted'&&<LocalAction label="Set maintenance reminder" onPress={()=>navigation.push('MyProperty',{seed:serviceSeed(data,service)})}/>}
        <View style={styles.choices} accessibilityLabel={service.name+' status'}>
         {PROPERTY_CHOICES.map(([value,label])=><TouchableOpacity key={value} accessibilityRole="button" accessibilityState={{selected:choice===value,disabled:busy}}
          disabled={busy} style={[styles.choice,choice===value&&styles['choice_'+value]]} onPress={()=>void tapChoice(service,value,covered)}>

@@ -1,3 +1,5 @@
+import {homeMaintenance} from '@shared/maintenance'
+import {CalendarDays} from 'lucide-react'
 import {bookingNextMove,jobNextMove,type NextMove} from '@shared/nextMove'
 import {rankOnTheGo} from '@shared/onTheGo'
 import {loadReviewPrompts} from '@shared/reviewPrompts'
@@ -23,7 +25,7 @@ export const dynamic = 'force-dynamic'
 
 export default async function HomePage() {
   const { supabase, user, profile } = await requireProvider()
-  const [jobs, bookings, offers, notifications, listings, seasonal, network, invitations, customerCount, reviewPrompts, propertyJobs, unreadMessages] = await Promise.all([
+  const [jobs, bookings, offers, notifications, listings, seasonal, network, invitations, customerCount, reviewPrompts, propertyJobs, unreadMessages, maintenance] = await Promise.all([
     supabase.from('jobs').select('id,title,status,created_at,accepted_at,scheduled_date,date_from').eq('requester_id', user.id).in('status', ACTIVE_JOBS),
     supabase.from('bookings').select('id,status,provider_id,requester_id,created_at,quote_sent_at,quote_accepted_at,scheduled_date,service:services_public(title,kind,pricing_type)').or('requester_id.eq.' + user.id + ',provider_id.eq.' + user.id).in('status', ACTIVE_BOOKINGS),
     supabase.from('bids').select('id,job_id,status,created_at,payment_method,payment_sorted_at,payment_details_sent_at').eq('provider_id', user.id).in('status', ['pending','accepted']),
@@ -37,6 +39,7 @@ export default async function HomePage() {
     loadReviewPrompts(supabase,user.id).catch(()=>[]),
     loadPropertyJobs(supabase,user.id).catch(()=>null),
     supabase.from('notifications').select('id',{count:'exact',head:true}).eq('user_id', user.id).eq('read',false).eq('type','new_message'),
+    homeMaintenance(supabase,user.id).catch(()=>null),
   ])
   const offerIds = [...new Set((offers.data || []).map(o => o.job_id))]
   const offerJobs = offerIds.length ? await supabase.from('jobs_public').select('id,title,status,requester_id,created_at,scheduled_date,date_from').in('id',offerIds) : {data:[],error:null}
@@ -167,6 +170,7 @@ export default async function HomePage() {
     {actions(false)}
     {propertyActivity()}
     {/* One row, below the day-to-day work (not the main v0.1 feature). */}
+    <Link href="/my-property" className="home-network-row"><CalendarDays size={20}/><span>My Property · {maintenance||'Maintenance calendar'}</span><ArrowRight size={18}/></Link>
     <Link href="/property-network" className="home-network-row"><UsersRound size={20} aria-hidden="true"/><span>{networkRow}</span><ArrowRight size={18} aria-hidden="true"/></Link>
    </>} work={<>
     <header className="home-heading"><div><p className="eyebrow home-eyebrow">{HOME_MODES[1].eyebrow}</p><h1>{HOME_MODES[1].heading}</h1></div></header>

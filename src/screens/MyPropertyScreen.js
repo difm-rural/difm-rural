@@ -1,0 +1,232 @@
+import React,{useCallback,useEffect,useRef,useState,useSyncExternalStore} from 'react'
+import {Image,KeyboardAvoidingView,Linking,Modal,Platform,ScrollView,StyleSheet,Text,TextInput,TouchableOpacity,View} from 'react-native'
+import DateTimePicker from '@react-native-community/datetimepicker'
+import {useFocusEffect} from '@react-navigation/native'
+import {useSafeAreaInsets} from 'react-native-safe-area-context'
+import {MODE_THEMES} from '../../shared/modeThemes'
+import {SUPPORT_AREAS,propertyContactEmailHref,propertyContactPhoneHref} from '../../shared/propertyNetwork'
+import {areaFor,basisLabels,calendarDays,displayDate,dueLabel,maintenanceModel,money,nextDate,reminderDay,reminderLabels,repeatLabels,status,statusLabels,tabs,timingLabels,titles,view} from '../../shared/maintenance'
+import {supabase} from '../lib/supabase'
+import {newJobId} from '../lib/draftId'
+import Icon from '../components/Icon'
+
+const theme=MODE_THEMES.property
+const tones=[['#fcedea','#a5382b'],['#fff4dd','#865306'],[theme.tint,theme.primary]]
+function Action({label,onPress,icon,primary=false,disabled=false}){
+ return <TouchableOpacity accessibilityRole="button" disabled={disabled} onPress={onPress} style={[css.action,primary&&css.primary,disabled&&{opacity:.5}]}>
+  {!!icon&&<Icon name={icon} size={18} color={primary?'white':theme.primary}/>}
+  <Text style={[css.bold,{color:primary?'white':theme.primary,flexShrink:1}]}>{label}</Text>
+ </TouchableOpacity>
+}
+function Rows({m,items}){
+ const {today}=m.snapshot()
+ if(!items.length)return <Text style={css.pad}>Nothing here yet.</Text>
+ return items.map(t=>{
+  const a=areaFor(t),i=status(t,today)
+  return <TouchableOpacity accessibilityRole="button" key={t.id} style={css.row} onPress={()=>m.show(t)}>
+   <View style={css.icon}><Icon name={a?.icon||'construct-outline'} size={19} color={theme.primary}/></View>
+   <View style={css.grow}><Text style={css.bold}>{t.name}</Text><Text style={css.small}>{[t.asset||a?.label,t.who].filter(Boolean).join(' · ')}</Text></View>
+   <View style={css.end}><Text style={[css.badge,!t.completed&&{color:tones[i][1],backgroundColor:tones[i][0]}]}>
+    {t.completed?t.cost?money(Number(t.cost)):'Done':statusLabels[i]}</Text>
+    <Text style={css.small}>{displayDate(t.day,!t.completed&&t.timing==='month')}</Text></View>
+  </TouchableOpacity>
+ })
+}
+function Choice({label,value,options,onChange}){
+ const [expanded,setExpanded]=useState(false)
+ return <View style={css.field}>
+  <Text style={css.bold}>{label}</Text>
+  <TouchableOpacity accessibilityRole="button" accessibilityState={{expanded}} style={[css.input,css.inline]} onPress={()=>setExpanded(!expanded)}>
+   <Text style={css.grow}>{options[value]||'Choose'}</Text><Icon name={expanded?'chevron-up':'chevron-down'} size={17}/>
+  </TouchableOpacity>
+  {expanded&&Object.entries(options).map(([k,v])=><Action key={k} label={v} onPress={()=>{onChange(k);setExpanded(false)}}/>)}
+ </View>
+}
+function TaskForm({m}){
+ const s=m.snapshot(),{draft:d,context:c,panel,entry:t}=s,{past}=view(s)
+ const [pick,setPick]=useState(false)
+ const next=panel==='complete'?nextDate(t,d.day):null
+ const field=(k,label,maxLength=100)=><View style={css.field}><Text style={css.bold}>{label}</Text>
+  <TextInput accessibilityLabel={label} value={d[k]} style={css.input} multiline={k==='notes'} maxLength={maxLength}
+   keyboardType={k==='cost'?'decimal-pad':'default'} onChangeText={value=>m.patch({[k]:value,...(k==='who'?{provider:undefined,contact:undefined}:{})})}/></View>
+ const choose=(k,label,options)=><Choice label={label} value={d[k]} options={options} onChange={v=>m.patch({[k]:v,snooze:undefined})}/>
+ const choices=(label,items,key,select)=><Choice label={label} value="none" options={Object.fromEntries(items.map((v,i)=>[i,key(v)]))} onChange={i=>select(items[i])}/>
+ return <>
+  {panel==='complete'?<Text style={css.heading}>{d.name}</Text>:<>
+   {panel==='create'&&!!c.templates.length&&choices('Suggestions from My Network',c.templates,v=>v.name,v=>m.patch({provider:undefined,contact:undefined,...v}))}
+   {field('name',past?'Work completed':'What needs doing?')}
+   {choose('area','Property area',{'':'Other',...Object.fromEntries(SUPPORT_AREAS.map(a=>[a.id,a.label]))})}
+   {!!c.assets.length&&choices('Choose from Property Map',c.assets,v=>v,v=>m.patch({asset:v}))}
+   {field('asset','Asset (optional)')}
+  </>}
+  {!past&&choose('timing','Timing',timingLabels)}
+  <Text style={css.bold}>{past?'Completed on':'Next due'}</Text>
+  <Action icon="calendar-outline" label={dueLabel(d)} onPress={()=>setPick(!pick)}/>
+  {pick&&<DateTimePicker value={new Date(d.day+'T12:00:00')} mode="date" display={Platform.OS==='ios'?'inline':'default'}
+   minimumDate={new Date(1900,0,1)} maximumDate={past?new Date(s.today+'T23:59:59'):undefined}
+   onChange={(event,v)=>{
+    setPick(false)
+    if(v&&event.type==='set')m.patch({day:[v.getFullYear(),String(v.getMonth()+1).padStart(2,'0'),String(v.getDate()).padStart(2,'0')].join('-'),snooze:undefined})
+   }}/>}
+  {!past&&<>
+   {d.timing==='month'&&<Text style={css.small}>Pick any date in the month. The task is due by the last day.</Text>}
+   {choose('repeat','Repeat',repeatLabels)}
+   {d.repeat!=='once'&&choose('basis','Calculate next date from',basisLabels)}
+   {choose('reminder','In-app reminder',reminderLabels)}
+  </>}
+  {choices('Choose from My Network',c.people,v=>v.who,v=>m.patch({provider:undefined,contact:undefined,...v}))}
+  {field('who','Who does it?')}
+  {past&&field('cost','Cost in NZD (optional)',12)}
+  {field('notes','Notes (optional)',1200)}
+  {!!next&&<Text style={css.note}>Next due {displayDate(next,t.timing==='month')}</Text>}
+  <Action primary disabled={s.busy} label={s.busy?'Saving…':past?'Save to history':'Save maintenance'} onPress={()=>m.save(panel)}/>
+ </>
+}
+function Detail({m,navigation}){
+ const s=m.snapshot(),t=s.entry,{active,related}=view(s)
+ const current=active.find(a=>a.series_id===t.series_id)
+ const contact=s.context.contacts.find(p=>p.id===t.contact)
+ return <>
+  <Text style={css.heading}>{t.name}</Text>
+  <Text>{[areaFor(t)?.label,t.asset,t.who].filter(Boolean).join(' · ')}</Text>
+  <Text>{t.completed?'Completed '+displayDate(t.day)+(t.cost?' · '+money(Number(t.cost)):''):'Due '+dueLabel(t)+' · '+repeatLabels[t.repeat]}</Text>
+  {!!t.notes&&<Text style={css.note}>{t.notes}</Text>}
+  {t.completed?<Action primary label={current?'View next maintenance':'Schedule again'} onPress={()=>current?m.show(current):m.start({area:t.area,name:t.name,who:t.who,asset:t.asset,provider:t.provider,contact:t.contact})}/>:<>
+   {!!reminderDay(t)&&<Text style={css.note}>In-app reminder from {displayDate(reminderDay(t))}</Text>}
+   <Action primary label="Mark done" onPress={()=>m.show(t,'complete')}/>
+   <Action label="Edit or reschedule" onPress={()=>m.show(t,'edit')}/>
+   {!!reminderDay(t)&&reminderDay(t)<=s.today&&<Action label="Snooze reminder for 7 days" onPress={()=>m.snooze()}/>}
+   {!!t.provider&&<Action label="View provider" onPress={()=>{m.close();navigation.navigate('ProviderProfile',{providerId:t.provider})}}/>}
+   {!!contact?.phone&&<Action label={'Call '+contact.name} onPress={()=>Linking.openURL(propertyContactPhoneHref(contact.phone))}/>}
+   {!!contact?.email&&<Action label={'Email '+contact.name} onPress={()=>Linking.openURL(propertyContactEmailHref(contact.email))}/>}
+   <Action label="Find local help" onPress={()=>{m.close();navigation.getParent()?.navigate('Browse',{screen:'BrowseMain',params:{category:areaFor(t)?.category||'General Rural Help',kind:'service'}})}}/>
+   {!!related.length&&<View><Text style={css.bold}>Previous work</Text><Rows m={m} items={related}/></View>}
+   <Action label="Remove from calendar" onPress={()=>m.show(t,'remove')}/>
+  </>}
+ </>
+}
+function Month({m,active}){
+ const s=m.snapshot()
+ return <View style={[css.card,css.pad]}>
+  <View style={css.inline}>
+   <Text style={[css.heading,css.grow]}>{displayDate(s.month,true)}</Text>
+   {[-1,1].map(i=><TouchableOpacity key={i} accessibilityRole="button" accessibilityLabel={i<0?'Previous month':'Next month'} style={css.action} onPress={()=>m.month(i)}>
+    <Icon name={i<0?'chevron-back':'chevron-forward'} size={18}/></TouchableOpacity>)}
+  </View>
+  <View style={css.days}>
+   {['Mon','Tue','Wed','Thu','Fri','Sat','Sun'].map(day=><Text key={day} style={[css.day,css.small,{textAlign:'center',paddingTop:12}]}>{day}</Text>)}
+   {calendarDays(s.month).map((day,i)=>{
+    const rows=active.filter(t=>t.day===day)
+    return day?<TouchableOpacity key={day} accessibilityRole="button" accessibilityLabel={displayDate(day)+', '+rows.length+' due'} style={[css.day,day===s.today&&css.primary]} onPress={()=>m.day(day)}>
+     <Text style={{color:day===s.today?'white':theme.ink}}>{Number(day.slice(-2))}</Text>
+     <View style={{height:6,flexDirection:'row',gap:2}}>{rows.slice(0,4).map(t=><View key={t.id} style={{width:5,height:5,borderRadius:3,backgroundColor:day===s.today?'white':tones[status(t,s.today)][1]}}/>)}</View>
+    </TouchableOpacity>:<View style={css.day} key={i}/>
+   })}
+  </View>
+  <Action label="This month" onPress={()=>m.month(0)}/>
+ </View>
+}
+
+function Dashboard({m,navigation,seed}){
+ const s=useSyncExternalStore(m.subscribe,m.snapshot),{context:c,tab,panel}=s
+ const {active,visible,counts,total,alerts}=view(s)
+ const lastSeed=useRef(null),scroll=useRef(null)
+ const insets=useSafeAreaInsets()
+ useFocusEffect(useCallback(()=>{
+  void m.load(seed!==lastSeed.current?seed:undefined)
+  lastSeed.current=seed
+  const timer=setInterval(m.tick,60000)
+  return ()=>clearInterval(timer)
+ },[m,seed]))
+ useEffect(()=>{scroll.current?.scrollTo({y:0,animated:false})},[tab])
+ const home=tab==='Home',calendar=tab==='Calendar'
+ return <>
+  <View style={css.toolbar}><Action icon="chevron-back" label="Back" onPress={()=>navigation.goBack()}/><Text style={[css.bold,css.grow]}>My Property</Text>
+   <Action label="Refresh" onPress={()=>m.load()}/></View>
+  {!c||s.failed?<Text style={css.pad}>{s.failed?s.error:'Loading My Property…'}</Text>:
+  <ScrollView ref={scroll} contentContainerStyle={[css.stack,{paddingBottom:32+insets.bottom}]}>
+   <View style={home?css.hero:css.field}>
+    {home&&<Image source={require('../../assets/brand/maintenance-hills.png')} style={css.hills} resizeMode="cover"/>}
+    <Text style={css.small}>{home?'MY PROPERTY':c.title}</Text>
+    <Text style={css.title}>{home?c.title:'Maintenance'}</Text>
+    {home&&<Text>{c.subtitle||'Private maintenance calendar'}</Text>}
+    <View style={css.inline}><Action primary icon="add" label="Add maintenance" onPress={()=>m.start(calendar&&!s.today.startsWith(s.month.slice(0,7))?{day:s.month}:{})}/>
+     {home&&<Action label="View map" onPress={()=>navigation.navigate('PropertyMap')}/>}</View>
+   </View>
+   <View style={css.tabs}>{['Home',...tabs].map(k=><TouchableOpacity key={k} accessibilityRole="tab" accessibilityState={{selected:tab===k}} style={[css.tab,tab===k&&css.primary]} onPress={()=>m.tab(k)}>
+    <Text style={{fontWeight:'600',fontSize:13,color:tab===k?'white':theme.ink}}>{k}</Text></TouchableOpacity>)}</View>
+   {!!s.message&&<Text style={css.note}>{s.message}</Text>}
+   {c.partial&&<Text>Some map or network suggestions could not load. Refresh to try again.</Text>}
+   {home&&!!alerts.length&&<Action label={'Reminder · '+alerts[0].name+' · '+dueLabel(alerts[0])+(alerts.length>1?' + '+(alerts.length-1)+' more':'')} onPress={()=>alerts.length>1?m.alerts():m.show(alerts[0])}/>}
+   {calendar&&<Month m={m} active={active}/>}
+   <View style={css.card}>
+    <View style={css.pad}>
+     <View style={css.inline}>
+      <Text style={[css.heading,css.grow]}>{home?'Maintenance':calendar?'Due this month':tab==='History'?'Work history':'Upcoming'}</Text>
+      {tab==='History'?<Action label="Log past work" onPress={()=>m.start({},true)}/>:!calendar&&<Action label="View all" onPress={()=>m.tab('Upcoming')}/>}
+     </View>
+     {tab==='History'?<Text style={css.note}>Recorded costs · {total} NZD</Text>:!calendar&&
+      <View style={css.inline}>{counts.map((n,i)=><TouchableOpacity accessibilityRole="button" key={i} style={[css.stat,{backgroundColor:tones[i][0],borderColor:s.filter===i?tones[i][1]:'transparent'}]} onPress={()=>m.filter(i)}>
+       <Text style={{color:tones[i][1],fontWeight:'700',fontSize:13}}>{n} {statusLabels[i]}</Text></TouchableOpacity>)}</View>}
+    </View>
+    <Rows m={m} items={visible}/>
+    {home&&!active.length&&<Text style={css.pad}>Add your first task or start from a service in Property Network.</Text>}
+   </View>
+   <Action label="Property Network" icon="people-outline" onPress={()=>navigation.navigate('PropertyNetwork')}/>
+   <Action label="Property Map" icon="map-outline" onPress={()=>navigation.navigate('PropertyMap')}/>
+  </ScrollView>}
+  {!!panel&&<Modal visible animationType="slide" onRequestClose={m.close}>
+   <KeyboardAvoidingView style={[css.grow,{paddingTop:insets.top}]} behavior={Platform.OS==='ios'?'padding':undefined}>
+    <View style={css.toolbar}><Text style={[css.heading,css.grow]}>{panel==='day'?displayDate(s.selected):titles[panel]}</Text><Action label="Close" disabled={s.busy} onPress={m.close}/></View>
+    <ScrollView key={panel+(s.entry?.id||'')} keyboardShouldPersistTaps="handled" contentContainerStyle={[css.stack,{paddingBottom:insets.bottom+32}]}>
+     <View pointerEvents={s.busy?'none':'auto'} style={css.field}>
+      {panel==='alerts'?<Rows m={m} items={alerts}/>:panel==='detail'?<Detail m={m} navigation={navigation}/>:panel==='day'?<>
+       <Rows m={m} items={active.filter(t=>t.day===s.selected)}/><Action primary label="Add maintenance" onPress={()=>m.start({day:s.selected})}/>
+      </>:panel==='remove'?<>
+       <Text>Remove {s.entry.name} from the calendar? Completed work stays in history.</Text>
+       <Action label="Remove task" onPress={()=>m.save('remove')}/>
+      </>:<TaskForm m={m}/>}
+     </View>
+     {!!s.error&&<Text accessibilityRole="alert" style={{color:tones[0][1]}}>{s.error}</Text>}
+    </ScrollView>
+   </KeyboardAvoidingView>
+  </Modal>}
+ </>
+}
+export default function MyPropertyScreen({navigation,route}){
+ const [m,setModel]=useState(null),[error,setError]=useState(false)
+ const insets=useSafeAreaInsets()
+ useEffect(()=>{
+  let current=true
+  supabase.auth.getUser().then(({data:{user}})=>{
+   if(!current)return
+   if(user)setModel(maintenanceModel(supabase,user.id,newJobId))
+   else setError(true)
+  }).catch(()=>{if(current)setError(true)})
+  return ()=>{current=false}
+ },[])
+ return <View style={[css.grow,{paddingTop:insets.top,backgroundColor:theme.page}]}>
+  {m?<Dashboard navigation={navigation} m={m} seed={route.params?.seed}/>:<>
+   <Action label="Back" onPress={()=>navigation.goBack()}/><Text style={css.pad}>{error?'Check your connection and sign in again.':'Loading My Property…'}</Text></>}
+ </View>
+}
+const css=StyleSheet.create({
+ grow:{flex:1},stack:{padding:14,gap:14},pad:{padding:13,gap:12},field:{gap:10},
+ toolbar:{flexDirection:'row',alignItems:'center',padding:12,gap:10,backgroundColor:'white'},
+ title:{fontSize:28,fontWeight:'800',color:theme.ink},heading:{fontSize:19,fontWeight:'700',color:theme.ink},
+ bold:{fontSize:14,fontWeight:'600',color:theme.ink},small:{fontSize:12,color:'#526659',marginTop:3},
+ hero:{backgroundColor:'#d9ebe6',borderRadius:14,padding:18,paddingBottom:112,gap:8,overflow:'hidden'},
+ hills:{position:'absolute',bottom:0,left:0,width:'100%',height:104},
+ inline:{flexDirection:'row',alignItems:'center',flexWrap:'wrap',gap:7},tabs:{flexDirection:'row',backgroundColor:theme.tint,borderRadius:8},
+ tab:{flex:1,alignItems:'center',justifyContent:'center',minHeight:44},
+ card:{borderRadius:12,backgroundColor:'white',borderWidth:1,borderColor:theme.tintBorder,overflow:'hidden'},
+ row:{flexDirection:'row',alignItems:'center',paddingHorizontal:12,paddingVertical:16,borderTopWidth:1,borderColor:'#edf0ec',gap:9},
+ end:{alignItems:'flex-end',maxWidth:'38%'},badge:{fontSize:12,fontWeight:'600',paddingHorizontal:7,paddingVertical:4,borderRadius:14},
+ icon:{padding:8,borderRadius:9,backgroundColor:theme.tint},
+ action:{minHeight:44,padding:10,flexDirection:'row',gap:6,alignItems:'center',justifyContent:'center',borderRadius:8,backgroundColor:'white',borderWidth:1,borderColor:theme.tintBorder},
+ primary:{backgroundColor:theme.primary,borderColor:theme.primary,borderRadius:8},
+ stat:{flex:1,borderRadius:8,alignItems:'center',justifyContent:'center',minHeight:46,borderWidth:1},
+ days:{flexDirection:'row',flexWrap:'wrap'},day:{width:'14.28%',minHeight:44,justifyContent:'center',alignItems:'center',gap:3},
+ note:{padding:12,borderRadius:8,backgroundColor:theme.tint,color:theme.ink},
+ input:{padding:12,fontSize:16,borderWidth:1,borderRadius:8,borderColor:'#bccdc1',color:theme.ink,backgroundColor:'white',minHeight:46},
+})

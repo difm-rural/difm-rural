@@ -1,5 +1,7 @@
 'use client'
 
+import {Schedule} from '../my-property/schedule'
+import {serviceSeed} from '@shared/maintenance'
 import {useCallback,useEffect,useRef,useState} from 'react'
 import Link from '@/components/navigation-link'
 import {createClient} from '@/lib/supabase/client'
@@ -436,6 +438,7 @@ export function PropertyNetwork({owner,initialArea,preferredArea}:{owner:string;
      const contactOpen=picker===service.service_key&&pickerMode==='contact'&&!replacingHere
      return <article className="property-service" key={service.service_key}>
       <h3>{service.name}</h3>
+      {choice==='sorted'&&<Schedule owner={owner} seed={serviceSeed(data,service)}/>}
       <div role="group" aria-label={service.name+' status'} className="property-choices">
        {PROPERTY_CHOICES.map(([value,label])=><button type="button" key={value} className={'property-choice '+value}
         aria-pressed={choice===value} disabled={busy} onClick={()=>void tapChoice(service,value,covered)}>{label}</button>)}

@@ -9,7 +9,7 @@ import Link from '@/components/navigation-link'
 import Image from 'next/image'
 import {useId,useRef,useState} from 'react'
 import { usePathname } from 'next/navigation'
-import { Menu, X, ChevronRight, House, LogOut, Search, BriefcaseBusiness, Activity, Bell, UserRound, UsersRound, Wrench } from 'lucide-react'
+import { Menu, X, ChevronRight, CalendarDays, House, LogOut, Search, BriefcaseBusiness, Activity, Bell, UserRound, UsersRound, Wrench } from 'lucide-react'
 import { HOME_MODES } from '@shared/homeMode'
 import { useMode } from './mode-provider'
 import { ModeSwitchToast } from './mode-switch-toast'
@@ -25,6 +25,7 @@ const navigation: { href: string; label: string; icon: typeof House }[] = [
   { href: '/jobs', label: 'Jobs', icon: BriefcaseBusiness },
   { href: '/browse', label: 'Offerings', icon: Search },
   { href: '/activity', label: 'Activity', icon: Activity },
+  { href: '/my-property', label: 'My Property', icon: CalendarDays },
   { href: '/property-network', label: 'My Network', icon: UsersRound },
   { href: '/account', label: 'Account', icon: UserRound },
 ]
