@@ -825,7 +825,6 @@ export function ListingForm({
                   <button type="button" key={url} aria-pressed={kept} aria-label={`Website photo ${index + 1}${kept ? ', included' : ', left out'}`}
                     className={`lform-photo lform-photo-pick${kept ? ' active' : ''}`}
                     onClick={() => setWebsiteImages(list => kept ? list.filter(u => u !== url) : websiteDraftImages(websiteDraft).filter(u => u === url || list.includes(u)))}>
-                    {/* eslint-disable-next-line @next/next/no-img-element -- a photo on the provider's own website, before it is copied */}
                     <img src={url} alt="" />
                     <span className="lform-photo-tick" aria-hidden>{kept ? '✓' : ''}</span>
                   </button>
@@ -1289,7 +1288,6 @@ export function ListingForm({
           <div className="lform-photos">
             {photos.map((p, i) => (
               <div className="lform-photo" key={photoPreviews[i] + ':' + i}>
-                {/* eslint-disable-next-line @next/next/no-img-element */}
                 <img src={photoPreviews[i]} alt={`Photo ${i + 1}`} />
                 {i === 0 && <span className="lform-photo-badge">Card image</span>}
                 <button

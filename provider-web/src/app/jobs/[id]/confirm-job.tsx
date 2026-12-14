@@ -11,7 +11,7 @@ import {paymentLine} from '@shared/offers'
 import {nzToday,type JobSchedule} from '@shared/postingDates'
 import {arrivalDayChoices,arrivalDayNote,WRAP_CHIPS_UP_TO} from '@shared/requestedDate'
 import {arrivalInputValue,parseArrivalInput} from '@shared/arrivalTime'
-import {confirmJob,changeJobArrival,setJobPaymentMethod} from '../../work-actions'
+import {confirmJob,changeJobArrival} from '../../work-actions'
 
 const METHOD_LABELS:Record<string,string>={bank_transfer:'Bank transfer',cash:'Cash',invoice:"I'll send an invoice",agreed:'Arrange directly'}
 // The RPCs post the "Payment: $150 by …" line themselves; only bank details ride along.
@@ -121,27 +121,5 @@ function ChangeTime({jobId,schedule,availableFrom,arrivalStart}:{jobId:string;sc
   {!d&&arrival.split('T').every(Boolean)&&<p className="form-error" role="alert">Choose a valid New Zealand arrival time.</p>}
   {state.error&&<p className="form-error" role="alert">{state.error}</p>}
   <button className="lform-save" disabled={now===null||isPast||pending||!d}>{pending?'Saving…':'Update time'}</button>
- </form>
-}
-
-function ChangePayment({bidId,jobId,jobTitle,requesterFirst,amount,pricingType}:{bidId:string;jobId:string;jobTitle:string;requesterFirst:string;amount:number|null;pricingType:string|null}){
- const router=useRouter()
- const [state,submit,pending]=useActionState(setJobPaymentMethod,{error:''})
- const [choice,setChoice]=useState('')
- const [acct,setAcct]=useState(''),[acctNo,setAcctNo]=useState(''),[reference,setReference]=useState('Payment for '+jobTitle)
- useEffect(()=>{if(state.success)router.refresh()},[state.success,router])
- const message=acct.trim()&&acctNo.trim()?bankMessage(choice,acct,acctNo,reference):''
- return <form action={submit} className="lform">
-  <input type="hidden" name="bid_id" value={bidId}/><input type="hidden" name="job_id" value={jobId}/><input type="hidden" name="method" value={choice}/><input type="hidden" name="message" value={message}/>
-  <div className="payment-options">{Object.entries(METHOD_LABELS).map(([id,label])=>
-   <button key={id} type="button" className={'lform-kind'+(choice===id?' active':'')} onClick={()=>setChoice(id)}>{label}</button>)}</div>
-  {choice==='bank_transfer'&&<div className="payment-sub">
-   <label className="lform-field">Account name<input value={acct} maxLength={120} onChange={e=>setAcct(e.target.value)}/></label>
-   <label className="lform-field">Account number<input value={acctNo} inputMode="numeric" placeholder="00-0000-0000000-00" onChange={e=>setAcctNo(e.target.value)}/></label>
-   <label className="lform-field">Reference<input value={reference} maxLength={120} onChange={e=>setReference(e.target.value)}/></label>
-  </div>}
-  {choice&&<div className="account-current"><strong>Message to {requesterFirst}</strong><p className="work-description">{paymentLine(amount,pricingType,choice)}{message?`\n\n${message}`:''}</p></div>}
-  {state.error&&<p className="form-error" role="alert">{state.error}</p>}
-  <button className="lform-save" disabled={!choice||pending}>{pending?'Sending…':'Update payment'}</button>
  </form>
 }

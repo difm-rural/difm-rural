@@ -1,4 +1,3 @@
-/* eslint-disable @next/next/no-img-element -- Member photos and local category artwork. */
 import {categoryArtwork} from '@shared/categoryArtwork'
 import {ThumbImg} from '@/components/thumb-img'
 export function JobCardImage({photos,category}:{photos?:string[]|null;category:string|null}){
