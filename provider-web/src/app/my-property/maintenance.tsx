@@ -126,7 +126,7 @@ export function Maintenance({owner}:{owner:string}){
  </section>
  const tools=<section className="mt-card">
   <h2 className="mt-pad">Property tools</h2>
-  <Link className="mt-row" href="/property-network"><UsersRound/>Property Network</Link>
+  <Link className="mt-row" href="/property-network"><UsersRound/>{c.networkLabel}</Link>
   <Link className="mt-row" href="/property-network/map"><MapIcon/>Property Map</Link>
   <button className="mt-row" onClick={()=>m.tab('History')}><History/>Work history</button>
  </section>
@@ -152,8 +152,9 @@ export function Maintenance({owner}:{owner:string}){
    {!active.length&&home&&<div className="mt-pad"><p>Add your first task or start from a service in Property Network.</p><button onClick={()=>m.start()}>Add your first task</button></div>}
   </section>}
   <div className="mt-stack">
+   {home&&tools}
    {big?<section className="mt-card"><h2 className="mt-pad">Due this month</h2><Rows items={visible} model={m}/></section>:tab==='History'?<section className="mt-card mt-pad"><h2>{total} NZD</h2>Recorded costs across completed work</section>:calendar}
-   {tools}
+   {!home&&tools}
   </div></div>
   {s.panel&&<Sheet key={s.panel+(s.entry?.id||'')} m={m}/>}
  </section>

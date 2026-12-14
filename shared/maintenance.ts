@@ -1,4 +1,5 @@
-import {SUPPORT_AREAS,loadPropertyNetwork,propertyAreas,propertyProviderName,linkedPropertyContacts,linkedPropertyProviders,type NetworkData,type PropertyService} from './propertyNetwork'
+import {propertyNetworkRow} from './homeCompact'
+import {SUPPORT_AREAS,propertyNetworkPeopleCount,loadPropertyNetwork,propertyAreas,propertyProviderName,linkedPropertyContacts,linkedPropertyProviders,type NetworkData,type PropertyService} from './propertyNetwork'
 import {loadPropertyMap,FEATURE_TYPES} from './propertyMap'
 import {allRows} from './relationshipHistory'
 
@@ -105,7 +106,7 @@ async function loadContext(client:unknown,owner:string){
   ...(network?.contacts||[]).map(c=>({who:c.name,contact:c.id}))]
  const assets=(profile?.features||[]).map(f=>f.name||FEATURE_TYPES[f.kind].label)
  const templates=network?propertyAreas(network).filter(a=>a.active).flatMap(a=>a.services.filter(s=>s.status!=='irrelevant').map(s=>serviceSeed(network,s))):[]
- return {people,assets,templates,contacts:network?.contacts||[],title:profile?.name||'My Property',
+ return {people,assets,templates,networkLabel:network?propertyNetworkRow(propertyNetworkPeopleCount(network)):'My Property Network',contacts:network?.contacts||[],title:profile?.name||'My Property',
   subtitle:[profile?.propertyType,profile?.areaHa&&profile.areaHa+' ha'].filter(Boolean).join(' · '),partial:!map||!network}
 }
 export type Context=Awaited<ReturnType<typeof loadContext>>

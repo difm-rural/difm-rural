@@ -216,7 +216,7 @@ test('web pricing explanation uses a small normal-weight left-aligned style',()=
  assert.match(source('provider-web/src/app/globals.css'),/\.work-detail \.booking-pricing-explanation\s*\{[^}]*font-size: 13px;[^}]*font-weight: 400;[^}]*text-align: left;/)
 })
 
-// My Property "On the go": one NavRow per item, like the My Property Network row.
+// My Property "On the go": one NavRow per item, like the My Property row.
 const goJob={id:'go-job',entityId:'j1',entityType:'job',viewerRole:'requester',title:'Fix my letter box',item:{id:'j1',status:'accepted'},
  nextMove:{label:'Job confirmed',badge:'Booked',tone:'scheduled',needsAction:false},arrivalAt:'2026-12-07T21:00:00Z',needsAction:false}
 const goBooking={id:'go-booking',entityId:'b1',entityType:'booking',viewerRole:'requester',title:'Water delivery 10,000 L',item:{id:'b1',status:'confirmed',scheduled_date:'2026-12-09'},
@@ -225,7 +225,7 @@ const goRows=screen=>screen.nodes().filter(n=>n.type==='NavRow'&&n.props.icon!==
 test('Property home links to the private calendar',async()=>{
  const screen=await home([],{mode:'property'})
  const row=screen.nodes().find(n=>n.type==='NavRow'&&n.props.title==='My Property')
- assert.equal(row.props.subtitle,'Maintenance calendar')
+ assert.equal(row.props.subtitle,'Maintenance, network and map')
  row.props.onPress();assert.equal(screen.navigation.at(-1)[0],'MyProperty')
 })
 test('My Property On the go: one item is a tappable NavRow with icon, title and status',async()=>{
@@ -235,8 +235,7 @@ test('My Property On the go: one item is a tappable NavRow with icon, title and 
  assert.equal(rows[0].props.icon,'hammer-outline');assert.equal(rows[0].props.title,'Fix my letter box');assert.equal(rows[0].props.subtitle,'Booked · Tue 8 Dec')
  assert.match(screen.text(),/On the go/)
  rows[0].props.onPress();assert.equal(screen.navigation.at(-1)[0],'ManageTask')
- // The network row is the same component.
- assert.ok(screen.nodes().some(n=>n.type==='NavRow'&&n.props.icon==='people-outline'))
+ assert.ok(!screen.nodes().some(n=>n.type==='NavRow'&&n.props.icon==='people-outline'))
 })
 test('My Property On the go: two items stack as rows; bookings get the calendar icon',async()=>{
  const screen=await home([goJob,goBooking],{mode:'property'})
@@ -262,7 +261,7 @@ const qItem=needJob('q1','Replace a strainer post and some long fence wire along
 const offerItem=needJob('o1','Paint the shed','Review and choose from 2 offers',{bidCount:2})
 const reviewItem={...needJob('r1','Clear the gutters','Leave a review for Pat'),review:true,item:{id:'r1',status:'completed'},
  nextMove:{label:'Waiting on you to review',badge:'Waiting on you to review',detail:'Leave a review for Pat',tone:'attention',needsAction:true,icon:'star-outline'}}
-const attentionRows=screen=>screen.nodes().filter(n=>n.type==='NavRow'&&n.props.icon!=='people-outline'&&n.props.icon!=='hammer-outline'&&n.props.icon!=='calendar-outline')
+const attentionRows=screen=>screen.nodes().filter(n=>n.type==='NavRow'&&n.props.title!=='My Property'&&n.props.icon!=='people-outline'&&n.props.icon!=='hammer-outline'&&n.props.icon!=='calendar-outline')
 test('My Property Needs attention: question, offer and review items are NavRows above On the go',async()=>{
  const screen=await home([qItem,offerItem,reviewItem,goJob],{mode:'property'})
  const rows=attentionRows(screen)

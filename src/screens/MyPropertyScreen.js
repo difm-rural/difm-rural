@@ -153,6 +153,7 @@ function Dashboard({m,navigation,seed}){
     <View style={css.inline}><Action primary icon="add" label="Add maintenance" onPress={()=>m.start(calendar&&!s.today.startsWith(s.month.slice(0,7))?{day:s.month}:{})}/>
      {home&&<Action label="View map" onPress={()=>navigation.navigate('PropertyMap')}/>}</View>
    </View>
+   {home&&<Action label={c.networkLabel} icon="people-outline" onPress={()=>navigation.navigate('PropertyNetwork')}/>}
    <View style={css.tabs}>{['Home',...tabs].map(k=><TouchableOpacity key={k} accessibilityRole="tab" accessibilityState={{selected:tab===k}} style={[css.tab,tab===k&&css.primary]} onPress={()=>m.tab(k)}>
     <Text style={{fontWeight:'600',fontSize:13,color:tab===k?'white':theme.ink}}>{k}</Text></TouchableOpacity>)}</View>
    {!!s.message&&<Text style={css.note}>{s.message}</Text>}
@@ -172,7 +173,6 @@ function Dashboard({m,navigation,seed}){
     <Rows m={m} items={visible}/>
     {home&&!active.length&&<Text style={css.pad}>Add your first task or start from a service in Property Network.</Text>}
    </View>
-   <Action label="Property Network" icon="people-outline" onPress={()=>navigation.navigate('PropertyNetwork')}/>
    <Action label="Property Map" icon="map-outline" onPress={()=>navigation.navigate('PropertyMap')}/>
   </ScrollView>}
   {!!panel&&<Modal visible animationType="slide" onRequestClose={m.close}>

@@ -14,7 +14,7 @@ test('Home keeps My Property / My Work and its destinations; intro is one short 
  assert.ok(HOME_MODES.every(mode=>!('subtitle' in mode)))
  // My People is reached from My Network now, not a separate Home link.
  assert.ok(!home.includes(">My People<"));assert.ok(!home.includes("All notifications"))
- for(const route of ["navigate('PropertyNetwork')","navigate('Jobs',{screen:'PostJob'","navigate('Browse',{screen:'BrowseMain'})",
+ for(const route of ["navigate('MyProperty')","navigate('Jobs',{screen:'PostJob'","navigate('Browse',{screen:'BrowseMain'})",
   "navigate('Jobs',{screen:'JobsBoard'})","navigate('MyServices'","navigate('Connections',{side:'customers'})"])
   assert.ok(home.includes(route),route)
  // The empty work line no longer repeats the two buttons right under it.

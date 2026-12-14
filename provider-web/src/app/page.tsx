@@ -7,10 +7,10 @@ import {DismissReview} from '@/components/dismiss-review'
 import {HomeModes} from '@/components/home-modes'
 import {homeCustomerCount,homeAttentionSummary} from '@shared/homeSummary'
 import {uninvitedRecommendationCounts} from '@shared/recommendationCounts'
-import {attentionGroup,attentionLine,goLine,customersRow,propertyNetworkRow,rankAttention,rankRecent,unpostedNeeds} from '@shared/homeCompact'
+import {attentionGroup,attentionLine,goLine,customersRow,rankAttention,rankRecent,unpostedNeeds} from '@shared/homeCompact'
 import {loadPropertyJobs,propertyPostPath} from '@shared/propertyNetworkJobs'
 import {HOME_MODES} from '@shared/homeMode'
-import {loadPropertyNetwork,propertyNetworkPeopleCount} from '@shared/propertyNetwork'
+import {loadPropertyNetwork} from '@shared/propertyNetwork'
 import {SeasonalReminders} from '@/components/seasonal-reminders'
 import {loadSeasonalReminders} from '@/lib/seasonal-reminders'
 import Link from '@/components/navigation-link'
@@ -101,7 +101,6 @@ export default async function HomePage() {
   // Completed work you haven't reviewed yet stays on Home until you do.
   for (const prompt of reviewPrompts) goItems.push({review:{kind:prompt.kind,id:prompt.id},viewerRole:prompt.viewerRole,key:prompt.key,side:prompt.kind==='job'?'job':'listing',own:prompt.viewerRole===(prompt.kind==='job'?'requester':'provider'),title:prompt.title,href:(prompt.kind==='job'?'/jobs/':'/bookings/')+prompt.id+'#reviews',next:prompt.next,needsAction:true,updatedAt:prompt.updatedAt})
   const hasError = [jobs, bookings, offers, notifications, listings, offerJobs, ownBids, ownQuestions, awardTimes, schedules, invitations].some(r => r.error)
-  const networkRow=propertyNetworkRow(propertyNetworkPeopleCount(network))
   // My Property, compact (shared/homeCompact): Needs attention = waiting on you,
   // then needs not posted yet, then reviews; On the go = the rest, newest first.
   const needs=unpostedNeeds(network,propertyJobs?.jobs,propertyJobs?.links)
@@ -169,9 +168,7 @@ export default async function HomePage() {
     <header className="home-heading"><div><p className="eyebrow home-eyebrow">{HOME_MODES[0].eyebrow}</p><h1>{HOME_MODES[0].heading}</h1></div></header>
     {actions(false)}
     {propertyActivity()}
-    {/* One row, below the day-to-day work (not the main v0.1 feature). */}
-    <Link href="/my-property" className="home-network-row"><CalendarDays size={20}/><span>My Property · {maintenance||'Maintenance calendar'}</span><ArrowRight size={18}/></Link>
-    <Link href="/property-network" className="home-network-row"><UsersRound size={20} aria-hidden="true"/><span>{networkRow}</span><ArrowRight size={18} aria-hidden="true"/></Link>
+    <Link href="/my-property" className="home-network-row"><CalendarDays size={20}/><span>My Property · {maintenance||'Maintenance, network and map'}</span><ArrowRight size={18}/></Link>
    </>} work={<>
     <header className="home-heading"><div><p className="eyebrow home-eyebrow">{HOME_MODES[1].eyebrow}</p><h1>{HOME_MODES[1].heading}</h1></div></header>
     {invitationCount>0&&<p><Link href="/connections/invitations" className="card-link">{invitationCount} {invitationCount===1?'invitation':'invitations'} to review ›</Link></p>}

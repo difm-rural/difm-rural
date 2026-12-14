@@ -22,9 +22,9 @@ import {useMode} from '../../context/ModeContext'
 import {MODE_ICONS,modeTheme,useModeTheme} from '../../theme/modeTheme'
 import {homeCustomerCount,homeAttentionSummary} from '../../../shared/homeSummary'
 import {homeMaintenance} from '../../../shared/maintenance'
-import {loadPropertyNetwork,propertyNetworkPeopleCount} from '../../../shared/propertyNetwork'
+import {loadPropertyNetwork} from '../../../shared/propertyNetwork'
 import {loadPropertyJobs} from '../../../shared/propertyNetworkJobs'
-import {attentionGroup,attentionLine,attentionRow,customersRow,goLine,goStatus,propertyNetworkRow,rankAttention,rankRecent,unpostedNeeds,workGoRow,NEED_ROW} from '../../../shared/homeCompact'
+import {attentionGroup,attentionLine,attentionRow,customersRow,goLine,goStatus,rankAttention,rankRecent,unpostedNeeds,workGoRow,NEED_ROW} from '../../../shared/homeCompact'
 import { onBadgeRefresh } from '../../lib/badgeEvents'
 import { fetchInvitedJobsForProvider } from '../../lib/invites'
 import { fetchSeasonalReminders, recordSeasonalEvent } from '../../lib/seasonalReminders'
@@ -281,7 +281,7 @@ export default function HomeTabScreen({ navigation }) {
                 onPress={()=>item.kind==='need'?navigation.navigate('PropertyNetwork',{area:item.area.id}):openAttentionItem(item)}/>)}
             </View>
           </View>}
-          {/* On the go: one tappable row each, like the My Property Network row (NavRow). */}
+          {/* On the go: one tappable row each. */}
           {propertyGo.total > 0 && <View style={styles.goSection}>
             <View style={styles.seasonalHeader}>
               <Text style={[styles.activityHeading, { marginBottom: 0 }]}>On the go</Text>
@@ -325,18 +325,12 @@ export default function HomeTabScreen({ navigation }) {
           </View>
         </View>}
 
-        {/* My Work: customers, like the My Property Network row. */}
+        {/* My Work: customers. */}
         {!propertyMode && <NavRow theme={theme} style={styles.networkRow} icon="people-outline" title={customersRow(customerCount)}
           onPress={()=>navigation.navigate('Connections',{side:'customers'})}/>}
 
-        {propertyMode&&<>
-          <NavRow theme={theme} style={styles.networkRow} icon="calendar-outline" title="My Property" subtitle={maintenance||'Maintenance calendar'}
-            onPress={()=>navigation.navigate('MyProperty')}/>
-          {/* Below the day-to-day work: My Property Network isn't the main v0.1 feature.
-              Always shown on My Property, as Home's way into My Network (and My People). */}
-          <NavRow theme={theme} style={styles.networkRow} icon="people-outline" title={propertyNetworkRow(propertyNetworkPeopleCount(network))}
-            onPress={()=>navigation.navigate('PropertyNetwork')}/>
-        </>}
+        {propertyMode&&<NavRow theme={theme} style={styles.networkRow} icon="home-outline" title="My Property"
+          subtitle={maintenance||'Maintenance, network and map'} onPress={()=>navigation.navigate('MyProperty')}/>}
 
         {seasonalReminders.length > 0 && (
           <View style={styles.seasonalSection}>

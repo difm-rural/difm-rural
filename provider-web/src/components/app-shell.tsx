@@ -9,7 +9,7 @@ import Link from '@/components/navigation-link'
 import Image from 'next/image'
 import {useId,useRef,useState} from 'react'
 import { usePathname } from 'next/navigation'
-import { Menu, X, ChevronRight, CalendarDays, House, LogOut, Search, BriefcaseBusiness, Activity, Bell, UserRound, UsersRound, Wrench } from 'lucide-react'
+import { Menu, X, ChevronRight, CalendarDays, House, LogOut, Search, BriefcaseBusiness, Activity, Bell, UserRound, Wrench } from 'lucide-react'
 import { HOME_MODES } from '@shared/homeMode'
 import { useMode } from './mode-provider'
 import { ModeSwitchToast } from './mode-switch-toast'
@@ -26,7 +26,6 @@ const navigation: { href: string; label: string; icon: typeof House }[] = [
   { href: '/browse', label: 'Offerings', icon: Search },
   { href: '/activity', label: 'Activity', icon: Activity },
   { href: '/my-property', label: 'My Property', icon: CalendarDays },
-  { href: '/property-network', label: 'My Network', icon: UsersRound },
   { href: '/account', label: 'Account', icon: UserRound },
 ]
 
@@ -46,7 +45,7 @@ export function AppShell({ children, providerName, setupMode=false, loading=fals
   // from Listings → Manage my listings (My Work) and Home's My listings tile.
   const target=pending?.href.split('?')[0]
   const displayPath=target||pathname
-  const navPath=displayPath.startsWith('/listings')?'/browse':displayPath
+  const navPath=displayPath.startsWith('/listings')?'/browse':displayPath.startsWith('/property-network')?'/my-property':displayPath
   // The page's own choice (activeHref) wins unless another page is loading.
   const isActive=(href:string)=>activeHref&&(!pending||displayPath===pathname)?href===activeHref:href==='/'?navPath==='/':navPath.startsWith(href)
   const [menuPath,setMenuPath]=useState<string|null>(null)
