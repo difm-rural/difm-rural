@@ -66,7 +66,7 @@ export function AppShell({ children, providerName, setupMode=false, loading=fals
           <Link href="/notifications" className="sidebar-bell" aria-current={displayPath.startsWith('/notifications')?'page':undefined} aria-label={counts&&counts.notifications>0?counts.notifications+' notifications':'Notifications'}><Bell size={18}/>{counts&&counts.notifications>0&&<span className="web-badge" aria-hidden="true">{counts.notifications}</span>}</Link>
         </div>
         {!setupMode&&<p className="sidebar-mode">{modeLabel}</p>}
-        <button ref={menuButton} type="button" className="mobile-menu-toggle" aria-expanded={menuOpen} aria-controls={menuId} onClick={()=>setMenuPath(menuOpen?null:pathname)}>{menuOpen?<X size={20}/>:<Menu size={20}/>}<span>{menuOpen?'Close':'Menu'}</span>{!menuOpen&&counts&&Math.max(counts.messages,counts.notifications)>0&&<span className="web-badge">{Math.max(counts.messages,counts.notifications)}</span>}</button>
+        <button ref={menuButton} type="button" className="mobile-menu-toggle" aria-expanded={menuOpen} aria-controls={menuId} onClick={()=>setMenuPath(menuOpen?null:pathname)}>{menuOpen?<X size={20}/>:<Menu size={20}/>}<span>{menuOpen?'Close':'Menu'}</span></button>
         <nav id={menuId} className={'sidebar-nav'+(menuOpen?' mobile-open':'')} aria-label="Main navigation">
           <p className="nav-label">Workspace</p>
           {setupMode?<SetupNavigation items={navigation}/>:navigation.map(item => {

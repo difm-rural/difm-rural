@@ -39,7 +39,7 @@ export default async function ConnectionsPage({searchParams}:{searchParams:Promi
     :saved.length===0?<div className="home-empty"><p>No saved providers yet. Browse local providers and save the ones you’d like to use again.</p><Link href="/browse" className="card-link">Browse local providers</Link></div>
     :<div className="work-grid">{saved.map(person=><article className="card" key={person.id}>
      <Link className="connection-card" href={'/people/'+person.id}>
-      {person.avatar_url&&<img className="account-avatar" src={person.avatar_url} alt=""/>}
+      {person.avatar_url?<img className="account-avatar" src={person.avatar_url} alt=""/>:<span className="account-avatar account-initial">{(person.full_name||person.display_name)?.slice(0,1)||'?'}</span>}
       <div><h3>{person.full_name||person.display_name||'Provider'}</h3><p>{person.region}</p><p>{providerServices(person)}</p></div>
      </Link>
      <LocalProviderActions provider={person.id} saved choices={choices}/>
