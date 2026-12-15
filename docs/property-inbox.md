@@ -19,7 +19,9 @@ Validate migration and owner workflow in disposable PostgreSQL, then the assista
 
 ## What to try
 
-Open My Property → Property Inbox. Under Providers, add a supplier, send it to review, choose Review details and optionally Find registered match. Confirm a match only after checking its identity. The private contact stays in My People. The association is private and does not create a public relationship. A name match is only a candidate. Update or link lets an owner check again after a supplier registers.
+Open My Property → My Suppliers. Search approved suppliers by name, service or account. Select one to see its contact details, linked activity and expenses by currency. Draft reorder opens an editable email in your mail app. Nothing is sent until you send it there.
+
+Choose Add supplier or From My People to reuse an existing contact. Send the details to Property Inbox for review, choose Review details and optionally Find registered match. Confirm a match only after checking its identity. The private contact stays in My People. The association is private and does not create a public relationship. Update or link lets an owner check again after a supplier registers.
 
 Review an order before linking its confirmations. Same transaction accepts a distinct event. Link only or Duplicate saves the disposition without recording another activity. For a correction choose Review details or Edit, then select the existing transaction before accepting. Activities shows accepted items, while Processed includes dismissals and original review outcomes. Only one invoice, purchase or expense amount counts per transaction. Preserve separate transactions for distinct charges. Payment confirmation does not add expenditure. Completed work uses the existing History screen for documents. Linked work records can be opened from Processed.
 

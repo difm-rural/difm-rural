@@ -1,5 +1,5 @@
 import React,{useEffect,useState,useSyncExternalStore} from 'react'
-import {KeyboardAvoidingView,Modal,Platform,Pressable,ScrollView,Share,StyleSheet,Text,TextInput,View} from 'react-native'
+import {Alert,KeyboardAvoidingView,Linking,Modal,Platform,Pressable,ScrollView,Share,StyleSheet,Text,TextInput,View} from 'react-native'
 
 function Input({field:f}){
  const [opened,open]=useState(false)
@@ -10,26 +10,31 @@ function Input({field:f}){
 }
 export function InboxContent({model}){
  const s=useSyncExternalStore(model.subscribe,model.snapshot,model.snapshot)
- const {cards,nav,title}=model.view()
+ const {cards,nav,title,heading,count}=model.view()
  useEffect(()=>{void model.load()},[model])
  const actions=buttons=><View style={styles.line}>{buttons.map((b,i)=>
   <Pressable key={i} disabled={s.busy} accessibilityRole="button" accessibilityState={{selected:b.selected}} style={[styles.button,(b.primary||b.selected)&&styles.primary]} onPress={b.press}>
    <Text style={[styles.label,(b.primary||b.selected)&&styles.white]}>{b.selected?'✓ ':''}{b.label}</Text>
   </Pressable>)}</View>
  return <View style={styles.page}>
-  <View style={styles.head}><View style={{flex:1}}><Text style={styles.white}>{title}</Text><Text style={[styles.title,styles.white]}>Property Inbox</Text></View>
+  <View style={styles.head}><View style={{flex:1}}><Text style={styles.white}>{title}</Text><Text style={[styles.title,styles.white]}>{heading}{count!=null?' ('+count+')':''}</Text></View>
    <Pressable accessibilityRole="button" style={styles.button} disabled={s.busy} onPress={model.close}><Text style={styles.label}>Close</Text></Pressable></View>
   {!!s.error&&<Text accessibilityRole="alert" style={{padding:12,color:'#943014'}}>{s.error}</Text>}
   <ScrollView key={s.page} keyboardShouldPersistTaps="handled" contentContainerStyle={styles.list}>
-   {actions(nav)}
+   {!!nav.length&&actions(nav)}
    {!!(s.busy||s.notice)&&<Text>{s.busy?'Updating…':s.notice}</Text>}
-   {cards.map((c,i)=><View key={i} style={styles.card}>
+   {cards.map((c,i)=>c.openSupplier?<Pressable key={i} disabled={s.busy} onPress={c.openSupplier} accessibilityRole="button" style={[styles.card,styles.supplier]}>
+    <View style={{flex:1,gap:4}}><Text style={styles.name}>{c.title}</Text>
+     {!!c.tag&&<Text style={styles.label}>{c.tag}</Text>}{!!c.text&&<Text style={styles.body}>{c.text}</Text>}
+    </View><Text style={styles.title}>›</Text>
+   </Pressable>:<View key={i} style={styles.card}>
     {!!c.tag&&<Text style={styles.label}>{c.tag}</Text>}
     {!!c.title&&<Text style={styles.title}>{c.title}</Text>}
-    {!!c.text&&<Text style={styles.body}>{c.text}</Text>}
+    {!!c.text&&<Text selectable style={styles.body}>{c.text}</Text>}
     {!!c.note&&<Text style={styles.note}>{c.note}</Text>}
     {!!c.address&&<><Text selectable>{c.address}</Text>{actions([{label:'Share address',press:()=>Share.share({message:c.address})}])}</>}
     {c.fields?.map(f=><Input key={f.label} field={f}/>)}
+    {!!c.links?.length&&actions(c.links.map(link=>({label:link.label,press:()=>Linking.openURL(link.href).catch(()=>Alert.alert('Unable to open','Check your phone or email app.'))})))}
     {!!c.actions?.length&&actions(c.actions)}
    </View>)}
   </ScrollView>
@@ -43,6 +48,7 @@ export function PropertyInbox({model,insets}){
  </Modal>
 }
 const styles=StyleSheet.create({
+ supplier:{flexDirection:'row',alignItems:'center'},name:{fontSize:16,fontWeight:'700',color:'#15362d'},
  page:{flex:1,backgroundColor:'#f4f8f5'},head:{backgroundColor:'#246347',flexDirection:'row',padding:17,alignItems:'center'},
  list:{padding:14,gap:14,paddingBottom:48},group:{gap:6},line:{flexDirection:'row',gap:6,flexWrap:'wrap'},
  card:{padding:15,gap:11,borderRadius:14,borderWidth:1,borderColor:'#d6e1d8',backgroundColor:'white'},

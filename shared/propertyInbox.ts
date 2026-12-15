@@ -2,11 +2,12 @@ import {connectedAssistants,type GrantLike,type ConnectedAssistant} from './conn
 import {propertyKinds} from './propertyKinds'
 import {allRows} from './relationshipHistory'
 import {nzToday,displayDate} from './maintenance'
+import {loadSuppliers,supplierActivity,supplierLinks,supplierMatches,type Supplier,type SupplierLink,type SupplierWork} from './propertySuppliers'
 type Fields=Record<string,string>
-type Item={id:string;revision:number;source:string;status:string;details:Fields;original?:Fields;possible_duplicate?:string;related?:string;transaction_id:string;work_id?:string;expense?:number}
+type Item={id:string;revision:number;source:string;status:string;details:Fields;original?:Fields;possible_duplicate?:string;related?:string;transaction_id:string;work_id?:string;contact_id?:string;expense?:number}
 type Grant={read:boolean;submit:boolean}
 type Settings={mailbox:string;senders:string[];enabled:boolean;retention:number;grants:Record<string,Grant>}
-type PageQuery={order(field:string,options:unknown):PageQuery;range(a:number,b:number):PromiseLike<{data:Item[]|null;error:unknown}>}
+type PageQuery={eq(field:string,value:string):PageQuery;order(field:string,options:unknown):PageQuery;range(a:number,b:number):PromiseLike<{data:Item[]|null;error:unknown}>}
 type Db={
  auth:{oauth:{listGrants():Promise<{data:GrantLike[]|null;error:unknown}>}}
  rpc(name:string,args:unknown):PromiseLike<{error:{message?:string;code?:string}|null;data:unknown}>
@@ -14,10 +15,10 @@ type Db={
 }
 export type Button={label:string;press:()=>void;primary?:boolean;selected?:boolean}
 export type Field={label:string;value:string;set:(v:string)=>void;choices?:readonly string[];date?:boolean}
-export type Card={title?:string;tag?:string;text?:string;note?:string;actions?:Button[];fields?:Field[];address?:string}
-type Options={owner:string;title:string;domain:string;newId:()=>string;close:()=>void;work:(id:string)=>void;history?:{id:string;day:string;name:string;completed:boolean}[]}
-type State={page:string;busy:boolean;error:string;notice:string;rows:Item[];selected:string[];settings?:Settings;clients:ConnectedAssistant[];
- draft:Fields;item?:Item;key:string;profiles:Fields[];suppliers:Fields[];registered?:string;related?:string;search:string;assistantError:boolean}
+export type Card={title?:string;tag?:string;text?:string;note?:string;actions?:Button[];fields?:Field[];address?:string;links?:SupplierLink[];openSupplier?:()=>void}
+type Options={owner:string;title:string;domain:string;newId:()=>string;close:()=>void;work:(id:string)=>void;history?:SupplierWork[];openSuppliers?:boolean;contacts?:{id:string;name:string}[]}
+type State={page:string;busy:boolean;error:string;notice:string;rows:Item[];supplierRows?:Item[];selected:string[];settings?:Settings;clients:ConnectedAssistant[];
+ draft:Fields;item?:Item;key:string;profiles:Fields[];suppliers:Supplier[];supplier?:Supplier;fromSuppliers?:boolean;registered?:string;related?:string;search:string;assistantError:boolean}
 const labels:Fields={title:'Activity title',day:'Activity date',provider:'Provider or business name',description:'Description',reference:'Order or transaction reference',amount:'Amount',currency:'Currency',asset:'Asset name',model:'New model',category:'Service category',contact:'Contact name',method:'Preferred contact method',email:'Email',phone:'Phone',account:'Account reference',website:'Website',preferred:'Preferred supplier for',quantity:'Quantity',followUp:'Follow-up date',kind:'Activity type'}
 const sources:Fields={manual:'Manual',job:'Completed job',assistant:'AI assistant',email:'Email'}
 const tabs=['Review','Activities','Processed','Settings']
@@ -34,7 +35,7 @@ function eligible(r:Item){
 }
 export function inboxModel(client:unknown,opt:Options){
  const db=client as Db
- let s:State={page:'Review',busy:false,error:'',notice:'',rows:[],selected:[],clients:[],draft:{},key:'',profiles:[],suppliers:[],search:'',assistantError:false}
+ let s:State={page:opt.openSuppliers?'Suppliers':'Review',busy:false,error:'',notice:'',rows:[],selected:[],clients:[],draft:{},key:'',profiles:[],suppliers:[],search:'',assistantError:false}
  const listeners=new Set<()=>void>()
  function set(change:Partial<State>){s={...s,...change};listeners.forEach(f=>f())}
  async function run(action:()=>Promise<void>){
@@ -52,15 +53,24 @@ export function inboxModel(client:unknown,opt:Options){
   return data
  }
  const request=(op:string,args:unknown={})=>rpc('property_request',{op,args})
- async function load(){
-  const rows=await allRows<Item>(()=>db.from('property_inbox')
-   .select('id,revision,source,status,details,possible_duplicate,related,transaction_id,work_id,expense')
-   .eq('owner_id',opt.owner).order('submitted',{ascending:false}).order('id',{ascending:true}))
-  set({rows,selected:[]})
+ async function load(supplier?:Supplier){
+  const rows=await allRows<Item>(()=>{
+   let query=db.from('property_inbox')
+    .select('id,revision,source,status,details,possible_duplicate,related,transaction_id,work_id,contact_id,expense')
+    .eq('owner_id',opt.owner)
+   if(supplier)query=query.eq('status','accepted').eq('contact_id',supplier.id)
+   return query.order('submitted',{ascending:false}).order('id',{ascending:true})
+  })
+  if(!supplier){set({rows,selected:[]});return}
+  // The shared contact note can store just 200 characters. Preserve a longer
+  // approved description only if the contact hasn't since been edited.
+  const note=supplier.details.description
+  const description=rows.find(r=>['Provider','Provider update'].includes(r.details.kind)&&r.details.description)?.details.description
+  const details=description&&Array.from(note).length===200&&description.startsWith(note)?{...supplier.details,description}:supplier.details
+  set({supplier:{...supplier,details},supplierRows:rows})
  }
  function page(name:string){
-  set({page:name,item:undefined,settings:undefined,registered:undefined,related:undefined,profiles:[],draft:{},error:'',notice:'',selected:[],search:''})
-  if(name==='Providers')void run(async()=>set({suppliers:await request('suppliers') as Fields[]}))
+  set({page:name,item:undefined,settings:undefined,registered:undefined,related:undefined,profiles:[],draft:{},error:'',notice:'',selected:[],search:'',supplier:undefined,fromSuppliers:false})
   if(name==='Settings')void run(async()=>{
    const settings=await request('settings') as Settings
    set({settings,draft:{senders:settings.senders.join(', '),retention:String(settings.retention),enabled:String(settings.enabled)}})
@@ -73,6 +83,23 @@ export function inboxModel(client:unknown,opt:Options){
  function edit(item?:Item){
   page('Edit')
   set({item,key:opt.newId(),draft:{currency:'NZD',...item?.details,...(!item?{day:nzToday(),kind:'General activity',title:''}:{})}})
+ }
+ async function directory(){
+  const suppliers=await loadSuppliers(db,opt.owner)
+  set({suppliers})
+ }
+ function openDirectory(){
+  page('Suppliers')
+  void run(directory)
+ }
+ function supplierForm(){
+  const v=s.supplier?.details
+  set({page:'Edit',fromSuppliers:true,key:opt.newId(),error:'',notice:'',
+   draft:v?{...v,kind:'Provider update',title:v.provider}:{kind:'Provider'}})
+ }
+ function supplierBack(){
+  set({page:s.page==='Edit'&&s.supplier?'Supplier':'Suppliers',fromSuppliers:false,
+   supplier:s.page==='Edit'?s.supplier:undefined,draft:{},error:'',notice:''})
  }
  function accept(rows:Item[],action:string,extra:object={}){
   void run(async()=>{
@@ -101,18 +128,46 @@ export function inboxModel(client:unknown,opt:Options){
   const nav=tabs.map(name=>button(name==='Review'?name+' ('+pending.length+')':name,()=>page(name),false,s.page===name))
   const find:Field={label:'Search by title, supplier or reference',value:s.search,set:search=>set({search})}
   const matches=(i:Item)=>[i.details.title,describe(i.details),i.details.kind].join(' ').toLowerCase().includes(s.search.toLowerCase())
-  if(s.page==='Providers'){
-   cards.push({title:'Private providers',text:'These are your saved contacts. You can check for a registered match when reviewing a provider suggestion.',fields:[find],
-    actions:[button('Add private provider',()=>{edit();set({draft:{kind:'Provider'}})},true)]})
-   for(const v of s.suppliers.filter(t=>t.provider.toLowerCase().includes(s.search.toLowerCase()))){
-    const {registered,...details}=v
-    cards.push({title:v.provider,text:[v.preferred&&'Preferred for '+v.preferred,registered&&'Registered · '+registered,v.contact,v.email,v.phone,v.category,v.asset,v.method,v.website,v.account,v.description].filter(Boolean).join('\n'),
-     actions:[button('Update or link',()=>{edit();set({draft:{...details,kind:'Provider update',title:v.provider}})}),
-      button('Previous activities',()=>{page('Activities');set({search:v.provider})})]})
+  const supplierPage=s.page==='Suppliers'||s.page==='Supplier'||!!s.fromSuppliers
+  if(s.page==='Suppliers'){
+   const results=s.suppliers.filter(v=>supplierMatches(v,s.search))
+   const existing=(opt.contacts||[]).filter(c=>!s.suppliers.some(v=>v.id===c.id))
+   cards.push({fields:[{...find,label:'Search by name, service or account'}],actions:[
+    button('＋ Add supplier',supplierForm,true),
+    ...(existing.length?[button('From My People',()=>set({page:'Contacts',fromSuppliers:true}))]:[]),
+    button('Refresh',()=>run(directory))]})
+   if(!results.length&&!s.busy&&!s.error)cards.push(s.search?{title:'No matching suppliers',actions:[button('Clear search',()=>set({search:''}))]}:
+    {title:'No suppliers yet',text:'Add a supplier here or accept a supplier suggestion in Property Inbox.'})
+   for(const supplier of results){
+    const v=supplier.details
+    cards.push({tag:[v.category,v.preferred&&'★ Preferred for '+v.preferred].filter(Boolean).join(' · '),
+     title:v.provider,text:[v.contact,v.phone||v.email].filter(Boolean).join(' · '),
+     openSupplier:()=>{
+      set({page:'Supplier',supplier,supplierRows:[],error:''})
+      void run(()=>load(supplier))
+     }})
+   }
+  }else if(s.page==='Contacts'){
+   cards.push({title:'Choose a saved contact',text:'Use their existing details and add a service or account reference.'})
+   for(const c of opt.contacts||[])if(!s.suppliers.some(v=>v.id===c.id)){
+    cards.push({title:c.name,openSupplier:()=>set({page:'Edit',key:opt.newId(),draft:{kind:'Provider update',provider:c.name,title:c.name}})})
+   }
+  }else if(s.page==='Supplier'&&s.supplier){
+   const v=s.supplier.details
+   const {entries,spending}=supplierActivity(s.supplier,s.supplierRows||[],opt.history||[])
+   cards.push({title:v.provider,tag:[v.category,s.supplier.registered&&'Registered provider linked'].filter(Boolean).join(' · '),
+    note:v.preferred&&'★ Preferred for '+v.preferred,
+    text:['contact','account','phone','email','method','website','asset','description'].filter(k=>v[k]).map(k=>labels[k]+' · '+v[k]).join('\n'),
+    links:supplierLinks(v),actions:[button('Update or link',supplierForm)]})
+   if(!s.busy&&!s.error){
+    cards.push({title:'Supplier activity',note:spending&&'Recorded expenses · '+spending,text:entries.length?'':'No linked activities yet.'})
+    for(const entry of entries)cards.push({...entry,actions:entry.work?[button('Open work record',()=>opt.work(entry.work!))]:[]})
    }
   }else if(s.page==='Edit'){
    const supplier=['Provider','Provider update'].includes(d.kind)
-   cards.push({title:r?'Check the details':'Add a suggestion',text:r?'Check the source before you accept.':'You can review this before adding it to your records.',fields:fields(d).map(k=>field(k))})
+   cards.push({title:s.fromSuppliers?d.kind==='Provider update'?d.provider:'Add supplier':r?'Check the details':'Add a suggestion',
+    text:s.fromSuppliers?'Review and accept your changes in Property Inbox. You can also link a registered provider there.':r?'Check the source before you accept.':'You can review this before adding it to your records.',
+    fields:fields(d).filter(k=>!s.fromSuppliers||!['kind','title'].includes(k)&&!(k==='provider'&&d.kind==='Provider update')).map(k=>field(k))})
    if(supplier&&d.provider&&r)cards.push({title:'Private provider',text:'No invitations are sent. Choose a matching registered profile only if you recognise it. A preferred supplier replaces the previous choice for that service.',
     actions:[button('Find registered match',()=>run(async()=>{
      const profiles=await request('profiles',{name:d.provider}) as Fields[]
@@ -132,7 +187,7 @@ export function inboxModel(client:unknown,opt:Options){
    })
    if(r&&!supplier&&accepted.length)cards.push({title:'Related transaction',text:'Select an existing event to keep these together.',fields:[find],
     actions:accepted.filter(matches).slice(0,10).map(v=>button(v.details.title+' · '+describe(v.details),()=>set({related:s.related===v.id?undefined:v.id}),false,s.related===v.id))})
-   cards.push({actions:[button(r?s.related?'Accept in transaction':r.possible_duplicate||r.related?'Accept as separate':'Edit and accept':'Send to inbox',save,true),button('Cancel',()=>page('Review'))]})
+   cards.push({actions:[button(r?s.related?'Accept in transaction':r.possible_duplicate||r.related?'Accept as separate':'Edit and accept':'Send to inbox',save,true),button('Cancel',s.fromSuppliers?supplierBack:()=>page('Review'))]})
   }else if(s.page==='Delete'&&r){
    cards.push({title:'Clear these details?',text:'This permanently clears the suggestion text. The source, review status and date stay for the audit trail. Linked records stay unchanged.',
     actions:[button('Clear details',()=>run(async()=>{await request('purge',{id:r.id});page('Processed');await load()}),true),button('Cancel',()=>page('Processed'))]})
@@ -164,7 +219,7 @@ export function inboxModel(client:unknown,opt:Options){
    const review=s.page==='Review',history=s.page==='Activities'
    const list=review?pending:history?[...accepted].sort((a,b)=>(b.details.day||'').localeCompare(a.details.day||'')):s.rows.filter(i=>i.status!=='pending')
    if(review)cards.push({text:'Check suggestions before they change your property records.',actions:[
-    button('＋ Add suggestion',()=>edit(),true),button('Providers',()=>page('Providers')),button('Refresh',()=>run(load)),
+    button('＋ Add suggestion',()=>edit(),true),button('My Suppliers',openDirectory),button('Refresh',()=>run(load)),
     ...(s.selected.length?[button('Accept selected ('+s.selected.length+')',()=>accept(pending.filter(i=>s.selected.includes(i.id)),'accepted'),true)]:[])]})
    else cards.push({fields:[find]})
    if(!list.length)cards.push({title:review?'You’re all caught up':'No records yet',text:review?'Updates from completed jobs, email and assistants will appear here.':''})
@@ -189,8 +244,12 @@ export function inboxModel(client:unknown,opt:Options){
   }else if(s.page==='Transaction'&&r){
    for(const i of accepted.filter(i=>i.transaction_id===r.transaction_id))cards.push({title:i.details.title,tag:i.details.kind,text:describe(i.details),note:i.expense!=null?'Recorded expense · '+i.details.currency+' '+i.expense:undefined})
   }
-  return {cards,nav:tabs.includes(s.page)?nav:[button('‹ Back',()=>page(s.page==='Transaction'?'Activities':'Review'))],title:opt.title}
+  const supplierNav=s.page==='Suppliers'?(opt.openSuppliers?[]:[button('‹ Property Inbox',()=>page('Review'))]):
+   [button(s.fromSuppliers&&s.supplier?'‹ Supplier details':'‹ My Suppliers',supplierBack)]
+  return {cards,nav:supplierPage?supplierNav:tabs.includes(s.page)?nav:[button('‹ Back',()=>page(s.page==='Transaction'?'Activities':'Review'))],
+   heading:supplierPage?'My Suppliers':'Property Inbox',title:opt.title,
+   count:s.page==='Suppliers'&&!s.busy&&!s.error?s.suppliers.length:undefined}
  }
- return {view,subscribe:(fn:()=>void)=>{listeners.add(fn);return ()=>{listeners.delete(fn)}},snapshot:()=>s,load:()=>run(load),close:opt.close}
+ return {view,subscribe:(fn:()=>void)=>{listeners.add(fn);return ()=>{listeners.delete(fn)}},snapshot:()=>s,load:()=>run(s.page==='Suppliers'?directory:load),close:opt.close}
 }
 export type InboxModel=ReturnType<typeof inboxModel>

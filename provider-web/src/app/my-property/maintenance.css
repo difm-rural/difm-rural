@@ -28,7 +28,7 @@
 .mt .property-node:focus-visible,.mt .property-centre:focus-visible{outline:3px solid #aa5b12}
 .mt .mt-overview{display:grid;gap:16px;grid-template-columns:minmax(0,1.18fr) minmax(300px,1fr);align-items:start}
 .mt .mt-links{display:flex;flex-wrap:wrap;gap:8px}
-.mt .mt-links>*{flex:1;min-width:max-content;border-color:#dce5dd}
+.mt .mt-links>:is(a,button){flex:1;min-width:max-content;border-color:#dce5dd}
 @media(max-width:910px){.mt .mt-overview{grid-template-columns:minmax(0,1fr)}}
 @media(max-width:359px){.mt .mt-diagram-card{padding:5px}.mt .property-work b{font-size:10px;padding:2px}.mt .property-work .property-next{font-size:10px}.mt .property-node{font-size:11px;padding:2px}}
 .mt-tabs button{font-size:13px;padding:9px}
@@ -53,6 +53,9 @@
 .mt .pi .mt-card small{color:var(--leaf);font-weight:700}
 .mt .pi .mt-card h3{font-size:19px}
 .mt .pi .mt-card p{font-size:15px;line-height:1.5}
+.mt .pi button.supplier-row{padding:16px;gap:14px;flex-wrap:nowrap;text-align:left;color:inherit;line-height:1.5;border-radius:12px}
+.mt .pi .supplier-row strong{font-size:16px}
+.mt .pi .supplier-row .mt-icon{background:var(--mint);color:var(--leaf);padding:12px;border-radius:50%}
 .mt .pi [role=alert]{position:sticky;bottom:8px;background:#fff1eb;color:#922f1d}
 .mt fieldset{margin:0;border:0;border-top:1px solid #dce5dd}
 .mt label{font-size:14px;font-weight:600;gap:5px}

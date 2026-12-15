@@ -31,8 +31,8 @@ const fixture=()=>{
 }
 test('owner reviews a private provider, selects a registered match, and approves corrected details',async()=>{
  const {click,input,calls,rows,actions}=fixture()
- await click('Providers')
- await click('Add private provider')
+ await click('My Suppliers')
+ await click('＋ Add supplier')
  input('Provider or business name','Valley Water')
  input('Phone','123')
  await click('Send to inbox')

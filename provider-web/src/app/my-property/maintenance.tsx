@@ -234,6 +234,7 @@ export function Maintenance({owner}:{owner:string}){
  const tools=<nav className="mt-links" aria-label="My Property">
   <Link href="/property-network"><LayoutGrid size={17}/>Property areas</Link>
   <Link href="/connections?view=locals"><UsersRound size={17}/>My People</Link>
+  <InboxButton m={m} suppliers/>
   <button onClick={()=>m.openAsset()}><Wrench size={17}/>Assets ({s.assets.length})</button>
   <Link href="/property-network/map"><MapIcon size={17}/>Map</Link>
  </nav>

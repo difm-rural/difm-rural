@@ -360,7 +360,7 @@ function PropertySetup({m,d}){
 function Dashboard({m,navigation,seed}){
  const s=useSyncExternalStore(m.subscribe,m.snapshot),{context:c,tab,panel}=s
  const [inbox,setInbox]=useState(null)
- const openInbox=()=>setInbox(inboxModel(supabase,{owner:m.owner,history:s.rows,title:c.title,newId:newJobId,domain:process.env.EXPO_PUBLIC_PROPERTY_MAIL_DOMAIN||'',
+ const openInbox=(openSuppliers=false)=>setInbox(inboxModel(supabase,{openSuppliers,contacts:c.contacts,owner:m.owner,history:s.rows,title:c.title,newId:newJobId,domain:process.env.EXPO_PUBLIC_PROPERTY_MAIL_DOMAIN||'',
   close:()=>{setInbox(null);void m.load()},
   work:async id=>{setInbox(null);await m.load();const entry=m.snapshot().rows.find(t=>t.id===id);if(entry)m.show(entry)}}))
  const {active,visible,counts,total,alerts}=view(s)
@@ -388,19 +388,22 @@ function Dashboard({m,navigation,seed}){
     <Text style={css.title}>{home?c.title:'Maintenance'}</Text>
     {home&&<Text>{c.subtitle||'Your private property overview'}</Text>}
     {home&&<Action label={setupLabel(c,s.assets)} icon="list-outline" onPress={m.openSetup}/>}
-    {home&&<Action label={'Property Inbox'+(c.inboxCount!=null?' ('+c.inboxCount+')':'')} icon="mail-outline" onPress={openInbox}/>}
+    {home&&<Action label={'Property Inbox'+(c.inboxCount!=null?' ('+c.inboxCount+')':'')} icon="mail-outline" onPress={()=>openInbox()}/>}
     <View style={css.inline}><Action primary icon="add" label="Add maintenance" onPress={()=>m.start(calendar&&!s.today.startsWith(s.month.slice(0,7))?{day:s.month}:{})}/>
      {home&&<Action label="View map" onPress={()=>navigation.navigate('PropertyMap')}/>}</View>
    </View>
    {home&&<View style={css.inline}>
     <View style={css.grow}><Action label="Property areas" onPress={()=>navigation.navigate('PropertyNetwork')}/></View>
-    <View style={css.grow}><Action label="My People" icon="people-outline" onPress={()=>navigation.navigate('Connections',{side:'locals'})}/></View>
+    <View style={css.grow}><Action label={'Assets ('+s.assets.length+')'} icon="construct-outline" onPress={()=>m.openAsset()}/></View>
    </View>}
    {home&&<View style={css.inline}>
-    <View style={css.grow}><Action label={'Assets ('+s.assets.length+')'} icon="construct-outline" onPress={()=>m.openAsset()}/></View>
-    <Action label="Add asset" icon="add" onPress={()=>m.assetForm('newAsset')}/>
+    <View style={css.grow}><Action label="My People" icon="people-outline" onPress={()=>navigation.navigate('Connections',{side:'locals'})}/></View>
+    <View style={css.grow}><Action label="My Suppliers" icon="storefront-outline" onPress={()=>openInbox(true)}/></View>
    </View>}
-   {home&&<Action label="Log past work" icon="time-outline" onPress={()=>m.start({},true)}/>}
+   {home&&<View style={css.inline}>
+    <View style={css.grow}><Action label="Add asset" icon="add" onPress={()=>m.assetForm('newAsset')}/></View>
+    <View style={css.grow}><Action label="Log past work" icon="time-outline" onPress={()=>m.start({},true)}/></View>
+   </View>}
    <View style={css.tabs}>{['Home',...tabs].map(k=><TouchableOpacity key={k} accessibilityRole="tab" accessibilityState={{selected:tab===k}} style={[css.tab,tab===k&&css.primary]} onPress={()=>m.tab(k)}>
     <Text style={{fontWeight:'600',fontSize:13,color:tab===k?'white':theme.ink}}>{k==='Home'?'Overview':k}</Text></TouchableOpacity>)}</View>
    {!!s.message&&<Text style={css.note}>{s.message}</Text>}
