@@ -99,7 +99,7 @@ test('web Home follows the mode like the phone: tiles, rows and eyebrow',()=>{
  assert.doesNotMatch(rule('.home-v2 .home-attention .row'),/attention-icon|side-tag/)
 })
 
-test('web Home: no summary tiles repeating the main tiles; counts on the tiles, Customers and Network as mode rows',async()=>{
+test('web Home: no summary tiles repeating the main tiles; counts on the tiles, Customers row and primary My Property action',async()=>{
  const home=read('provider-web/src/app/page.tsx')
  // Work: the live count is on the My listings tile ("· 0 live" too); no home-quick/home-work-links summaries.
  assert.match(home,/const liveListings=listings\.error\?null:\(listings\.data\|\|\[\]\)\.filter\(listing=>listing\.is_active&&!listing\.closed_at\)\.length/)
@@ -111,8 +111,10 @@ test('web Home: no summary tiles repeating the main tiles; counts on the tiles, 
  const {customersRow,propertyNetworkRow}=await import('../shared/homeCompact.ts')
  assert.equal(customersRow(3),'My Customers · 3 people')
  assert.equal(propertyNetworkRow(2),'My Property Network · 2 people')
- // Property: the My Property row stays below the activity, as on the phone.
- assert.match(home,/\{propertyActivity\(\)\}[\s\S]*?<Link href="\/my-property" className="home-network-row">/)
+ // Property actions precede the activity feed and include one calendar link.
+ assert.match(home,/title:'Post a job'[\s\S]*title:'Find local help'[\s\S]*title:'My Property',text:maintenance.*href:'\/my-property'/)
+ assert.match(home,/\{actions\(false\)\}\s*\{propertyActivity\(\)\}/)
+ assert.equal(home.split('/my-property').length,2)
  // Rows take the mode palette (tint, tint border, ink), not brand green.
  assert.match(rule('.home-network-row'),/border: 1px solid var\(--mode-tint-border, var\(--line\)\); background: var\(--mode-tint, var\(--sage\)\); color: var\(--mode-ink, var\(--forest-deep\)\)/)
 })

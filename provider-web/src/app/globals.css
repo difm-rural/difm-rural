@@ -1016,8 +1016,21 @@ a.row:hover { background: var(--sage); }
 .work-cancelled-banner h2 { margin: 0; font-size: 22px; font-weight: 800; color: #991b1b; }
 .work-cancelled-banner p { margin: 4px 0 0; font-size: 15px; }
 
-/* My Property, compact (round 2): title-only buttons, one-line items */
-.home-actions.compact .home-action { min-height: 0; padding-top: 14px; padding-bottom: 14px; }
+/* Keep the three property actions together above activity, even beside the sidebar. */
+.home-actions.compact { grid-template-columns: repeat(3,minmax(0,1fr)); gap: 12px; }
+.home-actions.compact .home-action { min-height: 0; padding: 16px; grid-template-columns: 22px minmax(0,1fr); gap: 5px 10px; align-content: start; }
+.home-actions.compact .home-action-arrow { right: 13px; top: 18px; }
+.home-actions.compact span { line-height: 1.35; overflow-wrap: anywhere; }
+.home-actions.compact .home-action:last-child { background: var(--mode-tint,var(--sage)); }
+@media(max-width: 1020px) {
+ .home-actions.compact .home-action { padding: 14px 12px; gap: 5px 8px; }
+ .home-actions.compact strong { font-size: 16px; padding-right: 0; }
+ .home-actions.compact .home-action-arrow { display: none; }
+}
+@media(max-width: 700px) {
+ .home-actions.compact { grid-template-columns: 1fr; gap: 8px; }
+ .home-actions.compact .home-action { padding: 12px 14px; }
+}
 .home-compact .list { margin: 0; }
 .compact-row { display: flex; align-items: center; gap: 10px; min-height: 44px; border-bottom: 1px solid var(--line); }
 .compact-row:last-child { border-bottom: 0; }

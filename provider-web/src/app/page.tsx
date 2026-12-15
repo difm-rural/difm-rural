@@ -133,11 +133,11 @@ export default async function HomePage() {
     {title:'Find work',text:'Browse available jobs.',href:'/jobs',icon:Search},
     {title:'My offerings',text:'Manage or add offerings'+(liveListings===null?'':' · '+liveListings+' live'),href:'/listings',icon:ListChecks},
    ]:[
-    {title:'Post a job',text:'Get help with something that needs doing.',href:'/jobs/new',icon:Plus},
-    {title:'Find local help',text:'Browse local providers and services.',href:'/browse',icon:Search},
+    {title:'Post a job',text:'Tell locals what you need',href:'/jobs/new',icon:Plus},
+    {title:'Find local help',text:'Browse local services',href:'/browse',icon:Search},
+    {title:'My Property',text:maintenance||'Maintenance, network and map',href:'/my-property',icon:CalendarDays},
    ]
-   // My Property: titles only, shorter buttons. My Work keeps its descriptions.
-   return <div className={'home-actions'+(work?'':' compact')}>{items.map((item,index)=><Link key={item.href} href={item.href} className={'home-action'+(index===0?' primary':'')}><item.icon size={22}/><strong>{item.title}</strong>{work&&<span>{item.text}</span>}<ArrowRight size={18} className="home-action-arrow"/></Link>)}</div>
+   return <div className={'home-actions'+(work?'':' compact')}>{items.map((item,index)=><Link key={item.href} href={item.href} className={'home-action'+(index===0?' primary':'')}><item.icon size={22}/><strong>{item.title}</strong><span>{item.text}</span><ArrowRight size={18} className="home-action-arrow"/></Link>)}</div>
   }
   function activity(role:'requester'|'provider'){
    // Review prompts live in Needs attention only; On the go is work still in flight.
@@ -168,7 +168,6 @@ export default async function HomePage() {
     <header className="home-heading"><div><p className="eyebrow home-eyebrow">{HOME_MODES[0].eyebrow}</p><h1>{HOME_MODES[0].heading}</h1></div></header>
     {actions(false)}
     {propertyActivity()}
-    <Link href="/my-property" className="home-network-row"><CalendarDays size={20}/><span>My Property · {maintenance||'Maintenance, network and map'}</span><ArrowRight size={18}/></Link>
    </>} work={<>
     <header className="home-heading"><div><p className="eyebrow home-eyebrow">{HOME_MODES[1].eyebrow}</p><h1>{HOME_MODES[1].heading}</h1></div></header>
     {invitationCount>0&&<p><Link href="/connections/invitations" className="card-link">{invitationCount} {invitationCount===1?'invitation':'invitations'} to review ›</Link></p>}

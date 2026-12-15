@@ -562,7 +562,7 @@ test('Home shows a network line only once there is something in it, with no setu
  for(const file of ['src/screens/tabs/HomeTabScreen.js','provider-web/src/app/page.tsx']){
   const source=readFileSync(new URL('../'+file,import.meta.url),'utf8')
   assert.doesNotMatch(source,/propertyNetworkRow|href="\/property-network"|navigate\('PropertyNetwork'\)/)
-  assert.match(source,/href="\/my-property"|navigate\('MyProperty'\)/)
+  assert.match(source,/href:'\/my-property'|navigate\('MyProperty'\)/)
   assert.doesNotMatch(source,/Start building|setting up a support area|What.s on your property/)
  }
  for(const file of ['src/screens/MyPropertyScreen.js','provider-web/src/app/my-property/maintenance.tsx']){

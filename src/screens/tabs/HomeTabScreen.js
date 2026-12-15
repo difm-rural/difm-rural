@@ -244,6 +244,8 @@ export default function HomeTabScreen({ navigation }) {
             <PrimaryAction title="Find local help" variant="secondary"
               onPress={()=>navigation.getParent()?.navigate('Browse',{screen:'BrowseMain'})}/>
           </View>
+          <NavRow theme={theme} style={{marginBottom:15}} icon="home-outline" title="My Property"
+            subtitle={maintenance||'Maintenance, network and map'} onPress={()=>navigation.navigate('MyProperty')}/>
         </> : <>
           <Text style={styles.workEmpty}>{actionSummary.text}</Text>
           {invitationCount>0&&<TouchableOpacity onPress={()=>navigation.navigate('InvitedJobs')} accessibilityRole="button"
@@ -328,9 +330,6 @@ export default function HomeTabScreen({ navigation }) {
         {/* My Work: customers. */}
         {!propertyMode && <NavRow theme={theme} style={styles.networkRow} icon="people-outline" title={customersRow(customerCount)}
           onPress={()=>navigation.navigate('Connections',{side:'customers'})}/>}
-
-        {propertyMode&&<NavRow theme={theme} style={styles.networkRow} icon="home-outline" title="My Property"
-          subtitle={maintenance||'Maintenance, network and map'} onPress={()=>navigation.navigate('MyProperty')}/>}
 
         {seasonalReminders.length > 0 && (
           <View style={styles.seasonalSection}>
