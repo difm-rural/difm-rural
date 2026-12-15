@@ -192,12 +192,13 @@ export function taskAsset(t:Entry,assets:Asset[]){
  return assets.find(a=>a.key===assetKey(t))?.label||t.asset
 }
 async function loadContext(client:unknown,owner:string){
- const [network,map,saved,setup]=await Promise.all([
+ const [network,map,saved,setup,inboxCount]=await Promise.all([
   loadPropertyNetwork(client,owner).catch(()=>null),loadPropertyMap(client,owner).catch(()=>null),
   allRows<SavedAsset>(()=>(client as Client).from<SavedAsset>('property_assets')
    .select('id,name,area,model,notes,revision,maintenance_properties!inner(is_primary)')
    .eq('owner_id',owner).eq('maintenance_properties.is_primary',true).order('created_at').order('id')).catch(()=>null),
-  readSetup(client,owner)
+  readSetup(client,owner),
+  pendingCount(client,owner)
  ])
  const profile=map?.profile
  const people:Seed[]=[{who:diy},{who:'To arrange'},
@@ -206,8 +207,17 @@ async function loadContext(client:unknown,owner:string){
  const features=(profile?.features||[]).map(({id,name,kind})=>({id,name,kind}))
  const areas=network?propertyAreas(network).filter(a=>a.active):[]
  const templates=network?areas.flatMap(a=>a.services.filter(s=>s.status!=='irrelevant').map(s=>serviceSeed(network,s))):[]
- return {people,features,saved,setup,mapAvailable:!!map,templates,areas,areasAvailable:!!network,networkLabel:network?propertyNetworkRow(propertyNetworkPeopleCount(network)):'Property areas',contacts:network?.contacts||[],title:profile?.name||'My Property',
+ return {people,features,saved,setup,inboxCount,mapAvailable:!!map,templates,areas,areasAvailable:!!network,networkLabel:network?propertyNetworkRow(propertyNetworkPeopleCount(network)):'Property areas',contacts:network?.contacts||[],title:profile?.name||'My Property',
   subtitle:[profile?.propertyType,profile?.areaHa&&profile.areaHa+' ha'].filter(Boolean).join(' · '),partial:!map||!network}
+}
+async function pendingCount(client:unknown,owner:string){
+ type Count=PromiseLike<{count:number|null;error:unknown}>&{eq(key:string,value:string):Count}
+ type Reader={from(table:string):{select(columns:string,options:{count:'exact';head:true}):Count}}
+ try{
+  const {count,error}=await (client as Reader).from('property_inbox').select('id',{count:'exact',head:true})
+    .eq('owner_id',owner).eq('status','pending')
+  return error?undefined:count??undefined
+ }catch{return undefined}
 }
 export type Context=Awaited<ReturnType<typeof loadContext>>
 export type Panel=Action|'areaWork'|'detail'|'day'|'alerts'|'assets'|'asset'|'newAsset'|'editAsset'|'removeAsset'|''

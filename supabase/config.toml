@@ -428,5 +428,11 @@ s3_secret_key = "env(S3_SECRET_KEY)"
 [functions.rc-mcp]
 verify_jwt = false
 
+[functions.property-bridge]
+verify_jwt = false
+
+[functions.property-mail]
+verify_jwt = false
+
 [functions.property-address-search]
 verify_jwt = true

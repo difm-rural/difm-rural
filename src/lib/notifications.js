@@ -132,6 +132,13 @@ export async function openNotificationTarget(navigation, userId, notification) {
   }
 
   try {
+    if (notification.type === 'property_inbox') {
+      const tabs = navigation.getParent?.()
+      if (!tabs) return false
+      tabs.navigate('Home', { screen: 'MyProperty' })
+      markRead()
+      return true
+    }
     if (notification.type === 'maintenance_reminder') {
       const tabs = navigation.getParent?.()
       if (!tabs) return false

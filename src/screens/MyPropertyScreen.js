@@ -14,6 +14,8 @@ import {supabase} from '../lib/supabase'
 import {newJobId} from '../lib/draftId'
 import {assetKey,assetWork,equipmentExamples,taskAsset} from '../../shared/maintenance'
 import {PropertyDiagram} from './PropertyNetworkScreen'
+import {PropertyInbox} from './PropertyInbox'
+import {inboxModel} from '../../shared/propertyInbox'
 import {addEquipment,aiQuestion,setupLabel,setupView} from '../../shared/propertySetup'
 import Icon from '../components/Icon'
 
@@ -357,6 +359,10 @@ function PropertySetup({m,d}){
 
 function Dashboard({m,navigation,seed}){
  const s=useSyncExternalStore(m.subscribe,m.snapshot),{context:c,tab,panel}=s
+ const [inbox,setInbox]=useState(null)
+ const openInbox=()=>setInbox(inboxModel(supabase,{owner:m.owner,history:s.rows,title:c.title,newId:newJobId,domain:process.env.EXPO_PUBLIC_PROPERTY_MAIL_DOMAIN||'',
+  close:()=>{setInbox(null);void m.load()},
+  work:async id=>{setInbox(null);await m.load();const entry=m.snapshot().rows.find(t=>t.id===id);if(entry)m.show(entry)}}))
  const {active,visible,counts,total,alerts}=view(s)
  const lastSeed=useRef(null),scroll=useRef(null)
  const insets=useSafeAreaInsets()
@@ -382,6 +388,7 @@ function Dashboard({m,navigation,seed}){
     <Text style={css.title}>{home?c.title:'Maintenance'}</Text>
     {home&&<Text>{c.subtitle||'Your private property overview'}</Text>}
     {home&&<Action label={setupLabel(c,s.assets)} icon="list-outline" onPress={m.openSetup}/>}
+    {home&&<Action label={'Property Inbox'+(c.inboxCount!=null?' ('+c.inboxCount+')':'')} icon="mail-outline" onPress={openInbox}/>}
     <View style={css.inline}><Action primary icon="add" label="Add maintenance" onPress={()=>m.start(calendar&&!s.today.startsWith(s.month.slice(0,7))?{day:s.month}:{})}/>
      {home&&<Action label="View map" onPress={()=>navigation.navigate('PropertyMap')}/>}</View>
    </View>
@@ -426,6 +433,7 @@ function Dashboard({m,navigation,seed}){
    {!home&&<Action label="Property Map" icon="map-outline" onPress={()=>navigation.navigate('PropertyMap')}/>}
   </ScrollView>}
   {!!s.setup&&<PropertySetup m={m} d={s.setup}/>}
+  {!!inbox&&<PropertyInbox model={inbox} insets={insets}/>}
   {!!panel&&<Modal visible animationType="slide" onRequestClose={m.close}>
    <KeyboardAvoidingView style={[css.grow,{paddingTop:insets.top}]} behavior={Platform.OS==='ios'?'padding':undefined}>
     <View style={css.toolbar}><Text style={[css.heading,css.grow]}>{group?group.label:panel==='day'?displayDate(s.selected):titles[panel]}</Text><Action label="Close" disabled={s.busy} onPress={m.close}/></View>

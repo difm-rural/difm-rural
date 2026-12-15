@@ -41,6 +41,7 @@ export const NOTIFICATION_ICON_KEYS: Record<string, NotificationIconKey> = {
   saved_interest_match:            'bookmark',
   saved_interest_digest:           'bookmark',
   maintenance_reminder:            'calendar',
+  property_inbox:                  'calendar',
   availability_check:              'calendar',
   arrival_window_confirmed:        'calendar',
   running_late:                    'car',

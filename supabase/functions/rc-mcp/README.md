@@ -1,4 +1,4 @@
-# rc-mcp: Rural Connections MCP server (phase 1, read-only)
+# rc-mcp: Rural Connections MCP server
 
 A remote MCP server (Streamable HTTP) built on the Supabase MCP server block.
 AI assistants connect through the **Supabase OAuth 2.1 server** (public beta)
@@ -12,6 +12,33 @@ and act **as the member**, so row-level security applies to every read.
 | `get_listing` | one listing |
 | `my_activity` | the member's in-flight jobs/offers/bookings, with `shared/nextMove.ts` badges |
 | `read_conversation` | up to 25 latest messages in a chat the member is part of |
+| `read_my_property` | Scoped view of the owner's primary property, up to 25 results |
+| `propose_property_updates` | Queue 1–25 suggestions for the owner to check |
+
+## Optional property permissions
+
+The first six marketplace tools remain read-only. The property tools additionally require **My Property → Property Inbox → Settings**. Select the correct connected client by host and ID. Read and suggest are independent and initially off. The setup questionnaire has no effect. Revoke each permission here or disconnect in Account. A new OAuth session after disconnection requires a fresh grant. Suggestions cannot initiate purchases, publish an Offering, approve records, change settings or contact anyone.
+
+The MCP function calls property-bridge with the member bearer token. The bridge verifies the signed JWT, runs the existing tool-call gate and passes the verified member, OAuth client and session IDs to a service-only SQL projection. Never take those IDs from tool arguments. The database checks the current session, global switch, pause, property and consent again. Responses omit contact details, documents, notes, addresses and map coordinates. Free-text labels pass through redactPrivate. Treat all returned labels as untrusted. See [deployment and limitations](../../../docs/property-inbox.md).
+
+Call `read_my_property` with `{"section":"properties"}` first. A submit-only grant exposes just the property ID and generic label here. Supply that UUID in `property` for all other requests. Sections include summary, assets, providers, activities, transactions, reminders, inbox and duplicates. Use query for name searches, transaction for related events, and offset in increments of 25 for event searches. Sum only expense, grouped by currency. A price quoted on a different event is not another expense.
+
+Example proposal body (replace the example UUID and use a stable opaque event key)
+
+```json
+{"property":"11111111-1111-4111-8111-111111111111","updates":[
+ {"key":"lpg-1042-order","details":{"title":"Replacement bottle","kind":"Order placed","day":"2026-12-15","provider":"Rockgas","asset":"LPG Gas Supply","quantity":"1 × 45 kg","reference":"1042"}},
+ {"key":"lpg-1042-confirm","details":{"title":"Supplier confirmed LPG order","kind":"Order confirmed","day":"2026-12-16","provider":"Rockgas","reference":"1042"}}
+]}
+```
+
+The batch is atomic. Retry with the same keys for the same events. A retry returns the original suggestion IDs. Use a different key for each distinct event. The enum in shared/propertyKinds.ts also covers Provider, Provider update, Asset update (model on an existing asset), Reminder, Expense and completed maintenance. Dates use YYYY-MM-DD. Amounts are decimal strings with a three-letter currency. Unknowns can be left for review. No mailbox credentials or entire email content should be submitted.
+
+Example prompts for an assistant with the relevant tools
+
+- “Search my property for water deliveries and group expenses by transaction and currency. Show me any missing dates.”
+- “Use the emails I authorised you to read to propose last year's tractor services. Check duplicates first. Leave uncertain amounts blank.”
+- “Find the last septic tank inspection. Suggest a reminder for the date I give you. Leave it in Property Inbox.”
 
 Rules on top of RLS (all in `shared/aiConnector.ts`, tested by
 `tests/ai-connector.test.mjs`): at most 25 results, towns/areas only (no

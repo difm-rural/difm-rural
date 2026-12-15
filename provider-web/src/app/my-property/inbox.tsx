@@ -1,0 +1,46 @@
+import {useEffect,useRef,useState,useSyncExternalStore} from 'react'
+import {Inbox,X} from 'lucide-react'
+import {createClient} from '@/lib/supabase/client'
+import {inboxModel,type Button,type InboxModel} from '@shared/propertyInbox'
+import type {Model} from '@shared/maintenance'
+
+export function InboxDialog({model}:{model:InboxModel}){
+ const ref=useRef<HTMLDialogElement>(null)
+ const state=useSyncExternalStore(model.subscribe,model.snapshot,model.snapshot)
+ const {cards,nav,title}=model.view()
+ const [copied,setCopied]=useState('')
+ useEffect(()=>{const el=ref.current;el?.showModal();void model.load();return ()=>el?.close()},[model])
+ useEffect(()=>{ref.current?.scrollTo(0,0)},[state.page])
+ const actions=(buttons:Button[])=><div className="mt-line">{buttons.map((a,i)=>
+  <button key={i} aria-pressed={a.selected} className={a.primary?'mt-primary':''} onClick={a.press}>{a.selected?'✓ ':''}{a.label}</button>)}</div>
+ return <dialog ref={ref} className="pi" aria-label="Property Inbox" onCancel={e=>{e.preventDefault();if(!state.busy)model.close()}}>
+  <header className="mt-line mt-pad"><Inbox size={26}/><div className="mt-grow"><small>{title}</small><h2>Property Inbox</h2></div>
+   <button disabled={state.busy} aria-label="Close" onClick={model.close}><X size={18}/></button></header>
+  <fieldset disabled={state.busy} className="mt-stack mt-pad">
+   {actions(nav)}
+   {state.busy&&<p role="status">Updating…</p>}
+   {state.notice&&<p role="status">{state.notice}</p>}
+   {cards.map((c,i)=><section className="mt-card mt-stack mt-pad" key={state.page+i}>
+    {c.tag&&<small>{c.tag}</small>}
+    {c.title&&<h3>{c.title}</h3>}
+    {c.text&&<p style={{whiteSpace:'pre-line'}}>{c.text}</p>}
+    {c.note&&<strong className="mt-note">{c.note}</strong>}
+    {c.address&&<><code>{c.address}</code><div className="mt-line"><button onClick={()=>navigator.clipboard.writeText(c.address!).then(()=>setCopied(c.address!)).catch(()=>setCopied('failed'))}>{copied===c.address?'Copied':copied==='failed'?'Select address to copy':'Copy address'}</button>
+     <a download="My Property.vcf" href={'data:text/vcard;charset=utf-8,'+encodeURIComponent('BEGIN:VCARD\r\nVERSION:3.0\r\nFN:My Property\r\nEMAIL:'+c.address+'\r\nEND:VCARD\r\n')}>Save contact</a></div></>}
+    {c.fields?.map(f=><label key={f.label}>{f.label}{f.choices?<select value={f.value} onChange={e=>f.set(e.target.value)}>{f.choices.map(v=><option key={v}>{v}</option>)}</select>:
+     <input type={f.date?'date':'text'} value={f.value} onChange={e=>f.set(e.target.value)}/>}</label>)}
+    {!!c.actions?.length&&actions(c.actions)}
+   </section>)}
+   {state.error&&<p className="mt-note" role="alert">{state.error}</p>}
+  </fieldset>
+ </dialog>
+}
+export function InboxButton({m}:{m:Model}){
+ const [model,setModel]=useState<InboxModel>()
+ const c=m.snapshot().context!
+ const close=()=>{setModel(undefined);void m.load()}
+ const open=()=>setModel(inboxModel(createClient(),{title:c.title,owner:m.owner,history:m.snapshot().rows,domain:process.env.NEXT_PUBLIC_PROPERTY_MAIL_DOMAIN||'',newId:()=>crypto.randomUUID(),close,
+  work:async id=>{setModel(undefined);await m.load();const entry=m.snapshot().rows.find(t=>t.id===id);if(entry)m.show(entry)}}))
+ return <><button onClick={open}><Inbox size={17}/>Property Inbox {c.inboxCount!=null?'('+c.inboxCount+')':''}</button>
+ {model&&<InboxDialog model={model}/>}</>
+}

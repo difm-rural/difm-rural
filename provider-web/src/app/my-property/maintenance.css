@@ -45,6 +45,15 @@
 .mt .mt-wide{width:100%;border-color:#dce5dd}
 .mt dialog{width:min(480px,96vw);max-height:92dvh;overflow:auto;padding:0;margin:auto}
 .mt dialog::backdrop{background:#10281ba1}
+.mt dialog.pi{width:min(700px,96vw);background:#f5f8f5}
+.mt .pi header{background:var(--leaf);color:white;position:sticky;top:0;z-index:1}
+.mt .pi header small{color:white}
+.mt .pi fieldset{min-width:0}
+.mt .pi .mt-card{gap:10px}
+.mt .pi .mt-card small{color:var(--leaf);font-weight:700}
+.mt .pi .mt-card h3{font-size:19px}
+.mt .pi .mt-card p{font-size:15px;line-height:1.5}
+.mt .pi [role=alert]{position:sticky;bottom:8px;background:#fff1eb;color:#922f1d}
 .mt fieldset{margin:0;border:0;border-top:1px solid #dce5dd}
 .mt label{font-size:14px;font-weight:600;gap:5px}
 .mt :is(input,select,textarea){width:100%;min-width:0;font:inherit;font-size:16px;font-weight:400;padding:10px;border-radius:8px;background:white;border:1px solid #bfcec2;color:var(--mode-ink,var(--ink))}

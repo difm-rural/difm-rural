@@ -1,0 +1,196 @@
+import {connectedAssistants,type GrantLike,type ConnectedAssistant} from './connectedAssistants'
+import {propertyKinds} from './propertyKinds'
+import {allRows} from './relationshipHistory'
+import {nzToday,displayDate} from './maintenance'
+type Fields=Record<string,string>
+type Item={id:string;revision:number;source:string;status:string;details:Fields;original?:Fields;possible_duplicate?:string;related?:string;transaction_id:string;work_id?:string;expense?:number}
+type Grant={read:boolean;submit:boolean}
+type Settings={mailbox:string;senders:string[];enabled:boolean;retention:number;grants:Record<string,Grant>}
+type PageQuery={order(field:string,options:unknown):PageQuery;range(a:number,b:number):PromiseLike<{data:Item[]|null;error:unknown}>}
+type Db={
+ auth:{oauth:{listGrants():Promise<{data:GrantLike[]|null;error:unknown}>}}
+ rpc(name:string,args:unknown):PromiseLike<{error:{message?:string;code?:string}|null;data:unknown}>
+ from(name:string):{select(fields:string):{eq(field:string,value:string):PageQuery}}
+}
+export type Button={label:string;press:()=>void;primary?:boolean;selected?:boolean}
+export type Field={label:string;value:string;set:(v:string)=>void;choices?:readonly string[];date?:boolean}
+export type Card={title?:string;tag?:string;text?:string;note?:string;actions?:Button[];fields?:Field[];address?:string}
+type Options={owner:string;title:string;domain:string;newId:()=>string;close:()=>void;work:(id:string)=>void;history?:{id:string;day:string;name:string;completed:boolean}[]}
+type State={page:string;busy:boolean;error:string;notice:string;rows:Item[];selected:string[];settings?:Settings;clients:ConnectedAssistant[];
+ draft:Fields;item?:Item;key:string;profiles:Fields[];suppliers:Fields[];registered?:string;related?:string;search:string;assistantError:boolean}
+const labels:Fields={title:'Activity title',day:'Activity date',provider:'Provider or business name',description:'Description',reference:'Order or transaction reference',amount:'Amount',currency:'Currency',asset:'Asset name',model:'New model',category:'Service category',contact:'Contact name',method:'Preferred contact method',email:'Email',phone:'Phone',account:'Account reference',website:'Website',preferred:'Preferred supplier for',quantity:'Quantity',followUp:'Follow-up date',kind:'Activity type'}
+const sources:Fields={manual:'Manual',job:'Completed job',assistant:'AI assistant',email:'Email'}
+const tabs=['Review','Activities','Processed','Settings']
+function fields(d:Fields){
+ const provider=['Provider','Provider update'].includes(d.kind)
+ return ['kind','title',...(provider?['provider','contact','email','phone','website','method','category','preferred','account','asset']:
+  d.kind==='Asset update'?['asset','model']:['day','provider','asset','reference','quantity',...(d.kind==='Reminder'?[]:['amount','currency']),...(d.kind.endsWith('completed')?['followUp']:[])]),'description']
+}
+function describe(d:Fields){
+ return [d.day&&displayDate(d.day),d.provider,d.asset,d.quantity,d.amount&&[d.currency,d.amount].join(' '),d.reference&&'Ref '+d.reference].filter(Boolean).join(' · ')
+}
+function eligible(r:Item){
+ return !r.possible_duplicate&&!r.related&&!!r.details.day&&!['Provider','Provider update','Asset update'].includes(r.details.kind)&&!r.details.confidence?.startsWith('Unclear')
+}
+export function inboxModel(client:unknown,opt:Options){
+ const db=client as Db
+ let s:State={page:'Review',busy:false,error:'',notice:'',rows:[],selected:[],clients:[],draft:{},key:'',profiles:[],suppliers:[],search:'',assistantError:false}
+ const listeners=new Set<()=>void>()
+ function set(change:Partial<State>){s={...s,...change};listeners.forEach(f=>f())}
+ async function run(action:()=>Promise<void>){
+  if(s.busy)return
+  set({busy:true,error:'',notice:''})
+  try{await action()}catch(e){
+   const error=e as {message?:string;code?:string}
+   set({error:error.code==='23505'?'Already recorded. Check for an existing expense, provider or work record.':
+    error.code==='P0002'?'This suggestion has changed. Refresh to check it.':error.code==='P0001'?error.message||'Check the fields.':'Could not save or refresh. Check your connection and the details, then retry.'})
+  }finally{set({busy:false})}
+ }
+ async function rpc(name:string,params:unknown){
+  const {error,data}=await db.rpc(name,params)
+  if(error)throw error
+  return data
+ }
+ const request=(op:string,args:unknown={})=>rpc('property_request',{op,args})
+ async function load(){
+  const rows=await allRows<Item>(()=>db.from('property_inbox')
+   .select('id,revision,source,status,details,possible_duplicate,related,transaction_id,work_id,expense')
+   .eq('owner_id',opt.owner).order('submitted',{ascending:false}).order('id',{ascending:true}))
+  set({rows,selected:[]})
+ }
+ function page(name:string){
+  set({page:name,item:undefined,settings:undefined,registered:undefined,related:undefined,profiles:[],draft:{},error:'',notice:'',selected:[],search:''})
+  if(name==='Providers')void run(async()=>set({suppliers:await request('suppliers') as Fields[]}))
+  if(name==='Settings')void run(async()=>{
+   const settings=await request('settings') as Settings
+   set({settings,draft:{senders:settings.senders.join(', '),retention:String(settings.retention),enabled:String(settings.enabled)}})
+   try{
+    const {data,error}=await db.auth.oauth.listGrants()
+    set({clients:connectedAssistants(data),assistantError:!!error})
+   }catch{set({assistantError:true})}
+  })
+ }
+ function edit(item?:Item){
+  page('Edit')
+  set({item,key:opt.newId(),draft:{currency:'NZD',...item?.details,...(!item?{day:nzToday(),kind:'General activity',title:''}:{})}})
+ }
+ function accept(rows:Item[],action:string,extra:object={}){
+  void run(async()=>{
+   await rpc('review_property',{items:rows.map(r=>({id:r.id,revision:r.revision,action,...extra}))})
+   page('Review')
+   await load()
+   set({notice:rows.length===1?'Suggestion '+action+'.':rows.length+' suggestions accepted.'})
+  })
+ }
+ function settings(op:string,args:object){
+  void run(async()=>{
+   const settings=await request(op,args) as Settings
+   set({settings,notice:'Preferences saved.',draft:{...s.draft,rotate:''}})
+   if(op==='purge')await load()
+  })
+ }
+ function button(label:string,press:()=>void,primary=false,selected?:boolean):Button{return {label,press,primary,selected}}
+ function field(key:string,label=labels[key]):Field{
+  return {label,value:s.draft[key]||'',choices:key==='kind'?propertyKinds:undefined,date:['day','followUp'].includes(key),
+   set:value=>set({draft:{...s.draft,[key]:value},error:'',...(['provider','kind'].includes(key)?{profiles:[],registered:undefined}:{})})}
+ }
+ function view(){
+  const cards:Card[]=[],d=s.draft,r=s.item
+  const pending=s.rows.filter(i=>i.status==='pending'),accepted=s.rows.filter(i=>i.status==='accepted')
+  const byId=(id?:string)=>s.rows.find(v=>v.id===id)
+  const nav=tabs.map(name=>button(name==='Review'?name+' ('+pending.length+')':name,()=>page(name),false,s.page===name))
+  const find:Field={label:'Search by title, supplier or reference',value:s.search,set:search=>set({search})}
+  const matches=(i:Item)=>[i.details.title,describe(i.details),i.details.kind].join(' ').toLowerCase().includes(s.search.toLowerCase())
+  if(s.page==='Providers'){
+   cards.push({title:'Private providers',text:'These are your saved contacts. You can check for a registered match when reviewing a provider suggestion.',fields:[find],
+    actions:[button('Add private provider',()=>{edit();set({draft:{kind:'Provider'}})},true)]})
+   for(const v of s.suppliers.filter(t=>t.provider.toLowerCase().includes(s.search.toLowerCase()))){
+    const {registered,...details}=v
+    cards.push({title:v.provider,text:[v.preferred&&'Preferred for '+v.preferred,registered&&'Registered · '+registered,v.contact,v.email,v.phone,v.category,v.asset,v.method,v.website,v.account,v.description].filter(Boolean).join('\n'),
+     actions:[button('Update or link',()=>{edit();set({draft:{...details,kind:'Provider update',title:v.provider}})}),
+      button('Previous activities',()=>{page('Activities');set({search:v.provider})})]})
+   }
+  }else if(s.page==='Edit'){
+   const supplier=['Provider','Provider update'].includes(d.kind)
+   cards.push({title:r?'Check the details':'Add a suggestion',text:r?'Check the source before you accept.':'You can review this before adding it to your records.',fields:fields(d).map(k=>field(k))})
+   if(supplier&&d.provider&&r)cards.push({title:'Private provider',text:'No invitations are sent. Choose a matching registered profile only if you recognise it. A preferred supplier replaces the previous choice for that service.',
+    actions:[button('Find registered match',()=>run(async()=>{
+     const profiles=await request('profiles',{name:d.provider}) as Fields[]
+     set({profiles,notice:profiles.length?'':'No exact name match.'})
+    })),...s.profiles.map(p=>button([p.business_name,p.full_name,p.region].filter(Boolean).join(' · '),()=>set({registered:s.registered===p.id?undefined:p.id}),false,s.registered===p.id))]})
+   const save=()=>run(async()=>{
+    const details=Object.fromEntries(Object.entries(d).filter(([k,v])=>v.trim()&&(fields(d).includes(k)||['confidence','evidence'].includes(k))))
+    if(!details.amount)delete details.currency
+    if(!details.title&&supplier)details.title=details.provider
+    if(!r){
+     await request('manual',{key:s.key,details})
+     page('Review');await load();set({notice:'Added for review.'})
+    }else{
+     await rpc('review_property',{items:[{id:r.id,revision:r.revision,action:'accepted',details,registered:s.registered,related:s.related,separate:!s.related}]})
+     page('Review');await load();set({notice:'Update accepted.'})
+    }
+   })
+   if(r&&!supplier&&accepted.length)cards.push({title:'Related transaction',text:'Select an existing event to keep these together.',fields:[find],
+    actions:accepted.filter(matches).slice(0,10).map(v=>button(v.details.title+' · '+describe(v.details),()=>set({related:s.related===v.id?undefined:v.id}),false,s.related===v.id))})
+   cards.push({actions:[button(r?s.related?'Accept in transaction':r.possible_duplicate||r.related?'Accept as separate':'Edit and accept':'Send to inbox',save,true),button('Cancel',()=>page('Review'))]})
+  }else if(s.page==='Delete'&&r){
+   cards.push({title:'Clear these details?',text:'This permanently clears the suggestion text. The source, review status and date stay for the audit trail. Linked records stay unchanged.',
+    actions:[button('Clear details',()=>run(async()=>{await request('purge',{id:r.id});page('Processed');await load()}),true),button('Cancel',()=>page('Processed'))]})
+  }else if(s.page==='Link'&&r){
+   cards.push({title:r.details.title,text:'Choose a saved activity. Linking adds a reference only. A duplicate adds no new activity or expense.',fields:[find]})
+   for(const i of accepted.filter(matches))cards.push({title:i.details.title,text:describe(i.details),actions:[
+    button('Same transaction',()=>accept([r],'accepted',{related:i.id}),true),
+    button('Link only',()=>accept([r],'linked',{related:i.id})),button('Duplicate',()=>accept([r],'duplicate',{related:i.id}))]})
+   for(const work of opt.history||[])if(work.completed&&work.name.toLowerCase().includes(s.search.toLowerCase()))cards.push({
+    tag:'Work history',title:work.name,text:displayDate(work.day),actions:[
+     button('Link to work',()=>accept([r],'linked',{work:work.id})),button('Duplicate',()=>accept([r],'duplicate',{work:work.id}))]})
+   if(cards.length===1)cards.push({text:'No matching records. Accept the original suggestion first.'})
+  }else if(s.page==='Settings'&&s.settings){
+   const prefs=s.settings
+   const address=opt.domain?'property-'+prefs.mailbox+'@'+opt.domain:''
+   cards.push({title:'Add to My Property by email',text:address?'Forward an email or BCC this address. Only authorised senders can suggest changes.':'Email receiving is not configured on this site.',
+    address,fields:[field('senders','Authorised sending addresses, separated by commas'),field('retention','Days to keep dismissed and linked details (1–365)')],
+    actions:[...(address||prefs.enabled?[button(d.enabled==='true'?'Email on':'Email off',()=>field('enabled').set(String(d.enabled!=='true')),false,d.enabled==='true'),
+     button('Replace address on save',()=>field('rotate').set(d.rotate?'':'yes'),false,!!d.rotate)]:[]),
+     button('Save settings',()=>settings('mail',{enabled:d.enabled==='true',rotate:!!d.rotate,senders:d.senders.split(',').map(t=>t.trim()).filter(Boolean),retention:Number(d.retention)}),true),
+     button('Clear expired details',()=>settings('purge',{}))]})
+   cards.push({title:'Connected assistants',text:s.assistantError?'Unable to check connected assistants.':s.clients.length?'Read shares names, activities, costs and reminders. Suggestions go to this inbox. Only you can approve. Tap again to revoke.':'Connect an assistant in Account first. Your setup answers never grant access.'})
+   for(const a of s.clients){
+    const grant=prefs.grants[a.clientId]||{read:false,submit:false}
+    cards.push({title:a.name,text:(a.website||'Self-reported name')+' · '+a.clientId.slice(-8),
+     actions:(['read','submit'] as const).map(k=>button(k==='read'?'Read property records':'Suggest updates',()=>settings('grant',{...grant,client:a.clientId,[k]:!grant[k]}),false,grant[k]))})
+   }
+  }else if(tabs.includes(s.page)&&s.page!=='Settings'){
+   const review=s.page==='Review',history=s.page==='Activities'
+   const list=review?pending:history?[...accepted].sort((a,b)=>(b.details.day||'').localeCompare(a.details.day||'')):s.rows.filter(i=>i.status!=='pending')
+   if(review)cards.push({text:'Check suggestions before they change your property records.',actions:[
+    button('＋ Add suggestion',()=>edit(),true),button('Providers',()=>page('Providers')),button('Refresh',()=>run(load)),
+    ...(s.selected.length?[button('Accept selected ('+s.selected.length+')',()=>accept(pending.filter(i=>s.selected.includes(i.id)),'accepted'),true)]:[])]})
+   else cards.push({fields:[find]})
+   if(!list.length)cards.push({title:review?'You’re all caught up':'No records yet',text:review?'Updates from completed jobs, email and assistants will appear here.':''})
+   for(const i of list.filter(matches)){
+    const v=i.details,match=byId(i.possible_duplicate||i.related)
+    const actions:Button[]=[]
+    if(review){
+     if(eligible(i)){
+      actions.push(button('Accept',()=>accept([i],'accepted'),true))
+      actions.push(button('Select',()=>set({selected:s.selected.includes(i.id)?s.selected.filter(id=>id!==i.id):[...s.selected,i.id].slice(0,25)}),false,s.selected.includes(i.id)))
+     }
+     actions.push(button(eligible(i)?'Edit':'Review details',()=>edit(i)),button('Link or duplicate',()=>{page('Link');set({item:i})}),button('Dismiss',()=>accept([i],'dismissed')))
+    }else{
+     if(i.work_id)actions.push(button('Open work record',()=>opt.work(i.work_id!)))
+     if(!history&&v.title&&i.status!=='accepted')actions.push(button('Clear details',()=>{page('Delete');set({item:i})}))
+     if(history)actions.push(button('Show transaction',()=>{page('Transaction');set({item:i})}))
+    }
+    cards.push({tag:[sources[i.source],v.kind,!review&&i.status].filter(Boolean).join(' · '),title:v.title||'Details cleared',
+     text:[describe(v),v.description,v.evidence,v.confidence,...['model','account','contact','preferred','category','method','website','phone','email','followUp'].filter(k=>v[k]).map(k=>labels[k]+' · '+v[k])].filter(Boolean).join('\n'),
+     note:match?(i.possible_duplicate?'Possible duplicate':'Related')+' · '+match.details.title:review&&!v.day?'Check details before accepting':undefined,actions})
+   }
+  }else if(s.page==='Transaction'&&r){
+   for(const i of accepted.filter(i=>i.transaction_id===r.transaction_id))cards.push({title:i.details.title,tag:i.details.kind,text:describe(i.details),note:i.expense!=null?'Recorded expense · '+i.details.currency+' '+i.expense:undefined})
+  }
+  return {cards,nav:tabs.includes(s.page)?nav:[button('‹ Back',()=>page(s.page==='Transaction'?'Activities':'Review'))],title:opt.title}
+ }
+ return {view,subscribe:(fn:()=>void)=>{listeners.add(fn);return ()=>{listeners.delete(fn)}},snapshot:()=>s,load:()=>run(load),close:opt.close}
+}
+export type InboxModel=ReturnType<typeof inboxModel>

@@ -22,7 +22,7 @@ export const DEFAULT_RESULTS = 10
 export const CATEGORIES_HINT = CATEGORIES.join('; ')
 
 export const AI_TOOL_NAMES = ['search_jobs', 'search_listings', 'get_job', 'get_listing', 'my_activity', 'read_conversation'] as const
-export type AiToolName = typeof AI_TOOL_NAMES[number]
+export type AiToolName = typeof AI_TOOL_NAMES[number] | 'read_my_property' | 'propose_property_updates'
 
 // The minimum of supabase-js these tools use, so tests can pass a fake.
 // deno-lint-ignore no-explicit-any

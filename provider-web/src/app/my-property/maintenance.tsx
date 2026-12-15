@@ -2,6 +2,7 @@
 import {useEffect,useState,useSyncExternalStore,useRef} from 'react'
 import {WorkFiles} from './work-files'
 import {SetupDialog} from './setup'
+import {InboxButton} from './inbox'
 import {setupLabel} from '@shared/propertySetup'
 import {PropertyDiagram} from '../property-network/property-diagram'
 import {LayoutGrid,ChevronLeft,ChevronRight,Map as MapIcon,Plus,RefreshCw,UsersRound,Wrench,X} from 'lucide-react'
@@ -243,7 +244,7 @@ export function Maintenance({owner}:{owner:string}){
    <div className="mt-line"><button className="mt-primary" onClick={()=>m.start(big&&!s.today.startsWith(s.month.slice(0,7))?{day:s.month}:{})}><Plus size={18}/>Add maintenance</button>
     {home&&<><button onClick={()=>m.assetForm('newAsset')}><Plus size={16}/>Add asset</button>
      <button onClick={()=>m.start({},true)}>Log past work</button>
-     <button onClick={m.openSetup}><LayoutGrid size={16}/>{setupLabel(c,s.assets)}</button></>}</div>
+     <button onClick={m.openSetup}><LayoutGrid size={16}/>{setupLabel(c,s.assets)}</button><InboxButton m={m}/></>}</div>
   </div>
   {tools}
   <div className="mt-line mt-tabs">{(['Home',...tabs] as const).map(k=><button key={k} aria-pressed={tab===k} onClick={()=>m.tab(k)}>{k==='Home'?'Overview':k}</button>)}
