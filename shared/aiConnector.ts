@@ -767,6 +767,7 @@ export async function runGatedTool(
   } catch (err) {
     await finish(false, null)
     if (err instanceof ToolInputError) return { ok: false, reason: 'input', message: err.message }
+    if (tool==='propose_property_updates') return {ok:false,reason:'error',message:'Submission could not be confirmed. Check Property Inbox before retrying with the same keys.'}
     return { ok: false, reason: 'error', message: 'Rural Connections could not read that just now. Try again shortly.' }
   }
 }

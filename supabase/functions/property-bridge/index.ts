@@ -1,5 +1,6 @@
 import {createClient} from 'npm:@supabase/supabase-js@2.108.2'
-import {redactPrivate,runGatedTool} from '../../../shared/aiConnector.ts'
+import {redactPrivate,runGatedTool,ToolInputError} from '../../../shared/aiConnector.ts'
+import {submissionError,supplierDetails} from '../../../shared/propertySubmission.ts'
 import {propertyReads} from '../../../shared/propertyKinds.ts'
 
 Deno.serve(async req=>{
@@ -18,7 +19,17 @@ Deno.serve(async req=>{
   if(op!=='submit'&&!propertyReads.includes(op))return deny()
   const outcome=await runGatedTool(db,op==='submit'?'propose_property_updates':'read_my_property',async()=>{
    const service=createClient(url,Deno.env.get('SUPABASE_SERVICE_ROLE_KEY')!)
+   if(op==='submit'&&Array.isArray(args?.updates)){
+    for(const update of args.updates){
+     if(update?.details?.kind)update.details=supplierDetails(update.details)
+    }
+   }
    const {data,error}=await service.rpc('property_bridge',{member:claims.sub,client:claims.client_id,session_key:claims.session_id,op,args})
+   if(error&&op==='submit'){
+    const guidance=submissionError(error)
+    console.warn(JSON.stringify({op,code:/^[A-Z0-9]{5}$/.test(error.code)?error.code:'unknown',guidance}))
+    throw new ToolInputError(guidance)
+   }
    if(error)throw error
    const items=Array.isArray(data)?data:[data]
    for(const item of items)if(item&&typeof item==='object'){

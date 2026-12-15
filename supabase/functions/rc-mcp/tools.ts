@@ -57,12 +57,12 @@ export function registerTools(server: McpServer, { supabase, userId }: ToolConte
   },({section,...args})=>property({op:section,args}))
   server.registerTool('propose_property_updates',{
     title:'Send suggestions to Property Inbox',
-    description:'Requires submission permission. Use a stable key for each source event. Reuse reference across related events. Include only supported facts. The owner must review every update. Never send raw emails.',
+    description:'Requires submission permission. Use a stable key per event. For providers use account for the customer number. For transactions reuse reference across related events. Limit evidence to 254 characters. The owner reviews each suggestion. Never send raw emails.',
     inputSchema:z.object({property:z.uuid(),updates:z.array(z.object({key:z.string().min(1).max(180),details:z.object({
       title:z.string().max(100),kind:z.enum(propertyKinds),day:z.iso.date().optional(),provider:z.string().max(80).optional(),
-      asset:z.string().optional(),model:z.string().optional(),amount:z.string().optional(),currency:z.string().length(3).optional(),
-      reference:z.string().optional(),description:z.string().max(800).optional(),quantity:z.string().optional(),email:z.string().optional(),
-      phone:z.string().optional(),category:z.string().optional(),followUp:z.iso.date().optional(),confidence:z.string().optional(),evidence:z.string().optional()
+      asset:z.string().max(254).optional(),model:z.string().max(100).optional(),amount:z.string().max(254).optional(),currency:z.string().length(3).optional(),
+      reference:z.string().max(254).optional(),account:z.string().max(254).optional(),description:z.string().max(800).optional(),quantity:z.string().max(254).optional(),email:z.string().max(254).optional(),
+      phone:z.string().max(30).optional(),category:z.string().max(254).optional(),followUp:z.iso.date().optional(),confidence:z.string().max(254).optional(),evidence:z.string().max(254).optional()
     })})).min(1).max(25)}),
     annotations:{...READ_ONLY,readOnlyHint:false},
   },args=>property({op:'submit',args}))

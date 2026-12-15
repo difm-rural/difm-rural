@@ -11,6 +11,36 @@ select public.property_request('mail','{"senders":["owner@example.org"],"enabled
 select public.property_request('grant','{"client":"44444444-4444-4444-8444-444444444444","read":true,"submit":true}');
 select public.property_request('manual','{"key":"manual","details":{"kind":"Reminder","title":"Test","day":"2027-01-02"}}');
 reset role;
+-- Exercise the very first submission with the same role as the Edge Function.
+-- The first new suggestion also needs to insert the inbox notification.
+savepoint supplier_fixture;
+create temporary table supplier_args as select property_id from public.property_channels;
+grant select on supplier_args to service_role;
+set local role service_role;
+do $$
+declare
+ u uuid:='11111111-1111-4111-8111-111111111111';
+ c uuid:='44444444-4444-4444-8444-444444444444';
+ s uuid:='33333333-3333-4333-8333-333333333333';
+ d jsonb:='{"kind":"Provider","provider":"Example Ltd t/a Test Gas","title":"Gas supplier","category":"LPG Gas Supply","phone":"0800 00 00 00","email":"supplier@example.org","account":"123456","description":"Private LPG supplier, 45 kg bottles","evidence":"Statement and delivery docket"}';
+ batch jsonb; result jsonb;
+begin
+ batch:=jsonb_build_object('property',(select property_id from supplier_args),'updates',jsonb_build_array(jsonb_build_object('key','supplier','details',d)));
+ begin
+  perform public.property_bridge(u,c,s,'submit',jsonb_set(batch,'{updates,0,details,evidence}',to_jsonb(repeat('x',255))));
+  raise exception 'Too much evidence accepted';
+ exception when raise_exception then assert sqlerrm='Invalid field evidence';end;
+ result:=public.property_bridge(u,c,s,'submit',batch);
+ assert jsonb_array_length(result)=1;
+ assert public.property_bridge(u,c,s,'submit',batch)=result;
+end $$;
+reset role;
+do $$begin
+ assert (select count(*)=1 from public.property_inbox where source='assistant');
+ assert exists(select from public.notifications where type='property_inbox');
+ assert not exists(select from public.property_network_contacts);
+end $$;
+rollback to supplier_fixture;
 do $$
 declare
  u uuid:=auth.uid(); p uuid; box uuid; o uuid; i uuid; c uuid:='44444444-4444-4444-8444-444444444444'; s uuid:='33333333-3333-4333-8333-333333333333';

@@ -36,6 +36,8 @@ The batch is atomic. Retry with the same keys for the same events. A retry retur
 
 Example prompts for an assistant with the relevant tools
 
+For private suppliers, send the exact kind `Provider` or `Provider update`. Use `account` for the customer number. Older clients can use `reference` instead. Include only one phone number (30 characters maximum). Keep evidence to 254 characters and description to 800. The private contact note stores the first 200 characters of the description. The full proposal remains in the inbox until cleared. After a failed request check for the suggestion and reuse the same key when retrying.
+
 - “Search my property for water deliveries and group expenses by transaction and currency. Show me any missing dates.”
 - “Use the emails I authorised you to read to propose last year's tractor services. Check duplicates first. Leave uncertain amounts blank.”
 - “Find the last septic tank inspection. Suggest a reminder for the date I give you. Leave it in Property Inbox.”
