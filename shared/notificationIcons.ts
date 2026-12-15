@@ -40,6 +40,7 @@ export const NOTIFICATION_ICON_KEYS: Record<string, NotificationIconKey> = {
   opportunity_digest:              'briefcase',
   saved_interest_match:            'bookmark',
   saved_interest_digest:           'bookmark',
+  maintenance_reminder:            'calendar',
   availability_check:              'calendar',
   arrival_window_confirmed:        'calendar',
   running_late:                    'car',

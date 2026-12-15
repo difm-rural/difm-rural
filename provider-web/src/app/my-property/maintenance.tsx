@@ -115,7 +115,7 @@ function Sheet({m}:{m:Model}){
     if(current)m.show(current)
     else m.start({area:t.area,name:t.name,who:t.who,asset:t.asset,assetId:t.assetId,savedAssetId:t.savedAssetId,provider:t.provider,contact:t.contact})
    }}>{active.some(x=>x.series_id===t.series_id)?'View next maintenance':'Schedule again'}</button>:<>
-    {reminderDay(t)&&<p className="mt-note">In-app reminder from {displayDate(reminderDay(t))}</p>}
+    {reminderDay(t)&&<p className="mt-note">Reminder from {displayDate(reminderDay(t))}</p>}
     <button className="mt-primary" onClick={()=>m.show(t,'complete')}>Mark done</button>
     <button onClick={()=>m.show(t,'edit')}>Edit or reschedule</button>
     {reminderDay(t)&&reminderDay(t)<=s.today&&!serviceReached(t)&&<button onClick={()=>m.snooze()}>Snooze reminder for 7 days</button>}
@@ -154,7 +154,7 @@ function Sheet({m}:{m:Model}){
     {flexible&&<small>Due by the last day of the month.</small>}
     {!d.checkMonths&&choice('Repeat','repeat',repeatLabels)}
     {d.repeat!=='once'&&choice('Calculate next date from','basis',basisLabels)}
-    {choice(d.checkMonths?'Estimated date reminder':'In-app reminder','reminder',reminderLabels)}
+    {choice(d.checkMonths?'Estimated date reminder':'Reminder','reminder',reminderLabels)}
    </>}
    <label>Choose from My Network<select value="" onChange={e=>m.patch({provider:undefined,contact:undefined,...c?.people[Number(e.target.value)]})}>
     <option value="" disabled>Choose a person</option>{c?.people.map((v,i)=><option key={i} value={i}>{v.who}</option>)}

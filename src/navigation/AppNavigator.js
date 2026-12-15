@@ -15,7 +15,7 @@ import { supabase } from '../lib/supabase'
 import { colors } from '../theme/tokens'
 import { updateLastSeen } from '../lib/preferences'
 import { clearSessionTokens, isBiometricEnabled, saveSession } from '../lib/biometrics'
-import { registerForPushNotifications, addPushResponseListener } from '../lib/push'
+import { registerForPushNotifications, pendingMaintenanceNotice, addPushResponseListener } from '../lib/push'
 
 // ─── Tab screens ──────────────────────────────────────────────────────────────
 import HomeTabScreen     from '../screens/tabs/HomeTabScreen'
@@ -460,15 +460,26 @@ export default function AppNavigator() {
     return watchNotifications(supabase, session.user.id, requestBadgeRefresh, AppState)
   }, [session?.user?.id])
 
-  // Tapping a push opens the notifications inbox (each row deep-links from there).
+  // Resolve the notice in the signed-in inbox, including after a cold start.
+  const lastMaintenanceNotice = useRef(null)
   useEffect(() => {
-    const sub = addPushResponseListener(() => {
-      if (navigationRef.isReady()) {
-        navigationRef.navigate('Activity', { screen: 'Notifications' })
-      }
+    if (loading || !session?.user?.id || showOnboarding) return
+    function openNotice(id) {
+      if (!navigationRef.isReady() || (id && lastMaintenanceNotice.current === id)) return
+      if (id) lastMaintenanceNotice.current = id
+      navigationRef.navigate('Activity', {
+        screen: 'Notifications', params: { openNotificationId: id },
+      })
+    }
+    const sub = addPushResponseListener(response => {
+      const id = response.notification.request.content.data?.maintenanceNotice
+      if (id) pendingMaintenanceNotice()
+      openNotice(id)
     })
+    const pending = pendingMaintenanceNotice()
+    if (pending) openNotice(pending)
     return () => sub.remove()
-  }, [])
+  }, [loading, session?.user?.id, showOnboarding, navigationRef])
 
   // Email deep links: difmrural://notification/<id>. We hand the id to the
   // Notifications screen rather than routing here, because the eventual targets

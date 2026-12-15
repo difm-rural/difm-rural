@@ -19,7 +19,7 @@ export type Draft={
 }
 export type Entry=Draft & {id:string;revision:number;completed:boolean;series_id:string}
 export type Seed=Partial<Draft>
-export type Destination=Seed|{openAsset:string}
+export type Destination=Seed|{openAsset:string}|{openReminders:string}
 type Action='create'|'log'|'edit'|'complete'|'remove'
 type Row=Pick<Entry,'id'|'day'|'revision'|'completed'|'series_id'>&{details:Omit<Draft,'day'>}
 type Query<T>={
@@ -285,7 +285,14 @@ export function maintenanceModel(client:unknown,owner:string,newId:()=>string){
    if(pending){
     const target=pending
     pending=undefined
-    if('openAsset' in target)openAsset('map:'+target.openAsset)
+    if('openReminders' in target){
+     if(state.panel)return
+     const {alerts}=view(state)
+     set({tab:'Home',filter:-1,message:alerts.length?'':'No outstanding reminders.'})
+     if(alerts.length===1)show(alerts[0])
+     else if(alerts.length)set({panel:'alerts'})
+    }
+    else if('openAsset' in target)openAsset('map:'+target.openAsset)
     else{
      const match=rows.find(t=>!t.completed&&target.source&&t.source===target.source)
      if(match)show(match);else start(target)
@@ -332,7 +339,7 @@ export function maintenanceModel(client:unknown,owner:string,newId:()=>string){
  }
  return {
   subscribe:(fn:()=>void)=>{listeners.add(fn);return ()=>{listeners.delete(fn)}},
-  snapshot:()=>state,load,start,trackHours,updateHours,show,save,openAsset,chooseAsset,assetForm,saveAsset,
+  snapshot:()=>state,owner,load,start,trackHours,updateHours,show,save,openAsset,chooseAsset,assetForm,saveAsset,
   patchAsset:(change:Partial<Pick<SavedAsset,'name'|'model'|'area'|'notes'>>)=>{
    if(state.assetDraft&&!state.busy)set({assetDraft:{...state.assetDraft,...change},error:''})
   },

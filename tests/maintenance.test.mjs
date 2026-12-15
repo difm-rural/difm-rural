@@ -211,3 +211,24 @@ test('service plan starts from logged hours, validates readings and saves meter 
  await m.updateHours()
  assert.equal(view(m.snapshot()).alerts[0].hours,'500')
 })
+
+test('a phone alert opens current reminders without overwriting work or reopening completed tasks',async()=>{
+ const rows=[]
+ const db={from(table){return {select(){return this},eq(){return this},order(){return this},range(){return {data:table==='property_maintenance'?rows:[]}},maybeSingle(){return {data:null}}}}}
+ const m=maintenanceModel(db,'owner',()=> 'new')
+ const tap=()=>m.load({openReminders:'notice'})
+ await tap()
+ assert.equal(m.snapshot().panel,'')
+ assert.match(m.snapshot().message,/No outstanding/)
+ rows.push({id:'a',day:nzToday(),details:fresh({name:'Service',reminder:'day'})})
+ await tap()
+ assert.equal(m.snapshot().entry.id,'a')
+ m.close()
+ rows.push({...rows[0],id:'b'})
+ await tap()
+ assert.equal(m.snapshot().panel,'alerts')
+ m.start({name:'Draft'})
+ await tap()
+ assert.equal(m.snapshot().draft.name,'Draft')
+ assert.equal(m.snapshot().panel,'create')
+})

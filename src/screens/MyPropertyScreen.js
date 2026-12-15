@@ -1,11 +1,12 @@
 import React,{useCallback,useEffect,useRef,useState,useSyncExternalStore} from 'react'
-import {Image,KeyboardAvoidingView,Linking,Modal,Platform,ScrollView,StyleSheet,Text,TextInput,TouchableOpacity,View} from 'react-native'
+import {Switch,Image,KeyboardAvoidingView,Linking,Modal,Platform,ScrollView,StyleSheet,Text,TextInput,TouchableOpacity,View} from 'react-native'
 import DateTimePicker from '@react-native-community/datetimepicker'
 import {useFocusEffect} from '@react-navigation/native'
 import {useSafeAreaInsets} from 'react-native-safe-area-context'
 import {MODE_THEMES} from '../../shared/modeThemes'
 import {SUPPORT_AREAS,propertyContactEmailHref,propertyContactPhoneHref} from '../../shared/propertyNetwork'
 import {checks,meterText,serviceReached,reminderText,areaFor,basisLabels,calendarDays,displayDate,dueLabel,maintenanceModel,money,nextDate,reminderDay,reminderLabels,repeatLabels,status,statusLabels,tabs,timingLabels,titles,view} from '../../shared/maintenance'
+import {registerForPushNotifications} from '../lib/push'
 import {supabase} from '../lib/supabase'
 import {newJobId} from '../lib/draftId'
 import {assetKey,assetWork,equipmentExamples,taskAsset} from '../../shared/maintenance'
@@ -140,7 +141,7 @@ function TaskForm({m}){
    {d.timing==='month'&&<Text style={css.small}>Pick any date in the month. The task is due by the last day.</Text>}
    {!d.checkMonths&&choose('repeat','Repeat',repeatLabels)}
    {d.repeat!=='once'&&choose('basis','Calculate next date from',basisLabels)}
-   {choose('reminder',d.checkMonths?'Estimated date reminder':'In-app reminder',reminderLabels)}
+   {choose('reminder',d.checkMonths?'Estimated date reminder':'Reminder',reminderLabels)}
   </>}
   {choices('Choose from My Network',c.people,v=>v.who,v=>m.patch({provider:undefined,contact:undefined,...v}))}
   {field('who','Who does it?')}
@@ -167,7 +168,7 @@ function Detail({m,navigation}){
   </>}
   {!!t.notes&&<Text style={css.note}>{t.notes}</Text>}
   {t.completed?<Action primary label={current?'View next maintenance':'Schedule again'} onPress={()=>current?m.show(current):m.start({area:t.area,name:t.name,who:t.who,asset:t.asset,assetId:t.assetId,savedAssetId:t.savedAssetId,provider:t.provider,contact:t.contact})}/>:<>
-   {!!reminderDay(t)&&<Text style={css.note}>In-app reminder from {displayDate(reminderDay(t))}</Text>}
+   {!!reminderDay(t)&&<Text style={css.note}>Reminder from {displayDate(reminderDay(t))}</Text>}
    <Action primary label="Mark done" onPress={()=>m.show(t,'complete')}/>
    <Action label="Edit or reschedule" onPress={()=>m.show(t,'edit')}/>
    {!!reminderDay(t)&&reminderDay(t)<=s.today&&!serviceReached(t)&&<Action label="Snooze reminder for 7 days" onPress={()=>m.snooze()}/>}
@@ -199,6 +200,49 @@ function Month({m,active}){
    })}
   </View>
   <Action label="This month" onPress={()=>m.month(0)}/>
+ </View>
+}
+
+function PhoneReminders({owner}){
+ const [enabled,setEnabled]=useState(null)
+ const [busy,setBusy]=useState(false)
+ const [error,setError]=useState('')
+ const [blocked,setBlocked]=useState(false)
+ useFocusEffect(useCallback(()=>{
+  let current=true
+  supabase.from('maintenance_push_settings').select('enabled').eq('owner_id',owner).maybeSingle()
+   .then(({data,error})=>{
+    if(!current)return
+    if(error)setError('Could not load phone reminders. Please try again.')
+    else {setEnabled(!!data?.enabled);setError('')}
+   })
+  return ()=>{current=false}
+ },[owner]))
+ async function change(value){
+  if(busy)return
+  setBusy(true)
+  setError('')
+  setBlocked(false)
+  try{
+   if(value&&!await registerForPushNotifications()){
+    setBlocked(true)
+    setError('Could not register this phone. Check notification permissions and your connection, then try again.')
+    return
+   }
+   const {error}=await supabase.from('maintenance_push_settings').upsert({owner_id:owner,enabled:value}).select('enabled').single()
+   if(error)throw error
+   setEnabled(value)
+  }catch{setError('Could not confirm the change. Reopen My Property to check.')}
+  finally{setBusy(false)}
+ }
+ return <View style={[css.card,css.pad]}>
+  <View style={css.inline}>
+   <Text style={[css.bold,css.grow]}>Maintenance phone alerts</Text>
+   <Switch accessibilityLabel="Maintenance phone alerts" disabled={busy||enabled===null} value={!!enabled} onValueChange={change}/>
+  </View>
+  <Text style={css.small}>Send due reminders and meter checks to phones registered to your account, from 9 am to 6 pm NZ time. In-app reminders stay on.</Text>
+  {!!error&&<Text accessibilityRole="alert">{error}</Text>}
+  {blocked&&<Action label="Open phone settings" onPress={()=>Linking.openSettings()}/>}
  </View>
 }
 
@@ -252,6 +296,7 @@ function Dashboard({m,navigation,seed}){
     <Rows m={m} items={visible}/>
     {home&&!active.length&&<Text style={css.pad}>Add your first task or start from a service in Property Network.</Text>}
    </View>
+   {home&&Platform.OS!=='web'&&<PhoneReminders owner={m.owner}/>}
    <Action label="Property Map" icon="map-outline" onPress={()=>navigation.navigate('PropertyMap')}/>
   </ScrollView>}
   {!!panel&&<Modal visible animationType="slide" onRequestClose={m.close}>
