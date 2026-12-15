@@ -414,10 +414,12 @@ function PropertyNetworkScreen({navigation,route}){
  }
 
  return <View style={[styles.screen,{paddingTop:insets.top}]}>
+  <View style={{paddingHorizontal:16}}>
+   <LocalAction label="Back to My Property" icon="chevron-back" onPress={()=>navigation.popTo('MyProperty')}/>
+  </View>
   {showSetup&&<View style={{flex:1}}>
    <ScrollView keyboardShouldPersistTaps="handled" contentContainerStyle={{padding:16,paddingBottom:16}}>
-    {started&&<LocalAction label="Back" icon="chevron-back" onPress={()=>setSetupOpen(false)}/>}
-    {!started&&<LocalAction label="Back" icon="chevron-back" onPress={()=>navigation.goBack()}/>}
+    {started&&<LocalAction label="Back to My Property Network" icon="chevron-back" onPress={()=>setSetupOpen(false)}/>}
     <Text style={styles.kicker}>MY PROPERTY NETWORK</Text>
     <Text accessibilityRole="header" style={styles.title}>What's on your property?</Text>
     <Text style={styles.muted}>{started?'Tick the parts of your property to show. Unticking one hides it; its answers and providers are kept if you add it back.'
@@ -447,7 +449,6 @@ function PropertyNetworkScreen({navigation,route}){
    </View>
   </View>}
   {!showSetup&&<ScrollView style={area?{display:'none'}:undefined} keyboardShouldPersistTaps="handled" contentContainerStyle={{padding:16,paddingBottom:insets.bottom+32}}>
-   <LocalAction label="Back" icon="chevron-back" onPress={()=>navigation.goBack()}/>
    <Text accessibilityRole="header" style={styles.title}>My Property Network</Text>
    <Text style={styles.muted}>Your private maintenance areas, providers and linked jobs.</Text>
    <View style={styles.row} accessibilityLabel="My Property">

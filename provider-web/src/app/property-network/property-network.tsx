@@ -9,7 +9,7 @@ import {loadConnections} from '@/lib/connections-data'
 import {loadInviteChoices,loadSavedProviders,setProviderSaved} from '@shared/trustedLocals'
 import {loadPropertyMatches,matchLocality,propertyNeed,type PropertyMatch} from '@shared/propertyMatching'
 import {ProviderInviteAction} from '../connections/provider-actions'
-import {Check} from 'lucide-react'
+import {Check,ChevronLeft} from 'lucide-react'
 import {PropertyAreaIcon} from './area-icon'
 import {PropertyAreaJobs} from './property-area-jobs'
 import {propertyNetworkCounts,propertyPostPath,replacePropertyProvider} from '@shared/propertyNetworkJobs'
@@ -336,6 +336,7 @@ export function PropertyNetwork({owner,initialArea,preferredArea}:{owner:string;
  }
 
  return <section className="page work-page property-network">
+  <Link className="card-link" href="/my-property"><ChevronLeft size={16} aria-hidden="true"/>Back to My Property</Link>
   <header className="home-heading"><div><h1>My Property Network</h1><p className="muted">Who helps with your property, and what still needs someone.</p></div></header>
   <nav className="activity-segments" aria-label="My Property"><Link href="/property-network" aria-current="page">My Network</Link>
    <Link href="/connections?view=locals">My People</Link></nav>
