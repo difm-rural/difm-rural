@@ -1,6 +1,68 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import {nzToday,fresh,calendarDays,nextDate,reminderDay,status,validate,maintenanceModel,view,serviceSeed} from '../shared/maintenance.ts'
+import {nzToday,fresh,calendarDays,nextDate,reminderDay,status,validate,maintenanceModel,view,serviceSeed,assetKey,assetWork,propertyAssets,taskAsset} from '../shared/maintenance.ts'
+
+test('same-name tanks, older typed assets and removed map points retain distinct histories',()=>{
+ const features=['a','b'].map(id=>({id,name:'Tank',kind:'tank',points:[{latitude:-36,longitude:174}]}))
+ const rows=[
+  {assetId:'a',asset:'Old tank',completed:true,cost:'0.10'},
+  {assetId:'b',asset:'Tank',completed:true,cost:'85'},
+  {asset:'Tank',completed:true,cost:'230'},
+  {assetId:'a',asset:'Tank',completed:true,cost:'0.20'},
+  {assetId:'a',asset:'Tank',completed:false,cost:'50'},
+  {asset:'',completed:true,cost:'41'}
+ ]
+ const assets=propertyAssets(features,rows)
+ assert.deepEqual(assets.map(a=>a.key),['map:a','map:b','name:tank'])
+ assert.equal(new Set(assets.map(a=>a.label)).size,3)
+ assert.deepEqual(assets[0].seed,{assetId:'a',asset:'Tank',area:'water'})
+ assert.equal(assetKey({asset:' TANK '}),'name:tank')
+ const work=assetWork(rows,'map:a')
+ assert.deepEqual(work.history,[rows[3],rows[0]])
+ assert.deepEqual(work.active,[rows[4]])
+ assert.equal(work.total,'$0.30')
+ const renamed=propertyAssets([{...features[0],name:'House tank'}],rows)
+ assert.equal(taskAsset(rows[4],renamed),'House tank')
+ assert.equal(taskAsset(rows[0],renamed),'Old tank')
+ assert.equal(assetWork(rows,'name:tank').total,'$230.00')
+ const removed=propertyAssets(features.slice(1),rows).find(a=>a.key==='map:a')
+ assert.equal(removed.subtitle,'Removed from map')
+ assert.equal(assetWork(rows,removed.key).history.length,2)
+ assert.equal(assetWork([],'map:b').total,null)
+})
+
+test('map opens a specific asset, prefills work and never copies coordinates into maintenance',async()=>{
+ const features=[{id:'pump',kind:'pump',name:'Well',points:[{latitude:-36,longitude:174}]}]
+ const calls=[]
+ const db={
+  from(){return {select(){return this},eq(){return this},order(){return this},range(){return {data:[]}},
+   maybeSingle(){return {data:{profile:{features}}}}}},
+  async rpc(_,args){calls.push(args);return {error:null}}
+ }
+ const m=maintenanceModel(db,'owner',()=>String(calls.length))
+ await m.load({openAsset:'pump'})
+ assert.equal(m.snapshot().panel,'asset')
+ const {seed}=m.snapshot().asset
+ for(const past of [true,false]){
+  m.start(seed,past)
+  m.patch({name:'Service pump'})
+  await m.save(past?'log':'create')
+  assert.equal(m.snapshot().panel,'asset')
+  const details=calls.at(-1).p_details
+  assert.equal(details.assetId,'pump')
+  assert.equal(details.area,'water')
+  assert.equal(details.asset,'Well')
+  assert.ok(!JSON.stringify(details).includes('latitude'))
+ }
+ m.start()
+ m.chooseAsset('map:pump')
+ assert.equal(m.snapshot().draft.assetId,'pump')
+ m.chooseAsset('')
+ assert.equal(assetKey(m.snapshot().draft),'')
+ await m.load({openAsset:'missing'})
+ assert.equal(m.snapshot().panel,'assets')
+ assert.ok(m.snapshot().error)
+})
 
 test('Auckland civil dates survive UTC midnight and daylight saving',()=>{
  assert.equal(nzToday(new Date('2026-12-14T11:00:00Z')),'2026-12-15')

@@ -2,6 +2,7 @@
 
 import {useEffect,useRef,useState} from 'react'
 import Link from '@/components/navigation-link'
+import {Schedule} from '../../my-property/schedule'
 import {createClient} from '@/lib/supabase/client'
 import {propertyAreas,loadPropertyNetwork,setPropertyArea} from '@shared/propertyNetwork'
 import {
@@ -123,6 +124,7 @@ export function PropertyMapEditor({owner}:{owner:string}){
    {profile.features.length>0&&<section className="card"><h2>Mapped features</h2>
     {profile.features.map(feature=><details key={feature.id} className="activity-action">
      <summary>{FEATURE_TYPES[feature.kind].icon} {feature.name||FEATURE_TYPES[feature.kind].label}{feature.kind==='driveway'?' · '+Math.round(drivewayMetres(feature.points))+' m':''}</summary>
+     {busy||undo.length>0?<p className="muted">Save map changes before opening maintenance.</p>:<Schedule owner={owner} seed={{openAsset:feature.id}}/>}
      <label className="lform-field">Name (optional)<input maxLength={120} value={feature.name} disabled={busy}
       onChange={event=>change({...profile,features:profile.features.map(item=>item.id===feature.id?{...item,name:event.target.value}:item)})}/></label>
      {feature.points.map((point,index)=><button type="button" className="lform-cancel" key={index}

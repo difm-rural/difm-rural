@@ -1,6 +1,6 @@
 import {propertyNetworkRow} from './homeCompact'
 import {SUPPORT_AREAS,propertyNetworkPeopleCount,loadPropertyNetwork,propertyAreas,propertyProviderName,linkedPropertyContacts,linkedPropertyProviders,type NetworkData,type PropertyService} from './propertyNetwork'
-import {loadPropertyMap,FEATURE_TYPES} from './propertyMap'
+import {loadPropertyMap,FEATURE_TYPES,type Feature,type FeatureKind} from './propertyMap'
 import {allRows} from './relationshipHistory'
 
 export const repeatLabels={once:'Once',weekly:'Weekly',monthly:'Monthly',quarter:'Every 3 months',half:'Every 6 months',year:'Yearly',two:'Every 2 years',three:'Every 3 years',five:'Every 5 years'}
@@ -11,12 +11,13 @@ export const statusLabels=['Overdue','Due soon','Planned']
 export const tabs=['Upcoming','Calendar','History'] as const
 export const diy='I do this myself'
 export type Draft={
- name:string;area:string;asset:string;who:string;day:string;notes:string;cost:string
+ name:string;area:string;asset:string;assetId?:string;who:string;day:string;notes:string;cost:string
  repeat:keyof typeof repeatLabels;reminder:keyof typeof reminderLabels;timing:keyof typeof timingLabels
  basis:keyof typeof basisLabels;anchor?:string;snooze?:string;provider?:string;contact?:string;source?:string
 }
 export type Entry=Draft & {id:string;revision:number;completed:boolean;series_id:string}
 export type Seed=Partial<Draft>
+export type Destination=Seed|{openAsset:string}
 type Action='create'|'log'|'edit'|'complete'|'remove'
 type Row=Pick<Entry,'id'|'day'|'revision'|'completed'|'series_id'>&{details:Omit<Draft,'day'>}
 type Query={
@@ -91,12 +92,57 @@ export async function entries(client:unknown,owner:string,activeOnly=false){
   const query=(client as Client).from('property_maintenance').select('id,day,revision,completed,series_id,details,maintenance_properties!inner(is_primary)').eq('owner_id',owner).eq('maintenance_properties.is_primary',true)
   return (activeOnly?query.eq('completed',false):query).order('day').order('id')
  })
- return records.map(({details,...row})=>({...details,...row}))
+ return records.map(({details,id,day,revision,completed,series_id})=>({...details,id,day,revision,completed,series_id}))
 }
 export async function homeMaintenance(client:unknown,owner:string){
  const rows=await entries(client,owner,true),today=nzToday()
  const alerts=rows.filter(t=>reminderDay(t)&&reminderDay(t)<=today)
  return alerts.length?alerts.length+' maintenance reminder'+(alerts.length===1?'':'s')+' · '+alerts[0].name:null
+}
+const assetAreas:Record<FeatureKind,string>={tank:'water',pump:'water',trough:'water',gate:'fencing',building:'upkeep',driveway:'access'}
+export type Asset={key:string;label:string;subtitle:string;seed:Seed}
+export function assetKey(t:Seed){
+ return t.assetId?'map:'+t.assetId:t.asset?.trim()?'name:'+t.asset.trim().toLocaleLowerCase('en-NZ'):''
+}
+// Never infer a relationship from a matching name. Older records can represent
+// different equipment, even if a new map point has exactly the same label.
+export function propertyAssets(features:Pick<Feature,'id'|'name'|'kind'>[],rows:Entry[],mapAvailable=true){
+ const items=new Map<string,Asset>()
+ for(const feature of features){
+  const {id,kind}=feature
+  const name=feature.name.trim()||FEATURE_TYPES[kind].label
+  const seed={assetId:id,asset:name,area:assetAreas[kind]}
+  const key=assetKey(seed)
+  items.set(key,{key,label:name,subtitle:FEATURE_TYPES[kind].label+' · Property Map',seed})
+ }
+ for(const t of [...rows].reverse()){
+  const key=assetKey(t)
+  if(!key||items.has(key))continue
+  const subtitle=t.assetId?(mapAvailable?'Removed from map':'Map unavailable'):'Name only'
+  items.set(key,{key,label:t.asset,subtitle,seed:{asset:t.asset,assetId:t.assetId,area:t.area}})
+ }
+ const counts=new Map<string,number>()
+ for(const a of items.values())counts.set(a.label,(counts.get(a.label)||0)+1)
+ const seen=new Map<string,number>()
+ return Array.from(items.values(),a=>{
+  if(counts.get(a.label)===1)return a
+  const index=(seen.get(a.label)||0)+1
+  seen.set(a.label,index)
+  return {...a,label:a.label+' ('+index+')'}
+ })
+}
+export function assetWork(rows:Entry[],key:string){
+ const matches=rows.filter(t=>assetKey(t)===key)
+ const active=matches.filter(t=>!t.completed)
+ const history=matches.filter(t=>t.completed).reverse()
+ const costs=history.filter(t=>t.cost!==''&&t.cost!=null)
+ const total=costs.length?money(costs.reduce((n,t)=>n+Math.round(Number(t.cost)*100),0)/100):null
+ return {active,history,total}
+}
+// Display current names on the calendar. Keep completed work as it was logged.
+export function taskAsset(t:Entry,assets:Asset[]){
+ if(t.completed||!t.assetId)return t.asset
+ return assets.find(a=>a.key===assetKey(t))?.label||t.asset
 }
 async function loadContext(client:unknown,owner:string){
  const [network,map]=await Promise.all([loadPropertyNetwork(client,owner).catch(()=>null),loadPropertyMap(client,owner).catch(()=>null)])
@@ -104,16 +150,16 @@ async function loadContext(client:unknown,owner:string){
  const people:Seed[]=[{who:diy},{who:'To arrange'},
   ...(network?.people||[]).map(p=>({who:propertyProviderName(p),provider:p.id})),
   ...(network?.contacts||[]).map(c=>({who:c.name,contact:c.id}))]
- const assets=(profile?.features||[]).map(f=>f.name||FEATURE_TYPES[f.kind].label)
+ const features=(profile?.features||[]).map(({id,name,kind})=>({id,name,kind}))
  const templates=network?propertyAreas(network).filter(a=>a.active).flatMap(a=>a.services.filter(s=>s.status!=='irrelevant').map(s=>serviceSeed(network,s))):[]
- return {people,assets,templates,networkLabel:network?propertyNetworkRow(propertyNetworkPeopleCount(network)):'My Property Network',contacts:network?.contacts||[],title:profile?.name||'My Property',
+ return {people,features,mapAvailable:!!map,templates,networkLabel:network?propertyNetworkRow(propertyNetworkPeopleCount(network)):'My Property Network',contacts:network?.contacts||[],title:profile?.name||'My Property',
   subtitle:[profile?.propertyType,profile?.areaHa&&profile.areaHa+' ha'].filter(Boolean).join(' · '),partial:!map||!network}
 }
 export type Context=Awaited<ReturnType<typeof loadContext>>
-export type Panel=Action|'detail'|'day'|'alerts'|''
+export type Panel=Action|'detail'|'day'|'alerts'|'assets'|'asset'|''
 type State={
  rows:Entry[];context?:Context;today:string;month:string;selected:string;tab:typeof tabs[number]|'Home'
- filter:number;panel:Panel;draft:Draft;entry?:Entry;busy:boolean;error:string;message:string;failed:boolean
+ filter:number;panel:Panel;draft:Draft;entry?:Entry;busy:boolean;error:string;message:string;failed:boolean;assets:Asset[];asset?:Asset
 }
 
 export function view(s:State){
@@ -126,12 +172,20 @@ export function view(s:State){
   related:history.filter(t=>t.series_id===s.entry?.series_id),
   past:s.panel==='log'||s.panel==='complete'}
 }
-export const titles={alerts:'Maintenance reminders',create:'Add maintenance',detail:'Maintenance details',day:'Selected day',edit:'Edit maintenance',log:'Log past work',complete:'Complete maintenance',remove:'Remove task?', '':''}
+export const titles={assets:'Property assets',asset:'Asset details',alerts:'Maintenance reminders',create:'Add maintenance',detail:'Maintenance details',day:'Selected day',edit:'Edit maintenance',log:'Log past work',complete:'Complete maintenance',remove:'Remove task?', '':''}
 export function maintenanceModel(client:unknown,owner:string,newId:()=>string){
- let state:State={rows:[],today:nzToday(),month:monthStart(nzToday()),selected:'',filter:-1,tab:'Home',draft:fresh(),panel:'',error:'',message:'',busy:false,failed:false}
+ let state:State={rows:[],assets:[],today:nzToday(),month:monthStart(nzToday()),selected:'',filter:-1,tab:'Home',draft:fresh(),panel:'',error:'',message:'',busy:false,failed:false}
  const listeners=new Set<()=>void>()
  function set(change:Partial<State>){state={...state,...change};listeners.forEach(fn=>fn())}
- let generation=0,requestId='',pending:Seed|undefined
+ let generation=0,requestId='',pending:Destination|undefined
+ function openAsset(key?:string){
+  const asset=state.assets.find(a=>a.key===key)
+  set({asset,entry:undefined,panel:asset?'asset':'assets',error:key&&!asset?'This asset could not be found. Refresh and try again.':''})
+ }
+ function chooseAsset(key:string){
+  const seed=state.assets.find(a=>a.key===key)?.seed
+  set({draft:{...state.draft,assetId:seed?.assetId,asset:seed?.asset||'',area:state.draft.area||seed?.area||''}})
+ }
  function start(seed:Seed={},past=false){
   requestId=newId()
   set({draft:fresh(seed),panel:past?'log':'create',entry:undefined,error:'',message:''})
@@ -140,24 +194,30 @@ export function maintenanceModel(client:unknown,owner:string,newId:()=>string){
   const {id,revision,series_id,completed,...draft}=entry
   set({entry,panel,error:'',message:'',draft:panel==='complete'?{...draft,day:nzToday(),cost:'',notes:'',timing:'exact'}:draft})
  }
- async function load(seed?:Seed){
+ async function load(seed?:Destination){
   if(state.busy)return
   if(seed)pending=seed
   const version=++generation
   try{
    const [rows,context]=await Promise.all([entries(client,owner),loadContext(client,owner)])
    if(version!==generation)return
-   set({rows,context,today:nzToday(),failed:false,error:''})
+   const assets=propertyAssets(context.features,rows,context.mapAvailable)
+   set({rows,context,assets,asset:assets.find(a=>a.key===state.asset?.key),today:nzToday(),failed:false,error:''})
    if(pending){
-    const match=rows.find(t=>!t.completed&&pending?.source&&t.source===pending.source)
-    if(match)show(match);else start(pending)
+    const target=pending
     pending=undefined
+    if('openAsset' in target)openAsset('map:'+target.openAsset)
+    else{
+     const match=rows.find(t=>!t.completed&&target.source&&t.source===target.source)
+     if(match)show(match);else start(target)
+    }
    }
   }catch{if(version===generation)set({failed:true,error:'Could not load maintenance. Refresh and try again.'})}
  }
  async function save(action:Action,draft=state.draft){
   if(state.busy)return
   const t=state.entry,past=action==='log'||action==='complete'
+  const returnKey=state.asset&&assetKey(draft)
   const problem=validate(draft,past,nzToday())
   if(problem&&action!=='remove'){set({error:problem});return}
   const {day,...details}=draft
@@ -182,12 +242,13 @@ export function maintenanceModel(client:unknown,owner:string,newId:()=>string){
   }
   set({busy:false})
   await load()
+  if(returnKey&&!state.panel&&!state.failed&&state.assets.some(a=>a.key===returnKey))openAsset(returnKey)
  }
  return {
   subscribe:(fn:()=>void)=>{listeners.add(fn);return ()=>{listeners.delete(fn)}},
-  snapshot:()=>state,load,start,show,save,
+  snapshot:()=>state,load,start,show,save,openAsset,chooseAsset,
   tick:()=>set({today:nzToday()}),
-  close:()=>{if(!state.busy)set({panel:'',error:''})},
+  close:()=>{if(!state.busy)set({panel:'',asset:undefined,error:''})},
   tab:(tab:State['tab'])=>set({tab,filter:-1,message:''}),
   filter:(i:number)=>set({filter:state.filter===i?-1:i}),
   month:(step:number)=>set({month:step?plusMonths(state.month,step):monthStart(nzToday())}),

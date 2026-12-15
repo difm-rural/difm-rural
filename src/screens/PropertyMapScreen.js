@@ -169,6 +169,8 @@ export default function PropertyMapScreen({navigation}){
     <LocalAction label={FEATURE_TYPES[feature.kind].icon+' '+(feature.name||FEATURE_TYPES[feature.kind].label)+(feature.kind==='driveway'?' · '+Math.round(drivewayMetres(feature.points))+' m':'')}
      onPress={()=>setFeatureOpen(featureOpen===feature.id?null:feature.id)}/>
     {featureOpen===feature.id&&<>
+     {undo.current.length>0?<Text style={styles.muted}>Save map changes before opening maintenance.</Text>:
+      <LocalAction label="View maintenance and history" disabled={busy} onPress={()=>navigation.push('MyProperty',{seed:{openAsset:feature.id}})}/>}
      <TextInput style={styles.input} accessibilityLabel="Feature name" value={feature.name} maxLength={120} editable={!busy}
       onChangeText={name=>change({...profile,features:profile.features.map(item=>item.id===feature.id?{...item,name}:item)})}/>
      {feature.points.map((point,index)=><LocalAction key={index} label={'Move point '+(index+1)} onPress={()=>{setShowCoordinates(true);movePoint(index,point,feature)}}/>)}
