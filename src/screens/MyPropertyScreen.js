@@ -8,7 +8,7 @@ import {SUPPORT_AREAS,propertyContactEmailHref,propertyContactPhoneHref} from '.
 import {areaFor,basisLabels,calendarDays,displayDate,dueLabel,maintenanceModel,money,nextDate,reminderDay,reminderLabels,repeatLabels,status,statusLabels,tabs,timingLabels,titles,view} from '../../shared/maintenance'
 import {supabase} from '../lib/supabase'
 import {newJobId} from '../lib/draftId'
-import {assetKey,assetWork,taskAsset} from '../../shared/maintenance'
+import {assetKey,assetWork,equipmentExamples,taskAsset} from '../../shared/maintenance'
 import Icon from '../components/Icon'
 
 const theme=MODE_THEMES.property
@@ -43,10 +43,33 @@ function Choice({label,value,options,onChange}){
   {expanded&&Object.entries(options).map(([k,v])=><Action key={k} label={v} onPress={()=>{onChange(k);setExpanded(false)}}/>)}
  </View>
 }
+function AssetForm({m}){
+ const {assetDraft:a,panel,busy}=m.snapshot()
+ if(panel==='removeAsset')return <>
+  <Text>Remove {a.name} from My Property?</Text>
+  <Action label="Keep asset" onPress={()=>m.openAsset('saved:'+a.id)}/>
+  <Action label="Remove asset" onPress={()=>m.saveAsset()}/>
+ </>
+ const input=(key,label,maxLength,placeholder)=><View style={css.field}>
+  <Text style={css.bold}>{label}</Text>
+  <TextInput style={css.input} accessibilityLabel={label} placeholder={placeholder} value={a[key]} multiline={key==='notes'}
+   maxLength={maxLength} onChangeText={value=>m.patchAsset({[key]:value})}/>
+ </View>
+ return <>
+  {input('name','Asset name',120,'e.g. Orchard tractor')}
+  {panel==='newAsset'&&!a.name&&<View style={css.inline}>{equipmentExamples.map(name=><Action key={name} label={name} onPress={()=>m.patchAsset({name,area:'machinery'})}/>)}</View>}
+  <Choice label="Property area" value={a.area} options={{'':'Other',...Object.fromEntries(SUPPORT_AREAS.map(v=>[v.id,v.label]))}} onChange={area=>m.patchAsset({area})}/>
+  {input('model','Make and model (optional)',100)}
+  {input('notes','Private notes (optional)',1200)}
+  <Action primary label={busy?'Saving…':'Save asset'} disabled={busy} onPress={()=>m.saveAsset()}/>
+  <Action label="Cancel" onPress={()=>m.openAsset(panel==='editAsset'?'saved:'+a.id:undefined)}/>
+ </>
+}
 function Assets({m}){
- const {asset,assets,rows}=m.snapshot()
+ const {asset,assets,rows,context}=m.snapshot()
  if(!asset)return <>
-  <Text style={css.note}>Saved map features and assets named in maintenance appear here. Name-only records stay separate from mapped assets.</Text>
+  <Action primary label="Add asset" icon="add" onPress={()=>m.assetForm('newAsset')}/>
+  <Text style={css.note}>{context.saved===null?'Saved equipment could not load. Close and refresh.':'Add equipment here without a map pin. Saved map features and names from maintenance also appear here.'}</Text>
   {assets.map(a=>{
    const {active,history}=assetWork(rows,a.key)
    return <TouchableOpacity accessibilityRole="button" style={css.row} key={a.key} onPress={()=>m.openAsset(a.key)}>
@@ -64,6 +87,11 @@ function Assets({m}){
  return <>
   <Action label="All assets" icon="chevron-back" onPress={()=>m.openAsset()}/>
   <Text style={css.heading}>{asset.label}</Text><Text>{asset.subtitle}</Text>
+  {asset.saved&&<>
+   {!!asset.saved.notes&&<Text style={css.note}>{asset.saved.notes}</Text>}
+   <View style={css.inline}><Action label="Edit asset" onPress={()=>m.assetForm('editAsset')}/>
+    {!active.length&&!history.length&&<Action label="Remove asset" onPress={()=>m.assetForm('removeAsset')}/>}</View>
+  </>}
   <Text style={css.note}>{total?total+' NZD recorded':'No costs recorded'} · {history.length} completed</Text>
   <Action primary label="Add maintenance" onPress={()=>m.start(asset.seed)}/>
   <Action label="Log past work" onPress={()=>m.start(asset.seed,true)}/>
@@ -88,7 +116,7 @@ function TaskForm({m}){
    {!!s.assets.length&&<Choice label="Saved asset (optional)" value={assetKey(d)}
     options={{'':'None or enter a name',...Object.fromEntries(s.assets.map(a=>[a.key,a.label+' · '+a.subtitle]))}}
     onChange={m.chooseAsset}/>}
-   {!d.assetId&&field('asset','Asset name (optional)',120)}
+   {!d.assetId&&!d.savedAssetId&&field('asset','Asset name (optional)',120)}
   </>}
   {!past&&choose('timing','Timing',timingLabels)}
   <Text style={css.bold}>{past?'Completed on':'Next due'}</Text>
@@ -123,7 +151,7 @@ function Detail({m,navigation}){
   {!!assetKey(t)&&<Action label="View asset history" onPress={()=>m.openAsset(assetKey(t))}/>}
   <Text>{t.completed?'Completed '+displayDate(t.day)+(t.cost?' · '+money(Number(t.cost)):''):'Due '+dueLabel(t)+' · '+repeatLabels[t.repeat]}</Text>
   {!!t.notes&&<Text style={css.note}>{t.notes}</Text>}
-  {t.completed?<Action primary label={current?'View next maintenance':'Schedule again'} onPress={()=>current?m.show(current):m.start({area:t.area,name:t.name,who:t.who,asset:t.asset,assetId:t.assetId,provider:t.provider,contact:t.contact})}/>:<>
+  {t.completed?<Action primary label={current?'View next maintenance':'Schedule again'} onPress={()=>current?m.show(current):m.start({area:t.area,name:t.name,who:t.who,asset:t.asset,assetId:t.assetId,savedAssetId:t.savedAssetId,provider:t.provider,contact:t.contact})}/>:<>
    {!!reminderDay(t)&&<Text style={css.note}>In-app reminder from {displayDate(reminderDay(t))}</Text>}
    <Action primary label="Mark done" onPress={()=>m.show(t,'complete')}/>
    <Action label="Edit or reschedule" onPress={()=>m.show(t,'edit')}/>
@@ -186,7 +214,10 @@ function Dashboard({m,navigation,seed}){
      {home&&<Action label="View map" onPress={()=>navigation.navigate('PropertyMap')}/>}</View>
    </View>
    {home&&<Action label={c.networkLabel} icon="people-outline" onPress={()=>navigation.navigate('PropertyNetwork')}/>}
-   {home&&<Action label={'Property assets ('+s.assets.length+')'} icon="construct-outline" onPress={()=>m.openAsset()}/>}
+   {home&&<View style={css.inline}>
+    <View style={css.grow}><Action label={'Property assets ('+s.assets.length+')'} icon="construct-outline" onPress={()=>m.openAsset()}/></View>
+    <Action label="Add asset" icon="add" onPress={()=>m.assetForm('newAsset')}/>
+   </View>}
    <View style={css.tabs}>{['Home',...tabs].map(k=><TouchableOpacity key={k} accessibilityRole="tab" accessibilityState={{selected:tab===k}} style={[css.tab,tab===k&&css.primary]} onPress={()=>m.tab(k)}>
     <Text style={{fontWeight:'600',fontSize:13,color:tab===k?'white':theme.ink}}>{k}</Text></TouchableOpacity>)}</View>
    {!!s.message&&<Text style={css.note}>{s.message}</Text>}
@@ -213,7 +244,8 @@ function Dashboard({m,navigation,seed}){
     <View style={css.toolbar}><Text style={[css.heading,css.grow]}>{panel==='day'?displayDate(s.selected):titles[panel]}</Text><Action label="Close" disabled={s.busy} onPress={m.close}/></View>
     <ScrollView key={panel+(s.entry?.id||'')} keyboardShouldPersistTaps="handled" contentContainerStyle={[css.stack,{paddingBottom:insets.bottom+32}]}>
      <View pointerEvents={s.busy?'none':'auto'} style={css.field}>
-      {panel==='assets'||panel==='asset'?<Assets m={m}/>:panel==='alerts'?<Rows m={m} items={alerts}/>:panel==='detail'?<Detail m={m} navigation={navigation}/>:panel==='day'?<>
+      {panel==='newAsset'||panel==='editAsset'||panel==='removeAsset'?<AssetForm m={m}/>:
+       panel==='assets'||panel==='asset'?<Assets m={m}/>:panel==='alerts'?<Rows m={m} items={alerts}/>:panel==='detail'?<Detail m={m} navigation={navigation}/>:panel==='day'?<>
        <Rows m={m} items={active.filter(t=>t.day===s.selected)}/><Action primary label="Add maintenance" onPress={()=>m.start({day:s.selected})}/>
       </>:panel==='remove'?<>
        <Text>Remove {s.entry.name} from the calendar? Completed work stays in history.</Text>

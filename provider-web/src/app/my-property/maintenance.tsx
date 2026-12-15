@@ -6,7 +6,7 @@ import {createClient} from '@/lib/supabase/client'
 import {propertyDiscoveryPath,propertyContactPhoneHref,propertyContactEmailHref} from '@shared/propertyNetwork'
 import {areaFor,basisLabels,calendarDays,displayDate,dueLabel,maintenanceModel,money,nextDate,reminderDay,reminderLabels,repeatLabels,status,statusLabels,tabs,timingLabels,titles,view,type Entry,type Model,type Draft} from '@shared/maintenance'
 import {SUPPORT_AREAS} from '@shared/propertyNetwork'
-import {assetKey,assetWork,taskAsset} from '@shared/maintenance'
+import {assetKey,assetWork,equipmentExamples,taskAsset} from '@shared/maintenance'
 import {PropertyAreaIcon} from '../property-network/area-icon'
 import {takeSeed} from './schedule'
 
@@ -22,10 +22,31 @@ function Rows({model,items}:{model:Model;items:Entry[]}){
   </button>
  })}</>:<p className="mt-pad">Nothing here yet.</p>
 }
+function AssetForm({m}:{m:Model}){
+ const {assetDraft:a,panel,busy}=m.snapshot()
+ if(!a)return null
+ if(panel==='removeAsset')return <>
+  <p>Remove {a.name} from My Property?</p>
+  <button onClick={()=>m.openAsset('saved:'+a.id)}>Keep asset</button>
+  <button onClick={()=>m.saveAsset()}>Remove asset</button>
+ </>
+ return <form className="mt-stack" onSubmit={e=>{e.preventDefault();void m.saveAsset()}}>
+  <label>Asset name<input required maxLength={120} placeholder="e.g. Orchard tractor" value={a.name} onChange={e=>m.patchAsset({name:e.target.value})}/></label>
+  {panel==='newAsset'&&!a.name&&<div className="mt-line">{equipmentExamples.map(name=><button key={name} type="button" onClick={()=>m.patchAsset({name,area:'machinery'})}>{name}</button>)}</div>}
+  <label>Property area<select value={a.area} onChange={e=>m.patchAsset({area:e.target.value})}>
+   <option value="">Other</option>{SUPPORT_AREAS.map(v=><option key={v.id} value={v.id}>{v.label}</option>)}
+  </select></label>
+  <label>Make and model (optional)<input maxLength={100} value={a.model} onChange={e=>m.patchAsset({model:e.target.value})}/></label>
+  <label>Private notes (optional)<textarea rows={3} maxLength={1200} value={a.notes} onChange={e=>m.patchAsset({notes:e.target.value})}/></label>
+  <button type="submit" className="mt-primary">{busy?'Saving…':'Save asset'}</button>
+  <button type="button" onClick={()=>m.openAsset(panel==='editAsset'?'saved:'+a.id:undefined)}>Cancel</button>
+ </form>
+}
 function Assets({m}:{m:Model}){
- const {asset,assets,rows}=m.snapshot()
+ const {asset,assets,rows,context}=m.snapshot()
  if(!asset)return <>
-  <p className="mt-note">Saved map features and assets named in maintenance appear here. Name-only records stay separate from mapped assets.</p>
+  <button className="mt-primary" onClick={()=>m.assetForm('newAsset')}><Plus size={18}/>Add asset</button>
+  {context?.saved===null?<p role="alert">Saved equipment could not load. Close and refresh.</p>:<p className="mt-note">Add equipment here without a map pin. Saved map features and names from maintenance also appear here.</p>}
   {assets.map(a=>{
    const {active,history}=assetWork(rows,a.key)
    return <button className="mt-row" key={a.key} onClick={()=>m.openAsset(a.key)}>
@@ -41,6 +62,11 @@ function Assets({m}:{m:Model}){
  return <>
   <button onClick={()=>m.openAsset()}><ChevronLeft size={16}/>All assets</button>
   <div><h3>{asset.label}</h3><small>{asset.subtitle}</small></div>
+  {asset.saved&&<>
+   {asset.saved.notes&&<p className="mt-note">{asset.saved.notes}</p>}
+   <div className="mt-line"><button onClick={()=>m.assetForm('editAsset')}>Edit asset</button>
+    {!active.length&&!history.length&&<button onClick={()=>m.assetForm('removeAsset')}>Remove asset</button>}</div>
+  </>}
   <div className="mt-note">{total?total+' NZD recorded':'No costs recorded'} · {history.length} completed</div>
   <button className="mt-primary" onClick={()=>m.start(asset.seed)}>Add maintenance</button>
   <button onClick={()=>m.start(asset.seed,true)}>Log past work</button>
@@ -67,7 +93,8 @@ function Sheet({m}:{m:Model}){
   <div className="mt-line mt-pad"><h2>{panel==='day'?displayDate(s.selected):panel==='detail'&&t?.completed?'Work history':titles[panel]}</h2>
    <button aria-label="Close" disabled={s.busy} onClick={m.close}><X size={20}/></button></div>
   <fieldset disabled={s.busy} className="mt-stack mt-pad">
-  {panel==='assets'||panel==='asset'?<Assets m={m}/>:panel==='alerts'?<Rows model={m} items={view(s).alerts}/>:panel==='day'?<>
+  {panel==='newAsset'||panel==='editAsset'||panel==='removeAsset'?<AssetForm m={m}/>:
+   panel==='assets'||panel==='asset'?<Assets m={m}/>:panel==='alerts'?<Rows model={m} items={view(s).alerts}/>:panel==='day'?<>
    <Rows model={m} items={dated}/><button className="mt-primary" onClick={()=>m.start({day:s.selected})}>Add maintenance</button>
   </>:panel==='remove'?<>
    <p>Remove {t?.name} from your calendar? Completed work stays in history.</p>
@@ -80,7 +107,7 @@ function Sheet({m}:{m:Model}){
    {t.completed?<button className="mt-primary" onClick={()=>{
     const current=active.find(x=>x.series_id===t.series_id)
     if(current)m.show(current)
-    else m.start({area:t.area,name:t.name,who:t.who,asset:t.asset,assetId:t.assetId,provider:t.provider,contact:t.contact})
+    else m.start({area:t.area,name:t.name,who:t.who,asset:t.asset,assetId:t.assetId,savedAssetId:t.savedAssetId,provider:t.provider,contact:t.contact})
    }}>{active.some(x=>x.series_id===t.series_id)?'View next maintenance':'Schedule again'}</button>:<>
     {reminderDay(t)&&<p className="mt-note">In-app reminder from {displayDate(reminderDay(t))}</p>}
     <button className="mt-primary" onClick={()=>m.show(t,'complete')}>Mark done</button>
@@ -104,7 +131,7 @@ function Sheet({m}:{m:Model}){
      <option value="">None or enter a name</option>
      {s.assets.map(a=><option key={a.key} value={a.key}>{a.label} · {a.subtitle}</option>)}
     </select></label>}
-    {!d.assetId&&field('Asset name (optional)','asset',120)}
+    {!d.assetId&&!d.savedAssetId&&field('Asset name (optional)','asset',120)}
    </>}
    {!past&&choice('Timing','timing',timingLabels)}
    <label>{past?'Completed on':'Next due'}<input required type={flexible?'month':'date'} min={flexible?'1900-01':'1900-01-01'} max={past?s.today:flexible?'9900-12':'9900-12-31'} value={flexible?d.day.slice(0,7):d.day}
@@ -156,7 +183,7 @@ export function Maintenance({owner}:{owner:string}){
   <button className="mt-wide" onClick={()=>big?m.month(0):m.tab('Calendar')}>{big?'This month':'Open calendar'}</button>
  </section>
  const tools=<section className="mt-card">
-  <h2 className="mt-pad">Property tools</h2>
+  <div className="mt-line mt-pad"><h2>Property tools</h2><button onClick={()=>m.assetForm('newAsset')}><Plus size={16}/>Add asset</button></div>
   <Link className="mt-row" href="/property-network"><UsersRound/>{c.networkLabel}</Link>
   <button className="mt-row" onClick={()=>m.openAsset()}><Wrench/>Property assets ({s.assets.length})</button>
   <Link className="mt-row" href="/property-network/map"><MapIcon/>Property Map</Link>

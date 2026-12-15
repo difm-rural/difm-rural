@@ -126,3 +126,50 @@ test('model retries creates with the same id and only advances after server conf
  assert.equal(calls[2].p_details.cost,'38.50')
  assert.equal(m.snapshot().tab,'History')
 })
+test('equipment needs no map or work, can be renamed, and keeps private notes out of tasks',async()=>{
+ const items=[],calls=[]
+ const db={
+  from(table){return {select(){return this},eq(){return this},order(){return this},range(){return {data:table==='property_assets'?items:[]}},
+   maybeSingle(){return {data:null}}}},
+  async rpc(name,p){
+   calls.push({name,p})
+   if(name==='save_property_asset'){
+    const item={id:p.p_id,name:p.p_name,area:p.p_area,model:p.p_model,notes:p.p_notes,revision:p.p_revision+1}
+    if(p.p_revision)items.splice(items.findIndex(x=>x.id===item.id),1)
+    if(!p.p_remove)items.push(item)
+   }
+   return {error:null}
+  }
+ }
+ let n=0
+ const m=maintenanceModel(db,'owner',()=>String(++n))
+ await m.load()
+ m.assetForm('newAsset')
+ m.patchAsset({name:' '})
+ await m.saveAsset()
+ assert.equal(calls.length,0)
+ for(const model of ['A','B']){
+  m.assetForm('newAsset')
+  m.patchAsset({name:'Tractor',model,notes:'Private serial'})
+  await m.saveAsset()
+ }
+ assert.equal(m.snapshot().assets.length,2)
+ assert.equal(m.snapshot().rows.length,0)
+ assert.equal(m.snapshot().asset.label,'Tractor (2)')
+ const key=m.snapshot().asset.key
+ m.assetForm('editAsset')
+ m.patchAsset({name:'Orchard tractor'})
+ await m.saveAsset()
+ assert.equal(m.snapshot().asset.key,key)
+ assert.equal(m.snapshot().asset.label,'Orchard tractor')
+ m.start(m.snapshot().asset.seed)
+ assert.equal(m.snapshot().draft.area,'machinery')
+ m.patch({name:'Change oil'})
+ await m.save('create')
+ assert.equal(assetKey(calls.at(-1).p.p_details),key)
+ assert.ok(!JSON.stringify(calls.at(-1)).includes('Private serial'))
+ m.start()
+ m.chooseAsset(key)
+ m.chooseAsset('')
+ assert.equal(assetKey(m.snapshot().draft),'')
+})
