@@ -2,6 +2,8 @@ import {propertyNetworkRow} from './homeCompact'
 import {SUPPORT_AREAS,propertyNetworkPeopleCount,loadPropertyNetwork,propertyAreas,propertyProviderName,linkedPropertyContacts,linkedPropertyProviders,type NetworkData,type PropertyService} from './propertyNetwork'
 import {loadPropertyMap,FEATURE_TYPES,type Feature,type FeatureKind} from './propertyMap'
 import {allRows} from './relationshipHistory'
+import {readSetup,beginSetup,addEquipment,type Setup} from './propertySetup'
+import {forgetPropertyNetworkCache} from './propertyNetwork'
 
 export const repeatLabels={once:'Once',weekly:'Weekly',monthly:'Monthly',quarter:'Every 3 months',half:'Every 6 months',year:'Yearly',two:'Every 2 years',three:'Every 3 years',five:'Every 5 years'}
 export const reminderLabels={off:'Off',day:'On the day',week:'1 week before',two:'2 weeks before',month:'4 weeks before'}
@@ -137,7 +139,7 @@ export async function homeMaintenance(client:unknown,owner:string){
 }
 const assetAreas:Record<FeatureKind,string>={tank:'water',pump:'water',trough:'water',gate:'fencing',building:'upkeep',driveway:'access'}
 export type SavedAsset={id:string;name:string;area:string;model:string;notes:string;revision:number}
-export const equipmentExamples=['Tractor','Ride-on mower','Quad bike']
+export {equipmentExamples} from './propertySetup'
 export type Asset={key:string;label:string;subtitle:string;seed:Seed;saved?:SavedAsset}
 export function assetKey(t:Seed){
  if(t.savedAssetId)return 'saved:'+t.savedAssetId
@@ -190,11 +192,12 @@ export function taskAsset(t:Entry,assets:Asset[]){
  return assets.find(a=>a.key===assetKey(t))?.label||t.asset
 }
 async function loadContext(client:unknown,owner:string){
- const [network,map,saved]=await Promise.all([
+ const [network,map,saved,setup]=await Promise.all([
   loadPropertyNetwork(client,owner).catch(()=>null),loadPropertyMap(client,owner).catch(()=>null),
   allRows<SavedAsset>(()=>(client as Client).from<SavedAsset>('property_assets')
    .select('id,name,area,model,notes,revision,maintenance_properties!inner(is_primary)')
-   .eq('owner_id',owner).eq('maintenance_properties.is_primary',true).order('created_at').order('id')).catch(()=>null)
+   .eq('owner_id',owner).eq('maintenance_properties.is_primary',true).order('created_at').order('id')).catch(()=>null),
+  readSetup(client,owner)
  ])
  const profile=map?.profile
  const people:Seed[]=[{who:diy},{who:'To arrange'},
@@ -203,12 +206,13 @@ async function loadContext(client:unknown,owner:string){
  const features=(profile?.features||[]).map(({id,name,kind})=>({id,name,kind}))
  const areas=network?propertyAreas(network).filter(a=>a.active):[]
  const templates=network?areas.flatMap(a=>a.services.filter(s=>s.status!=='irrelevant').map(s=>serviceSeed(network,s))):[]
- return {people,features,saved,mapAvailable:!!map,templates,areas,areasAvailable:!!network,networkLabel:network?propertyNetworkRow(propertyNetworkPeopleCount(network)):'Property areas',contacts:network?.contacts||[],title:profile?.name||'My Property',
+ return {people,features,saved,setup,mapAvailable:!!map,templates,areas,areasAvailable:!!network,networkLabel:network?propertyNetworkRow(propertyNetworkPeopleCount(network)):'Property areas',contacts:network?.contacts||[],title:profile?.name||'My Property',
   subtitle:[profile?.propertyType,profile?.areaHa&&profile.areaHa+' ha'].filter(Boolean).join(' · '),partial:!map||!network}
 }
 export type Context=Awaited<ReturnType<typeof loadContext>>
 export type Panel=Action|'areaWork'|'detail'|'day'|'alerts'|'assets'|'asset'|'newAsset'|'editAsset'|'removeAsset'|''
 type State={
+ setup?:Setup
  assetDraft?:SavedAsset
  rows:Entry[];context?:Context;today:string;month:string;selected:string;tab:typeof tabs[number]|'Home'
  filter:number;panel:Panel;draft:Draft;entry?:Entry;busy:boolean;error:string;message:string;failed:boolean;assets:Asset[];asset?:Asset
@@ -382,6 +386,47 @@ export function maintenanceModel(client:unknown,owner:string,newId:()=>string){
    }
   }catch{if(version===generation)set({failed:true,error:'Could not load maintenance. Refresh and try again.'})}
  }
+ function openSetup(){
+  if(state.busy)return
+  const c=state.context
+  if(!c||c.partial||!c.saved||c.setup===undefined){
+   set({message:'Could not load all your property details. Refresh before starting setup.'})
+   return
+  }
+  set({setup:beginSetup(c.setup),error:'',message:''})
+ }
+ function changeSetup(value:Setup|string){
+  if(state.busy||!state.setup)return
+  set(typeof value==='string'?{error:value}:{setup:value,error:''})
+ }
+ async function advanceSetup(direction:'back'|'next'|'exit'){
+  const current=state.setup
+  if(!current||state.busy)return
+  const finish=direction==='next'&&current.step===3
+  const next=direction==='next'&&current.step===1&&current.input.trim()
+   ?addEquipment(current,state.assets,current.input):current
+  if(typeof next==='string'){changeSetup(next);return}
+  const {revision,...draft}=next
+  if(!finish&&direction!=='exit')draft.step+=direction==='next'?1:-1
+  set({busy:true,error:''})
+  try{
+   const {error}=await (client as Client).rpc('save_property_setup',{p_owner:owner,p_revision:revision,p_draft:draft,p_finish:finish})
+   if(error)throw error
+  }catch(e){
+   const code=(e as {code?:string})?.code
+   set({busy:false,error:code==='P0002'?'Setup changed on another device. Close and refresh to load the latest answers.':
+    code==='23505'?'Equipment already exists. Go back and remove the duplicate.':'Could not save setup. Check your connection and try again.'})
+   return
+  }
+  if(finish||direction==='exit'){
+   if(finish)forgetPropertyNetworkCache()
+   const context=state.context
+   const setup={revision:revision+1,draft:finish?null:draft,preferences:finish?draft.ai:context?.setup?.preferences??null}
+   set({busy:false,setup:undefined,context:context&&{...context,setup},
+    message:finish?'My Property updated. Choose Add maintenance to schedule your next task.':'Progress saved. Choose Continue setup to pick up here.'})
+   await load()
+  }else set({busy:false,setup:{...draft,revision:revision+1}})
+ }
  async function save(action:Action,draft=state.draft){
   if(state.busy)return
   const t=state.entry,past=action==='record'||action==='log'||action==='complete'
@@ -433,6 +478,8 @@ export function maintenanceModel(client:unknown,owner:string,newId:()=>string){
   },
   subscribe:(fn:()=>void)=>{listeners.add(fn);return ()=>{listeners.delete(fn)}},
   snapshot:()=>state,owner,load,start,trackHours,updateHours,show,save,openAsset,chooseAsset,assetForm,saveAsset,
+  openSetup,changeSetup,advanceSetup,
+  leaveSetup:()=>{if(!state.busy){set({setup:undefined,error:''});void load()}},
   patchAsset:(change:Partial<Pick<SavedAsset,'name'|'model'|'area'|'notes'>>)=>{
    if(state.assetDraft&&!state.busy)set({assetDraft:{...state.assetDraft,...change},error:''})
   },

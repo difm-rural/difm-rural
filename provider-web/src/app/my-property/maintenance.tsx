@@ -1,6 +1,8 @@
 'use client'
 import {useEffect,useState,useSyncExternalStore,useRef} from 'react'
 import {WorkFiles} from './work-files'
+import {SetupDialog} from './setup'
+import {setupLabel} from '@shared/propertySetup'
 import {PropertyDiagram} from '../property-network/property-diagram'
 import {LayoutGrid,ChevronLeft,ChevronRight,Map as MapIcon,Plus,RefreshCw,UsersRound,Wrench,X} from 'lucide-react'
 import Link from '@/components/navigation-link'
@@ -240,7 +242,8 @@ export function Maintenance({owner}:{owner:string}){
    {home&&<p>{c.subtitle||'Your private property overview'}</p>}</div>
    <div className="mt-line"><button className="mt-primary" onClick={()=>m.start(big&&!s.today.startsWith(s.month.slice(0,7))?{day:s.month}:{})}><Plus size={18}/>Add maintenance</button>
     {home&&<><button onClick={()=>m.assetForm('newAsset')}><Plus size={16}/>Add asset</button>
-     <button onClick={()=>m.start({},true)}>Log past work</button></>}</div>
+     <button onClick={()=>m.start({},true)}>Log past work</button>
+     <button onClick={m.openSetup}><LayoutGrid size={16}/>{setupLabel(c,s.assets)}</button></>}</div>
   </div>
   {tools}
   <div className="mt-line mt-tabs">{(['Home',...tabs] as const).map(k=><button key={k} aria-pressed={tab===k} onClick={()=>m.tab(k)}>{k==='Home'?'Overview':k}</button>)}
@@ -273,5 +276,6 @@ export function Maintenance({owner}:{owner:string}){
    {big?<section className="mt-card"><h2 className="mt-pad">Due this month</h2><Rows items={visible} model={m}/></section>:tab==='History'?<section className="mt-card mt-pad"><h2>{total} NZD</h2>Recorded costs across completed work</section>:calendar}
   </div>}</div>
   {s.panel&&<Sheet key={s.panel+(s.entry?.id||'')} m={m}/>}
+  {s.setup&&<SetupDialog m={m} d={s.setup}/>}
  </section>
 }

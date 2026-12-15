@@ -14,6 +14,7 @@ import {supabase} from '../lib/supabase'
 import {newJobId} from '../lib/draftId'
 import {assetKey,assetWork,equipmentExamples,taskAsset} from '../../shared/maintenance'
 import {PropertyDiagram} from './PropertyNetworkScreen'
+import {addEquipment,aiQuestion,setupLabel,setupView} from '../../shared/propertySetup'
 import Icon from '../components/Icon'
 
 const theme=MODE_THEMES.property
@@ -307,6 +308,53 @@ function PhoneReminders({owner}){
  </View>
 }
 
+function PropertySetup({m,d}){
+ const {context,assets,rows,busy,error}=m.snapshot()
+ const v=setupView(d,context,assets,rows)
+ const insets=useSafeAreaInsets()
+ const exit=()=>m.advanceSetup('exit')
+ const options=choices=><View style={css.inline}>{choices.map(o=>
+  <TouchableOpacity key={o.label} accessibilityRole="checkbox" accessibilityState={{checked:o.active}}
+   onPress={()=>m.changeSetup(o.next)} style={[css.action,o.active&&css.primary]}>
+   <Text style={[css.bold,{color:o.active?'white':theme.primary,flexShrink:1}]}>
+    {o.active?'✓  ':''}{o.label}{o.existing?' · Saved':''}</Text>
+  </TouchableOpacity>)}</View>
+ return <Modal visible animationType="slide" onRequestClose={exit}>
+  <KeyboardAvoidingView style={[css.grow,{paddingTop:insets.top}]} behavior={Platform.OS==='ios'?'padding':undefined}>
+   <View style={css.toolbar}><Text style={[css.bold,css.grow]}>{v.progress}</Text>
+    <Action label="Save and exit" disabled={busy} onPress={exit}/></View>
+   <ScrollView key={d.step} keyboardShouldPersistTaps="handled" contentContainerStyle={[css.stack,{paddingBottom:insets.bottom+24}]}>
+    <Text accessibilityRole="header" style={css.title}>{v.title}</Text>
+    <Text>{v.hint}</Text>
+    {d.step===0&&options(v.areas)}
+    {d.step===1&&<>
+     {!!assets.length&&<Text style={css.bold}>Already saved</Text>}
+     {assets.map(a=><View key={a.key}><Text>{a.label}</Text><Text style={css.small}>{a.subtitle}</Text></View>)}
+     <View style={css.inline}>{v.examples.map(name=><Action key={name} icon="add" label={name}
+      onPress={()=>m.changeSetup(addEquipment(d,assets,name))}/>)}</View>
+     <Text style={css.bold}>Equipment name</Text>
+     <View style={css.inline}><TextInput style={[css.input,css.grow]} accessibilityLabel="Equipment name"
+      maxLength={120} value={d.input} placeholder="e.g. Blue tractor" onChangeText={input=>m.changeSetup({...d,input})}/>
+      <Action label="Add" disabled={!d.input.trim()} onPress={()=>m.changeSetup(addEquipment(d,assets,d.input))}/></View>
+     {d.equipment.map(name=><View style={css.inline} key={name}><Text style={css.grow}>{name} · New</Text>
+      <Action label="Remove" onPress={()=>m.changeSetup({...d,equipment:d.equipment.filter(n=>n!==name)})}/></View>)}
+     {(!!d.equipment.length||!!d.input.trim())&&<><Text style={css.bold}>Show machinery on the diagram?</Text>{options(v.machinery)}</>}
+    </>}
+    {d.step===2&&<>{options(v.toolOptions)}
+     {!!v.updates.length&&<><Text style={css.bold}>{aiQuestion}</Text>{options(v.updates)}</>}
+     <Text style={css.small}>Leave blank to skip. You can change your answers by rechecking My Property.</Text></>}
+    {d.step===3&&v.summary.map(([label,value])=><View key={label}><Text style={css.bold}>{label}</Text><Text>{value}</Text></View>)}
+    {!!error&&<><Text accessibilityRole="alert" style={{color:'#a5382b'}}>{error}</Text>
+     <Action label="Close without saving this step" onPress={m.leaveSetup}/></>}
+    <View style={css.inline}>
+     {d.step>0&&<Action label="Back" disabled={busy} onPress={()=>m.advanceSetup('back')}/>}
+     <View style={css.grow}><Action primary disabled={busy} label={busy?'Saving…':v.next} onPress={()=>m.advanceSetup('next')}/></View>
+    </View>
+   </ScrollView>
+  </KeyboardAvoidingView>
+ </Modal>
+}
+
 function Dashboard({m,navigation,seed}){
  const s=useSyncExternalStore(m.subscribe,m.snapshot),{context:c,tab,panel}=s
  const {active,visible,counts,total,alerts}=view(s)
@@ -333,6 +381,7 @@ function Dashboard({m,navigation,seed}){
     <Text style={css.small}>{home?'MY PROPERTY':c.title}</Text>
     <Text style={css.title}>{home?c.title:'Maintenance'}</Text>
     {home&&<Text>{c.subtitle||'Your private property overview'}</Text>}
+    {home&&<Action label={setupLabel(c,s.assets)} icon="list-outline" onPress={m.openSetup}/>}
     <View style={css.inline}><Action primary icon="add" label="Add maintenance" onPress={()=>m.start(calendar&&!s.today.startsWith(s.month.slice(0,7))?{day:s.month}:{})}/>
      {home&&<Action label="View map" onPress={()=>navigation.navigate('PropertyMap')}/>}</View>
    </View>
@@ -376,6 +425,7 @@ function Dashboard({m,navigation,seed}){
    {home&&Platform.OS!=='web'&&<PhoneReminders owner={m.owner}/>}
    {!home&&<Action label="Property Map" icon="map-outline" onPress={()=>navigation.navigate('PropertyMap')}/>}
   </ScrollView>}
+  {!!s.setup&&<PropertySetup m={m} d={s.setup}/>}
   {!!panel&&<Modal visible animationType="slide" onRequestClose={m.close}>
    <KeyboardAvoidingView style={[css.grow,{paddingTop:insets.top}]} behavior={Platform.OS==='ios'?'padding':undefined}>
     <View style={css.toolbar}><Text style={[css.heading,css.grow]}>{group?group.label:panel==='day'?displayDate(s.selected):titles[panel]}</Text><Action label="Close" disabled={s.busy} onPress={m.close}/></View>
