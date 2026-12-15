@@ -1,3 +1,5 @@
+import {homeMaintenance} from '@shared/maintenance'
+import {CalendarDays} from 'lucide-react'
 import {bookingNextMove,jobNextMove,type NextMove} from '@shared/nextMove'
 import {rankOnTheGo} from '@shared/onTheGo'
 import {loadReviewPrompts} from '@shared/reviewPrompts'
@@ -5,10 +7,10 @@ import {DismissReview} from '@/components/dismiss-review'
 import {HomeModes} from '@/components/home-modes'
 import {homeCustomerCount,homeAttentionSummary} from '@shared/homeSummary'
 import {uninvitedRecommendationCounts} from '@shared/recommendationCounts'
-import {attentionGroup,attentionLine,goLine,customersRow,propertyNetworkRow,rankAttention,rankRecent,unpostedNeeds} from '@shared/homeCompact'
+import {attentionGroup,attentionLine,goLine,customersRow,rankAttention,rankRecent,unpostedNeeds} from '@shared/homeCompact'
 import {loadPropertyJobs,propertyPostPath} from '@shared/propertyNetworkJobs'
 import {HOME_MODES} from '@shared/homeMode'
-import {loadPropertyNetwork,propertyNetworkPeopleCount} from '@shared/propertyNetwork'
+import {loadPropertyNetwork} from '@shared/propertyNetwork'
 import {SeasonalReminders} from '@/components/seasonal-reminders'
 import {loadSeasonalReminders} from '@/lib/seasonal-reminders'
 import Link from '@/components/navigation-link'
@@ -23,7 +25,7 @@ export const dynamic = 'force-dynamic'
 
 export default async function HomePage() {
   const { supabase, user, profile } = await requireProvider()
-  const [jobs, bookings, offers, notifications, listings, seasonal, network, invitations, customerCount, reviewPrompts, propertyJobs, unreadMessages] = await Promise.all([
+  const [jobs, bookings, offers, notifications, listings, seasonal, network, invitations, customerCount, reviewPrompts, propertyJobs, unreadMessages, maintenance] = await Promise.all([
     supabase.from('jobs').select('id,title,status,created_at,accepted_at,scheduled_date,date_from').eq('requester_id', user.id).in('status', ACTIVE_JOBS),
     supabase.from('bookings').select('id,status,provider_id,requester_id,created_at,quote_sent_at,quote_accepted_at,scheduled_date,service:services_public(title,kind,pricing_type)').or('requester_id.eq.' + user.id + ',provider_id.eq.' + user.id).in('status', ACTIVE_BOOKINGS),
     supabase.from('bids').select('id,job_id,status,created_at,payment_method,payment_sorted_at,payment_details_sent_at').eq('provider_id', user.id).in('status', ['pending','accepted']),
@@ -37,6 +39,7 @@ export default async function HomePage() {
     loadReviewPrompts(supabase,user.id).catch(()=>[]),
     loadPropertyJobs(supabase,user.id).catch(()=>null),
     supabase.from('notifications').select('id',{count:'exact',head:true}).eq('user_id', user.id).eq('read',false).eq('type','new_message'),
+    homeMaintenance(supabase,user.id).catch(()=>null),
   ])
   const offerIds = [...new Set((offers.data || []).map(o => o.job_id))]
   const offerJobs = offerIds.length ? await supabase.from('jobs_public').select('id,title,status,requester_id,created_at,scheduled_date,date_from').in('id',offerIds) : {data:[],error:null}
@@ -98,7 +101,6 @@ export default async function HomePage() {
   // Completed work you haven't reviewed yet stays on Home until you do.
   for (const prompt of reviewPrompts) goItems.push({review:{kind:prompt.kind,id:prompt.id},viewerRole:prompt.viewerRole,key:prompt.key,side:prompt.kind==='job'?'job':'listing',own:prompt.viewerRole===(prompt.kind==='job'?'requester':'provider'),title:prompt.title,href:(prompt.kind==='job'?'/jobs/':'/bookings/')+prompt.id+'#reviews',next:prompt.next,needsAction:true,updatedAt:prompt.updatedAt})
   const hasError = [jobs, bookings, offers, notifications, listings, offerJobs, ownBids, ownQuestions, awardTimes, schedules, invitations].some(r => r.error)
-  const networkRow=propertyNetworkRow(propertyNetworkPeopleCount(network))
   // My Property, compact (shared/homeCompact): Needs attention = waiting on you,
   // then needs not posted yet, then reviews; On the go = the rest, newest first.
   const needs=unpostedNeeds(network,propertyJobs?.jobs,propertyJobs?.links)
@@ -131,11 +133,11 @@ export default async function HomePage() {
     {title:'Find work',text:'Browse available jobs.',href:'/jobs',icon:Search},
     {title:'My offerings',text:'Manage or add offerings'+(liveListings===null?'':' · '+liveListings+' live'),href:'/listings',icon:ListChecks},
    ]:[
-    {title:'Post a job',text:'Get help with something that needs doing.',href:'/jobs/new',icon:Plus},
-    {title:'Find local help',text:'Browse local providers and services.',href:'/browse',icon:Search},
+    {title:'Post a job',text:'Tell locals what you need',href:'/jobs/new',icon:Plus},
+    {title:'Find local help',text:'Browse local services',href:'/browse',icon:Search},
+    {title:'My Property',text:maintenance||'Maintenance, people and map',href:'/my-property',icon:CalendarDays},
    ]
-   // My Property: titles only, shorter buttons. My Work keeps its descriptions.
-   return <div className={'home-actions'+(work?'':' compact')}>{items.map((item,index)=><Link key={item.href} href={item.href} className={'home-action'+(index===0?' primary':'')}><item.icon size={22}/><strong>{item.title}</strong>{work&&<span>{item.text}</span>}<ArrowRight size={18} className="home-action-arrow"/></Link>)}</div>
+   return <div className={'home-actions'+(work?'':' compact')}>{items.map((item,index)=><Link key={item.href} href={item.href} className={'home-action'+(index===0?' primary':'')}><item.icon size={22}/><strong>{item.title}</strong><span>{item.text}</span><ArrowRight size={18} className="home-action-arrow"/></Link>)}</div>
   }
   function activity(role:'requester'|'provider'){
    // Review prompts live in Needs attention only; On the go is work still in flight.
@@ -166,8 +168,6 @@ export default async function HomePage() {
     <header className="home-heading"><div><p className="eyebrow home-eyebrow">{HOME_MODES[0].eyebrow}</p><h1>{HOME_MODES[0].heading}</h1></div></header>
     {actions(false)}
     {propertyActivity()}
-    {/* One row, below the day-to-day work (not the main v0.1 feature). */}
-    <Link href="/property-network" className="home-network-row"><UsersRound size={20} aria-hidden="true"/><span>{networkRow}</span><ArrowRight size={18} aria-hidden="true"/></Link>
    </>} work={<>
     <header className="home-heading"><div><p className="eyebrow home-eyebrow">{HOME_MODES[1].eyebrow}</p><h1>{HOME_MODES[1].heading}</h1></div></header>
     {invitationCount>0&&<p><Link href="/connections/invitations" className="card-link">{invitationCount} {invitationCount===1?'invitation':'invitations'} to review ›</Link></p>}

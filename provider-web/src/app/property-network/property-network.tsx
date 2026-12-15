@@ -1,5 +1,7 @@
 'use client'
 
+import {Schedule,useOpenMaintenance} from '../my-property/schedule'
+import {serviceSeed,diagramWork,entries,nzToday,type Entry} from '@shared/maintenance'
 import {useCallback,useEffect,useRef,useState} from 'react'
 import Link from '@/components/navigation-link'
 import {createClient} from '@/lib/supabase/client'
@@ -7,13 +9,14 @@ import {loadConnections} from '@/lib/connections-data'
 import {loadInviteChoices,loadSavedProviders,setProviderSaved} from '@shared/trustedLocals'
 import {loadPropertyMatches,matchLocality,propertyNeed,type PropertyMatch} from '@shared/propertyMatching'
 import {ProviderInviteAction} from '../connections/provider-actions'
-import {Check} from 'lucide-react'
+import {Check,ChevronLeft} from 'lucide-react'
+import {PropertyDiagram} from './property-diagram'
 import {PropertyAreaIcon} from './area-icon'
 import {PropertyAreaJobs} from './property-area-jobs'
 import {propertyNetworkCounts,propertyPostPath,replacePropertyProvider} from '@shared/propertyNetworkJobs'
 import {
- PROPERTY_AREA_DESCRIPTIONS,PROPERTY_NODE_HEIGHT,PROPERTY_NODE_WIDTH,SUPPORT_AREAS,propertyAreaStatus,filterPropertyProviders,discoverPropertyProviders,linkedPropertyProviders,loadPropertyNetwork,
- propertyAreas,propertyDiagramRatio,propertyDiscoveryPath,propertyProviderName,propertyServiceTarget,propertySpokes,
+ PROPERTY_AREA_DESCRIPTIONS,SUPPORT_AREAS,filterPropertyProviders,discoverPropertyProviders,linkedPropertyProviders,loadPropertyNetwork,
+ propertyAreas,propertyDiscoveryPath,propertyProviderName,propertyServiceTarget,
  savePropertyService,setPropertyArea,setPropertyProvider,
  type AreaId,type NetworkData,type PropertyProvider,type PropertyService,
  PROPERTY_CONTACT_LIMITS,createPropertyContact,deletePropertyContact,linkedPropertyContacts,propertyContactEmailHref,propertyContactFields,
@@ -29,12 +32,6 @@ const PROPERTY_CHOICES:[PropertyChoice,string][]=[['sorted','Sorted'],['help','N
 
 type ProviderGroup={label:string;people:PropertyProvider[]}
 type InviteChoices=Awaited<ReturnType<typeof loadInviteChoices>>
-
-function AreaBadges({area}:{area:ReturnType<typeof propertyAreas>[number]}){
- return <span className="property-badges">{propertyAreaStatus(area).map(badge=>
-  <span key={badge.tone} className={'property-badge '+badge.tone}>{badge.label}</span>
- )}</span>
-}
 
 type ContactValue=ReturnType<typeof propertyContactFields>['value']
 
@@ -92,9 +89,18 @@ export function PropertyNetwork({owner,initialArea,preferredArea}:{owner:string;
  const matchRequest=useRef(0)
  const [providerSearch,setProviderSearch]=useState('')
  const [providerLimit,setProviderLimit]=useState(12)
- const [list,setList]=useState(true)
- const [busy,setBusy]=useState(false)
  const [error,setError]=useState('')
+ const [list,setList]=useState(true)
+ const openMaintenance=useOpenMaintenance(owner)
+ const [tasks,setTasks]=useState<Entry[]>([])
+ useEffect(()=>{
+  if(list)return
+  let current=true
+  entries(client,owner,true).then(rows=>{if(current)setTasks(rows)})
+   .catch(()=>{if(current)setError('Could not load maintenance for the diagram.')})
+  return ()=>{current=false}
+ },[client,owner,list])
+ const [busy,setBusy]=useState(false)
  const [feedback,setFeedback]=useState('')
  const [serviceName,setServiceName]=useState('')
  const [picker,setPicker]=useState<string|null>(null)
@@ -120,7 +126,7 @@ export function PropertyNetwork({owner,initialArea,preferredArea}:{owner:string;
   try{setData(await loadPropertyNetwork(client,owner))
    setRelationships(await loadRelationships())
   }
-  catch{setError('Could not load My Property Network. Try again.')}
+  catch{setError('Could not load your property areas. Try again.')}
  },[client,owner,loadRelationships])
  // First load: state is set only when the reads resolve, and not after unmount.
  useEffect(()=>{
@@ -129,13 +135,12 @@ export function PropertyNetwork({owner,initialArea,preferredArea}:{owner:string;
    if(!active)return
    setData(network)
    return loadRelationships().then(known=>{if(active)setRelationships(known)})
-  }).catch(()=>{if(active)setError('Could not load My Property Network. Try again.')})
+  }).catch(()=>{if(active)setError('Could not load your property areas. Try again.')})
   return ()=>{active=false}
  },[client,owner,loadRelationships])
  const areas=data?propertyAreas(data):[]
  const active=areas.filter(area=>area.active)
  const current=active.find(area=>area.id===selected)
- const spokes=propertySpokes(active.length)
 
  function selectArea(id:AreaId|''){
   closeMatches()
@@ -241,7 +246,7 @@ export function PropertyNetwork({owner,initialArea,preferredArea}:{owner:string;
 
  async function deleteContact(contact:PropertyContact){
   const count=data?propertyContactServices(data,contact.id).length:0
-  if(!window.confirm('Delete '+contact.name+'? '+(count>1?'They will be removed from '+count+' services.':'They will be removed from My Property Network.')))return
+  if(!window.confirm('Delete '+contact.name+'? '+(count>1?'They will be removed from '+count+' services.':'They will be removed from your property areas.')))return
   if(await mutate(()=>deletePropertyContact(client,owner,contact.id),'Contact deleted.'))setContactForm(null)
  }
 
@@ -285,7 +290,7 @@ export function PropertyNetwork({owner,initialArea,preferredArea}:{owner:string;
  }
 
  async function saveSetup(){
-  if(await mutate(()=>savePropertyAreas(client,owner,picks),started?'Property areas saved.':'Your network is set up.')){setSetupOpen(false);setSkipped(false);setList(true)}
+  if(await mutate(()=>savePropertyAreas(client,owner,picks),'Property areas saved.')){setSetupOpen(false);setSkipped(false);setList(true)}
  }
 
  // From the gaps list: open the area and start the local search for that service.
@@ -334,16 +339,17 @@ export function PropertyNetwork({owner,initialArea,preferredArea}:{owner:string;
  }
 
  return <section className="page work-page property-network">
-  <header className="home-heading"><div><h1>My Property Network</h1><p className="muted">Who helps with your property, and what still needs someone.</p></div></header>
-  <nav className="activity-segments" aria-label="My Property"><Link href="/property-network" aria-current="page">My Network</Link>
+  <Link className="card-link" href="/my-property"><ChevronLeft size={16} aria-hidden="true"/>Back to My Property</Link>
+  <header className="home-heading"><div><h1>Property areas</h1><p className="muted">Manage services and who helps in each area.</p></div></header>
+  <nav className="activity-segments" aria-label="My Property"><Link href="/property-network" aria-current="page">Property areas</Link>
    <Link href="/connections?view=locals">My People</Link></nav>
   {error&&<p role="alert">{error} <button className="lform-cancel" type="button" onClick={()=>{setError('');void load()}}>Retry</button></p>}
   {feedback&&<p role="status">{feedback}</p>}
-  {!data&&!error&&<p role="status">Loading My Property Network…</p>}
+  {!data&&!error&&<p role="status">Loading property areas…</p>}
   {data&&<div className="property-layout">
    {showSetup&&<section className="property-setup" aria-labelledby="property-setup-heading">
     <h2 id="property-setup-heading" tabIndex={-1}>What&apos;s on your property?</h2>
-    <p className="muted">{started?'Tick the parts of your property to show. Unticking one hides it; its answers and providers are kept if you add it back.':<>Tap everything that applies. We&apos;ll set up your network to match. You can change it any time.</>}</p>
+    <p className="muted">{started?'Tick the parts of your property to show. Unticking one hides it; its answers and providers are kept if you add it back.':<>Tap everything that applies. We&apos;ll build your property diagram. You can change it any time.</>}</p>
     <div className="property-setup-tiles" role="group" aria-label="What's on your property">
      {SUPPORT_AREAS.map(area=>{
       const on=picks.includes(area.id)
@@ -357,7 +363,7 @@ export function PropertyNetwork({owner,initialArea,preferredArea}:{owner:string;
     </div>
     <div className="property-setup-actions">
      <button type="button" className="lform-save" disabled={busy||!picks.length} onClick={()=>void saveSetup()}>
-      {!picks.length?'Choose at least one':started?'Save property areas':'Set up my network ('+picks.length+' area'+(picks.length===1?'':'s')+')'}</button>
+      {!picks.length?'Choose at least one':started?'Save property areas':'Save property areas ('+picks.length+' area'+(picks.length===1?'':'s')+')'}</button>
      <button type="button" className="lform-cancel" onClick={()=>{if(started)setSetupOpen(false);else setSkipped(true)}}>{started?'Cancel':'Skip for now'}</button>
     </div>
    </section>}
@@ -373,13 +379,13 @@ export function PropertyNetwork({owner,initialArea,preferredArea}:{owner:string;
     <section aria-labelledby="property-parts-heading">
      <div className="property-parts-head">
       <h2 id="property-parts-heading">Your property</h2>
-      {active.length>0&&<span role="group" aria-label="Network view" className="property-view-switch">
+      {active.length>0&&<span role="group" aria-label="Property area view" className="property-view-switch">
        <button type="button" data-view-toggle aria-pressed={list} onClick={()=>setList(true)}>List</button>
        <button type="button" aria-pressed={!list} onClick={()=>setList(false)}>Diagram</button>
       </span>}
      </div>
      {!active.length?<div className="property-empty">
-      <p>Tell us what&apos;s on your property and we&apos;ll set up your network to match.</p>
+      <p>Tell us what&apos;s on your property and we&apos;ll build your property diagram.</p>
       <button type="button" className="lform-save" onClick={openSetup}>Choose what&apos;s on your property</button>
      </div>:list?<ul className="property-area-cards">
       {active.map(area=>{
@@ -395,26 +401,16 @@ export function PropertyNetwork({owner,initialArea,preferredArea}:{owner:string;
         <small className="muted">{progress.summary}</small>
        </button></li>
       })}
-      <li><Link href="/property-network/map" className="property-map-link">My Property map</Link></li>
-     </ul>:<div className="property-diagram" aria-label="Property diagram" style={{aspectRatio:1/propertyDiagramRatio(active.length)}}>
-      {active.map((area,index)=><span key={area.id} aria-hidden="true" className={'property-spoke'+(area.hasProvider?' linked':'')}
-       style={{width:spokes[index].length+'%',transform:'rotate('+spokes[index].angle+'deg)'}}/>)}
-      <Link className="property-centre" href="/property-network/map">My Property</Link>
-      {active.map((area,index)=><button type="button" className="property-node" data-area={area.id}
-       style={{left:spokes[index].x+'%',top:spokes[index].y+'%',width:PROPERTY_NODE_WIDTH+'%',minHeight:PROPERTY_NODE_HEIGHT}} key={area.id}
-       aria-pressed={highlight===area.id} onClick={()=>selectArea(area.id)}>
-       <PropertyAreaIcon area={area.id}/>{area.label}<AreaBadges area={area}/>
-      </button>)}
-     </div>}
+      <li><Link href="/property-network/map" className="property-map-link">Open map</Link></li>
+     </ul>:<PropertyDiagram active={active} highlight={highlight} selectArea={selectArea} work={diagramWork(active,tasks,[],nzToday())} onWork={id=>openMaintenance({openAreaWork:id})}/>}
      {active.length>0&&<>
-      <button type="button" className="property-add-area" onClick={openSetup}>+ Add another part of your property</button>
-      <button type="button" className="lform-cancel property-update-link" onClick={openSetup}>Update what&apos;s on your property</button>
+      <button type="button" className="property-add-area" onClick={openSetup}>Edit property areas</button>
      </>}
     </section>
    </section>}
    {data&&<p className="muted">{propertyNetworkCounts(areas).help} areas marked Needs help · {propertyNetworkCounts(areas).review} areas to review</p>}
    {current&&<section className="property-area-panel" aria-labelledby="property-area-heading">
-    <button type="button" className="lform-cancel" onClick={()=>selectArea('')}>Back to My Property Network</button>
+    <button type="button" className="lform-cancel" onClick={()=>selectArea('')}>Back to Property areas</button>
     <h2 id="property-area-heading" tabIndex={-1} ref={areaHeading}><PropertyAreaIcon area={current.id} size={26}/> {current.label}</h2>
     <p className="muted">Choose who helps from My People, or leave an area unassigned. Assignments are private and do not notify providers.</p>
     <div className="property-bulk">
@@ -436,6 +432,7 @@ export function PropertyNetwork({owner,initialArea,preferredArea}:{owner:string;
      const contactOpen=picker===service.service_key&&pickerMode==='contact'&&!replacingHere
      return <article className="property-service" key={service.service_key}>
       <h3>{service.name}</h3>
+      {choice==='sorted'&&<Schedule owner={owner} seed={serviceSeed(data,service)}/>}
       <div role="group" aria-label={service.name+' status'} className="property-choices">
        {PROPERTY_CHOICES.map(([value,label])=><button type="button" key={value} className={'property-choice '+value}
         aria-pressed={choice===value} disabled={busy} onClick={()=>void tapChoice(service,value,covered)}>{label}</button>)}
@@ -507,7 +504,7 @@ export function PropertyNetwork({owner,initialArea,preferredArea}:{owner:string;
          }}>Save to My People</button>}
          <button type="button" className="lform-cancel" disabled={busy||linked.some(row=>row.id===person.id)} onClick={()=>void mutate(
           ()=>setPropertyProvider(client,owner,service,person.id,true),'Provider linked.')}>
-          {linked.some(row=>row.id===person.id)?'Added to Property Network':'Add to Property Network'}</button>
+          {linked.some(row=>row.id===person.id)?'Linked to service':'Link to service'}</button>
          {choices?<ProviderInviteAction provider={person.id} choices={choices} initiallyOpen={inviteTarget===person.id}/>
           :<button type="button" className="lform-cancel" disabled={loadingInvites} onClick={()=>void refreshInviteChoices(person.id)}>Invite to job</button>}
         </div>

@@ -1,0 +1,360 @@
+<!doctype html>
+<!-- Icons from lucide-react
+ISC License
+
+Copyright (c) 2026 Lucide Icons and Contributors
+
+Permission to use, copy, modify, and/or distribute this software for any
+purpose with or without fee is hereby granted, provided that the above
+copyright notice and this permission notice appear in all copies.
+
+THE SOFTWARE IS PROVIDED "AS IS" AND THE AUTHOR DISCLAIMS ALL WARRANTIES
+WITH REGARD TO THIS SOFTWARE INCLUDING ALL IMPLIED WARRANTIES OF
+MERCHANTABILITY AND FITNESS. IN NO EVENT SHALL THE AUTHOR BE LIABLE FOR
+ANY SPECIAL, DIRECT, INDIRECT, OR CONSEQUENTIAL DAMAGES OR ANY DAMAGES
+WHATSOEVER RESULTING FROM LOSS OF USE, DATA OR PROFITS, WHETHER IN AN
+ACTION OF CONTRACT, NEGLIGENCE OR OTHER TORTIOUS ACTION, ARISING OUT OF
+OR IN CONNECTION WITH THE USE OR PERFORMANCE OF THIS SOFTWARE.
+
+---
+
+The following Lucide icons are derived from the Feather project:
+
+airplay, alert-circle, alert-octagon, alert-triangle, aperture, arrow-down-circle, arrow-down-left, arrow-down-right, arrow-down, arrow-left-circle, arrow-left, arrow-right-circle, arrow-right, arrow-up-circle, arrow-up-left, arrow-up-right, arrow-up, at-sign, calendar, cast, check, chevron-down, chevron-left, chevron-right, chevron-up, chevrons-down, chevrons-left, chevrons-right, chevrons-up, circle, clipboard, clock, code, columns, command, compass, corner-down-left, corner-down-right, corner-left-down, corner-left-up, corner-right-down, corner-right-up, corner-up-left, corner-up-right, crosshair, database, divide-circle, divide-square, dollar-sign, download, external-link, feather, frown, hash, headphones, help-circle, info, italic, key, layout, life-buoy, link-2, link, loader, lock, log-in, log-out, maximize, meh, minimize, minimize-2, minus-circle, minus-square, minus, monitor, moon, more-horizontal, more-vertical, move, music, navigation-2, navigation, octagon, pause-circle, percent, plus-circle, plus-square, plus, power, radio, rss, search, server, share, shopping-bag, sidebar, smartphone, smile, square, table-2, tablet, target, terminal, trash-2, trash, triangle, tv, type, upload, x-circle, x-octagon, x-square, x, zoom-in, zoom-out
+
+The MIT License (MIT) (for the icons listed above)
+
+Copyright (c) 2013-present Cole Bemis
+
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of this software and associated documentation files (the "Software"), to deal
+in the Software without restriction, including without limitation the rights
+to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+copies of the Software, and to permit persons to whom the Software is
+furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in all
+copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+SOFTWARE.
+-->
+<html lang="en-NZ"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>My Property · Rural Connections preview</title>
+<style>
+*{box-sizing:border-box}
+:root{--ink:#173d28;--green:#2e6b47;--deep:#1e4e33;--pale:#e8f2ea;--line:#dce5dd;--grey:#607068}
+body{margin:0;color:#172b21;background:#f7faf7;font:15px/1.5 "Segoe UI",system-ui,sans-serif}
+button,input,select,textarea{font:inherit;color:inherit}
+button{display:inline-flex;align-items:center;justify-content:center;gap:8px;border:0;background:transparent;border-radius:8px;cursor:pointer;font-weight:600;padding:10px 12px;color:var(--green)}
+button:hover{background:#eaf2e9}button:focus-visible{outline:3px solid #c49438}
+svg{flex-shrink:0;vertical-align:middle}
+header{background:var(--deep);color:white}
+.wrap{width:min(1120px,92%);margin:auto}
+.bar,.line,.row,.nav,.brand,.tools{display:flex;align-items:center;gap:12px}
+.line,.bar{justify-content:space-between}
+.bar{min-height:74px}.brand{font-weight:700;letter-spacing:-.6px;font-size:20px;line-height:1.04;gap:10px}
+.brand img{width:42px}.bar button{color:white;font-size:14px}.bar button:hover,.bar .active{background:#ffffff24}
+.nav{gap:5px}.tools{gap:6px;flex-wrap:wrap}
+main{padding:26px 0 50px}
+h1,h2,h3,p{margin:0}h1,h2,h3{color:var(--ink);line-height:1.2}
+h1{font-size:clamp(29px,4vw,40px);letter-spacing:-1.4px}
+h2{font-size:21px;letter-spacing:-.55px}h3{font-size:16px}
+small,.muted{color:var(--grey);font-size:13px;font-weight:400}
+.eyebrow{font-size:11px;font-weight:750;letter-spacing:1.7px;color:var(--green);text-transform:uppercase}
+.hero{isolation:isolate;position:relative;overflow:hidden;background:#e7f1e7;border-radius:16px;padding:32px 36px;border:1px solid var(--line)}
+.hero>svg,.map>svg{position:absolute;inset:0 0 0 auto;height:100%;width:78%;z-index:-2}
+.hero:before{content:"";position:absolute;inset:0;background:linear-gradient(90deg,#e7f1e7 23%,#e7f1e7e6 32%,transparent 55%);z-index:-1}
+.hero h1{margin:6px 0}.hero p{color:#385644;display:flex;align-items:center;gap:6px;font-size:14px;margin-bottom:22px}
+.primary{background:var(--green);color:white;padding:11px 17px}
+.primary:hover{background:var(--deep)}
+.outline{background:white;border:1px solid #cbd9ce}
+.grid{display:grid;grid-template-columns:minmax(0,1.65fr) minmax(325px,1fr);gap:22px;margin-top:22px;align-items:start}
+.stack{display:grid;gap:18px;min-width:0}
+.card,dialog{border:1px solid var(--line);border-radius:12px;background:white;overflow:hidden}
+.pad{padding:21px 23px}
+.title{padding:20px 22px 14px}
+.link{font-size:14px;padding:7px 4px}
+.stats{display:grid;grid-template-columns:repeat(3,1fr);gap:10px;padding:0 22px 20px}
+.red{--tone:#a5382b;--wash:#fcedea}
+.gold{--tone:#8a5708;--wash:#fff4dd}
+.green{--tone:#2e6b47;--wash:#e8f2ea}
+.stat,.badge,.dot{background:var(--wash);color:var(--tone)}
+.stat{justify-content:start;padding:14px;gap:10px;font-size:14px}.stat strong{font-size:23px;line-height:1.15}.stat:hover,.stat.selected{box-shadow:inset 0 0 0 2px var(--tone);background:var(--wash)}
+.item{display:flex;width:100%;padding:16px 22px;border-top:1px solid #edf0ec;text-align:left;border-radius:0;gap:14px;color:var(--ink);font-size:15px}
+.item:hover{background:#f5f9f5}
+.icon{display:grid;place-items:center;width:43px;height:43px;background:var(--pale);color:var(--green);border-radius:12px;flex-shrink:0}
+.water{color:#20668b;background:#e8f3fa}.building{color:#945724;background:#fbefdf}
+.copy{flex:1;min-width:0;overflow-wrap:anywhere}.copy small{display:block;margin-top:3px}
+.badge{font-size:12px;padding:4px 9px;border-radius:20px;white-space:nowrap;font-weight:600}
+.end{text-align:right;font-size:13px}.end small{display:block;margin-top:3px}
+.calendar{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:3px;margin:12px 0}
+.day{flex-direction:column;font-size:14px;font-weight:500;color:#233d2c;gap:1px;padding:4px 0 0;min-height:39px}
+.day.today{background:var(--green);color:white}.day.chosen{box-shadow:inset 0 0 0 2px var(--green)}
+.week{text-align:center;font-size:12px;color:var(--grey);padding:5px 0;font-weight:600}
+.dots{height:7px;display:flex;gap:2px}.dot{height:5px;width:5px;border-radius:50%;background:var(--tone)}.today .dot{background:white}
+.large .day{justify-content:flex-start;align-items:stretch;text-align:left;padding:6px;min-height:87px;background:#f6f9f6;border-radius:5px}
+.large .today{color:var(--ink);border:1px solid var(--green)}
+.large .badge{overflow:hidden;text-overflow:ellipsis;border-radius:4px;padding:2px 4px}
+.full{width:100%}
+.tabs{display:flex;gap:4px;border-radius:9px;background:#e6eee7;padding:4px;width:fit-content;margin:22px 0 0}
+.tabs button{font-size:14px;padding:8px 17px}.tabs .active{background:white;box-shadow:0 1px 3px #001a0715}
+.empty{padding:28px 22px;color:var(--grey);text-align:center}
+dialog{padding:0;width:min(510px,96%);max-height:93dvh;overflow-y:auto;color:inherit}
+dialog::backdrop{background:#0a261c76}
+dialog .title{border-bottom:1px solid var(--line);padding:15px 22px}
+form,.form{display:grid;gap:15px;padding:22px}
+label{display:grid;gap:5px;font-size:13px;font-weight:650;min-width:0}
+input,select,textarea{border:1px solid #bbccc0;background:white;border-radius:8px;width:100%;padding:10px;font-size:16px;font-weight:400;min-width:0}
+.pair{display:grid;grid-template-columns:1fr 1fr;gap:12px}
+.note{background:#f2f6f2;color:#405e4a;font-size:14px;border-radius:9px;padding:13px;overflow-wrap:anywhere}
+.summary{display:grid;grid-template-columns:1fr 1.6fr;gap:10px;font-size:14px;overflow-wrap:anywhere}
+.summary span{color:var(--grey)}
+.map{height:235px;position:relative;isolation:isolate;overflow:hidden;border-radius:10px}.map>svg{width:100%}
+#toast{pointer-events:none;position:fixed;bottom:22px;left:50%;transform:translateX(-50%);background:var(--deep);color:white;padding:12px 20px;border-radius:10px;max-width:94%;width:max-content;z-index:5}
+footer{padding:24px 0;flex-wrap:wrap}
+@media(max-width:840px){
+.grid{grid-template-columns:1fr}.nav{order:3;width:100%;justify-content:space-between;padding-bottom:10px}.bar{flex-wrap:wrap;padding-top:12px}.nav button{flex:1}.wrap{width:94%}.hero{padding:24px}.hero>svg{width:86%}
+}
+@media(max-width:560px){
+body{font-size:14px}main{padding-top:14px}.brand{font-size:17px}.brand img{width:36px}
+.nav button{flex-direction:column;font-size:11px;gap:3px;padding:7px 3px}
+.hero{padding:18px 18px 88px}.hero>svg{height:135px;width:100%;top:auto}.hero:before{background:linear-gradient(#e7f1e7 46%,transparent 76%)}.hero p{margin-bottom:12px}
+.grid,.stack{gap:14px}.grid{margin-top:14px}.title,.pad,.item,form,.form{padding:15px 13px}
+.stats{gap:6px;padding:0 12px 14px}.stat{font-size:12px;gap:4px;padding:9px 3px;justify-content:center}.stat strong{font-size:18px}.stat svg,.item>svg,.hide{display:none}
+.item{gap:9px;font-size:14px}.icon{width:35px;height:38px}.copy small,.end small{font-size:12px}.badge{font-size:11px;padding:4px 6px}
+.tabs{width:100%;margin-top:14px}.tabs button{flex:1;padding:8px 4px}h2{font-size:18px}
+.large .day{min-height:44px;padding:6px 0;text-align:center;align-items:center;justify-content:center}.large .badge{display:none}
+.line{gap:6px}.pair{gap:8px}.pagehead{flex-wrap:wrap;gap:14px}.pagehead h1{font-size:25px}.pagehead .primary{padding:10px}.link{font-size:13px}
+}
+</style>
+<body><header><div class="wrap bar"><div class="brand"><img src="data:image/png;base64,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" alt="">Rural<br>Connections</div><nav class="nav" id="nav"></nav><button onclick="demo()"><span id="demoIcon"></span> Demo</button></div></header>
+<main class="wrap" id="main"></main>
+<dialog id="modal"></dialog><div id="toast" role="status" hidden></div>
+<script>
+const icons={"Droplets":"<path d=\"M7 16.3c2.2 0 4-1.83 4-4.05 0-1.16-.57-2.26-1.71-3.19S7.29 6.75 7 5.3c-.29 1.45-1.14 2.84-2.29 3.76S3 11.1 3 12.25c0 2.22 1.8 4.05 4 4.05z\"/><path d=\"M12.56 6.6A10.97 10.97 0 0 0 14 3.02c.5 2.5 2 4.9 4 6.5s3 3.5 3 5.5a6.98 6.98 0 0 1-11.91 4.97\"/>","House":"<path d=\"M15 21v-8a1 1 0 0 0-1-1h-4a1 1 0 0 0-1 1v8\"/><path d=\"M3 10a2 2 0 0 1 .709-1.528l7-6a2 2 0 0 1 2.582 0l7 6A2 2 0 0 1 21 10v9a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z\"/>","Fence":"<path d=\"M4 3 2 5v15c0 .6.4 1 1 1h2c.6 0 1-.4 1-1V5Z\"/><path d=\"M6 8h4\"/><path d=\"M6 18h4\"/><path d=\"m12 3-2 2v15c0 .6.4 1 1 1h2c.6 0 1-.4 1-1V5Z\"/><path d=\"M14 8h4\"/><path d=\"M14 18h4\"/><path d=\"m20 3-2 2v15c0 .6.4 1 1 1h2c.6 0 1-.4 1-1V5Z\"/>","Tractor":"<path d=\"m10 11 11 .9a1 1 0 0 1 .8 1.1l-.665 4.158a1 1 0 0 1-.988.842H20\"/><path d=\"M16 18h-5\"/><path d=\"M18 5a1 1 0 0 0-1 1v5.573\"/><path d=\"M3 4h8.129a1 1 0 0 1 .99.863L13 11.246\"/><path d=\"M4 11V4\"/><path d=\"M7 15h.01\"/><path d=\"M8 10.1V4\"/><circle cx=\"18\" cy=\"18\" r=\"2\"/><circle cx=\"7\" cy=\"15\" r=\"5\"/>","Route":"<circle cx=\"6\" cy=\"19\" r=\"3\"/><path d=\"M9 19h8.5a3.5 3.5 0 0 0 0-7h-11a3.5 3.5 0 0 1 0-7H15\"/><circle cx=\"18\" cy=\"5\" r=\"3\"/>","Sprout":"<path d=\"M14 9.536V7a4 4 0 0 1 4-4h1.5a.5.5 0 0 1 .5.5V5a4 4 0 0 1-4 4 4 4 0 0 0-4 4c0 2 1 3 1 5a5 5 0 0 1-1 3\"/><path d=\"M4 9a5 5 0 0 1 8 4 5 5 0 0 1-8-4\"/><path d=\"M5 21h14\"/>","Leaf":"<path d=\"M11 20a10 10 0 0010-10 25.9 25.9 0 00-1.04-7.281 1 1 0 00-1.755-.325C15.833 5.5 13 5.5 9.8 6.1A7 7 0 0011 20\"/><path d=\"M2 21a5 5 0 012.911-4.544C7.613 15.212 8.351 15.24 11 13\"/>","Wrench":"<path d=\"M14.7 6.3a1 1 0 0 0 0 1.4l1.6 1.6a1 1 0 0 0 1.4 0l3.106-3.105c.32-.322.863-.22.983.218a6 6 0 0 1-8.259 7.057l-7.91 7.91a1 1 0 0 1-2.999-3l7.91-7.91a6 6 0 0 1 7.057-8.259c.438.12.54.662.219.984z\"/>","ChevronRight":"<path d=\"m9 18 6-6-6-6\"/>","Plus":"<path d=\"M5 12h14\"/><path d=\"M12 5v14\"/>","CircleAlert":"<circle cx=\"12\" cy=\"12\" r=\"10\"/><line x1=\"12\" x2=\"12\" y1=\"8\" y2=\"12\"/><line x1=\"12\" x2=\"12.01\" y1=\"16\" y2=\"16\"/>","Clock":"<circle cx=\"12\" cy=\"12\" r=\"10\"/><path d=\"M12 6v6l4 2\"/>","CalendarDays":"<path d=\"M8 2v3\"/><path d=\"M16 2v3\"/><rect x=\"3\" y=\"3\" width=\"18\" height=\"18\" rx=\"2\"/><path d=\"M3 9h18\"/><path d=\"M8 13h.01\"/><path d=\"M12 13h.01\"/><path d=\"M16 13h.01\"/><path d=\"M8 17h.01\"/><path d=\"M12 17h.01\"/><path d=\"M16 17h.01\"/>","ChevronLeft":"<path d=\"m15 18-6-6 6-6\"/>","Users":"<path d=\"M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2\"/><path d=\"M16 3.128a4 4 0 0 1 0 7.744\"/><path d=\"M22 21v-2a4 4 0 0 0-3-3.87\"/><circle cx=\"9\" cy=\"7\" r=\"4\"/>","Map":"<path d=\"M14.106 5.553a2 2 0 0 0 1.788 0l3.659-1.83A1 1 0 0 1 21 4.619v12.764a1 1 0 0 1-.553.894l-4.553 2.277a2 2 0 0 1-1.788 0l-4.212-2.106a2 2 0 0 0-1.788 0l-3.659 1.83A1 1 0 0 1 3 19.381V6.618a1 1 0 0 1 .553-.894l4.553-2.277a2 2 0 0 1 1.788 0z\"/><path d=\"M15 5.764v15\"/><path d=\"M9 3.236v15\"/>","History":"<path d=\"M3 12a9 9 0 1 0 9-9 9.75 9.75 0 0 0-6.74 2.74L3 8\"/><path d=\"M3 3v5h5\"/><path d=\"M12 7v5l4 2\"/>","MapPin":"<path d=\"M20 10c0 4.993-5.539 10.193-7.399 11.799a1 1 0 0 1-1.202 0C9.539 20.193 4 14.993 4 10a8 8 0 0 1 16 0\"/><circle cx=\"12\" cy=\"10\" r=\"3\"/>","RotateCcw":"<path d=\"M3 12a9 9 0 1 0 9-9 9.75 9.75 0 0 0-6.74 2.74L3 8\"/><path d=\"M3 3v5h5\"/>","X":"<path d=\"M18 6 6 18\"/><path d=\"m6 6 12 12\"/>","Check":"<path d=\"M20 6 9 17l-5-5\"/>","Pencil":"<path d=\"M21.174 6.812a1 1 0 0 0-3.986-3.987L3.842 16.174a2 2 0 0 0-.5.83l-1.321 4.352a.5.5 0 0 0 .623.622l4.353-1.32a2 2 0 0 0 .83-.497z\"/><path d=\"m15 5 4 4\"/>","MessageCircle":"<path d=\"M2.992 16.342a2 2 0 0 1 .094 1.167l-1.065 3.29a1 1 0 0 0 1.236 1.168l3.413-.998a2 2 0 0 1 1.099.092 10 10 0 1 0-4.777-4.719\"/>","Info":"<circle cx=\"12\" cy=\"12\" r=\"10\"/><path d=\"M12 16v-4\"/><path d=\"M12 8h.01\"/>"};
+const icon=(name,size=19)=>'<svg aria-hidden="true" width="'+size+'" height="'+size+'" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.85" stroke-linecap="round" stroke-linejoin="round">'+icons[name]+'</svg>'
+function landscape(){
+const tree=(x,y,s)=>'<g transform="translate('+x+' '+y+') scale('+s+')"><path d="M0 0v-32" stroke="#4e5331" stroke-width="4"/><path fill="#285941" d="M0-9Q-23-9 0-69Q22-7 0-9"/><path fill="#477752" d="M0-9Q-23-9 0-69Z"/></g>'
+return `<svg viewBox="0 0 820 230" preserveAspectRatio="xMidYMax slice" role="img" aria-label="Illustration of a red barn among rolling green paddocks">
+<rect width="820" height="230" fill="#d9ebe6"/><circle cx="572" cy="65" r="37" fill="#fff3c8"/>
+<path fill="#f7f8e8" d="M260 52q25-5 44-3q26-28 55-5q20-7 38 7zM621 35q25-20 42-12q13-21 46-2q22-2 46 13z"/>
+<path fill="#aac7ae" d="M0 90Q160 15 290 87T530 88Q610 70 677 55T820 28V230H0"/>
+<path fill="#79a084" d="M0 103Q220 134 370 75Q425 53 553 100Q673 127 820 50V230H0"/>
+<path fill="#aec789" d="M0 144Q235 56 490 112Q640 135 820 77V230H0"/>
+<path fill="#86ae68" d="M0 168Q274 50 576 140L820 117V230H0"/>
+<path fill="#d6d88d" d="M0 165Q146 140 325 166Q597 187 820 98V230H0"/>
+${Array.from({length:13},(_,i)=>tree(674+i*13,125-i*2,.45+i%3*.13)).join('')}
+<path fill="#a0bc65" d="M310 186Q537 137 820 140V230H0"/>
+<path fill="#f3e0ae" d="M569 144Q522 153 563 166Q641 192 410 230H306Q617 192 541 168Q510 157 561 144"/>
+${tree(475,145,.95)+tree(498,146,1.33)+tree(519,150,.76)}
+<g transform="translate(528 91)">
+<path fill="#943e30" d="M28 20L112 15V52L28 57Z"/><path fill="#c65840" stroke="#fff4dd" stroke-width="3" d="M0 23L28 0L58 23V58H0Z"/>
+<path fill="#394e47" d="M26-3H92L121 21L56 24Z"/><path fill="none" stroke="#fff4dd" stroke-width="4" d="M-5 26L27-2L61 25"/>
+<path fill="#6d352d" stroke="#fff4dd" stroke-width="3" d="M12 58V30H43V58"/><path stroke="#fff4dd" stroke-width="2" d="M12 30L43 58M43 30L12 58M27 30V58"/>
+<path stroke="#fff4dd" stroke-width="3" fill="#385448" d="M22 12h10v9H22zM69 32h11v9H69zM91 31h11v9H91z"/></g>
+${tree(670,158,1.25)+tree(698,160,1.77)+tree(728,157,1.06)}
+<path fill="#548553" d="M0 124Q264 117 466 230H0M465 230Q633 149 820 156V230"/>
+<path fill="#346949" d="M476 230Q668 203 820 164V230M0 162Q256 152 372 230H0"/>
+<g stroke="#274e37" fill="none" stroke-width="4"><path d="M551 217L820 145M550 229L820 167"/>
+${Array.from({length:7},(_,i)=>'<path stroke-width="7" d="M'+(565+i*42)+' '+(205-i*12)+'v'+(33+i*2)+'"/>').join('')}</g>
+<path stroke="#4c735d" stroke-width="2" fill="none" d="M435 35q7 0 10 5q3-6 10-5m9-8q5 0 8 4q3-5 8-4"/></svg>`
+}
+const $=id=>document.getElementById(id),modal=$('modal')
+const iso=d=>[d.getFullYear(),String(d.getMonth()+1).padStart(2,'0'),String(d.getDate()).padStart(2,'0')].join('-')
+const date=s=>new Date(s+'T12:00:00'),today=iso(new Date())
+function move(s,n){let d=date(s);d.setDate(d.getDate()+n);return iso(d)}
+function shift(s,n){let d=date(s),day=d.getDate();d.setDate(1);d.setMonth(d.getMonth()+n);d.setDate(Math.min(day,new Date(d.getFullYear(),d.getMonth()+1,0).getDate()));return iso(d)}
+const fmt=(s,opts={day:'numeric',month:'short',year:'numeric'})=>date(s).toLocaleDateString('en-NZ',opts)
+const short=s=>fmt(s,{day:'numeric',month:'short'})
+const esc=s=>String(s??'').replaceAll('&','&amp;').replaceAll('<','&lt;').replaceAll('>','&gt;').replaceAll('"','&quot;')
+const areas={'Water':'Droplets','Sheds & buildings':'House','Fencing':'Fence','Machinery':'Tractor','Driveways':'Route','Paddocks':'Sprout','Weeds & pests':'Leaf','Other':'Wrench'}
+const repeats={'0':'Once','w':'Weekly','1':'Monthly','3':'Every 3 months','6':'Every 6 months','12':'Yearly','24':'Every 2 years','36':'Every 3 years'}
+const tones=['red','gold','green'],labels=['Overdue','Due soon','Planned']
+const selfName='I do this myself',unknown='Find someone'
+function seed(){
+let tasks=[
+['Replace water filters','Water',-5,selfName,'6','House water tank'],
+['Clean gutters','Sheds & buildings',3,'Mia · Ridge Property Care','6','House & shed'],
+['Check boundary fencing','Fencing',7,selfName,'3','North paddock'],
+['Service water pump','Water',18,'Ben · Valley Pumps','12','Bore pump'],
+['Grade the driveway','Driveways',32,unknown,'12','Main drive'],
+['Service tractor','Machinery',46,'Sam · Field Repairs','12','Tractor'],
+['Check pasture growth','Paddocks',56,selfName,'1','South paddock'],
+['Clean water tank','Water',72,'Ben · Valley Pumps','24','House water tank']].map(([name,area,days,who,repeat,asset],i)=>({id:i+1,name,area,due:move(today,days),who,repeat,asset,remind:'7',notes:'',basis:'done'}))
+return {tasks,history:[0,1,3,5].map((i,j)=>({...tasks[i],done:shift(tasks[i].due,-Number(tasks[i].repeat)),cost:[88,175,285,380][j],notes:['Changed both filters','Cleared downpipes','Replaced pressure switch','Oil and filter change'][j]}))}
+}
+const key='rc-willowbrook-prototype-v1'
+let data=seed(),localOK=true
+try{data=JSON.parse(localStorage.getItem(key))||data}catch{localOK=false}
+let page='home',month=today.slice(0,7)+'-01',filter=-1,selected='',timer
+const tasks=()=>data.tasks.filter(t=>t.due).sort((a,b)=>a.due.localeCompare(b.due))
+const get=id=>data.tasks.find(t=>t.id===id)
+const status=t=>t.due<today?0:t.due<=move(today,14)?1:2
+const btn=(s,fn,c='',ic='')=>`<button type="button" class="${c}" onclick="${fn}">${ic?icon(ic):''}${s}</button>`
+const arrow=icon('ChevronRight',17)
+const add=()=>btn('Add maintenance','edit()','primary','Plus')
+const ico=t=>'<span class="icon '+(t.area==='Water'?'water':t.area==='Sheds & buildings'?'building':'')+'">'+icon(areas[t.area]||'Wrench',22)+'</span>'
+function openBox(title,body){modal.innerHTML='<div class="line title"><h2 id="boxTitle">'+esc(title)+'</h2><button aria-label="Close" onclick="modal.close()">'+icon('X')+'</button></div>'+body;modal.setAttribute('aria-labelledby','boxTitle');modal.showModal();modal.scrollTop=0}
+function save(message){
+try{localStorage.setItem(key,JSON.stringify(data));localOK=true}catch{localOK=false}
+modal.close();render();clearTimeout(timer);$('toast').textContent=message+(localOK?'':' · Session only');$('toast').hidden=false;timer=setTimeout(()=>$('toast').hidden=true,4000)
+}
+function go(p){page=p;selected='';filter=-1;month=today.slice(0,7)+'-01';render();window.scrollTo(0,0)}
+function choose(i){filter=filter===i?-1:i;selected='';render()}
+function stats(){
+return '<div class="stats">'+labels.map((l,i)=>btn(icon(['CircleAlert','Clock','CalendarDays'][i],18)+'<strong>'+tasks().filter(t=>status(t)===i).length+'</strong>'+l,'choose('+i+')','stat '+tones[i]+(filter===i?' selected':''))).join('')+'</div>'
+}
+function list(arr,history=false){
+return arr.map(t=>`<button class="item" onclick="${history?'record('+data.history.indexOf(t)+')':'detail('+t.id+')'}">${ico(t)}<span class="copy">${esc(t.name)}<small>${esc(t.asset||t.area)} · ${esc(t.who)}</small></span><span class="end">${history?(t.cost!==''?'$'+Number(t.cost).toLocaleString('en-NZ'):'Done'):'<span class="badge '+tones[status(t)]+'">'+labels[status(t)]+'</span>'}<small>${history?fmt(t.done):t.flex?fmt(t.due,{month:'short',year:'numeric'}):short(t.due)}</small></span>${arrow}</button>`).join('')||'<div class="empty">'+(history?'No completed work yet.':'Nothing due here.')+'</div>'
+}
+function calendar(big=false){
+let d=date(month),offset=(d.getDay()+6)%7,days=new Date(d.getFullYear(),d.getMonth()+1,0).getDate()
+let grid=['Mon','Tue','Wed','Thu','Fri','Sat','Sun'].map(w=>'<div class="week">'+w+'</div>').join('')+'<div></div>'.repeat(offset)
+for(let i=0;i<days;i++){
+let s=move(month,i),items=tasks().filter(t=>t.due===s)
+grid+=`<button aria-label="${fmt(s)}, ${items.length} due" class="day ${s===today?'today':''} ${selected===s?'chosen':''}" onclick="selectDay('${s}')">${i+1}<span class="dots">${items.slice(0,4).map(t=>'<i class="dot '+tones[status(t)]+'"></i>').join('')}</span>${big?items.slice(0,2).map(t=>'<span class="badge '+tones[status(t)]+'">'+esc(t.name)+'</span>').join(''):''}</button>`
+}
+return `<section class="card"><div class="pad"><div class="line"><h2>${fmt(month,{month:'long',year:'numeric'})}</h2><div class="tools"><button aria-label="Previous month" onclick="changeMonth(-1)">${icon('ChevronLeft')}</button><button aria-label="Next month" onclick="changeMonth(1)">${arrow}</button></div></div><div class="calendar ${big?'large':''}">${grid}</div>
+${big?btn('Today',"selectDay(today)",'outline full'):btn('Open calendar',"go('calendar')",'outline full','CalendarDays')}</div></section>`
+}
+function changeMonth(n){month=shift(month,n);selected='';render()}
+function selectDay(s){month=s.slice(0,7)+'-01';selected=s;render();openBox(fmt(s,{weekday:'long',month:'long',day:'numeric'}),list(tasks().filter(t=>t.due===s))+'<div class="pad">'+btn('Add maintenance',"edit(0,'"+s+"')",'primary full','Plus')+'</div>')}
+function shortcuts(){
+return '<section class="card"><h2 class="pad">Property tools</h2>'+[['Users','Property Network','network()'],['Map','Property Map','showMap()'],['History','Work history',"go('history')"]].map(([ic,l,fn])=>btn(icon(ic)+'<span class="copy">'+l+'</span>'+arrow,fn,'item')).join('')+'</section>'
+}
+function agenda(){
+let arr=tasks().filter(t=>filter<0||status(t)===filter)
+return `<section class="card"><div class="line title"><h2>${page==='home'?'Maintenance':'Upcoming maintenance'}</h2>${page==='home'?btn('View all '+arrow,"go('upcoming')",'link'):btn('Next 14 days','choose(1)','link')}</div>${stats()}${list(page==='home'&&filter<0?arr.slice(0,5):arr)}${filter>=0?btn('Show all tasks','choose(-1)','full'):''}</section>`
+}
+function render(){
+$('nav').innerHTML=[['home','My Property','House'],['upcoming','Maintenance','CalendarDays'],['network','My Network','Users'],['history','History','History']].map(([p,l,i])=>btn(l,p==='network'?'network()':"go('"+p+"')",page===p||p==='upcoming'&&page==='calendar'?'active':'',i)).join('')
+let hist=[...data.history].sort((a,b)=>b.done.localeCompare(a.done))
+let hero=`<section class="hero">${landscape()}<div class="eyebrow">My Property</div><h1>Willowbrook</h1><p>${icon('MapPin',16)} Waitoki &nbsp;·&nbsp; Lifestyle block &nbsp;·&nbsp; 4.2 ha</p><div class="tools">${add()}${btn('View map','showMap()','outline','Map')}</div></section>`
+let head=`<div class="line pagehead"><div><div class="eyebrow">Willowbrook</div><h1>Maintenance</h1></div>${add()}</div><div class="tabs">${['upcoming','calendar','history'].map((p,i)=>btn(['Upcoming','Calendar','History'][i],"go('"+p+"')",p===page?'active':'')).join('')}</div>`
+let history='<section class="card"><div class="line title"><h2>Work history</h2>'+btn('Log past work','past()','link','Plus')+'</div>'+list(hist,true)+'</section>'
+let monthTasks=tasks().filter(t=>t.due.startsWith(month.slice(0,7)))
+let side=page==='calendar'?'<section class="card"><h2 class="pad">Due this month</h2>'+list(monthTasks)+'<p class="note">Flexible tasks appear on the last day of their month.</p></section>':page==='history'?'<section class="card pad"><h3>Recorded costs</h3><h1>'+money(hist.reduce((a,t)=>a+Number(t.cost),0))+'</h1><small>Across all completed work · NZD</small></section>':calendar()
+$('main').innerHTML=(page==='home'?hero:head)+'<div class="grid"><div class="stack">'+(page==='calendar'?calendar(true):page==='history'?history:agenda())+'</div><aside class="stack">'+side+shortcuts()+'</aside></div><footer class="line"><small>Willowbrook demo · '+(localOK?'Saved in this browser':'Session only')+' · No live bookings or alerts</small>'+btn('Reset demo','resetDemo()','link','RotateCcw')+'</footer>'
+}
+const money=n=>Number(n).toLocaleString('en-NZ',{style:'currency',currency:'NZD'})
+const field=(label,control)=>'<label>'+label+control+'</label>'
+const input=(name,value='',type='text',attrs='')=>`<input name="${name}" type="${type}" value="${esc(value)}" ${attrs}>`
+const sel=(name,opts,value,attrs='')=>'<select name="'+name+'" '+attrs+'>'+Object.entries(opts).map(([k,v])=>'<option value="'+esc(k)+'" '+(k===String(value)?'selected':'')+'>'+esc(v)+'</option>').join('')+'</select>'
+const pair=(a,b)=>'<div class="pair">'+a+b+'</div>'
+const submit=l=>'<button class="primary full" type="submit">'+l+'</button>'
+const whoField=who=>field('Who does it?',input('who',who,'text','list="people" required maxlength="70"')+'<datalist id="people">'+[...new Set([selfName,unknown,...data.tasks.map(t=>t.who)])].map(w=>'<option value="'+esc(w)+'">').join('')+'</datalist>')+'<small>Choose a name or type a private contact.</small>'
+const notesField=v=>field('Notes (optional)','<textarea name="notes" rows="2" maxlength="600">'+esc(v)+'</textarea>')
+const costField=()=>field('Cost in NZD (optional)',input('cost','','number','min="0" step="0.01" max="99999999"'))
+const dateField=(name,v)=>field('Completed on',input(name,v,'date','required min="1900-01-01" max="'+today+'"'))
+function setup(t){
+return field('What needs doing?',input('name',t.name,'text','required maxlength="80" pattern=".*\\S.*" placeholder="e.g. Clean the troughs"'))+pair(field('Property area',sel('area',Object.fromEntries(Object.keys(areas).map(x=>[x,x])),t.area)),field('Asset (optional)',input('asset',t.asset,'text','maxlength="65" placeholder="e.g. North tank"')))
+}
+function edit(id=0,due=page==='calendar'&&month.slice(0,7)!==today.slice(0,7)?month:today,who=selfName){
+const t=get(id)||{area:'Other',due,who,repeat:'0',remind:'7'}
+openBox(id?'Edit maintenance':'Add maintenance',`<form onsubmit="saveTask(event,${id})">
+${setup(t)}
+${pair(field('Timing',sel('flex',{date:'Exact date',month:'Whole month'},t.flex?'month':'date','onchange="swapTiming(this.form)"')),field('Next due',input('due',t.flex?t.due.slice(0,7):t.due,t.flex?'month':'date','required')))}
+${pair(field('Repeat',sel('repeat',repeats,t.repeat,'onchange="toggleBasis(this.form)"')),field('Reminder preview',sel('remind',{'0':'On due date','7':'1 week before','14':'2 weeks before','28':'4 weeks before',off:'None'},t.remind)))}
+<div id="basisBox" ${t.repeat==='0'?'hidden':''}>${field('Calculate next date from',sel('basis',{done:'Completion date',due:'Scheduled date'},t.basis))}</div>
+${whoField(t.who)}${notesField(t.notes)}${submit('Save maintenance')}</form>`)
+}
+function swapTiming(f){let el=f.elements.due,s=el.value,m=f.flex.value==='month';el.type=m?'month':'date';el.value=m?s.slice(0,7):s?s+'-01':''}
+function toggleBasis(f){$('basisBox').hidden=f.repeat.value==='0'}
+function lastDay(s){return move(shift(s.slice(0,7)+'-01',1),-1)}
+function fields(e){e.preventDefault();return Object.fromEntries([...new FormData(e.target)].map(([k,v])=>[k,v.trim()]))}
+function saveTask(e,id){
+let v=fields(e);v.flex=v.flex==='month';if(v.flex)v.due=lastDay(v.due+'-01')
+v.who=v.who||selfName
+if(id)Object.assign(get(id),v);else data.tasks.push({...v,id:Date.now()})
+month=v.due.slice(0,7)+'-01';filter=-1;selected=v.due
+if(page==='history')page='upcoming'
+save('Saved · '+v.name)
+}
+const dueText=t=>t.flex?fmt(t.due,{month:'long',year:'numeric'})+' · flexible':fmt(t.due)
+function summary(rows){return '<div class="summary">'+rows.map(([k,v])=>'<span>'+k+'</span><b>'+esc(v)+'</b>').join('')+'</div>'}
+function detail(id){
+let t=get(id),pastItems=data.history.filter(x=>x.id===id).sort((a,b)=>b.done.localeCompare(a.done))
+openBox('Maintenance details',`<div class="form"><div class="row">${ico(t)}<h2 class="copy">${esc(t.name)}</h2><span class="badge ${tones[status(t)]}">${labels[status(t)]}</span></div>
+${summary([['Due',dueText(t)],['Area',t.area],['Asset',t.asset||'—'],['Who',t.who],['Repeat',repeats[t.repeat]],['Reminder preview',t.remind==='off'?'Off':fmt(move(t.due,-Number(t.remind)))]])}
+${t.notes?'<p class="note">'+esc(t.notes)+'</p>':''}
+${btn('Mark done','complete('+id+')','primary','Check')}${pair(btn('Edit','edit('+id+')','outline','Pencil'),btn('Reschedule','reschedule('+id+')','outline','CalendarDays'))}
+${btn(t.who===unknown||t.who===selfName?'Find help':'Contact provider','contact('+id+')','outline','MessageCircle')}
+${pastItems.length?'<h3>Previous work</h3>'+list(pastItems,true):''}
+${btn('Remove from calendar','removeTask('+id+')','link')}</div>`)
+}
+function removeTask(id){
+openBox('Remove this task?', '<div class="form"><p>Future reminders for '+esc(get(id).name)+' will stop. Completed work stays in history.</p>'+btn('Remove task','get('+id+').due=null;save(\'Task removed\')','primary')+btn('Cancel','detail('+id+')')+'</div>')
+}
+function reschedule(id){
+openBox('Reschedule',`<form onsubmit="event.preventDefault();get(${id}).due=this.elements.due.value;get(${id}).flex=false;month=get(${id}).due.slice(0,7)+'-01';filter=-1;save('Due date updated')">${field('New exact date',input('due',get(id).due,'date','required'))}${submit('Save new date')}${btn('Choose a flexible month','edit('+id+')','outline')}</form>`)
+}
+function nextDue(t,done){
+if(t.repeat==='0')return ''
+let start=t.basis==='due'?t.due:done
+let n=1,next
+do{next=t.repeat==='w'?move(start,7*n):shift(start,Number(t.repeat)*n);if(t.flex)next=lastDay(next);n++}while(next<=done)
+return next
+}
+function previewNext(id,s){
+if(!s)return
+let t=get(id),due=nextDue(t,s)
+$('next').textContent=due?'Next due '+dueText({...t,due}):'One-off task · This will move to work history.'
+}
+function complete(id){
+let t=get(id)
+openBox('Complete maintenance',`<form onsubmit="finish(event,${id})" oninput="previewNext(${id},this.elements.done.value)"><h3 class="copy">${esc(t.name)}</h3>
+${dateField('done',today)}${whoField(t.who===unknown?selfName:t.who)}${costField()}${notesField('')}<p class="note" id="next"></p>${submit('Confirm completion')}</form>`)
+previewNext(id,today)
+}
+function finish(e,id){
+let v=fields(e),t=get(id)
+data.history.push({...t,...v})
+t.due=nextDue(t,v.done);filter=-1
+save(t.due?'Completed · Next due '+dueText(t):'Completed · Added to history')
+}
+function past(){
+openBox('Log past work','<form onsubmit="data.history.push({...fields(event),id:Date.now()});save(\'Work recorded\')">'+setup({area:'Other'})+dateField('done',today)+whoField(selfName)+costField()+notesField('')+submit('Save to history')+'</form>')
+}
+function record(i){
+let t=data.history[i]
+openBox('Work history','<div class="form"><h2 class="copy">'+esc(t.name)+'</h2>'+summary([['Completed',fmt(t.done)],['Who',t.who],['Asset',t.asset||t.area],['Cost',t.cost===''?'Not recorded':money(t.cost)]])+'<p class="note">'+esc(t.notes||'No notes recorded')+'</p>'+(get(t.id)?.due?btn('View next maintenance','detail('+t.id+')','primary'):btn('Schedule again','again('+i+')','primary'))+'</div>')
+}
+function again(i){let t=data.history[i];edit(0,today,t.who);for(let k of ['name','asset','area'])modal.querySelector('form').elements[k].value=t[k]||''}
+function network(){
+let people=[...new Set(tasks().map(t=>t.who))]
+openBox('Property Network','<div class="pad muted">Willowbrook · Who looks after each task</div>'+people.map(w=>'<div class="line pad"><h3 class="copy">'+esc(w)+'</h3>'+btn('Add task','edit(0,today,get('+tasks().find(t=>t.who===w).id+').who)','link','Plus')+'</div>'+list(tasks().filter(t=>t.who===w))).join('')+btn('Add maintenance','edit()','full','Plus'))
+}
+function sketch(){
+const pins=[['House water tank',57,53],['House & shed',45,67],['North paddock',28,18],['Bore pump',81,28],['Main drive',67,83],['Tractor',26,70],['South paddock',10,46]]
+return `<svg viewBox="0 0 430 235" preserveAspectRatio="none" aria-label="Sketch of Willowbrook" role="img">
+<rect width="430" height="235" fill="#cce1aa"/>
+<path fill="#a8cd8a" stroke="#fff8df" stroke-width="4" d="M-5 0h241l-27 90-214 20zM306 0l-34 118 170 40V0Z M0 110l160-10-30 150H0Z"/>
+<path d="M205 151Q245 169 296 180T345 240" fill="none" stroke="#f8ebc6" stroke-width="14"/>
+<path d="M383 0Q369 54 414 115T391 242" fill="none" stroke="#81c0cc" stroke-width="9"/>
+<path fill="#ad5645" stroke="white" stroke-width="3" d="M170 122h45v26h-45zM135 163h30v19h-30z"/>
+<g fill="#315f40">${Array.from({length:15},(_,i)=>'<circle cx="'+(i*12)+'" cy="'+(107-i*.8)+'" r="7"/>').join('')}</g></svg>`+pins.map(([asset,x,y])=>{
+const t=tasks().find(t=>t.asset===asset)
+return t?'<button style="position:absolute;left:'+x+'%;top:'+y+'%;transform:translate(-50%,-50%);border-radius:50%;padding:8px;background:white;border:2px solid var(--green)" title="'+asset+'" aria-label="'+asset+'" onclick="detail('+t.id+')">'+icon(areas[t.area]||'Wrench')+'</button>':''
+}).join('')
+}
+function showMap(){
+openBox('Willowbrook · Property Map','<div class="pad"><div class="map">'+sketch()+'</div><p class="muted">Select a marker to view maintenance. Locations are fictional.</p></div><h3 class="pad">Maintenance by asset</h3>'+list(tasks().filter(t=>t.asset).sort((a,b)=>a.asset.localeCompare(b.asset))))
+}
+function contact(id){
+let t=get(id),draft='Hi, could you help with '+t.name.toLowerCase()+' in Waitoki around '+dueText(t)+'? Please let me know your availability and estimated cost.'
+openBox('Enquiry preview','<div class="form"><p class="note">Demo only. Nothing will be sent or published.</p>'+field('Draft for '+esc(t.who===unknown||t.who===selfName?'a local provider':t.who),'<textarea rows="5">'+esc(draft)+'</textarea>')+btn('Back to task','detail('+id+')','outline')+'</div>')
+}
+function demo(){
+openBox('My Property prototype','<div class="form"><p>Try completing the overdue task, adding a task from the calendar or viewing a provider’s work.</p><p class="note">Willowbrook and its contacts are fictional. Use sample data only. Changes stay in this browser. Reminders and enquiries are previews.</p>'+btn('Reset demo','resetDemo()','outline','RotateCcw')+'</div>')
+}
+function resetDemo(){
+openBox('Reset Willowbrook?', '<div class="form"><p>Replace changes in this demo with the original sample tasks and history?</p>'+btn('Reset demo',"data=seed();go('home');save('Demo reset')",'primary')+btn('Cancel','modal.close()')+'</div>')
+}
+$('demoIcon').innerHTML=icon('Info',16);render()
+</script></body></html>

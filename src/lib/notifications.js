@@ -132,6 +132,13 @@ export async function openNotificationTarget(navigation, userId, notification) {
   }
 
   try {
+    if (notification.type === 'maintenance_reminder') {
+      const tabs = navigation.getParent?.()
+      if (!tabs) return false
+      tabs.navigate('Home', { screen: 'MyProperty', params: { seed: { openReminders: notification.id } } })
+      markRead()
+      return true
+    }
     if (notification.type === 'availability_check' || meta.availability_prompt) {
       const tabs = navigation.getParent?.()
       tabs?.navigate('Account', {

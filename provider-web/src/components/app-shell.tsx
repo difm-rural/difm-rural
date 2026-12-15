@@ -9,7 +9,7 @@ import Link from '@/components/navigation-link'
 import Image from 'next/image'
 import {useId,useRef,useState} from 'react'
 import { usePathname } from 'next/navigation'
-import { Menu, X, ChevronRight, House, LogOut, Search, BriefcaseBusiness, Activity, Bell, UserRound, UsersRound, Wrench } from 'lucide-react'
+import { Menu, X, ChevronRight, CalendarDays, House, LogOut, Search, BriefcaseBusiness, Activity, Bell, UserRound, Wrench } from 'lucide-react'
 import { HOME_MODES } from '@shared/homeMode'
 import { useMode } from './mode-provider'
 import { ModeSwitchToast } from './mode-switch-toast'
@@ -25,7 +25,7 @@ const navigation: { href: string; label: string; icon: typeof House }[] = [
   { href: '/jobs', label: 'Jobs', icon: BriefcaseBusiness },
   { href: '/browse', label: 'Offerings', icon: Search },
   { href: '/activity', label: 'Activity', icon: Activity },
-  { href: '/property-network', label: 'My Network', icon: UsersRound },
+  { href: '/my-property', label: 'My Property', icon: CalendarDays },
   { href: '/account', label: 'Account', icon: UserRound },
 ]
 
@@ -45,7 +45,7 @@ export function AppShell({ children, providerName, setupMode=false, loading=fals
   // from Listings → Manage my listings (My Work) and Home's My listings tile.
   const target=pending?.href.split('?')[0]
   const displayPath=target||pathname
-  const navPath=displayPath.startsWith('/listings')?'/browse':displayPath
+  const navPath=displayPath.startsWith('/listings')?'/browse':displayPath.startsWith('/property-network')?'/my-property':displayPath
   // The page's own choice (activeHref) wins unless another page is loading.
   const isActive=(href:string)=>activeHref&&(!pending||displayPath===pathname)?href===activeHref:href==='/'?navPath==='/':navPath.startsWith(href)
   const [menuPath,setMenuPath]=useState<string|null>(null)
@@ -66,7 +66,7 @@ export function AppShell({ children, providerName, setupMode=false, loading=fals
           <Link href="/notifications" className="sidebar-bell" aria-current={displayPath.startsWith('/notifications')?'page':undefined} aria-label={counts&&counts.notifications>0?counts.notifications+' notifications':'Notifications'}><Bell size={18}/>{counts&&counts.notifications>0&&<span className="web-badge" aria-hidden="true">{counts.notifications}</span>}</Link>
         </div>
         {!setupMode&&<p className="sidebar-mode">{modeLabel}</p>}
-        <button ref={menuButton} type="button" className="mobile-menu-toggle" aria-expanded={menuOpen} aria-controls={menuId} onClick={()=>setMenuPath(menuOpen?null:pathname)}>{menuOpen?<X size={20}/>:<Menu size={20}/>}<span>{menuOpen?'Close':'Menu'}</span>{!menuOpen&&counts&&Math.max(counts.messages,counts.notifications)>0&&<span className="web-badge">{Math.max(counts.messages,counts.notifications)}</span>}</button>
+        <button ref={menuButton} type="button" className="mobile-menu-toggle" aria-expanded={menuOpen} aria-controls={menuId} onClick={()=>setMenuPath(menuOpen?null:pathname)}>{menuOpen?<X size={20}/>:<Menu size={20}/>}<span>{menuOpen?'Close':'Menu'}</span></button>
         <nav id={menuId} className={'sidebar-nav'+(menuOpen?' mobile-open':'')} aria-label="Main navigation">
           <p className="nav-label">Workspace</p>
           {setupMode?<SetupNavigation items={navigation}/>:navigation.map(item => {

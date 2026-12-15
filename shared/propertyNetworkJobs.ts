@@ -69,7 +69,7 @@ export function propertyJobOrigin(value:unknown,ownerId?:string):PropertyJobOrig
  if(value==null)return null
  const origin=value as Partial<PropertyJobOrigin>
  if(!origin||typeof origin.ownerId!=='string'||!origin.ownerId||!SUPPORT_AREAS.some(area=>area.id===origin.area)||ownerId!==undefined&&origin.ownerId!==ownerId)
-  throw new Error('Open this maintenance area from your own My Network before posting.')
+  throw new Error('Open this maintenance area from My Property before posting.')
  return {ownerId:origin.ownerId,area:origin.area as AreaId}
 }
 export async function linkPostedPropertyJob(client:unknown,value:unknown,ownerId:string,jobId:string){

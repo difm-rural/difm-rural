@@ -40,7 +40,7 @@ async function saveJob(data:FormData,editing:boolean):Promise<ActionState & {job
   if(!validId(id) || (source&&!validId(source)) || (invite&&(!validId(invite)||invite===user.id||editing)))return {error:'This draft reference is invalid. Start a new job from Jobs.'}
   let propertyOrigin=null
   try{propertyOrigin=!editing?propertyJobOrigin(text(data,'property_owner')||text(data,'property_area')?{ownerId:text(data,'property_owner'),area:text(data,'property_area')}:null,user.id):null}
-  catch{return {error:'Open this maintenance area from your own My Network before posting.'}}
+  catch{return {error:'Open this maintenance area from My Property before posting.'}}
   let current:(JobSeed & {area_polygon:unknown;area_hectares:number|null})|null=null
   if(editing || source){
     const {data:job,error}=await supabase.from('jobs').select(JOB_EDITOR_COLUMNS).eq('id',editing?id:source).eq('requester_id',user.id).single()

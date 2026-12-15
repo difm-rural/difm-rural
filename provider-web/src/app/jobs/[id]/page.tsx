@@ -1,3 +1,5 @@
+import {Schedule} from '../../my-property/schedule'
+import {workSeed} from '@shared/maintenance'
 import {EnsureMode} from '@/components/ensure-mode'
 import {agreedJobDetails} from '@shared/agreedJobDetails'
 import {ACTIVE_JOB_INVITATIONS, invitationLabel} from '@shared/jobInvitations'
@@ -268,7 +270,7 @@ export default async function JobPage({params,searchParams}:{params:Promise<{id:
  </div>):<p className="muted">No providers invited yet.</p>}{job.status==='open'&&<Link href="/connections" className="card-link">Invite a previous provider</Link>}</section>:null
 
  const mainColumn=<>
-  {propertyLinkFailed==='1'&&own&&<p role="alert">Your job was posted, but could not be linked to the maintenance area. <Link href={'/property-network?area='+encodeURIComponent(propertyArea||'')}>Open My Network to link this existing job</Link>; do not post it again.</p>}
+  {propertyLinkFailed==='1'&&own&&<p role="alert">Your job was posted, but could not be linked to the maintenance area. <Link href={'/property-network?area='+encodeURIComponent(propertyArea||'')}>Open Property areas to link this existing job</Link>; do not post it again.</p>}
   {posted==='1'&&own&&<><p className="status-banner" role="status">Job posted.</p>{SHOW_POST_FEEDBACK&&<PostFeedback jobId={id}/>}</>}
   {accepted==='1'&&own&&job.status==='accepted'&&acceptedOffer&&<p className="status-banner job-success" role="status">Offer accepted.</p>}
   {edited==='1'&&own&&<p className="status-banner" role="status">Job changes saved.</p>}
@@ -287,6 +289,7 @@ export default async function JobPage({params,searchParams}:{params:Promise<{id:
   {job.status==='open'?<>{receivedSection}{qaSection}{recommendedSection}{offersSection}{invitedSection}</>:notSelected?<>{offersSection}<details className="card work-earlier"><summary>Earlier questions</summary>{qaSection}{invitedSection}</details></>:<details className="card work-earlier"><summary>Earlier questions &amp; offers</summary>{qaSection}{offersSection}{invitedSection}</details>}
   {!actions.includes('complete')&&<ManageActions kind="job" id={id} actions={actions} otherFirst={otherFirst}/>}
   {job.status==='completed'&&manageRole&&<ReviewsSection kind="job" id={id} actions={actions} personName={(otherId?names.get(otherId):null) || null} personId={otherId} received={received} ownReview={ownReview} reviewError={reviewError} justReviewed={reviewed==='1'&&!!ownReview} otherReviewRole={manageRole==='requester'?'Provider':'Requester'} viewerRole={manageRole} dismissed={!!reviewDismissal} forTitle={job.title}/>}
+  {job.status==='completed'&&manageRole==='requester'&&<Schedule owner={user.id} seed={workSeed('job',id,job.title,otherId,otherId?names.get(otherId):null,job.category)}/>}
   {job.status==='completed'&&manageRole==='requester'&&ownReview&&otherId&&<PropertyNetworkSuggestion owner={user.id} workKey={'job:'+id} providerId={otherId} providerName={names.get(otherId)||null} category={job.category} title={job.title}/>}
   {own&&ownerActions.delete&&<details className="card activity-action"><summary>Delete job</summary><ActionForm action={removeJob} label="Permanently delete job"><input type="hidden" name="job_id" value={id}/><p>This permanently deletes the job and its offers, messages, questions and associated records. It cannot be undone.</p><label className="account-setting"><input type="checkbox" name="confirmed" required/>I want to permanently delete this job.</label></ActionForm></details>}
  </>

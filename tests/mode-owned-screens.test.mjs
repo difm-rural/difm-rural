@@ -99,7 +99,7 @@ test('web Home follows the mode like the phone: tiles, rows and eyebrow',()=>{
  assert.doesNotMatch(rule('.home-v2 .home-attention .row'),/attention-icon|side-tag/)
 })
 
-test('web Home: no summary tiles repeating the main tiles; counts on the tiles, Customers and Network as mode rows',async()=>{
+test('web Home: no summary tiles repeating the main tiles; counts on the tiles, Customers row and primary My Property action',async()=>{
  const home=read('provider-web/src/app/page.tsx')
  // Work: the live count is on the My listings tile ("· 0 live" too); no home-quick/home-work-links summaries.
  assert.match(home,/const liveListings=listings\.error\?null:\(listings\.data\|\|\[\]\)\.filter\(listing=>listing\.is_active&&!listing\.closed_at\)\.length/)
@@ -110,9 +110,11 @@ test('web Home: no summary tiles repeating the main tiles; counts on the tiles, 
  assert.match(home,/\{actions\(true\)\}\s*\{\/\*[^*]*\*\/\}\s*<Link href="\/connections\?view=customers" className="home-network-row"><UsersRound size=\{20\} aria-hidden="true"\/><span>\{customersRow\(customerCount\)\}<\/span><ArrowRight size=\{18\} aria-hidden="true"\/><\/Link>/)
  const {customersRow,propertyNetworkRow}=await import('../shared/homeCompact.ts')
  assert.equal(customersRow(3),'My Customers · 3 people')
- assert.equal(propertyNetworkRow(2),'My Property Network · 2 people')
- // Property: the network row stays below the activity, as on the phone.
- assert.match(home,/\{propertyActivity\(\)\}[\s\S]*?<Link href="\/property-network" className="home-network-row">/)
+ assert.equal(propertyNetworkRow(2),'Property areas · 2 people')
+ // Property actions precede the activity feed and include one calendar link.
+ assert.match(home,/title:'Post a job'[\s\S]*title:'Find local help'[\s\S]*title:'My Property',text:maintenance.*href:'\/my-property'/)
+ assert.match(home,/\{actions\(false\)\}\s*\{propertyActivity\(\)\}/)
+ assert.equal(home.split('/my-property').length,2)
  // Rows take the mode palette (tint, tint border, ink), not brand green.
  assert.match(rule('.home-network-row'),/border: 1px solid var\(--mode-tint-border, var\(--line\)\); background: var\(--mode-tint, var\(--sage\)\); color: var\(--mode-ink, var\(--forest-deep\)\)/)
 })
@@ -133,11 +135,13 @@ test('web Home accents follow the mode: section links, On the go badge, seasonal
  }
 })
 
-test('web nav: no separate My listings (as on the phone); My Network has its own icon',()=>{
+test('web nav: no separate My listings (as on the phone); My Network belongs under My Property',()=>{
  const shell=read('provider-web/src/components/app-shell.tsx')
  assert.doesNotMatch(shell,/label: 'My listings'/)
  assert.match(shell,/\{ href: '\/', label: 'Home', icon: House \}/)
- assert.match(shell,/\{ href: '\/property-network', label: 'My Network', icon: UsersRound \}/)
+ assert.match(shell,/label: 'My Property', icon: CalendarDays/)
+ assert.doesNotMatch(shell,/href: '\/property-network'/)
+ assert.match(shell,/startsWith\('\/property-network'\)\?'\/my-property'/)
  // /listings pages still work and highlight Listings.
  assert.match(shell,/const navPath=displayPath\.startsWith\('\/listings'\)\?'\/browse':displayPath/)
  assert.match(read('provider-web/src/app/listings/page.tsx'),/export default/)

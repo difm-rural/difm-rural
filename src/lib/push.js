@@ -91,6 +91,14 @@ export async function unregisterPushNotifications() {
 }
 
 // Fires when the user taps a push (app backgrounded or cold-started).
+export function pendingMaintenanceNotice() {
+  if (Platform.OS === 'web') return null
+  const response = Notifications.getLastNotificationResponse()
+  const id = response?.notification?.request?.content?.data?.maintenanceNotice
+  if (id) Notifications.clearLastNotificationResponse()
+  return id
+}
+
 export function addPushResponseListener(callback) {
   return Notifications.addNotificationResponseReceivedListener(callback)
 }

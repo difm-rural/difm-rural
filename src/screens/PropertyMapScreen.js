@@ -95,7 +95,7 @@ export default function PropertyMapScreen({navigation}){
  async function addArea(area){
   if(lock.current)return
   lock.current=true;setBusy(true)
-  try{await setPropertyArea(supabase,owner,area,true);setActive(current=>[...(current||[]),area]);setFeedback('Support area added to My Property Network.')}
+  try{await setPropertyArea(supabase,owner,area,true);setActive(current=>[...(current||[]),area]);setFeedback('Area added to My Property.')}
   catch{setError('Could not add the support area. Try again.')}
   finally{lock.current=false;setBusy(false)}
  }
@@ -103,7 +103,7 @@ export default function PropertyMapScreen({navigation}){
  const suggestions=mapSuggestions(profile)
  return <ScrollView keyboardShouldPersistTaps="handled" style={styles.screen}
   contentContainerStyle={{padding:16,paddingTop:insets.top+12,paddingBottom:insets.bottom+20}}>
-  <LocalAction label="Back to My Property Network" icon="chevron-back" onPress={()=>navigation.goBack()}/>
+  <LocalAction label="Back to My Property" icon="chevron-back" onPress={()=>navigation.popTo('MyProperty')}/>
   <Text accessibilityRole="header" style={styles.title}>My Property Map</Text>
   <Text style={styles.muted}>Private to you. Outlines and measurements are approximate.</Text>
   {!!error&&<Text accessibilityRole="alert" style={styles.error}>{error}</Text>}
@@ -169,6 +169,8 @@ export default function PropertyMapScreen({navigation}){
     <LocalAction label={FEATURE_TYPES[feature.kind].icon+' '+(feature.name||FEATURE_TYPES[feature.kind].label)+(feature.kind==='driveway'?' · '+Math.round(drivewayMetres(feature.points))+' m':'')}
      onPress={()=>setFeatureOpen(featureOpen===feature.id?null:feature.id)}/>
     {featureOpen===feature.id&&<>
+     {undo.current.length>0?<Text style={styles.muted}>Save map changes before opening maintenance.</Text>:
+      <LocalAction label="View maintenance and history" disabled={busy} onPress={()=>navigation.push('MyProperty',{seed:{openAsset:feature.id}})}/>}
      <TextInput style={styles.input} accessibilityLabel="Feature name" value={feature.name} maxLength={120} editable={!busy}
       onChangeText={name=>change({...profile,features:profile.features.map(item=>item.id===feature.id?{...item,name}:item)})}/>
      {feature.points.map((point,index)=><LocalAction key={index} label={'Move point '+(index+1)} onPress={()=>{setShowCoordinates(true);movePoint(index,point,feature)}}/>)}

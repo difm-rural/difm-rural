@@ -21,9 +21,10 @@ import {HOME_MODES,homeRole} from '../../../shared/homeMode'
 import {useMode} from '../../context/ModeContext'
 import {MODE_ICONS,modeTheme,useModeTheme} from '../../theme/modeTheme'
 import {homeCustomerCount,homeAttentionSummary} from '../../../shared/homeSummary'
-import {loadPropertyNetwork,propertyNetworkPeopleCount} from '../../../shared/propertyNetwork'
+import {homeMaintenance} from '../../../shared/maintenance'
+import {loadPropertyNetwork} from '../../../shared/propertyNetwork'
 import {loadPropertyJobs} from '../../../shared/propertyNetworkJobs'
-import {attentionGroup,attentionLine,attentionRow,customersRow,goLine,goStatus,propertyNetworkRow,rankAttention,rankRecent,unpostedNeeds,workGoRow,NEED_ROW} from '../../../shared/homeCompact'
+import {attentionGroup,attentionLine,attentionRow,customersRow,goLine,goStatus,rankAttention,rankRecent,unpostedNeeds,workGoRow,NEED_ROW} from '../../../shared/homeCompact'
 import { onBadgeRefresh } from '../../lib/badgeEvents'
 import { fetchInvitedJobsForProvider } from '../../lib/invites'
 import { fetchSeasonalReminders, recordSeasonalEvent } from '../../lib/seasonalReminders'
@@ -89,6 +90,7 @@ export default function HomeTabScreen({ navigation }) {
     return () => { active = false; unsubscribe() }
   }, []))
 
+  const [maintenance,setMaintenance]=useState(null)
   async function load() {
     const revision=++loadRevision.current
     setLoadError(false)
@@ -97,7 +99,7 @@ export default function HomeTabScreen({ navigation }) {
     if (revision!==loadRevision.current)return
     if (!user){setActiveMoves(null);setUnreadCount(null);return}
 
-    const [notifs, invited, reminders, active, propertyNetwork, customers, ownJobs] = await Promise.all([
+    const [notifs, invited, reminders, active, propertyNetwork, customers, ownJobs, maintenanceLine] = await Promise.all([
       fetchNotificationInbox({limit:0,countMessages:true}).catch(()=>null),
       fetchInvitedJobsForProvider(user.id,{strict:true}).catch(()=>null),
       fetchSeasonalReminders(),
@@ -105,6 +107,7 @@ export default function HomeTabScreen({ navigation }) {
       loadPropertyNetwork(supabase,user.id).catch(()=>null),
       homeCustomerCount(supabase,user.id),
       loadPropertyJobs(supabase,user.id).catch(()=>null),
+      homeMaintenance(supabase,user.id).catch(()=>null),
     ])
     if (revision!==loadRevision.current)return
     setUnreadCount(notifs?.unreadCount??null)
@@ -112,6 +115,7 @@ export default function HomeTabScreen({ navigation }) {
     setInvitedJobs(invited)
     setSeasonalReminders(reminders)
     setActiveMoves(active)
+    setMaintenance(maintenanceLine)
     setNetwork(propertyNetwork)
     setPropertyJobs(ownJobs)
     setCustomerCount(customers)
@@ -240,6 +244,8 @@ export default function HomeTabScreen({ navigation }) {
             <PrimaryAction title="Find local help" variant="secondary"
               onPress={()=>navigation.getParent()?.navigate('Browse',{screen:'BrowseMain'})}/>
           </View>
+          <NavRow theme={theme} style={{marginBottom:15}} icon="home-outline" title="My Property"
+            subtitle={maintenance||'Maintenance, people and map'} onPress={()=>navigation.navigate('MyProperty')}/>
         </> : <>
           <Text style={styles.workEmpty}>{actionSummary.text}</Text>
           {invitationCount>0&&<TouchableOpacity onPress={()=>navigation.navigate('InvitedJobs')} accessibilityRole="button"
@@ -277,7 +283,7 @@ export default function HomeTabScreen({ navigation }) {
                 onPress={()=>item.kind==='need'?navigation.navigate('PropertyNetwork',{area:item.area.id}):openAttentionItem(item)}/>)}
             </View>
           </View>}
-          {/* On the go: one tappable row each, like the My Property Network row (NavRow). */}
+          {/* On the go: one tappable row each. */}
           {propertyGo.total > 0 && <View style={styles.goSection}>
             <View style={styles.seasonalHeader}>
               <Text style={[styles.activityHeading, { marginBottom: 0 }]}>On the go</Text>
@@ -321,16 +327,9 @@ export default function HomeTabScreen({ navigation }) {
           </View>
         </View>}
 
-        {/* My Work: customers, like the My Property Network row. */}
+        {/* My Work: customers. */}
         {!propertyMode && <NavRow theme={theme} style={styles.networkRow} icon="people-outline" title={customersRow(customerCount)}
           onPress={()=>navigation.navigate('Connections',{side:'customers'})}/>}
-
-        {propertyMode&&<>
-          {/* Below the day-to-day work: My Property Network isn't the main v0.1 feature.
-              Always shown on My Property, as Home's way into My Network (and My People). */}
-          <NavRow theme={theme} style={styles.networkRow} icon="people-outline" title={propertyNetworkRow(propertyNetworkPeopleCount(network))}
-            onPress={()=>navigation.navigate('PropertyNetwork')}/>
-        </>}
 
         {seasonalReminders.length > 0 && (
           <View style={styles.seasonalSection}>

@@ -78,12 +78,12 @@ test('diagram nodes stay inside, clear of each other and of the hub for one thro
   assert.match(source,/Diagram/)
   assert.match(source,/List/)
   assert.doesNotMatch(source,/Grow your network|type="radio"|accessibilityRole="radio"|PROPERTY_SERVICE_STATES/)
-  for(const text of ["What's on your property?",'Skip for now','Set up my network (','Services needing help (','No services currently marked Needs help.',
-   'Your property','+ Add another part of your property',"Update what's on your property",'propertyBulkLabel(',
+  for(const text of ["What's on your property?",'Skip for now','Save property areas (','Services needing help (','No services currently marked Needs help.',
+   'Your property','Edit property areas','propertyBulkLabel(',
    'Who does it? (optional)','Choose from My People','Someone not on RC','+ Add another service','from my property','Post a job'])
    assert.ok(source.includes(text)||source.includes(text.replaceAll("'",'&apos;')),filename+': '+text)
   assert.doesNotMatch(source,/Add something else/)
-  assert.match(source,/Back to My Property Network/)
+  assert.match(source,/Back to Property areas/)
   assert.match(source,/Find local help/)
   assert.match(source,/Invite to job|ProviderInviteAction/)
  }
@@ -102,10 +102,10 @@ test('gap discovery links reuse the canonical listing categories',()=>{
 test('My Property opens the map from diagram and list on both clients',()=>{
  const web=readFileSync(new URL('../provider-web/src/app/property-network/property-network.tsx',import.meta.url),'utf8')
  const native=readFileSync(new URL('../src/screens/PropertyNetworkScreen.js',import.meta.url),'utf8')
- assert.match(web,/className="property-centre" href="\/property-network\/map"/)
- assert.match(web,/<li><Link href="\/property-network\/map" className="property-map-link">My Property map/)
+ assert.match(readFileSync(new URL('../provider-web/src/app/property-network/property-diagram.tsx',import.meta.url),'utf8'),/className="property-centre" href="\/property-network\/map"/)
+ assert.match(web,/<li><Link href="\/property-network\/map" className="property-map-link">Open map/)
  assert.match(native,/onOpenProperty=\{openProperty\}/)
- assert.match(native,/label="My Property" icon="map-outline" onPress=\{openProperty\}/)
+ assert.match(native,/label="Open map" icon="map-outline" onPress=\{openProperty\}/)
  assert.match(native,/navigate\('PropertyMap'\)/)
  for(const source of [web,native])assert.doesNotMatch(source,/Map-based property setup is coming/)
 })
@@ -561,11 +561,20 @@ test('Home shows a network line only once there is something in it, with no setu
  assert.deepEqual(propertyNetworkHomeLines(data)[0],'1 person in your property network')
  for(const file of ['src/screens/tabs/HomeTabScreen.js','provider-web/src/app/page.tsx']){
   const source=readFileSync(new URL('../'+file,import.meta.url),'utf8')
-  // Home shows one row, "My Property Network · N people" (round 2 declutter).
-  assert.match(source,/propertyNetworkRow\(propertyNetworkPeopleCount\(network\)\)/)
+  assert.doesNotMatch(source,/propertyNetworkRow|href="\/property-network"|navigate\('PropertyNetwork'\)/)
+  assert.match(source,/href:'\/my-property'|navigate\('MyProperty'\)/)
   assert.doesNotMatch(source,/Start building|setting up a support area|What.s on your property/)
  }
- // Setup only lives in My Property Network (and its map), never in onboarding or posting.
+ for(const file of ['src/screens/MyPropertyScreen.js','provider-web/src/app/my-property/maintenance.tsx']){
+  const source=readFileSync(new URL('../'+file,import.meta.url),'utf8')
+  assert.match(source,/networkLabel/)
+  assert.match(source,/<PropertyDiagram /)
+  assert.match(source,/My People/)
+  assert.match(source,/Property areas/)
+  assert.doesNotMatch(source,/My Property Network|My Network/)
+  assert.match(source,/href="\/property-network"|navigate\('PropertyNetwork'\)/)
+ }
+ // Setup only lives in Property areas (and its map), never in onboarding or posting.
  for(const file of ['src/screens/OnboardingScreen.js','src/screens/PostJobScreen.js','provider-web/src/app/setup/page.tsx','provider-web/src/app/jobs/new/job-form.tsx']){
   let source=''
   try{source=readFileSync(new URL('../'+file,import.meta.url),'utf8')}catch{continue}
@@ -597,10 +606,10 @@ test('Property network screen and app root are wrapped in error boundaries',()=>
  assert.match(boundary,/trackEvent\('app_crash'/)
 })
 
-test('setup says Set up my network first and Save property areas when editing, and keeps answers',async()=>{
+test('setup uses Save property areas throughout, and keeps answers',async()=>{
  for(const file of ['../src/screens/PropertyNetworkScreen.js','../provider-web/src/app/property-network/property-network.tsx']){
   const source=readFileSync(new URL(file,import.meta.url),'utf8')
-  assert.match(source,/started\?'Save property areas':'Set up my network \('/,file)
+  assert.match(source,/started\?'Save property areas':'Save property areas \('/,file)
   assert.match(source,/its answers and providers are kept if you add it back/,file)
  }
  // Saving areas only flips active flags: services and links of unticked areas stay.

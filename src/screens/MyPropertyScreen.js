@@ -1,0 +1,383 @@
+import React,{useCallback,useEffect,useRef,useState,useSyncExternalStore} from 'react'
+import {Switch,Image,KeyboardAvoidingView,Linking,Modal,Platform,ScrollView,StyleSheet,Text,TextInput,TouchableOpacity,View} from 'react-native'
+import DateTimePicker from '@react-native-community/datetimepicker'
+import {useFocusEffect} from '@react-navigation/native'
+import {useSafeAreaInsets} from 'react-native-safe-area-context'
+import {MODE_THEMES} from '../../shared/modeThemes'
+import {SUPPORT_AREAS,propertyContactEmailHref,propertyContactPhoneHref} from '../../shared/propertyNetwork'
+import {diagramWork,checks,meterText,serviceReached,reminderText,areaFor,basisLabels,calendarDays,displayDate,dueLabel,maintenanceModel,money,nextDate,reminderDay,reminderLabels,repeatLabels,status,statusLabels,tabs,timingLabels,titles,view} from '../../shared/maintenance'
+import {registerForPushNotifications} from '../lib/push'
+import {supabase} from '../lib/supabase'
+import {newJobId} from '../lib/draftId'
+import {assetKey,assetWork,equipmentExamples,taskAsset} from '../../shared/maintenance'
+import {PropertyDiagram} from './PropertyNetworkScreen'
+import Icon from '../components/Icon'
+
+const theme=MODE_THEMES.property
+const tones=[['#fcedea','#a5382b'],['#fff4dd','#865306'],[theme.tint,theme.primary]]
+function Action({label,onPress,icon,primary=false,disabled=false}){
+ return <TouchableOpacity accessibilityRole="button" disabled={disabled} onPress={onPress} style={[css.action,primary&&css.primary,disabled&&{opacity:.5}]}>
+  {!!icon&&<Icon name={icon} size={18} color={primary?'white':theme.primary}/>}
+  <Text style={[css.bold,{color:primary?'white':theme.primary,flexShrink:1}]}>{label}</Text>
+ </TouchableOpacity>
+}
+function Rows({m,items}){
+ const {today,assets}=m.snapshot()
+ if(!items.length)return <Text style={css.pad}>Nothing here yet.</Text>
+ return items.map(t=>{
+  const a=areaFor(t),i=status(t,today)
+  return <TouchableOpacity accessibilityRole="button" key={t.id} style={css.row} onPress={()=>m.show(t)}>
+   <View style={css.icon}><Icon name={a?.icon||'construct-outline'} size={19} color={theme.primary}/></View>
+   <View style={css.grow}><Text style={css.bold}>{t.name}</Text><Text style={css.small}>{[taskAsset(t,assets)||a?.label,t.who,t.hours&&(t.completed?t.hours+' h':t.hours+' / '+t.targetHours+' h')].filter(Boolean).join(' · ')}</Text></View>
+   <View style={css.end}><Text style={[css.badge,!t.completed&&{color:tones[i][1],backgroundColor:tones[i][0]}]}>
+    {t.completed?t.cost?money(Number(t.cost)):'Done':serviceReached(t)?'Due now':statusLabels[i]}</Text>
+    <Text style={css.small}>{displayDate(t.day,!t.completed&&t.timing==='month')}</Text></View>
+  </TouchableOpacity>
+ })
+}
+function Choice({label,value,options,onChange}){
+ const [expanded,setExpanded]=useState(false)
+ return <View style={css.field}>
+  <Text style={css.bold}>{label}</Text>
+  <TouchableOpacity accessibilityRole="button" accessibilityState={{expanded}} style={[css.input,css.inline]} onPress={()=>setExpanded(!expanded)}>
+   <Text style={css.grow}>{options[value]||'Choose'}</Text><Icon name={expanded?'chevron-up':'chevron-down'} size={17}/>
+  </TouchableOpacity>
+  {expanded&&Object.entries(options).map(([k,v])=><Action key={k} label={v} onPress={()=>{onChange(k);setExpanded(false)}}/>)}
+ </View>
+}
+function AssetForm({m}){
+ const {assetDraft:a,panel,busy}=m.snapshot()
+ if(panel==='removeAsset')return <>
+  <Text>Remove {a.name} from My Property?</Text>
+  <Action label="Keep asset" onPress={()=>m.openAsset('saved:'+a.id)}/>
+  <Action label="Remove asset" onPress={()=>m.saveAsset()}/>
+ </>
+ const input=(key,label,maxLength,placeholder)=><View style={css.field}>
+  <Text style={css.bold}>{label}</Text>
+  <TextInput style={css.input} accessibilityLabel={label} placeholder={placeholder} value={a[key]} multiline={key==='notes'}
+   maxLength={maxLength} onChangeText={value=>m.patchAsset({[key]:value})}/>
+ </View>
+ return <>
+  {input('name','Asset name',120,'e.g. Orchard tractor')}
+  {panel==='newAsset'&&!a.name&&<View style={css.inline}>{equipmentExamples.map(name=><Action key={name} label={name} onPress={()=>m.patchAsset({name,area:'machinery'})}/>)}</View>}
+  <Choice label="Property area" value={a.area} options={{'':'Other',...Object.fromEntries(SUPPORT_AREAS.map(v=>[v.id,v.label]))}} onChange={area=>m.patchAsset({area})}/>
+  {input('model','Make and model (optional)',100)}
+  {input('notes','Private notes (optional)',1200)}
+  <Action primary label={busy?'Saving…':'Save asset'} disabled={busy} onPress={()=>m.saveAsset()}/>
+  <Action label="Cancel" onPress={()=>m.openAsset(panel==='editAsset'?'saved:'+a.id:undefined)}/>
+ </>
+}
+function Assets({m}){
+ const {asset,assets,rows,context}=m.snapshot()
+ if(!asset)return <>
+  <Action primary label="Add asset" icon="add" onPress={()=>m.assetForm('newAsset')}/>
+  <Text style={css.note}>{context.saved===null?'Saved equipment could not load. Close and refresh.':'Add equipment here without a map pin. Saved map features and names from maintenance also appear here.'}</Text>
+  {assets.map(a=>{
+   const {active,history}=assetWork(rows,a.key)
+   return <TouchableOpacity accessibilityRole="button" style={css.row} key={a.key} onPress={()=>m.openAsset(a.key)}>
+    <Icon name={a.seed.assetId?'map-outline':'construct-outline'} color={theme.primary}/>
+    <View style={css.grow}>
+     <Text style={css.bold}>{a.label}</Text><Text style={css.small}>{a.subtitle}</Text>
+     <Text style={css.small}>{active.length?active[0].checkMonths?reminderText(active[0],m.snapshot().today):'Next due '+dueLabel(active[0]):'No upcoming work'} · {history.length} completed</Text>
+    </View>
+    <Icon name="chevron-forward" size={17}/>
+   </TouchableOpacity>
+  })}
+  <Action label="Add maintenance" onPress={()=>m.start()}/>
+ </>
+ const {active,history,total}=assetWork(rows,asset.key)
+ return <>
+  <Action label="All assets" icon="chevron-back" onPress={()=>m.openAsset()}/>
+  <Text style={css.heading}>{asset.label}</Text><Text>{asset.subtitle}</Text>
+  {asset.saved&&<>
+   {!!asset.saved.notes&&<Text style={css.note}>{asset.saved.notes}</Text>}
+   <View style={css.inline}><Action label="Edit asset" onPress={()=>m.assetForm('editAsset')}/>
+    {!active.length&&!history.length&&<Action label="Remove asset" onPress={()=>m.assetForm('removeAsset')}/>}</View>
+  </>}
+  <Text style={css.note}>{total?total+' NZD recorded':'No costs recorded'} · {history.length} completed</Text>
+  <Action primary label="Add maintenance" onPress={()=>m.start(asset.seed)}/>
+  {asset.saved&&<Action label="Track service hours" onPress={()=>m.trackHours(asset)}/>}
+  <Action label="Log past work" onPress={()=>m.start(asset.seed,true)}/>
+  <Text style={css.bold}>Upcoming</Text><Rows m={m} items={active}/>
+  <Text style={css.bold}>Work history</Text><Rows m={m} items={history}/>
+ </>
+}
+function TaskForm({m}){
+ const s=m.snapshot(),{draft:d,context:c,panel,entry:t}=s,{past}=view(s)
+ const [pick,setPick]=useState(false)
+ const next=panel==='complete'?nextDate(t,d.day):null
+ const field=(k,label,maxLength=100)=><View style={css.field}><Text style={css.bold}>{label}</Text>
+  <TextInput accessibilityLabel={label} value={d[k]} style={css.input} multiline={k==='notes'} maxLength={maxLength}
+   keyboardType={['cost','hours','targetHours'].includes(k)?'decimal-pad':'default'} onChangeText={value=>m.patch({[k]:value,...(k==='who'?{provider:undefined,contact:undefined}:{})})}/></View>
+ const choose=(k,label,options)=><Choice label={label} value={d[k]} options={options} onChange={v=>m.patch({[k]:v,snooze:undefined})}/>
+ const choices=(label,items,key,select)=><Choice label={label} value="none" options={Object.fromEntries(items.map((v,i)=>[i,key(v)]))} onChange={i=>select(items[i])}/>
+ return <>
+  {panel==='complete'?<Text style={css.heading}>{d.name}</Text>:<>
+   {panel==='create'&&!d.checkMonths&&!!c.templates.length&&choices('Suggestions from property areas',c.templates,v=>v.name,v=>m.patch({provider:undefined,contact:undefined,...v}))}
+   {field('name',past?'Work completed':'What needs doing?')}
+   {choose('area','Property area',{'':'Other',...Object.fromEntries(SUPPORT_AREAS.map(a=>[a.id,a.label]))})}
+   {!!s.assets.length&&<Choice label="Saved asset (optional)" value={assetKey(d)}
+    options={{'':'None or enter a name',...Object.fromEntries(s.assets.map(a=>[a.key,a.label+' · '+a.subtitle]))}}
+    onChange={m.chooseAsset}/>}
+   {!d.assetId&&!d.savedAssetId&&field('asset','Asset name (optional)',120)}
+  </>}
+  {panel==='log'&&!!d.savedAssetId&&field('hours','Meter hours (optional)',11)}
+  {panel==='complete'&&!!d.checkMonths&&<Text style={css.note}>History will include the last meter reading. Update it before marking the service done if needed.</Text>}
+  {!past&&!!d.checkMonths&&<>
+   <Text style={css.note}>Enter the meter reading yourself. We’ll remind you in the app to check it and flag service when your reading reaches the target. The date is an estimate.</Text>
+   {field('hours','Current meter hours',11)}
+   {field('targetHours','Next service at (hours)',11)}
+   {choose('checkMonths','Check meter',checks)}
+  </>}
+  {!past&&choose('timing','Timing',timingLabels)}
+  <Text style={css.bold}>{past?'Completed on':d.checkMonths?'Estimated service date':'Next due'}</Text>
+  <Action icon="calendar-outline" label={dueLabel(d)} onPress={()=>setPick(!pick)}/>
+  {pick&&<DateTimePicker value={new Date(d.day+'T12:00:00')} mode="date" display={Platform.OS==='ios'?'inline':'default'}
+   minimumDate={new Date(1900,0,1)} maximumDate={past?new Date(s.today+'T23:59:59'):undefined}
+   onChange={(event,v)=>{
+    setPick(false)
+    if(v&&event.type==='set')m.patch({day:[v.getFullYear(),String(v.getMonth()+1).padStart(2,'0'),String(v.getDate()).padStart(2,'0')].join('-'),snooze:undefined})
+   }}/>}
+  {!past&&<>
+   {d.timing==='month'&&<Text style={css.small}>Pick any date in the month. The task is due by the last day.</Text>}
+   {!d.checkMonths&&choose('repeat','Repeat',repeatLabels)}
+   {d.repeat!=='once'&&choose('basis','Calculate next date from',basisLabels)}
+   {choose('reminder',d.checkMonths?'Estimated date reminder':'Reminder',reminderLabels)}
+  </>}
+  {choices('Choose a linked contact',c.people,v=>v.who,v=>m.patch({provider:undefined,contact:undefined,...v}))}
+  {field('who','Who does it?')}
+  {past&&field('cost','Cost in NZD (optional)',12)}
+  {field('notes','Notes (optional)',1200)}
+  {!!next&&<Text style={css.note}>Next due {displayDate(next,t.timing==='month')}</Text>}
+  <Action primary disabled={s.busy} label={s.busy?'Saving…':past?'Save to history':'Save maintenance'} onPress={()=>m.save(panel)}/>
+ </>
+}
+function Detail({m,navigation}){
+ const s=m.snapshot(),t=s.entry,{active,related}=view(s)
+ const current=active.find(a=>a.series_id===t.series_id)
+ const contact=s.context.contacts.find(p=>p.id===t.contact)
+ return <>
+  <Text style={css.heading}>{t.name}</Text>
+  <Text>{[areaFor(t)?.label,taskAsset(t,s.assets),t.who].filter(Boolean).join(' · ')}</Text>
+  {!!assetKey(t)&&<Action label="View asset history" onPress={()=>m.openAsset(assetKey(t))}/>}
+  <Text>{t.completed?'Completed '+displayDate(t.day)+(t.cost?' · '+money(Number(t.cost)):''):t.checkMonths?'Estimated service '+dueLabel(t):'Due '+dueLabel(t)+' · '+repeatLabels[t.repeat]}</Text>
+  {!!t.hours&&<Text style={css.note}>{meterText(t)}</Text>}
+  {!t.completed&&!!t.checkMonths&&<>
+   <Text style={css.bold}>Current meter hours</Text>
+   <TextInput style={css.input} accessibilityLabel="Current meter hours" keyboardType="decimal-pad" maxLength={11} value={s.draft.hours} onChangeText={hours=>m.patch({hours})}/>
+   <Action label="Update hours" disabled={s.busy} onPress={()=>m.updateHours()}/>
+  </>}
+  {!!t.notes&&<Text style={css.note}>{t.notes}</Text>}
+  {t.completed?<Action primary label={current?'View next maintenance':'Schedule again'} onPress={()=>current?m.show(current):m.start({area:t.area,name:t.name,who:t.who,asset:t.asset,assetId:t.assetId,savedAssetId:t.savedAssetId,provider:t.provider,contact:t.contact})}/>:<>
+   {!!reminderDay(t)&&<Text style={css.note}>Reminder from {displayDate(reminderDay(t))}</Text>}
+   <Action primary label="Mark done" onPress={()=>m.show(t,'complete')}/>
+   <Action label="Edit or reschedule" onPress={()=>m.show(t,'edit')}/>
+   {!!reminderDay(t)&&reminderDay(t)<=s.today&&!serviceReached(t)&&<Action label="Snooze reminder for 7 days" onPress={()=>m.snooze()}/>}
+   {!!t.provider&&<Action label="View provider" onPress={()=>{m.close();navigation.navigate('ProviderProfile',{providerId:t.provider})}}/>}
+   {!!contact?.phone&&<Action label={'Call '+contact.name} onPress={()=>Linking.openURL(propertyContactPhoneHref(contact.phone))}/>}
+   {!!contact?.email&&<Action label={'Email '+contact.name} onPress={()=>Linking.openURL(propertyContactEmailHref(contact.email))}/>}
+   <Action label="Find local help" onPress={()=>{m.close();navigation.getParent()?.navigate('Browse',{screen:'BrowseMain',params:{category:areaFor(t)?.category||'General Rural Help',kind:'service'}})}}/>
+   {!!related.length&&<View><Text style={css.bold}>Previous work</Text><Rows m={m} items={related}/></View>}
+   <Action label="Remove from calendar" onPress={()=>m.show(t,'remove')}/>
+  </>}
+ </>
+}
+function Month({m,active}){
+ const s=m.snapshot()
+ return <View style={[css.card,css.pad]}>
+  <View style={css.inline}>
+   <Text style={[css.heading,css.grow]}>{displayDate(s.month,true)}</Text>
+   {[-1,1].map(i=><TouchableOpacity key={i} accessibilityRole="button" accessibilityLabel={i<0?'Previous month':'Next month'} style={css.action} onPress={()=>m.month(i)}>
+    <Icon name={i<0?'chevron-back':'chevron-forward'} size={18}/></TouchableOpacity>)}
+  </View>
+  <View style={css.days}>
+   {['Mon','Tue','Wed','Thu','Fri','Sat','Sun'].map(day=><Text key={day} style={[css.day,css.small,{textAlign:'center',paddingTop:12}]}>{day}</Text>)}
+   {calendarDays(s.month).map((day,i)=>{
+    const rows=active.filter(t=>t.day===day)
+    return day?<TouchableOpacity key={day} accessibilityRole="button" accessibilityLabel={displayDate(day)+', '+rows.length+' due'} style={[css.day,day===s.today&&css.primary]} onPress={()=>m.day(day)}>
+     <Text style={{color:day===s.today?'white':theme.ink}}>{Number(day.slice(-2))}</Text>
+     <View style={{height:6,flexDirection:'row',gap:2}}>{rows.slice(0,4).map(t=><View key={t.id} style={{width:5,height:5,borderRadius:3,backgroundColor:day===s.today?'white':tones[status(t,s.today)][1]}}/>)}</View>
+    </TouchableOpacity>:<View style={css.day} key={i}/>
+   })}
+  </View>
+  <Action label="This month" onPress={()=>m.month(0)}/>
+ </View>
+}
+
+function PhoneReminders({owner}){
+ const [enabled,setEnabled]=useState(null)
+ const [busy,setBusy]=useState(false)
+ const [error,setError]=useState('')
+ const [blocked,setBlocked]=useState(false)
+ useFocusEffect(useCallback(()=>{
+  let current=true
+  supabase.from('maintenance_push_settings').select('enabled').eq('owner_id',owner).maybeSingle()
+   .then(({data,error})=>{
+    if(!current)return
+    if(error)setError('Could not load phone reminders. Please try again.')
+    else {setEnabled(!!data?.enabled);setError('')}
+   })
+  return ()=>{current=false}
+ },[owner]))
+ async function change(value){
+  if(busy)return
+  setBusy(true)
+  setError('')
+  setBlocked(false)
+  try{
+   if(value&&!await registerForPushNotifications()){
+    setBlocked(true)
+    setError('Could not register this phone. Check notification permissions and your connection, then try again.')
+    return
+   }
+   const {error}=await supabase.from('maintenance_push_settings').upsert({owner_id:owner,enabled:value}).select('enabled').single()
+   if(error)throw error
+   setEnabled(value)
+  }catch{setError('Could not confirm the change. Reopen My Property to check.')}
+  finally{setBusy(false)}
+ }
+ return <View style={[css.card,css.pad]}>
+  <View style={css.inline}>
+   <Text style={[css.bold,css.grow]}>Maintenance phone alerts</Text>
+   <Switch accessibilityLabel="Maintenance phone alerts" disabled={busy||enabled===null} value={!!enabled} onValueChange={change}/>
+  </View>
+  <Text style={css.small}>Send due reminders and meter checks to phones registered to your account, from 9 am to 6 pm NZ time. In-app reminders stay on.</Text>
+  {!!error&&<Text accessibilityRole="alert">{error}</Text>}
+  {blocked&&<Action label="Open phone settings" onPress={()=>Linking.openSettings()}/>}
+ </View>
+}
+
+function Dashboard({m,navigation,seed}){
+ const s=useSyncExternalStore(m.subscribe,m.snapshot),{context:c,tab,panel}=s
+ const {active,visible,counts,total,alerts}=view(s)
+ const lastSeed=useRef(null),scroll=useRef(null)
+ const insets=useSafeAreaInsets()
+ useFocusEffect(useCallback(()=>{
+  void m.load(seed!==lastSeed.current?seed:undefined)
+  lastSeed.current=seed
+  const timer=setInterval(m.tick,60000)
+  return ()=>clearInterval(timer)
+ },[m,seed]))
+ useEffect(()=>{scroll.current?.scrollTo({y:0,animated:false})},[tab])
+ const home=tab==='Home',calendar=tab==='Calendar'
+ const work=home?diagramWork(c?.areas||[],active,s.assets,s.today):undefined
+ const other=work?.get('')
+ const group=panel==='areaWork'?work?.get(s.selected):undefined
+ return <>
+  <View style={css.toolbar}><Action icon="chevron-back" label="Back" onPress={()=>navigation.goBack()}/><Text style={[css.bold,css.grow]}>My Property</Text>
+   <Action label="Refresh" onPress={()=>m.load()}/></View>
+  {!c||s.failed?<Text style={css.pad}>{s.failed?s.error:'Loading My Property…'}</Text>:
+  <ScrollView ref={scroll} contentContainerStyle={[css.stack,{paddingBottom:32+insets.bottom}]}>
+   <View style={home?css.hero:css.field}>
+    {home&&<Image source={require('../../assets/brand/maintenance-hills.png')} style={css.hills} resizeMode="cover"/>}
+    <Text style={css.small}>{home?'MY PROPERTY':c.title}</Text>
+    <Text style={css.title}>{home?c.title:'Maintenance'}</Text>
+    {home&&<Text>{c.subtitle||'Your private property overview'}</Text>}
+    <View style={css.inline}><Action primary icon="add" label="Add maintenance" onPress={()=>m.start(calendar&&!s.today.startsWith(s.month.slice(0,7))?{day:s.month}:{})}/>
+     {home&&<Action label="View map" onPress={()=>navigation.navigate('PropertyMap')}/>}</View>
+   </View>
+   {home&&<View style={css.inline}>
+    <View style={css.grow}><Action label="Property areas" onPress={()=>navigation.navigate('PropertyNetwork')}/></View>
+    <View style={css.grow}><Action label="My People" icon="people-outline" onPress={()=>navigation.navigate('Connections',{side:'locals'})}/></View>
+   </View>}
+   {home&&<View style={css.inline}>
+    <View style={css.grow}><Action label={'Assets ('+s.assets.length+')'} icon="construct-outline" onPress={()=>m.openAsset()}/></View>
+    <Action label="Add asset" icon="add" onPress={()=>m.assetForm('newAsset')}/>
+   </View>}
+   <View style={css.tabs}>{['Home',...tabs].map(k=><TouchableOpacity key={k} accessibilityRole="tab" accessibilityState={{selected:tab===k}} style={[css.tab,tab===k&&css.primary]} onPress={()=>m.tab(k)}>
+    <Text style={{fontWeight:'600',fontSize:13,color:tab===k?'white':theme.ink}}>{k==='Home'?'Overview':k}</Text></TouchableOpacity>)}</View>
+   {!!s.message&&<Text style={css.note}>{s.message}</Text>}
+   {c.partial&&<Text>Some map or property area suggestions could not load. Refresh to try again.</Text>}
+   {home&&!!alerts.length&&<Action label={'Reminder · '+alerts[0].name+' · '+reminderText(alerts[0],s.today)+(alerts.length>1?' + '+(alerts.length-1)+' more':'')} onPress={()=>alerts.length>1?m.alerts():m.show(alerts[0])}/>}
+   {home&&<View style={[css.card,{padding:10}]}>
+    <Text accessibilityRole="header" style={css.heading}>Your property</Text>
+    {!c.areasAvailable?<Text>Refresh to load your property diagram.</Text>:c.areas.length?<><Text style={css.small}>Choose an area for maintenance, services and people.</Text>
+     <PropertyDiagram areas={c.areas} work={work} onSelect={area=>work.get(area)?.items.length?m.areaWork(area):navigation.push('PropertyNetwork',{area})} onOpenProperty={()=>navigation.navigate('PropertyMap')}/>
+     <Text style={css.small}>{c.networkLabel}</Text></>:<>
+     <Text>Choose the areas you look after to build your property diagram.</Text>
+     <Action label="Choose property areas" onPress={()=>navigation.navigate('PropertyNetwork')}/></>}
+    {!!other&&<Action label={'Other maintenance ('+other.items.length+') · '+other.items[0].detail} onPress={()=>m.areaWork('')}/>}
+   </View>}
+   {calendar&&<Month m={m} active={active}/>}
+   <View style={css.card}>
+    <View style={css.pad}>
+     <View style={css.inline}>
+      <Text style={[css.heading,css.grow]}>{home?'Maintenance':calendar?'Due this month':tab==='History'?'Work history':'Upcoming'}</Text>
+      {tab==='History'?<Action label="Log past work" onPress={()=>m.start({},true)}/>:!calendar&&<Action label="View all" onPress={()=>m.tab('Upcoming')}/>}
+     </View>
+     {tab==='History'?<Text style={css.note}>Recorded costs · {total} NZD</Text>:!calendar&&
+      <View style={css.inline}>{counts.map((n,i)=><TouchableOpacity accessibilityRole="button" key={i} style={[css.stat,{backgroundColor:tones[i][0],borderColor:s.filter===i?tones[i][1]:'transparent'}]} onPress={()=>m.filter(i)}>
+       <Text style={{color:tones[i][1],fontWeight:'700',fontSize:13}}>{n} {statusLabels[i]}</Text></TouchableOpacity>)}</View>}
+    </View>
+    <Rows m={m} items={visible}/>
+    {home&&!active.length&&<Text style={css.pad}>Add your first task or start from a service in Property areas.</Text>}
+   </View>
+   {home&&Platform.OS!=='web'&&<PhoneReminders owner={m.owner}/>}
+   {!home&&<Action label="Property Map" icon="map-outline" onPress={()=>navigation.navigate('PropertyMap')}/>}
+  </ScrollView>}
+  {!!panel&&<Modal visible animationType="slide" onRequestClose={m.close}>
+   <KeyboardAvoidingView style={[css.grow,{paddingTop:insets.top}]} behavior={Platform.OS==='ios'?'padding':undefined}>
+    <View style={css.toolbar}><Text style={[css.heading,css.grow]}>{group?group.label:panel==='day'?displayDate(s.selected):titles[panel]}</Text><Action label="Close" disabled={s.busy} onPress={m.close}/></View>
+    <ScrollView key={panel+(s.entry?.id||'')} keyboardShouldPersistTaps="handled" contentContainerStyle={[css.stack,{paddingBottom:insets.bottom+32}]}>
+     <View pointerEvents={s.busy?'none':'auto'} style={css.field}>
+      {group?<>
+       {!!group.help.length&&<Text style={css.note}>Needs help · {group.help.join(', ')}</Text>}
+       {!!group.id&&<Action label="Services and people" onPress={()=>{m.close();navigation.push('PropertyNetwork',{area:group.id})}}/>}
+       {group.items.map(({task,detail,urgent})=><TouchableOpacity accessibilityRole="button" style={css.row} key={task.id} onPress={()=>m.show(task)}>
+        <View style={css.grow}><Text style={css.bold}>{task.name}</Text>
+         <Text style={css.small}>{taskAsset(task,s.assets)||areaFor(task)?.label}</Text>
+         <Text style={[css.small,urgent&&{color:'#a5382b',fontWeight:'700'}]}>{detail}</Text>
+        </View><Icon name="chevron-forward" size={16} color={theme.primary}/>
+       </TouchableOpacity>)}
+       <Action primary label="Add maintenance" onPress={()=>m.start({area:group.id})}/>
+      </>:panel==='newAsset'||panel==='editAsset'||panel==='removeAsset'?<AssetForm m={m}/>:
+       panel==='assets'||panel==='asset'?<Assets m={m}/>:panel==='alerts'?<Rows m={m} items={alerts}/>:panel==='detail'?<Detail m={m} navigation={navigation}/>:panel==='day'?<>
+       <Rows m={m} items={active.filter(t=>t.day===s.selected)}/><Action primary label="Add maintenance" onPress={()=>m.start({day:s.selected})}/>
+      </>:panel==='remove'?<>
+       <Text>Remove {s.entry.name} from the calendar? Completed work stays in history.</Text>
+       <Action label="Remove task" onPress={()=>m.save('remove')}/>
+      </>:<TaskForm m={m}/>}
+     </View>
+     {!!s.error&&<Text accessibilityRole="alert" style={{color:tones[0][1]}}>{s.error}</Text>}
+    </ScrollView>
+   </KeyboardAvoidingView>
+  </Modal>}
+ </>
+}
+export default function MyPropertyScreen({navigation,route}){
+ const [m,setModel]=useState(null),[error,setError]=useState(false)
+ const insets=useSafeAreaInsets()
+ useEffect(()=>{
+  let current=true
+  supabase.auth.getUser().then(({data:{user}})=>{
+   if(!current)return
+   if(user)setModel(maintenanceModel(supabase,user.id,newJobId))
+   else setError(true)
+  }).catch(()=>{if(current)setError(true)})
+  return ()=>{current=false}
+ },[])
+ return <View style={[css.grow,{paddingTop:insets.top,backgroundColor:theme.page}]}>
+  {m?<Dashboard navigation={navigation} m={m} seed={route.params?.seed}/>:<>
+   <Action label="Back" onPress={()=>navigation.goBack()}/><Text style={css.pad}>{error?'Check your connection and sign in again.':'Loading My Property…'}</Text></>}
+ </View>
+}
+const css=StyleSheet.create({
+ grow:{flex:1},stack:{padding:14,gap:14},pad:{padding:13,gap:12},field:{gap:10},
+ toolbar:{flexDirection:'row',alignItems:'center',padding:12,gap:10,backgroundColor:'white'},
+ title:{fontSize:28,fontWeight:'800',color:theme.ink},heading:{fontSize:19,fontWeight:'700',color:theme.ink},
+ bold:{fontSize:14,fontWeight:'600',color:theme.ink},small:{fontSize:12,color:'#526659',marginTop:3},
+ hero:{backgroundColor:'#d9ebe6',borderRadius:14,padding:18,paddingBottom:112,gap:8,overflow:'hidden'},
+ hills:{position:'absolute',bottom:0,left:0,width:'100%',height:104},
+ inline:{flexDirection:'row',alignItems:'center',flexWrap:'wrap',gap:7},tabs:{flexDirection:'row',backgroundColor:theme.tint,borderRadius:8},
+ tab:{flex:1,alignItems:'center',justifyContent:'center',minHeight:44},
+ card:{borderRadius:12,backgroundColor:'white',borderWidth:1,borderColor:theme.tintBorder,overflow:'hidden'},
+ row:{flexDirection:'row',alignItems:'center',paddingHorizontal:12,paddingVertical:16,borderTopWidth:1,borderColor:'#edf0ec',gap:9},
+ end:{alignItems:'flex-end',maxWidth:'38%'},badge:{fontSize:12,fontWeight:'600',paddingHorizontal:7,paddingVertical:4,borderRadius:14},
+ icon:{padding:8,borderRadius:9,backgroundColor:theme.tint},
+ action:{minHeight:44,padding:10,flexDirection:'row',gap:6,alignItems:'center',justifyContent:'center',borderRadius:8,backgroundColor:'white',borderWidth:1,borderColor:theme.tintBorder},
+ primary:{backgroundColor:theme.primary,borderColor:theme.primary,borderRadius:8},
+ stat:{flex:1,borderRadius:8,alignItems:'center',justifyContent:'center',minHeight:46,borderWidth:1},
+ days:{flexDirection:'row',flexWrap:'wrap'},day:{width:'14.28%',minHeight:44,justifyContent:'center',alignItems:'center',gap:3},
+ note:{padding:12,borderRadius:8,backgroundColor:theme.tint,color:theme.ink},
+ input:{padding:12,fontSize:16,borderWidth:1,borderRadius:8,borderColor:'#bccdc1',color:theme.ink,backgroundColor:'white',minHeight:46},
+})

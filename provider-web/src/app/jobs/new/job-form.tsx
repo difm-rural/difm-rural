@@ -93,7 +93,7 @@ export function JobForm({userId,seed,mode='new',offerCount=0,inviteProvider,priv
      if(mode!=='edit')try{
       void createClient().from('jobs').select('id').eq('id',value.id).maybeSingle().then(async ({data,error})=>{
        if(!active||error||!data)return
-       if(propertyOrigin)try{await linkPostedPropertyJob(createClient(),propertyOrigin,userId,value.id)}catch{if(active)setError('Your job was already posted, but could not be linked to the maintenance area. Link it from My Network; do not post it again.')}
+       if(propertyOrigin)try{await linkPostedPropertyJob(createClient(),propertyOrigin,userId,value.id)}catch{if(active)setError('Your job was already posted, but could not be linked to the maintenance area. Link it from Property areas; do not post it again.')}
        if(!active)return
        try{sessionStorage.removeItem(key)}catch{}
        setSaved(null);setPostedDraft(value.id)

@@ -1,0 +1,426 @@
+import {propertyNetworkRow} from './homeCompact'
+import {SUPPORT_AREAS,propertyNetworkPeopleCount,loadPropertyNetwork,propertyAreas,propertyProviderName,linkedPropertyContacts,linkedPropertyProviders,type NetworkData,type PropertyService} from './propertyNetwork'
+import {loadPropertyMap,FEATURE_TYPES,type Feature,type FeatureKind} from './propertyMap'
+import {allRows} from './relationshipHistory'
+
+export const repeatLabels={once:'Once',weekly:'Weekly',monthly:'Monthly',quarter:'Every 3 months',half:'Every 6 months',year:'Yearly',two:'Every 2 years',three:'Every 3 years',five:'Every 5 years'}
+export const reminderLabels={off:'Off',day:'On the day',week:'1 week before',two:'2 weeks before',month:'4 weeks before'}
+export const timingLabels={exact:'Exact date',month:'Whole month'}
+export const basisLabels={done:'Completion date',due:'Scheduled date'}
+export const statusLabels=['Overdue','Due soon','Planned']
+export const tabs=['Upcoming','Calendar','History'] as const
+export const diy='I do this myself'
+export const checks={'1':'Monthly','3':'Every 3 months','6':'Every 6 months'}
+export type Draft={
+ hours?:string;targetHours?:string;readOn?:string;checkMonths?:keyof typeof checks
+ name:string;area:string;asset:string;assetId?:string;savedAssetId?:string;who:string;day:string;notes:string;cost:string
+ repeat:keyof typeof repeatLabels;reminder:keyof typeof reminderLabels;timing:keyof typeof timingLabels
+ basis:keyof typeof basisLabels;anchor?:string;snooze?:string;provider?:string;contact?:string;source?:string
+}
+export type Entry=Draft & {id:string;revision:number;completed:boolean;series_id:string}
+export type Seed=Partial<Draft>
+export type Destination=Seed|{openAreaWork:string}|{openAsset:string}|{openReminders:string}
+type Action='create'|'log'|'edit'|'complete'|'remove'
+type Row=Pick<Entry,'id'|'day'|'revision'|'completed'|'series_id'>&{details:Omit<Draft,'day'>}
+type Query<T>={
+ select(fields:string):Query<T>;eq(key:string,value:unknown):Query<T>;order(key:string):Query<T>
+ range(start:number,end:number):PromiseLike<{data:T[]|null;error:unknown}>
+}
+type Client={from<T=Row>(table:string):Query<T>;rpc(fn:string,params:Record<string,unknown>):PromiseLike<{error:{code?:string}|null}>}
+export function nzToday(now=new Date()){
+ const parts=new Intl.DateTimeFormat('en-NZ',{timeZone:'Pacific/Auckland',year:'numeric',month:'2-digit',day:'2-digit'}).formatToParts(now)
+ return ['year','month','day'].map(k=>parts.find(p=>p.type===k)?.value).join('-')
+}
+function parse(s:string){return new Date(s+'T00:00:00Z')}
+function iso(d:Date){return d.toISOString().slice(0,10)}
+export function plusDays(s:string,n:number){return iso(new Date(parse(s).getTime()+n*86400000))}
+export function monthStart(s:string){return s.slice(0,7)+'-01'}
+export function plusMonths(s:string,n:number,end=false){
+ const d=parse(s)
+ const last=new Date(Date.UTC(d.getUTCFullYear(),d.getUTCMonth()+n+1,0))
+ if(!end)last.setUTCDate(Math.min(last.getUTCDate(),d.getUTCDate()))
+ return iso(last)
+}
+export function calendarDays(month:string){
+ const start=monthStart(month)
+ return [...Array<string>((parse(start).getUTCDay()+6)%7).fill(''),
+  ...Array.from({length:parse(plusMonths(start,0,true)).getUTCDate()},(_,i)=>plusDays(start,i))]
+}
+export function displayDate(s:string,monthOnly=false){
+ return parse(s).toLocaleDateString('en-NZ',{timeZone:'UTC',day:monthOnly?undefined:'numeric',month:monthOnly?'long':'short',year:'numeric'})
+}
+export function dueLabel(t:Draft){return displayDate(t.day,t.timing==='month')+(t.timing==='month'?' · flexible':'')}
+export function nextDate(t:Draft,done:string){
+ if(t.repeat==='once')return null
+ // Preserve the original day through short months (31 Jan, 28 Feb, 31 Mar).
+ const base=t.basis==='due'?t.anchor||t.day:done
+ const cutoff=t.basis==='due'&&t.day>done?t.day:done
+ if(t.repeat==='weekly')return plusDays(base,7*Math.max(1,Math.floor((+parse(cutoff)- +parse(base))/604800000)+1))
+ const step={monthly:1,quarter:3,half:6,year:12,two:24,three:36,five:60}[t.repeat]
+ const a=parse(base),b=parse(cutoff)
+ const distance=(b.getUTCFullYear()-a.getUTCFullYear())*12+b.getUTCMonth()-a.getUTCMonth()
+ const n=Math.max(1,Math.floor(distance/step))
+ const next=plusMonths(base,n*step,t.timing==='month')
+ return next>cutoff?next:plusMonths(base,(n+1)*step,t.timing==='month')
+}
+export function serviceReached(t:Draft){
+ return !!t.checkMonths&&Number(t.hours)>=Number(t.targetHours)
+}
+export function meterText(t:Draft){
+ if(!t.hours)return ''
+ const reading=t.hours+' h'+(t.readOn?' on '+displayDate(t.readOn):'')
+ if(!t.checkMonths)return reading
+ const left=Math.round((Number(t.targetHours)-Number(t.hours))*100)/100
+ return reading+' · Service at '+t.targetHours+' h · '+(left>0?left+' h remaining':'Target reached')
+}
+function checkDay(t:Draft){
+ return t.checkMonths&&Object.hasOwn(checks,t.checkMonths)&&t.readOn&&Number.isFinite(+parse(t.readOn))?plusMonths(t.readOn,Number(t.checkMonths)):''
+}
+export function reminderText(t:Draft,today:string){
+ if(!t.checkMonths)return dueLabel(t)
+ if(serviceReached(t))return 'Service due at '+t.targetHours+' h'
+ if(t.day<=today)return 'Review service estimate · '+dueLabel(t)
+ return checkDay(t)<=today?'Check meter · last reading '+t.hours+' h':'Estimated service · '+dueLabel(t)
+}
+export function reminderDay(t:Draft){
+ if(serviceReached(t))return t.readOn||t.day
+ const check=checkDay(t)
+ let day=!t.reminder||t.reminder==='off'?check:plusDays(t.day,-({day:0,week:7,two:14,month:28}[t.reminder]))
+ if(!day)return ''
+ if(check&&check<day)day=check
+ return t.snooze&&t.snooze>day?t.snooze:day
+}
+export function status(t:Draft,today:string){return serviceReached(t)?1:t.day<today?0:t.day<=plusDays(today,14)?1:2}
+export function areaFor(t:Seed){return SUPPORT_AREAS.find(a=>a.id===t.area)}
+export function serviceSeed(data:NetworkData,s:PropertyService):Seed{
+ const person=linkedPropertyProviders(data,s)[0],contact=linkedPropertyContacts(data,s)[0]
+ return {area:s.area,name:s.name,source:'network:'+s.area+':'+s.service_key,
+  ...(person?{who:propertyProviderName(person),provider:person.id}:contact?{who:contact.name,contact:contact.id}:{who:s.status==='self'?diy:'To arrange'})}
+}
+export function workSeed(kind:'job'|'booking',id:string,name:string|null,provider?:string|null,who?:string|null,category?:string|null):Seed{
+ return {name:(name||'').slice(0,100),provider:provider||undefined,who:who||'To arrange',area:SUPPORT_AREAS.find(a=>a.category===category)?.id||'',source:kind+':'+id,repeat:'year',day:plusMonths(nzToday(),12)}
+}
+export function fresh(seed:Seed={}):Draft{
+ return {name:'',area:'',asset:'',who:diy,day:nzToday(),repeat:'once',timing:'exact',basis:'done',reminder:'week',notes:'',cost:'',...seed}
+}
+export function validate(t:Draft,past:boolean,today:string){
+ if(!t.name.trim()||t.name.trim().length>100)return 'Enter a task name up to 100 characters.'
+ if(!/^\d{4}-\d{2}-\d{2}$/.test(t.day)||!Number.isFinite(+parse(t.day))||iso(parse(t.day))!==t.day||t.day<'1900-01-01'||t.day>'9900-12-31')return 'Choose a valid date.'
+ if(past&&t.day>today)return 'Choose today or an earlier completion date.'
+ const validHours=(value?:string)=>/^\d{1,8}(\.\d{1,2})?$/.test(value||'')
+ if((t.hours||t.checkMonths)&&!validHours(t.hours))return 'Enter the meter reading in hours, for example 250 or 250.5.'
+ if(t.checkMonths&&(!validHours(t.targetHours)||Number(t.targetHours)<=0))return 'Enter the next service hours, for example 500.'
+ if(t.checkMonths&&(!Object.hasOwn(checks,t.checkMonths)||t.repeat!=='once'))return 'Choose a meter check interval for this service.'
+ if(past&&t.cost&&!/^\d{1,9}(\.\d{1,2})?$/.test(t.cost))return 'Enter a positive cost with up to two decimal places, or leave it blank.'
+ return ''
+}
+export const money=(n:number)=>'$'+n.toFixed(2).replace(/\B(?=(\d{3})+(?!\d))/g,',')
+export async function entries(client:unknown,owner:string,activeOnly=false){
+ const records=await allRows<Row>(()=>{
+  const query=(client as Client).from('property_maintenance').select('id,day,revision,completed,series_id,details,maintenance_properties!inner(is_primary)').eq('owner_id',owner).eq('maintenance_properties.is_primary',true)
+  return (activeOnly?query.eq('completed',false):query).order('day').order('id')
+ })
+ return records.map(({details,id,day,revision,completed,series_id})=>({...details,id,day,revision,completed,series_id}))
+}
+export async function homeMaintenance(client:unknown,owner:string){
+ const rows=await entries(client,owner,true),today=nzToday()
+ const alerts=rows.filter(t=>reminderDay(t)&&reminderDay(t)<=today)
+ return alerts.length?alerts.length+' maintenance reminder'+(alerts.length===1?'':'s')+' · '+alerts[0].name+(alerts[0].checkMonths?' · '+reminderText(alerts[0],today):''):null
+}
+const assetAreas:Record<FeatureKind,string>={tank:'water',pump:'water',trough:'water',gate:'fencing',building:'upkeep',driveway:'access'}
+export type SavedAsset={id:string;name:string;area:string;model:string;notes:string;revision:number}
+export const equipmentExamples=['Tractor','Ride-on mower','Quad bike']
+export type Asset={key:string;label:string;subtitle:string;seed:Seed;saved?:SavedAsset}
+export function assetKey(t:Seed){
+ if(t.savedAssetId)return 'saved:'+t.savedAssetId
+ return t.assetId?'map:'+t.assetId:t.asset?.trim()?'name:'+t.asset.trim().toLocaleLowerCase('en-NZ'):''
+}
+// Never infer a relationship from a matching name. Older records can represent
+// different equipment, even if a new map point has exactly the same label.
+export function propertyAssets(features:Pick<Feature,'id'|'name'|'kind'>[],rows:Entry[],mapAvailable=true,saved:SavedAsset[]=[]){
+ const items=new Map<string,Asset>()
+ for(const item of saved){
+  const seed={savedAssetId:item.id,asset:item.name,area:item.area}
+  const key=assetKey(seed)
+  const subtitle=[areaFor(seed)?.label||'Other',item.model].filter(Boolean).join(' · ')
+  items.set(key,{key,label:item.name,subtitle,seed,saved:item})
+ }
+ for(const feature of features){
+  const {id,kind}=feature
+  const name=feature.name.trim()||FEATURE_TYPES[kind].label
+  const seed={assetId:id,asset:name,area:assetAreas[kind]}
+  const key=assetKey(seed)
+  items.set(key,{key,label:name,subtitle:FEATURE_TYPES[kind].label+' · Property Map',seed})
+ }
+ for(const t of [...rows].reverse()){
+  const key=assetKey(t)
+  if(!key||items.has(key))continue
+  const subtitle=t.savedAssetId?'Asset unavailable':t.assetId?(mapAvailable?'Removed from map':'Map unavailable'):'Name only'
+  items.set(key,{key,label:t.asset,subtitle,seed:{asset:t.asset,assetId:t.assetId,savedAssetId:t.savedAssetId,area:t.area}})
+ }
+ const counts=new Map<string,number>()
+ for(const a of items.values())counts.set(a.label,(counts.get(a.label)||0)+1)
+ const seen=new Map<string,number>()
+ return Array.from(items.values(),a=>{
+  if(counts.get(a.label)===1)return a
+  const index=(seen.get(a.label)||0)+1
+  seen.set(a.label,index)
+  return {...a,label:a.label+' ('+index+')'}
+ })
+}
+export function assetWork(rows:Entry[],key:string){
+ const matches=rows.filter(t=>assetKey(t)===key)
+ const active=matches.filter(t=>!t.completed)
+ const history=matches.filter(t=>t.completed).reverse()
+ const costs=history.filter(t=>t.cost!==''&&t.cost!=null)
+ const total=costs.length?money(costs.reduce((n,t)=>n+Math.round(Number(t.cost)*100),0)/100):null
+ return {active,history,total}
+}
+// Display current names on the calendar. Keep completed work as it was logged.
+export function taskAsset(t:Entry,assets:Asset[]){
+ if(t.completed||(!t.assetId&&!t.savedAssetId))return t.asset
+ return assets.find(a=>a.key===assetKey(t))?.label||t.asset
+}
+async function loadContext(client:unknown,owner:string){
+ const [network,map,saved]=await Promise.all([
+  loadPropertyNetwork(client,owner).catch(()=>null),loadPropertyMap(client,owner).catch(()=>null),
+  allRows<SavedAsset>(()=>(client as Client).from<SavedAsset>('property_assets')
+   .select('id,name,area,model,notes,revision,maintenance_properties!inner(is_primary)')
+   .eq('owner_id',owner).eq('maintenance_properties.is_primary',true).order('created_at').order('id')).catch(()=>null)
+ ])
+ const profile=map?.profile
+ const people:Seed[]=[{who:diy},{who:'To arrange'},
+  ...(network?.people||[]).map(p=>({who:propertyProviderName(p),provider:p.id})),
+  ...(network?.contacts||[]).map(c=>({who:c.name,contact:c.id}))]
+ const features=(profile?.features||[]).map(({id,name,kind})=>({id,name,kind}))
+ const areas=network?propertyAreas(network).filter(a=>a.active):[]
+ const templates=network?areas.flatMap(a=>a.services.filter(s=>s.status!=='irrelevant').map(s=>serviceSeed(network,s))):[]
+ return {people,features,saved,mapAvailable:!!map,templates,areas,areasAvailable:!!network,networkLabel:network?propertyNetworkRow(propertyNetworkPeopleCount(network)):'Property areas',contacts:network?.contacts||[],title:profile?.name||'My Property',
+  subtitle:[profile?.propertyType,profile?.areaHa&&profile.areaHa+' ha'].filter(Boolean).join(' · '),partial:!map||!network}
+}
+export type Context=Awaited<ReturnType<typeof loadContext>>
+export type Panel=Action|'areaWork'|'detail'|'day'|'alerts'|'assets'|'asset'|'newAsset'|'editAsset'|'removeAsset'|''
+type State={
+ assetDraft?:SavedAsset
+ rows:Entry[];context?:Context;today:string;month:string;selected:string;tab:typeof tabs[number]|'Home'
+ filter:number;panel:Panel;draft:Draft;entry?:Entry;busy:boolean;error:string;message:string;failed:boolean;assets:Asset[];asset?:Asset
+}
+
+// One next action per task. A meter check can precede the estimated service
+// by years. Snoozing a check never postpones a service date or a reached target.
+function diagramAction(task:Entry,today:string,soon:string){
+ const reached=serviceReached(task)
+ const check=checkDay(task)
+ const nextCheck=task.snooze&&task.snooze>check?task.snooze:check
+ const meter=!!check&&!reached&&nextCheck<task.day
+ const day=reached?today:meter?nextCheck:task.day
+ const urgent=day<=today
+ const label=reached?'Service due':meter?(urgent?'Check meter':'Meter check'):task.checkMonths?(urgent?'Review date':'Estimate'):
+  day<today?'Overdue':day===today?'Due today':day<=soon?'Due soon':'Planned'
+ const detail=reached?'Service due at '+task.targetHours+' h':
+  meter?'Check meter · '+displayDate(day)+' · Last reading '+task.hours+' h':
+  task.checkMonths?'Estimated service · '+dueLabel(task):label+' · '+dueLabel(task)
+ return {task,day,urgent,label,detail}
+}
+type DiagramAction=ReturnType<typeof diagramAction>
+export type DiagramWork={
+ id:string;label:string;items:DiagramAction[];help:string[]
+ tone:'urgent'|'soon'|'planned';badge:string;next:string
+}
+export function workDescription(group:DiagramWork){
+ const count=group.items.length
+ return [group.label,group.items[0]?.detail,count+' maintenance '+(count===1?'task':'tasks'),
+  group.help.length?'Needs help with '+group.help.join(', '):''].filter(Boolean).join(', ')
+}
+export function diagramWork(areas:Context['areas'],rows:Entry[],assets:Asset[],today:string){
+ const soon=plusDays(today,14)
+ const groups=new Map<string,DiagramWork>()
+ for(const area of areas){
+  const help=area.services.filter(s=>s.status==='needs_help').map(s=>s.name)
+  groups.set(area.id,{id:area.id,label:area.label,items:[],help,tone:'planned',badge:'',next:''})
+ }
+ const other:DiagramWork={id:'',label:'Other maintenance',items:[],help:[],tone:'planned',badge:'',next:''}
+ const byAsset=new Map(assets.map(a=>[a.key,a.seed.area]))
+ for(const task of rows){
+  if(task.completed)continue
+  const id=task.area||byAsset.get(assetKey(task))||''
+  const group=groups.get(id)||other
+  group.items.push(diagramAction(task,today,soon))
+ }
+ if(other.items.length)groups.set('',other)
+ for(const group of groups.values()){
+  const {items,help}=group
+  items.sort((a,b)=>a.day.localeCompare(b.day))
+  const first=items[0]
+  if(!first)continue
+  const urgent=items.filter(i=>i.urgent).length
+  const next=items[urgent]
+  group.tone=urgent?'urgent':help.length||first.day<=soon?'soon':'planned'
+  group.badge=urgent>1?urgent+' due':urgent?first.label:help.length?'Needs help':first.label
+  if(next){
+   const far=next.day>plusMonths(today,11)
+   const date=parse(next.day).toLocaleDateString('en-NZ',{timeZone:'UTC',month:'short',
+    day:far?undefined:'numeric',year:far?'numeric':undefined})
+   group.next=(urgent||help.length?'Next ':'')+date
+  }else if(help.length)group.next='Needs help'
+ }
+ return groups
+}
+
+export function view(s:State){
+ const active=s.rows.filter(t=>!t.completed).sort((a,b)=>Number(serviceReached(b))-Number(serviceReached(a))), history=s.rows.filter(t=>t.completed).reverse()
+ const visible=s.tab==='History'?history:s.tab==='Calendar'?active.filter(t=>monthStart(t.day)===s.month):s.filter<0?active:active.filter(t=>status(t,s.today)===s.filter)
+ const alerts=active.filter(t=>reminderDay(t)&&reminderDay(t)<=s.today)
+ return {active,history,visible:s.tab==='Home'&&s.filter<0?visible.slice(0,5):visible,alerts,
+  counts:statusLabels.map((_,i)=>active.filter(t=>status(t,s.today)===i).length),
+  total:money(history.reduce((sum,t)=>sum+Number(t.cost||0),0)),
+  related:history.filter(t=>t.series_id===s.entry?.series_id),
+  past:s.panel==='log'||s.panel==='complete'}
+}
+export const titles={areaWork:"Area maintenance",newAsset:'Add asset',editAsset:'Edit asset',removeAsset:'Remove asset?',assets:'Property assets',asset:'Asset details',alerts:'Maintenance reminders',create:'Add maintenance',detail:'Maintenance details',day:'Selected day',edit:'Edit maintenance',log:'Log past work',complete:'Complete maintenance',remove:'Remove task?', '':''}
+export function maintenanceModel(client:unknown,owner:string,newId:()=>string){
+ let state:State={rows:[],assets:[],today:nzToday(),month:monthStart(nzToday()),selected:'',filter:-1,tab:'Home',draft:fresh(),panel:'',error:'',message:'',busy:false,failed:false}
+ const listeners=new Set<()=>void>()
+ function set(change:Partial<State>){state={...state,...change};listeners.forEach(fn=>fn())}
+ let generation=0,requestId='',pending:Destination|undefined
+ function openAsset(key?:string){
+  const asset=state.assets.find(a=>a.key===key)
+  set({asset,entry:undefined,panel:asset?'asset':'assets',error:key&&!asset?'This asset could not be found. Refresh and try again.':''})
+ }
+ function chooseAsset(key:string){
+  const seed=state.assets.find(a=>a.key===key)?.seed
+  set({draft:{...state.draft,assetId:seed?.assetId,savedAssetId:seed?.savedAssetId,asset:seed?.asset||'',area:state.draft.area||seed?.area||''}})
+ }
+ function assetForm(panel:'newAsset'|'editAsset'|'removeAsset'){
+  const assetDraft=panel==='newAsset'?{id:newId(),name:'',area:'machinery',model:'',notes:'',revision:0}:state.asset?.saved
+  if(assetDraft)set({assetDraft,panel,error:'',message:''})
+ }
+ async function saveAsset(){
+  const a=state.assetDraft,remove=state.panel==='removeAsset'
+  if(!a||state.busy)return
+  if(!a.name.trim()||a.name.trim().length>120){set({error:'Enter an asset name up to 120 characters.'});return}
+  ++generation
+  set({busy:true,error:''})
+  try{
+   const {error}=await (client as Client).rpc('save_property_asset',{
+    p_owner:owner,p_id:a.id,p_revision:a.revision,p_name:a.name.trim(),p_area:a.area,
+    p_model:a.model.trim(),p_notes:a.notes.trim(),p_remove:remove
+   })
+   if(error)throw error
+  }catch(e){
+   const code=(e as {code?:string})?.code
+   set({busy:false,error:code==='23503'?'An asset with maintenance or history cannot be removed.':
+    code==='P0002'||code==='23505'?'This asset changed or was already saved. Close and refresh.':'Could not confirm the save. Refresh before trying again.'})
+   return
+  }
+  set({busy:false,assetDraft:undefined,panel:'',message:remove?'Asset removed':'Asset saved'})
+  await load()
+  if(!state.failed&&!state.panel)openAsset(remove?undefined:'saved:'+a.id)
+ }
+ function start(seed:Seed={},past=false){
+  requestId=newId()
+  set({draft:fresh(seed),panel:past?'log':'create',entry:undefined,error:'',message:''})
+ }
+ function trackHours(asset:Asset){
+  const last=assetWork(state.rows,asset.key).history.find(t=>t.hours)
+  start({...asset.seed,name:('Service '+asset.label).slice(0,100),who:last?.who||'To arrange',
+   hours:last?.hours||'',targetHours:'',checkMonths:'3',day:plusMonths(nzToday(),24)})
+ }
+ function updateHours(){
+  const t=state.entry
+  if(!t?.checkMonths||t.completed)return
+  return save('edit',{...state.draft,readOn:nzToday(),snooze:undefined})
+ }
+ function show(entry:Entry,panel:Panel='detail'){
+  const {id,revision,series_id,completed,...draft}=entry
+  set({entry,panel,error:'',message:'',draft:panel==='complete'?{...draft,day:nzToday(),cost:'',notes:'',timing:'exact'}:draft})
+ }
+ async function load(seed?:Destination){
+  if(state.busy)return
+  if(seed)pending=seed
+  const version=++generation
+  try{
+   const [rows,context]=await Promise.all([entries(client,owner),loadContext(client,owner)])
+   if(version!==generation)return
+   const assets=propertyAssets(context.features,rows,context.mapAvailable,context.saved||[])
+   set({rows,context,assets,asset:assets.find(a=>a.key===state.asset?.key),today:nzToday(),failed:false,error:''})
+   if(pending){
+    const target=pending
+    pending=undefined
+    if('openAreaWork' in target){
+     if(state.panel)return
+     const group=diagramWork(context.areas,rows,assets,state.today).get(target.openAreaWork)
+     set({tab:'Home',filter:-1,selected:target.openAreaWork,panel:group?.items.length?'areaWork':'',
+      message:group?.items.length?'':'No outstanding maintenance for this area.',asset:undefined,entry:undefined})
+    }
+    else if('openReminders' in target){
+     if(state.panel)return
+     const {alerts}=view(state)
+     set({tab:'Home',filter:-1,message:alerts.length?'':'No outstanding reminders.'})
+     if(alerts.length===1)show(alerts[0])
+     else if(alerts.length)set({panel:'alerts'})
+    }
+    else if('openAsset' in target)openAsset('map:'+target.openAsset)
+    else{
+     const match=rows.find(t=>!t.completed&&target.source&&t.source===target.source)
+     if(match)show(match);else start(target)
+    }
+   }
+  }catch{if(version===generation)set({failed:true,error:'Could not load maintenance. Refresh and try again.'})}
+ }
+ async function save(action:Action,draft=state.draft){
+  if(state.busy)return
+  const t=state.entry,past=action==='log'||action==='complete'
+  const returnKey=state.asset&&assetKey(draft)
+  const problem=validate(draft,past,nzToday())
+  if(problem&&action!=='remove'){set({error:problem});return}
+  if(action==='edit'&&t?.checkMonths&&Number(draft.hours)<Number(t.hours)){
+   set({error:'The meter reading cannot be lower than the last reading.'});return
+  }
+  const {day,...details}=draft
+  if(details.checkMonths&&(!t||details.hours!==t.hours)){
+   details.readOn=nzToday()
+   delete details.snooze
+  }
+  const when=!past&&draft.timing==='month'?plusMonths(day,0,true):day
+  if(!past&&(!details.anchor||t?.day!==when||t?.repeat!==draft.repeat||t?.basis!==draft.basis||t?.timing!==draft.timing))details.anchor=when
+  const next=action==='complete'&&t?nextDate(t,day):null
+  const id=t?.id||requestId
+  ++generation
+  set({busy:true,error:''})
+  try{
+   const {error}=await (client as Client).rpc('save_property_maintenance',{
+    p_owner:owner,p_action:action,p_id:id,p_revision:t?.revision||0,p_day:when,p_next:next,
+    p_details:{...details,name:details.name.trim(),who:details.who.trim()||'To arrange',notes:details.notes.trim(),asset:details.asset.trim()}
+   })
+   if(error)throw error
+   set({panel:'',filter:-1,tab:past?'History':state.tab==='Calendar'?'Calendar':'Upcoming',month:monthStart(when),
+    message:next?'Completed. Next due '+displayDate(next,t?.timing==='month'):past?'Saved to work history':action==='remove'?'Task removed':'Maintenance saved'})
+  }catch(e){
+   const code=(e as {code?:string})?.code
+   set({busy:false,error:code==='P0002'||code==='23505'?'This task changed or was already saved. Close and refresh.':'Could not confirm the save. Check your connection and refresh.'})
+   return
+  }
+  set({busy:false})
+  await load()
+  if(returnKey&&!state.panel&&!state.failed&&state.assets.some(a=>a.key===returnKey))openAsset(returnKey)
+ }
+ return {
+  subscribe:(fn:()=>void)=>{listeners.add(fn);return ()=>{listeners.delete(fn)}},
+  snapshot:()=>state,owner,load,start,trackHours,updateHours,show,save,openAsset,chooseAsset,assetForm,saveAsset,
+  patchAsset:(change:Partial<Pick<SavedAsset,'name'|'model'|'area'|'notes'>>)=>{
+   if(state.assetDraft&&!state.busy)set({assetDraft:{...state.assetDraft,...change},error:''})
+  },
+  tick:()=>set({today:nzToday()}),
+  close:()=>{if(!state.busy)set({panel:'',asset:undefined,error:''})},
+  tab:(tab:State['tab'])=>set({tab,filter:-1,message:''}),
+  filter:(i:number)=>set({filter:state.filter===i?-1:i}),
+  month:(step:number)=>set({month:step?plusMonths(state.month,step):monthStart(nzToday())}),
+  areaWork:(selected:string)=>set({panel:'areaWork',selected,error:'',entry:undefined,asset:undefined}),
+  alerts:()=>set({panel:'alerts',error:''}),
+  day:(selected:string)=>set({selected,panel:'day',error:''}),
+  patch:(change:Seed)=>set({draft:{...state.draft,...change},error:''}),
+  snooze:()=>save('edit',{...state.draft,hours:state.entry?.hours,snooze:plusDays(nzToday(),7)})
+ }
+}
+export type Model=ReturnType<typeof maintenanceModel>
