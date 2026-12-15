@@ -32,7 +32,7 @@ import ReceivedReview from '../components/ReceivedReview'
 import ReputationCard from '../components/ReputationCard'
 import Icon from '../components/Icon'
 import SideHeader from '../components/SideHeader'
-import {workSeed} from '../../shared/maintenance'
+import {historySeed,workSeed} from '../../shared/maintenance'
 import Button from '../components/Button'
 import NextMoveBanner from '../components/NextMoveBanner'
 import { bookingNextMove } from '../lib/nextMove'
@@ -639,6 +639,7 @@ Complete & Close: ${GRAZING_COMPLETION.close}`, [
           <Text style={styles.blindHint}>Their review will appear once you've posted yours.</Text>
         )}
 
+        {viewerRole==='requester'&&booking.status==='completed'&&<Button title="Save to work history" variant="secondary" onPress={()=>navigation.getParent()?.navigate('Home',{screen:'MyProperty',params:{seed:historySeed(workSeed('booking',booking.id,service.title||'Service',booking.provider_id,provider?.full_name,service.category),booking.agreed_price??(booking.quote_accepted_at?booking.quote_amount:null),booking.work_done_on||booking.completed_at)}})}/>}
         {viewerRole==='requester'&&booking.status==='completed'&&<Button title="Set maintenance reminder" variant="secondary" onPress={()=>navigation.getParent()?.navigate('Home',{screen:'MyProperty',params:{seed:workSeed('booking',booking.id,service.title||'Service',booking.provider_id,provider?.full_name,service.category)}})}/>}
         {/* After the review: offer to add the provider to My Property Network. */}
         {viewerRole === 'requester' && booking.status === 'completed' && !!myReview && !!booking.provider_id && (

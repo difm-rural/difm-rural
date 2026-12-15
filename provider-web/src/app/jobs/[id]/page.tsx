@@ -1,5 +1,5 @@
 import {Schedule} from '../../my-property/schedule'
-import {workSeed} from '@shared/maintenance'
+import {historySeed,workSeed} from '@shared/maintenance'
 import {EnsureMode} from '@/components/ensure-mode'
 import {agreedJobDetails} from '@shared/agreedJobDetails'
 import {ACTIVE_JOB_INVITATIONS, invitationLabel} from '@shared/jobInvitations'
@@ -70,6 +70,7 @@ export default async function JobPage({params,searchParams}:{params:Promise<{id:
  const [{data:job,error},newAnswers]=await Promise.all([supabase.from('jobs_public').select(JOB_PUBLIC_COLUMNS).eq('id',id).maybeSingle(),newAnswersRead])
  if(error)throw new Error('Could not load this job. Refresh to try again.');if(!job)notFound()
  const own=job.requester_id===user.id
+ const {data:completedWork}=own&&job.status==='completed'?await supabase.from('jobs').select('completed_at').eq('id',id).eq('requester_id',user.id).maybeSingle():{data:null}
  const canAskQuestion=!own&&job.status==='open'
  let offerQuery=supabase.from('bids').select('id,provider_id,amount,message,status,available_from,available_time,estimated_duration,line_items,pricing_type,quote_sent_via,materials,payment_method,payment_sorted_at,payment_sorted_by,edited_at').eq('job_id',id).order('created_at',{ascending:false})
  if(!own)offerQuery=offerQuery.eq('provider_id',user.id)
@@ -289,6 +290,7 @@ export default async function JobPage({params,searchParams}:{params:Promise<{id:
   {job.status==='open'?<>{receivedSection}{qaSection}{recommendedSection}{offersSection}{invitedSection}</>:notSelected?<>{offersSection}<details className="card work-earlier"><summary>Earlier questions</summary>{qaSection}{invitedSection}</details></>:<details className="card work-earlier"><summary>Earlier questions &amp; offers</summary>{qaSection}{offersSection}{invitedSection}</details>}
   {!actions.includes('complete')&&<ManageActions kind="job" id={id} actions={actions} otherFirst={otherFirst}/>}
   {job.status==='completed'&&manageRole&&<ReviewsSection kind="job" id={id} actions={actions} personName={(otherId?names.get(otherId):null) || null} personId={otherId} received={received} ownReview={ownReview} reviewError={reviewError} justReviewed={reviewed==='1'&&!!ownReview} otherReviewRole={manageRole==='requester'?'Provider':'Requester'} viewerRole={manageRole} dismissed={!!reviewDismissal} forTitle={job.title}/>}
+  {job.status==='completed'&&manageRole==='requester'&&<Schedule owner={user.id} seed={historySeed(workSeed('job',id,job.title,otherId,otherId?names.get(otherId):null,job.category),acceptedOffer?.pricing_type==='fixed'?acceptedOffer.amount:null,completedWork?.completed_at,job.description)}/>}
   {job.status==='completed'&&manageRole==='requester'&&<Schedule owner={user.id} seed={workSeed('job',id,job.title,otherId,otherId?names.get(otherId):null,job.category)}/>}
   {job.status==='completed'&&manageRole==='requester'&&ownReview&&otherId&&<PropertyNetworkSuggestion owner={user.id} workKey={'job:'+id} providerId={otherId} providerName={names.get(otherId)||null} category={job.category} title={job.title}/>}
   {own&&ownerActions.delete&&<details className="card activity-action"><summary>Delete job</summary><ActionForm action={removeJob} label="Permanently delete job"><input type="hidden" name="job_id" value={id}/><p>This permanently deletes the job and its offers, messages, questions and associated records. It cannot be undone.</p><label className="account-setting"><input type="checkbox" name="confirmed" required/>I want to permanently delete this job.</label></ActionForm></details>}

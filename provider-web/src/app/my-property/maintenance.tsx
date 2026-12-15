@@ -1,5 +1,6 @@
 'use client'
 import {useEffect,useState,useSyncExternalStore,useRef} from 'react'
+import {WorkFiles} from './work-files'
 import {PropertyDiagram} from '../property-network/property-diagram'
 import {LayoutGrid,ChevronLeft,ChevronRight,Map as MapIcon,Plus,RefreshCw,UsersRound,Wrench,X} from 'lucide-react'
 import Link from '@/components/navigation-link'
@@ -122,11 +123,21 @@ function Sheet({m}:{m:Model}){
     <button type="button" onClick={()=>m.updateHours()}>Update hours</button>
    </>}
    {t.notes&&<p className="mt-note">{t.notes}</p>}
-   {t.completed?<button className="mt-primary" onClick={()=>{
+   {t.completed&&<>
+    {t.source?.startsWith('record:')&&<small>Saved from a Rural Connections {t.source.startsWith('record:job:')?'job':'booking'}</small>}
+    {t.description&&<p style={{whiteSpace:'pre-wrap'}}>{t.description}</p>}
+    {t.warranty&&<p><strong>Warranty</strong> · {t.warranty}</p>}
+    {t.followUp&&<button className="mt-primary" onClick={()=>m.followUp(t)}>
+     {s.rows.some(row=>row.source==='follow:'+t.id)?'View follow-up':'Plan follow-up'} · {displayDate(t.followUp)}
+    </button>}
+    <button onClick={()=>m.show(t,'record')}>Edit work record</button>
+    <WorkFiles key={t.id} owner={m.owner} id={t.id}/>
+   </>}
+   {t.completed?(t.followUp&&!active.some(x=>x.series_id===t.series_id)?null:<button className="mt-primary" onClick={()=>{
     const current=active.find(x=>x.series_id===t.series_id)
     if(current)m.show(current)
     else m.start({area:t.area,name:t.name,who:t.who,asset:t.asset,assetId:t.assetId,savedAssetId:t.savedAssetId,provider:t.provider,contact:t.contact})
-   }}>{active.some(x=>x.series_id===t.series_id)?'View next maintenance':'Schedule again'}</button>:<>
+   }}>{active.some(x=>x.series_id===t.series_id)?'View next maintenance':'Schedule again'}</button>):<>
     {reminderDay(t)&&<p className="mt-note">Reminder from {displayDate(reminderDay(t))}</p>}
     <button className="mt-primary" onClick={()=>m.show(t,'complete')}>Mark done</button>
     <button onClick={()=>m.show(t,'edit')}>Edit or reschedule</button>
@@ -138,11 +149,12 @@ function Sheet({m}:{m:Model}){
     {!!related.length&&<><h3>Previous work</h3><Rows model={m} items={related}/></>}
     <button onClick={()=>m.show(t,'remove')}>Remove from calendar</button>
    </>}
-  </>:<form className="mt-stack" onSubmit={e=>{e.preventDefault();if(panel==='create'||panel==='edit'||panel==='log'||panel==='complete')void m.save(panel)}}>
+  </>:<form className="mt-stack" onSubmit={e=>{e.preventDefault();if(panel==='create'||panel==='edit'||panel==='log'||panel==='record'||panel==='complete')void m.save(panel)}}>
    {panel==='complete'?<h3>{t?.name}</h3>:<>
     {panel==='create'&&!d.checkMonths&&!!c?.templates.length&&<label>Suggestions from property areas<select value="" onChange={e=>{const v=c.templates[Number(e.target.value)];if(v)m.patch({provider:undefined,contact:undefined,...v})}}>
      <option value="" disabled>Choose a service (optional)</option>{c.templates.map((a,i)=><option key={i} value={i}>{a.name}</option>)}
     </select></label>}
+    {past&&<small>Private to you. This record does not change the original job or notify a contractor.</small>}
     {field(past?'Work completed':'What needs doing?','name',100)}
     {choice('Property area','area',{'':'Other',...Object.fromEntries(SUPPORT_AREAS.map(a=>[a.id,a.label]))})}
     {s.assets.length>0&&<label>Saved asset (optional)<select value={s.assets.some(a=>a.key===assetKey(d))?assetKey(d):''} onChange={e=>m.chooseAsset(e.target.value)}>
@@ -151,7 +163,7 @@ function Sheet({m}:{m:Model}){
     </select></label>}
     {!d.assetId&&!d.savedAssetId&&field('Asset name (optional)','asset',120)}
    </>}
-   {panel==='log'&&d.savedAssetId&&field('Meter hours (optional)','hours',11)}
+   {(panel==='log'||panel==='record'&&!d.checkMonths)&&d.savedAssetId&&field('Meter hours (optional)','hours',11)}
    {panel==='complete'&&d.checkMonths&&<p>History will include the last meter reading. Update it before marking the service done if needed.</p>}
    {!past&&d.checkMonths&&<>
     <p className="mt-note">Enter the meter reading yourself. We’ll remind you in the app to check it and flag service when your reading reaches the target. The date is an estimate.</p>
@@ -171,9 +183,15 @@ function Sheet({m}:{m:Model}){
    <label>Choose a linked contact<select value="" onChange={e=>m.patch({provider:undefined,contact:undefined,...c?.people[Number(e.target.value)]})}>
     <option value="" disabled>Choose a person</option>{c?.people.map((v,i)=><option key={i} value={i}>{v.who}</option>)}
    </select></label>
-   {field('Who does it?','who',100)}
-   {past&&field('Cost in NZD (optional)','cost',12)}
-   <label>Notes (optional)<textarea rows={2} maxLength={1200} value={d.notes} onChange={e=>m.patch({notes:e.target.value})}/></label>
+   {field(past?'Provider or contractor':'Who does it?','who',100)}
+   {past&&<>
+    <label>Work description (optional)<textarea rows={3} maxLength={1200} value={d.description||''} onChange={e=>m.patch({description:e.target.value})}/></label>
+    {field('Agreed cost in NZD (optional)','cost',12)}
+    <label>Warranty information (optional)<textarea rows={2} maxLength={600} value={d.warranty||''} onChange={e=>m.patch({warranty:e.target.value})}/></label>
+    <label>Suggested follow-up (optional)<input type="date" max="9900-12-31" value={d.followUp||''} onChange={e=>m.patch({followUp:e.target.value})}/></label>
+    <small>Save first, then open the record to add private photos and paperwork or plan a reminder.</small>
+   </>}
+   <label>{past?'Maintenance notes (optional)':'Notes (optional)'}<textarea rows={2} maxLength={1200} value={d.notes} onChange={e=>m.patch({notes:e.target.value})}/></label>
    {next&&<p className="mt-note">Next due {displayDate(next,t?.timing==='month')}</p>}
    <button type="submit" className="mt-primary">{s.busy?'Saving…':past?'Save to history':'Save maintenance'}</button>
   </form>}
@@ -221,7 +239,8 @@ export function Maintenance({owner}:{owner:string}){
    <div><small>{home?'MY PROPERTY':c.title}</small><h1>{home?c.title:'Maintenance'}</h1>
    {home&&<p>{c.subtitle||'Your private property overview'}</p>}</div>
    <div className="mt-line"><button className="mt-primary" onClick={()=>m.start(big&&!s.today.startsWith(s.month.slice(0,7))?{day:s.month}:{})}><Plus size={18}/>Add maintenance</button>
-    {home&&<button onClick={()=>m.assetForm('newAsset')}><Plus size={16}/>Add asset</button>}</div>
+    {home&&<><button onClick={()=>m.assetForm('newAsset')}><Plus size={16}/>Add asset</button>
+     <button onClick={()=>m.start({},true)}>Log past work</button></>}</div>
   </div>
   {tools}
   <div className="mt-line mt-tabs">{(['Home',...tabs] as const).map(k=><button key={k} aria-pressed={tab===k} onClick={()=>m.tab(k)}>{k==='Home'?'Overview':k}</button>)}
@@ -241,7 +260,7 @@ export function Maintenance({owner}:{owner:string}){
   </section>}
   <div className="mt-stack">
   {big?calendar:<section className="mt-card">
-   {tab==='History'?<div className="mt-line mt-pad"><h2>Work history</h2><button onClick={()=>m.start({},true)}>Log past work</button></div>:<>
+   {tab==='History'?<><p className="mt-pad">Record work you did yourself or arranged with any contractor.</p><div className="mt-line mt-pad"><h2>Work history</h2><button onClick={()=>m.start({},true)}>Log past work</button></div></>:<>
     <div className="mt-line mt-pad"><h2>{home?'Maintenance':'Upcoming'}</h2><button onClick={()=>m.tab('Upcoming')}>View all <ChevronRight size={16}/></button></div>
     <div className="mt-stats">{counts.map((n,i)=><button className={'mt-tone'+i} aria-pressed={s.filter===i} key={i} onClick={()=>m.filter(i)}><strong>{n}</strong>{statusLabels[i]}</button>)}</div>
    </>}

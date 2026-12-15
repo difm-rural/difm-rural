@@ -1,5 +1,8 @@
 import React,{useCallback,useEffect,useRef,useState,useSyncExternalStore} from 'react'
-import {Switch,Image,KeyboardAvoidingView,Linking,Modal,Platform,ScrollView,StyleSheet,Text,TextInput,TouchableOpacity,View} from 'react-native'
+import * as ImagePicker from 'expo-image-picker'
+import {shrinkPhoto} from '../lib/shrinkPhoto'
+import {fileKinds,fileLabels,workFiles} from '../../shared/workFiles'
+import {Alert,Switch,Image,KeyboardAvoidingView,Linking,Modal,Platform,ScrollView,StyleSheet,Text,TextInput,TouchableOpacity,View} from 'react-native'
 import DateTimePicker from '@react-native-community/datetimepicker'
 import {useFocusEffect} from '@react-navigation/native'
 import {useSafeAreaInsets} from 'react-native-safe-area-context'
@@ -104,16 +107,17 @@ function Assets({m}){
 }
 function TaskForm({m}){
  const s=m.snapshot(),{draft:d,context:c,panel,entry:t}=s,{past}=view(s)
- const [pick,setPick]=useState(false)
+ const [pick,setPick]=useState(false),[follow,setFollow]=useState(false)
  const next=panel==='complete'?nextDate(t,d.day):null
  const field=(k,label,maxLength=100)=><View style={css.field}><Text style={css.bold}>{label}</Text>
-  <TextInput accessibilityLabel={label} value={d[k]} style={css.input} multiline={k==='notes'} maxLength={maxLength}
+  <TextInput accessibilityLabel={label} value={d[k]} style={css.input} multiline={['notes','description','warranty'].includes(k)} maxLength={maxLength}
    keyboardType={['cost','hours','targetHours'].includes(k)?'decimal-pad':'default'} onChangeText={value=>m.patch({[k]:value,...(k==='who'?{provider:undefined,contact:undefined}:{})})}/></View>
  const choose=(k,label,options)=><Choice label={label} value={d[k]} options={options} onChange={v=>m.patch({[k]:v,snooze:undefined})}/>
  const choices=(label,items,key,select)=><Choice label={label} value="none" options={Object.fromEntries(items.map((v,i)=>[i,key(v)]))} onChange={i=>select(items[i])}/>
  return <>
   {panel==='complete'?<Text style={css.heading}>{d.name}</Text>:<>
    {panel==='create'&&!d.checkMonths&&!!c.templates.length&&choices('Suggestions from property areas',c.templates,v=>v.name,v=>m.patch({provider:undefined,contact:undefined,...v}))}
+   {past&&<Text style={css.small}>Private to you. This record does not change the original job or notify a contractor.</Text>}
    {field('name',past?'Work completed':'What needs doing?')}
    {choose('area','Property area',{'':'Other',...Object.fromEntries(SUPPORT_AREAS.map(a=>[a.id,a.label]))})}
    {!!s.assets.length&&<Choice label="Saved asset (optional)" value={assetKey(d)}
@@ -121,7 +125,7 @@ function TaskForm({m}){
     onChange={m.chooseAsset}/>}
    {!d.assetId&&!d.savedAssetId&&field('asset','Asset name (optional)',120)}
   </>}
-  {panel==='log'&&!!d.savedAssetId&&field('hours','Meter hours (optional)',11)}
+  {(panel==='log'||panel==='record'&&!d.checkMonths)&&!!d.savedAssetId&&field('hours','Meter hours (optional)',11)}
   {panel==='complete'&&!!d.checkMonths&&<Text style={css.note}>History will include the last meter reading. Update it before marking the service done if needed.</Text>}
   {!past&&!!d.checkMonths&&<>
    <Text style={css.note}>Enter the meter reading yourself. We’ll remind you in the app to check it and flag service when your reading reaches the target. The date is an estimate.</Text>
@@ -145,13 +149,61 @@ function TaskForm({m}){
    {choose('reminder',d.checkMonths?'Estimated date reminder':'Reminder',reminderLabels)}
   </>}
   {choices('Choose a linked contact',c.people,v=>v.who,v=>m.patch({provider:undefined,contact:undefined,...v}))}
-  {field('who','Who does it?')}
-  {past&&field('cost','Cost in NZD (optional)',12)}
-  {field('notes','Notes (optional)',1200)}
+  {field('who',past?'Provider or contractor':'Who does it?')}
+  {past&&<>
+   {field('description','Work description (optional)',1200)}
+   {field('cost','Agreed cost in NZD (optional)',12)}
+   {field('warranty','Warranty information (optional)',600)}
+   <Action label={'Suggested follow-up · '+(d.followUp?displayDate(d.followUp):'Optional')} onPress={()=>setFollow(!follow)}/>
+   {follow&&<DateTimePicker value={new Date((d.followUp||d.day)+'T12:00:00')} mode="date" display={Platform.OS==='ios'?'inline':'default'}
+    onChange={(e,v)=>{
+     setFollow(false)
+     if(v&&e.type==='set')m.patch({followUp:[v.getFullYear(),String(v.getMonth()+1).padStart(2,'0'),String(v.getDate()).padStart(2,'0')].join('-')})
+    }}/>}
+   {!!d.followUp&&<Action label="Clear follow-up" onPress={()=>m.patch({followUp:''})}/>}
+   <Text style={css.small}>Save first, then open the record to add private photos and paperwork or plan a reminder.</Text>
+  </>}
+  {field('notes',past?'Maintenance notes (optional)':'Notes (optional)',1200)}
   {!!next&&<Text style={css.note}>Next due {displayDate(next,t.timing==='month')}</Text>}
   <Action primary disabled={s.busy} label={s.busy?'Saving…':past?'Save to history':'Save maintenance'} onPress={()=>m.save(panel)}/>
  </>
 }
+function WorkFiles({owner,id}){
+ const [files]=useState(()=>workFiles(supabase,owner,id,newJobId))
+ const [rows,setRows]=useState([]),[busy,setBusy]=useState(false),[error,setError]=useState('')
+ useEffect(()=>{
+  let active=true
+  files.list().then(data=>{if(active)setRows(data)}).catch(()=>{if(active)setError('Could not load files.')})
+  return ()=>{active=false}
+ },[files])
+ async function run(action){
+  if(busy)return
+  setBusy(true);setError('')
+  try{await action();setRows(await files.list())}
+  catch(e){setError(e.message||'Could not update files.')}
+  finally{setBusy(false)}
+ }
+ async function add(kind){
+  const picked=await ImagePicker.launchImageLibraryAsync({mediaTypes:['images'],quality:0.9})
+  if(picked.canceled)return
+  const original=picked.assets[0]
+  const image=await shrinkPhoto(original,2048,{jpeg:true})
+  if(image===original)throw Error('Could not prepare the photo. Try another image.')
+  await files.add(kind,await (await fetch(image.uri)).arrayBuffer(),'image/jpeg')
+ }
+ return <View style={css.field}>
+  <Text style={css.bold}>Private attachments</Text>
+  <Text style={css.small}>Choose photos from your phone. You can also attach PDFs on the website.</Text>
+  {rows.map(({name,label},i)=><View style={css.inline} key={name}>
+   <View style={css.grow}><Action label={label+' · '+(i+1)} onPress={()=>files.open(name).then(url=>Linking.openURL(url)).catch(()=>setError('Could not open file.'))}/></View>
+   <Action label="Remove" disabled={busy} onPress={()=>Alert.alert('Remove this attachment permanently?',label,[{text:'Cancel',style:'cancel'},{text:'Remove',style:'destructive',onPress:()=>run(()=>files.remove(name))}])}/>
+  </View>)}
+  {fileKinds.map(kind=><Action key={kind} label={'+ '+fileLabels[kind]} disabled={busy} onPress={()=>run(()=>add(kind))}/>)}
+  {busy&&<Text>Updating files…</Text>}
+  {!!error&&<><Text accessibilityRole="alert">{error}</Text><Action label="Refresh files" onPress={()=>run(async()=>{})}/></>}
+ </View>
+}
+
 function Detail({m,navigation}){
  const s=m.snapshot(),t=s.entry,{active,related}=view(s)
  const current=active.find(a=>a.series_id===t.series_id)
@@ -168,7 +220,15 @@ function Detail({m,navigation}){
    <Action label="Update hours" disabled={s.busy} onPress={()=>m.updateHours()}/>
   </>}
   {!!t.notes&&<Text style={css.note}>{t.notes}</Text>}
-  {t.completed?<Action primary label={current?'View next maintenance':'Schedule again'} onPress={()=>current?m.show(current):m.start({area:t.area,name:t.name,who:t.who,asset:t.asset,assetId:t.assetId,savedAssetId:t.savedAssetId,provider:t.provider,contact:t.contact})}/>:<>
+  {t.completed&&<>
+   {!!t.source?.startsWith('record:')&&<Text style={css.small}>Saved from a Rural Connections {t.source.startsWith('record:job:')?'job':'booking'}</Text>}
+   {!!t.description&&<Text>{t.description}</Text>}
+   {!!t.warranty&&<Text>Warranty · {t.warranty}</Text>}
+   {!!t.followUp&&<Action primary label={(s.rows.some(row=>row.source==='follow:'+t.id)?'View follow-up':'Plan follow-up')+' · '+displayDate(t.followUp)} onPress={()=>m.followUp(t)}/>}
+   <Action label="Edit work record" onPress={()=>m.show(t,'record')}/>
+   <WorkFiles key={t.id} owner={m.owner} id={t.id}/>
+  </>}
+  {t.completed?(t.followUp&&!current?null:<Action primary label={current?'View next maintenance':'Schedule again'} onPress={()=>current?m.show(current):m.start({area:t.area,name:t.name,who:t.who,asset:t.asset,assetId:t.assetId,savedAssetId:t.savedAssetId,provider:t.provider,contact:t.contact})}/>):<>
    {!!reminderDay(t)&&<Text style={css.note}>Reminder from {displayDate(reminderDay(t))}</Text>}
    <Action primary label="Mark done" onPress={()=>m.show(t,'complete')}/>
    <Action label="Edit or reschedule" onPress={()=>m.show(t,'edit')}/>
@@ -284,6 +344,7 @@ function Dashboard({m,navigation,seed}){
     <View style={css.grow}><Action label={'Assets ('+s.assets.length+')'} icon="construct-outline" onPress={()=>m.openAsset()}/></View>
     <Action label="Add asset" icon="add" onPress={()=>m.assetForm('newAsset')}/>
    </View>}
+   {home&&<Action label="Log past work" icon="time-outline" onPress={()=>m.start({},true)}/>}
    <View style={css.tabs}>{['Home',...tabs].map(k=><TouchableOpacity key={k} accessibilityRole="tab" accessibilityState={{selected:tab===k}} style={[css.tab,tab===k&&css.primary]} onPress={()=>m.tab(k)}>
     <Text style={{fontWeight:'600',fontSize:13,color:tab===k?'white':theme.ink}}>{k==='Home'?'Overview':k}</Text></TouchableOpacity>)}</View>
    {!!s.message&&<Text style={css.note}>{s.message}</Text>}
@@ -305,7 +366,7 @@ function Dashboard({m,navigation,seed}){
       <Text style={[css.heading,css.grow]}>{home?'Maintenance':calendar?'Due this month':tab==='History'?'Work history':'Upcoming'}</Text>
       {tab==='History'?<Action label="Log past work" onPress={()=>m.start({},true)}/>:!calendar&&<Action label="View all" onPress={()=>m.tab('Upcoming')}/>}
      </View>
-     {tab==='History'?<Text style={css.note}>Recorded costs · {total} NZD</Text>:!calendar&&
+     {tab==='History'?<><Text>Record work you did yourself or arranged with any contractor.</Text><Text style={css.note}>Recorded costs · {total} NZD</Text></>:!calendar&&
       <View style={css.inline}>{counts.map((n,i)=><TouchableOpacity accessibilityRole="button" key={i} style={[css.stat,{backgroundColor:tones[i][0],borderColor:s.filter===i?tones[i][1]:'transparent'}]} onPress={()=>m.filter(i)}>
        <Text style={{color:tones[i][1],fontWeight:'700',fontSize:13}}>{n} {statusLabels[i]}</Text></TouchableOpacity>)}</View>}
     </View>

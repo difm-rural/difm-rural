@@ -12,6 +12,7 @@ export const tabs=['Upcoming','Calendar','History'] as const
 export const diy='I do this myself'
 export const checks={'1':'Monthly','3':'Every 3 months','6':'Every 6 months'}
 export type Draft={
+ description?:string;warranty?:string;followUp?:string
  hours?:string;targetHours?:string;readOn?:string;checkMonths?:keyof typeof checks
  name:string;area:string;asset:string;assetId?:string;savedAssetId?:string;who:string;day:string;notes:string;cost:string
  repeat:keyof typeof repeatLabels;reminder:keyof typeof reminderLabels;timing:keyof typeof timingLabels
@@ -19,8 +20,8 @@ export type Draft={
 }
 export type Entry=Draft & {id:string;revision:number;completed:boolean;series_id:string}
 export type Seed=Partial<Draft>
-export type Destination=Seed|{openAreaWork:string}|{openAsset:string}|{openReminders:string}
-type Action='create'|'log'|'edit'|'complete'|'remove'
+export type Destination=Seed|{recordWork:Seed}|{openAreaWork:string}|{openAsset:string}|{openReminders:string}
+type Action='record'|'create'|'log'|'edit'|'complete'|'remove'
 type Row=Pick<Entry,'id'|'day'|'revision'|'completed'|'series_id'>&{details:Omit<Draft,'day'>}
 type Query<T>={
  select(fields:string):Query<T>;eq(key:string,value:unknown):Query<T>;order(key:string):Query<T>
@@ -100,6 +101,12 @@ export function serviceSeed(data:NetworkData,s:PropertyService):Seed{
 export function workSeed(kind:'job'|'booking',id:string,name:string|null,provider?:string|null,who?:string|null,category?:string|null):Seed{
  return {name:(name||'').slice(0,100),provider:provider||undefined,who:who||'To arrange',area:SUPPORT_AREAS.find(a=>a.category===category)?.id||'',source:kind+':'+id,repeat:'year',day:plusMonths(nzToday(),12)}
 }
+export function historySeed(seed:Seed,price?:string|number|null,done?:string|null,description?:string|null):Destination{
+ const {source,name,provider,area,who}=seed
+ const day=done&&/^\d{4}-\d{2}-\d{2}$/.test(done)?done:done&&Number.isFinite(Date.parse(done))?nzToday(new Date(done)):nzToday()
+ return {recordWork:{name,provider,who:who==='To arrange'?'':who,area,source:'record:'+source,day,
+  description:description?.slice(0,1200)||'',cost:price==null?'':String(price)}}
+}
 export function fresh(seed:Seed={}):Draft{
  return {name:'',area:'',asset:'',who:diy,day:nzToday(),repeat:'once',timing:'exact',basis:'done',reminder:'week',notes:'',cost:'',...seed}
 }
@@ -111,6 +118,7 @@ export function validate(t:Draft,past:boolean,today:string){
  if((t.hours||t.checkMonths)&&!validHours(t.hours))return 'Enter the meter reading in hours, for example 250 or 250.5.'
  if(t.checkMonths&&(!validHours(t.targetHours)||Number(t.targetHours)<=0))return 'Enter the next service hours, for example 500.'
  if(t.checkMonths&&(!Object.hasOwn(checks,t.checkMonths)||t.repeat!=='once'))return 'Choose a meter check interval for this service.'
+ if(past&&t.followUp&&(!/^\d{4}-\d{2}-\d{2}$/.test(t.followUp)||!Number.isFinite(+parse(t.followUp))||iso(parse(t.followUp))!==t.followUp||t.followUp<=t.day||t.followUp>'9900-12-31'))return 'Choose a follow-up date after the work was completed.'
  if(past&&t.cost&&!/^\d{1,9}(\.\d{1,2})?$/.test(t.cost))return 'Enter a positive cost with up to two decimal places, or leave it blank.'
  return ''
 }
@@ -275,9 +283,9 @@ export function view(s:State){
   counts:statusLabels.map((_,i)=>active.filter(t=>status(t,s.today)===i).length),
   total:money(history.reduce((sum,t)=>sum+Number(t.cost||0),0)),
   related:history.filter(t=>t.series_id===s.entry?.series_id),
-  past:s.panel==='log'||s.panel==='complete'}
+  past:s.panel==='record'||s.panel==='log'||s.panel==='complete'}
 }
-export const titles={areaWork:"Area maintenance",newAsset:'Add asset',editAsset:'Edit asset',removeAsset:'Remove asset?',assets:'Property assets',asset:'Asset details',alerts:'Maintenance reminders',create:'Add maintenance',detail:'Maintenance details',day:'Selected day',edit:'Edit maintenance',log:'Log past work',complete:'Complete maintenance',remove:'Remove task?', '':''}
+export const titles={record:'Edit work record',areaWork:"Area maintenance",newAsset:'Add asset',editAsset:'Edit asset',removeAsset:'Remove asset?',assets:'Property assets',asset:'Asset details',alerts:'Maintenance reminders',create:'Add maintenance',detail:'Maintenance details',day:'Selected day',edit:'Edit maintenance',log:'Log past work',complete:'Complete maintenance',remove:'Remove task?', '':''}
 export function maintenanceModel(client:unknown,owner:string,newId:()=>string){
  let state:State={rows:[],assets:[],today:nzToday(),month:monthStart(nzToday()),selected:'',filter:-1,tab:'Home',draft:fresh(),panel:'',error:'',message:'',busy:false,failed:false}
  const listeners=new Set<()=>void>()
@@ -347,7 +355,13 @@ export function maintenanceModel(client:unknown,owner:string,newId:()=>string){
    if(pending){
     const target=pending
     pending=undefined
-    if('openAreaWork' in target){
+    if('recordWork' in target){
+     const seed=target.recordWork
+     const existing=rows.find(t=>t.completed&&seed.source&&t.source===seed.source)
+     if(existing)show(existing)
+     else start(seed,true)
+    }
+    else if('openAreaWork' in target){
      if(state.panel)return
      const group=diagramWork(context.areas,rows,assets,state.today).get(target.openAreaWork)
      set({tab:'Home',filter:-1,selected:target.openAreaWork,panel:group?.items.length?'areaWork':'',
@@ -370,8 +384,9 @@ export function maintenanceModel(client:unknown,owner:string,newId:()=>string){
  }
  async function save(action:Action,draft=state.draft){
   if(state.busy)return
-  const t=state.entry,past=action==='log'||action==='complete'
+  const t=state.entry,past=action==='record'||action==='log'||action==='complete'
   const returnKey=state.asset&&assetKey(draft)
+  const oldIds=new Set(state.rows.map(row=>row.id))
   const problem=validate(draft,past,nzToday())
   if(problem&&action!=='remove'){set({error:problem});return}
   if(action==='edit'&&t?.checkMonths&&Number(draft.hours)<Number(t.hours)){
@@ -391,7 +406,7 @@ export function maintenanceModel(client:unknown,owner:string,newId:()=>string){
   try{
    const {error}=await (client as Client).rpc('save_property_maintenance',{
     p_owner:owner,p_action:action,p_id:id,p_revision:t?.revision||0,p_day:when,p_next:next,
-    p_details:{...details,name:details.name.trim(),who:details.who.trim()||'To arrange',notes:details.notes.trim(),asset:details.asset.trim()}
+    p_details:{...details,name:details.name.trim(),who:details.who.trim()||(past?'':'To arrange'),notes:details.notes.trim(),asset:details.asset.trim()}
    })
    if(error)throw error
    set({panel:'',filter:-1,tab:past?'History':state.tab==='Calendar'?'Calendar':'Upcoming',month:monthStart(when),
@@ -403,9 +418,19 @@ export function maintenanceModel(client:unknown,owner:string,newId:()=>string){
   }
   set({busy:false})
   await load()
+  if(past&&!returnKey&&!state.panel&&!state.failed){
+   const record=state.rows.find(row=>row.completed&&(action==='complete'?row.series_id===id&&!oldIds.has(row.id):row.id===id))
+   if(record)show(record)
+  }
   if(returnKey&&!state.panel&&!state.failed&&state.assets.some(a=>a.key===returnKey))openAsset(returnKey)
  }
  return {
+  followUp:(t:Entry)=>{
+   const source='follow:'+t.id
+   const existing=state.rows.find(row=>row.source===source)
+   if(existing)show(existing)
+   else start({name:('Follow up · '+t.name).slice(0,100),day:t.followUp,area:t.area,asset:t.asset,assetId:t.assetId,savedAssetId:t.savedAssetId,who:t.who,contact:t.contact,provider:t.provider,source})
+  },
   subscribe:(fn:()=>void)=>{listeners.add(fn);return ()=>{listeners.delete(fn)}},
   snapshot:()=>state,owner,load,start,trackHours,updateHours,show,save,openAsset,chooseAsset,assetForm,saveAsset,
   patchAsset:(change:Partial<Pick<SavedAsset,'name'|'model'|'area'|'notes'>>)=>{

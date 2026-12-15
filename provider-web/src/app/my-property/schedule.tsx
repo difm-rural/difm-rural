@@ -18,5 +18,5 @@ export function useOpenMaintenance(owner:string){
 }
 export function Schedule({owner,seed}:{owner:string;seed:Destination}){
  const open=useOpenMaintenance(owner)
- return <button type="button" className="card-link" onClick={()=>open(seed)}>{'openAsset' in seed?'View maintenance and history':'Set maintenance reminder'}</button>
+ return <button type="button" className="card-link" onClick={()=>open(seed)}>{'recordWork' in seed?'Save to work history':'openAsset' in seed?'View maintenance and history':'Set maintenance reminder'}</button>
 }
