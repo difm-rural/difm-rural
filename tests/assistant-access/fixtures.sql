@@ -33,6 +33,20 @@ begin
   raise exception 'Gate rejected protected fixtures';
  end if;
 end $$;
+alter table public.guard_fixture disable row level security;
+do $$ begin
+ if not exists(select from pg_temp.assistant_gaps where problem like '%guard_fixture%') then
+  raise exception 'Gate missed disabled RLS';
+ end if;
+end $$;
+alter table public.guard_fixture enable row level security;
+grant truncate on public.guard_fixture to authenticated;
+do $$ begin
+ if not exists(select from pg_temp.assistant_gaps where problem like '%guard_fixture%') then
+  raise exception 'Gate missed TRUNCATE';
+ end if;
+end $$;
+revoke truncate on public.guard_fixture from authenticated;
 alter policy assistant_guard on public.guard_fixture with check (true);
 create or replace function public.guard_fixture_rpc() returns void language plpgsql security definer as $$
 begin

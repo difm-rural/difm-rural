@@ -23,6 +23,10 @@ for(const file of files){
  // The historical schedules use no-op stubs instead of external services.
  const replay=file<'20270102'?sql.replace(/^create extension if not exists pg_(cron|net);/gim,''):sql
  input+='\\echo '+file+'\n'+replay+'\nRESET ALL;\n'
+ // Check each release boundary, even when a later migration would repair it.
+ if(file>'20270103090000_private_maintenance_assistant_guard.sql'){
+  input+=read(tests+'assert.sql')+'\nRESET ALL;\n'
+ }
 }
 if(!snapshot||legacy.digest('hex')!=='df6b82f98674dea40a89219bd2bde33358ae1662b76cc27168509fcc4d036322'){
  throw Error('Historical migrations changed. Add a new timestamped migration instead.')

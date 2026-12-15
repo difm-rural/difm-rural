@@ -47,5 +47,48 @@ $env:SUPABASE_ACCESS_TOKEN = "sbp_..."
 ```sh
 supabase migration new add_something      # create a new migration file
 # ...edit the generated SQL...
+npm run check:assistant-access            # run from repository root, requires Docker
 supabase db push                          # apply pending migrations to the linked DB
 ```
+
+## Mandatory assistant access check
+
+Run `npm run check:assistant-access` before applying database changes. GitHub
+requires **Assistant access** on main. A manual Supabase CLI push or SQL editor
+session runs outside GitHub and does not enforce repository rules.
+
+The check replays migrations in a disposable PostgreSQL 17 container with
+networking disabled. It uses stand-ins for Auth, Storage, Vault, cron and HTTP.
+It never needs a linked project, member data or API keys. The historical
+migrations through 20270101090000 are pinned. Add migrations after that
+baseline instead of changing its digest to resolve an error.
+
+The default for new tables is private. For server-only objects revoke access
+from PUBLIC, anon and authenticated. For member tables enable RLS, grant only
+the necessary operations, and add a restrictive policy alongside the usual
+permissive ownership policy. The following example covers all four operations.
+
+```sql
+alter table public.example enable row level security;
+revoke all on public.example from public, anon, authenticated;
+grant select on public.example to authenticated;
+create policy owner_read on public.example for select to authenticated
+ using (owner_id = (select auth.uid()));
+create policy deny_assistants on public.example as restrictive for all to public
+ using (not public.is_assistant_token())
+ with check (not public.is_assistant_token());
+```
+
+For new or replaced member-callable functions use
+`perform public.refuse_assistant_token();` as the first statement after
+`begin`. Use simple declarations before it. Move initialisation and exception
+handling into subsequent code. Revoke execution from PUBLIC, anon and
+authenticated for server-only functions, including each overload.
+
+The gate checks effective grants, parsed policies and stored function
+definitions. It also protects existing private property tables. It is
+conservative about views, SQL functions and nonstandard guards. A genuinely
+assistant-readable exception needs a narrow, reviewed rule and regression
+test. Do not exempt an object by name alone. Review the schema changes as
+well as the tests. An unchanged legacy object passing this comparison is
+not a security audit of its behaviour.
