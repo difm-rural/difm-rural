@@ -10,7 +10,9 @@ export const basisLabels={done:'Completion date',due:'Scheduled date'}
 export const statusLabels=['Overdue','Due soon','Planned']
 export const tabs=['Upcoming','Calendar','History'] as const
 export const diy='I do this myself'
+export const checks={'1':'Monthly','3':'Every 3 months','6':'Every 6 months'}
 export type Draft={
+ hours?:string;targetHours?:string;readOn?:string;checkMonths?:keyof typeof checks
  name:string;area:string;asset:string;assetId?:string;savedAssetId?:string;who:string;day:string;notes:string;cost:string
  repeat:keyof typeof repeatLabels;reminder:keyof typeof reminderLabels;timing:keyof typeof timingLabels
  basis:keyof typeof basisLabels;anchor?:string;snooze?:string;provider?:string;contact?:string;source?:string
@@ -61,12 +63,34 @@ export function nextDate(t:Draft,done:string){
  const next=plusMonths(base,n*step,t.timing==='month')
  return next>cutoff?next:plusMonths(base,(n+1)*step,t.timing==='month')
 }
+export function serviceReached(t:Draft){
+ return !!t.checkMonths&&Number(t.hours)>=Number(t.targetHours)
+}
+export function meterText(t:Draft){
+ if(!t.hours)return ''
+ const reading=t.hours+' h'+(t.readOn?' on '+displayDate(t.readOn):'')
+ if(!t.checkMonths)return reading
+ const left=Math.round((Number(t.targetHours)-Number(t.hours))*100)/100
+ return reading+' · Service at '+t.targetHours+' h · '+(left>0?left+' h remaining':'Target reached')
+}
+function checkDay(t:Draft){
+ return t.checkMonths&&Object.hasOwn(checks,t.checkMonths)&&t.readOn&&Number.isFinite(+parse(t.readOn))?plusMonths(t.readOn,Number(t.checkMonths)):''
+}
+export function reminderText(t:Draft,today:string){
+ if(!t.checkMonths)return dueLabel(t)
+ if(serviceReached(t))return 'Service due at '+t.targetHours+' h'
+ if(t.day<=today)return 'Review service estimate · '+dueLabel(t)
+ return checkDay(t)<=today?'Check meter · last reading '+t.hours+' h':'Estimated service · '+dueLabel(t)
+}
 export function reminderDay(t:Draft){
- if(!t.reminder||t.reminder==='off')return ''
- const day=plusDays(t.day,-({day:0,week:7,two:14,month:28}[t.reminder]))
+ if(serviceReached(t))return t.readOn||t.day
+ const check=checkDay(t)
+ let day=!t.reminder||t.reminder==='off'?check:plusDays(t.day,-({day:0,week:7,two:14,month:28}[t.reminder]))
+ if(!day)return ''
+ if(check&&check<day)day=check
  return t.snooze&&t.snooze>day?t.snooze:day
 }
-export function status(t:Draft,today:string){return t.day<today?0:t.day<=plusDays(today,14)?1:2}
+export function status(t:Draft,today:string){return serviceReached(t)?1:t.day<today?0:t.day<=plusDays(today,14)?1:2}
 export function areaFor(t:Seed){return SUPPORT_AREAS.find(a=>a.id===t.area)}
 export function serviceSeed(data:NetworkData,s:PropertyService):Seed{
  const person=linkedPropertyProviders(data,s)[0],contact=linkedPropertyContacts(data,s)[0]
@@ -83,6 +107,10 @@ export function validate(t:Draft,past:boolean,today:string){
  if(!t.name.trim()||t.name.trim().length>100)return 'Enter a task name up to 100 characters.'
  if(!/^\d{4}-\d{2}-\d{2}$/.test(t.day)||!Number.isFinite(+parse(t.day))||iso(parse(t.day))!==t.day||t.day<'1900-01-01'||t.day>'9900-12-31')return 'Choose a valid date.'
  if(past&&t.day>today)return 'Choose today or an earlier completion date.'
+ const validHours=(value?:string)=>/^\d{1,8}(\.\d{1,2})?$/.test(value||'')
+ if((t.hours||t.checkMonths)&&!validHours(t.hours))return 'Enter the meter reading in hours, for example 250 or 250.5.'
+ if(t.checkMonths&&(!validHours(t.targetHours)||Number(t.targetHours)<=0))return 'Enter the next service hours, for example 500.'
+ if(t.checkMonths&&(!Object.hasOwn(checks,t.checkMonths)||t.repeat!=='once'))return 'Choose a meter check interval for this service.'
  if(past&&t.cost&&!/^\d{1,9}(\.\d{1,2})?$/.test(t.cost))return 'Enter a positive cost with up to two decimal places, or leave it blank.'
  return ''
 }
@@ -97,7 +125,7 @@ export async function entries(client:unknown,owner:string,activeOnly=false){
 export async function homeMaintenance(client:unknown,owner:string){
  const rows=await entries(client,owner,true),today=nzToday()
  const alerts=rows.filter(t=>reminderDay(t)&&reminderDay(t)<=today)
- return alerts.length?alerts.length+' maintenance reminder'+(alerts.length===1?'':'s')+' · '+alerts[0].name:null
+ return alerts.length?alerts.length+' maintenance reminder'+(alerts.length===1?'':'s')+' · '+alerts[0].name+(alerts[0].checkMonths?' · '+reminderText(alerts[0],today):''):null
 }
 const assetAreas:Record<FeatureKind,string>={tank:'water',pump:'water',trough:'water',gate:'fencing',building:'upkeep',driveway:'access'}
 export type SavedAsset={id:string;name:string;area:string;model:string;notes:string;revision:number}
@@ -178,7 +206,7 @@ type State={
 }
 
 export function view(s:State){
- const active=s.rows.filter(t=>!t.completed), history=s.rows.filter(t=>t.completed).reverse()
+ const active=s.rows.filter(t=>!t.completed).sort((a,b)=>Number(serviceReached(b))-Number(serviceReached(a))), history=s.rows.filter(t=>t.completed).reverse()
  const visible=s.tab==='History'?history:s.tab==='Calendar'?active.filter(t=>monthStart(t.day)===s.month):s.filter<0?active:active.filter(t=>status(t,s.today)===s.filter)
  const alerts=active.filter(t=>reminderDay(t)&&reminderDay(t)<=s.today)
  return {active,history,visible:s.tab==='Home'&&s.filter<0?visible.slice(0,5):visible,alerts,
@@ -231,6 +259,16 @@ export function maintenanceModel(client:unknown,owner:string,newId:()=>string){
   requestId=newId()
   set({draft:fresh(seed),panel:past?'log':'create',entry:undefined,error:'',message:''})
  }
+ function trackHours(asset:Asset){
+  const last=assetWork(state.rows,asset.key).history.find(t=>t.hours)
+  start({...asset.seed,name:('Service '+asset.label).slice(0,100),who:last?.who||'To arrange',
+   hours:last?.hours||'',targetHours:'',checkMonths:'3',day:plusMonths(nzToday(),24)})
+ }
+ function updateHours(){
+  const t=state.entry
+  if(!t?.checkMonths||t.completed)return
+  return save('edit',{...state.draft,readOn:nzToday(),snooze:undefined})
+ }
  function show(entry:Entry,panel:Panel='detail'){
   const {id,revision,series_id,completed,...draft}=entry
   set({entry,panel,error:'',message:'',draft:panel==='complete'?{...draft,day:nzToday(),cost:'',notes:'',timing:'exact'}:draft})
@@ -261,7 +299,14 @@ export function maintenanceModel(client:unknown,owner:string,newId:()=>string){
   const returnKey=state.asset&&assetKey(draft)
   const problem=validate(draft,past,nzToday())
   if(problem&&action!=='remove'){set({error:problem});return}
+  if(action==='edit'&&t?.checkMonths&&Number(draft.hours)<Number(t.hours)){
+   set({error:'The meter reading cannot be lower than the last reading.'});return
+  }
   const {day,...details}=draft
+  if(details.checkMonths&&(!t||details.hours!==t.hours)){
+   details.readOn=nzToday()
+   delete details.snooze
+  }
   const when=!past&&draft.timing==='month'?plusMonths(day,0,true):day
   if(!past&&(!details.anchor||t?.day!==when||t?.repeat!==draft.repeat||t?.basis!==draft.basis||t?.timing!==draft.timing))details.anchor=when
   const next=action==='complete'&&t?nextDate(t,day):null
@@ -287,7 +332,7 @@ export function maintenanceModel(client:unknown,owner:string,newId:()=>string){
  }
  return {
   subscribe:(fn:()=>void)=>{listeners.add(fn);return ()=>{listeners.delete(fn)}},
-  snapshot:()=>state,load,start,show,save,openAsset,chooseAsset,assetForm,saveAsset,
+  snapshot:()=>state,load,start,trackHours,updateHours,show,save,openAsset,chooseAsset,assetForm,saveAsset,
   patchAsset:(change:Partial<Pick<SavedAsset,'name'|'model'|'area'|'notes'>>)=>{
    if(state.assetDraft&&!state.busy)set({assetDraft:{...state.assetDraft,...change},error:''})
   },
@@ -299,7 +344,7 @@ export function maintenanceModel(client:unknown,owner:string,newId:()=>string){
   alerts:()=>set({panel:'alerts',error:''}),
   day:(selected:string)=>set({selected,panel:'day',error:''}),
   patch:(change:Seed)=>set({draft:{...state.draft,...change},error:''}),
-  snooze:()=>save('edit',{...state.draft,snooze:plusDays(nzToday(),7)})
+  snooze:()=>save('edit',{...state.draft,hours:state.entry?.hours,snooze:plusDays(nzToday(),7)})
  }
 }
 export type Model=ReturnType<typeof maintenanceModel>

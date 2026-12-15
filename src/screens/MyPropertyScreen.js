@@ -5,7 +5,7 @@ import {useFocusEffect} from '@react-navigation/native'
 import {useSafeAreaInsets} from 'react-native-safe-area-context'
 import {MODE_THEMES} from '../../shared/modeThemes'
 import {SUPPORT_AREAS,propertyContactEmailHref,propertyContactPhoneHref} from '../../shared/propertyNetwork'
-import {areaFor,basisLabels,calendarDays,displayDate,dueLabel,maintenanceModel,money,nextDate,reminderDay,reminderLabels,repeatLabels,status,statusLabels,tabs,timingLabels,titles,view} from '../../shared/maintenance'
+import {checks,meterText,serviceReached,reminderText,areaFor,basisLabels,calendarDays,displayDate,dueLabel,maintenanceModel,money,nextDate,reminderDay,reminderLabels,repeatLabels,status,statusLabels,tabs,timingLabels,titles,view} from '../../shared/maintenance'
 import {supabase} from '../lib/supabase'
 import {newJobId} from '../lib/draftId'
 import {assetKey,assetWork,equipmentExamples,taskAsset} from '../../shared/maintenance'
@@ -26,9 +26,9 @@ function Rows({m,items}){
   const a=areaFor(t),i=status(t,today)
   return <TouchableOpacity accessibilityRole="button" key={t.id} style={css.row} onPress={()=>m.show(t)}>
    <View style={css.icon}><Icon name={a?.icon||'construct-outline'} size={19} color={theme.primary}/></View>
-   <View style={css.grow}><Text style={css.bold}>{t.name}</Text><Text style={css.small}>{[taskAsset(t,assets)||a?.label,t.who].filter(Boolean).join(' · ')}</Text></View>
+   <View style={css.grow}><Text style={css.bold}>{t.name}</Text><Text style={css.small}>{[taskAsset(t,assets)||a?.label,t.who,t.hours&&(t.completed?t.hours+' h':t.hours+' / '+t.targetHours+' h')].filter(Boolean).join(' · ')}</Text></View>
    <View style={css.end}><Text style={[css.badge,!t.completed&&{color:tones[i][1],backgroundColor:tones[i][0]}]}>
-    {t.completed?t.cost?money(Number(t.cost)):'Done':statusLabels[i]}</Text>
+    {t.completed?t.cost?money(Number(t.cost)):'Done':serviceReached(t)?'Due now':statusLabels[i]}</Text>
     <Text style={css.small}>{displayDate(t.day,!t.completed&&t.timing==='month')}</Text></View>
   </TouchableOpacity>
  })
@@ -76,7 +76,7 @@ function Assets({m}){
     <Icon name={a.seed.assetId?'map-outline':'construct-outline'} color={theme.primary}/>
     <View style={css.grow}>
      <Text style={css.bold}>{a.label}</Text><Text style={css.small}>{a.subtitle}</Text>
-     <Text style={css.small}>{active.length?'Next due '+dueLabel(active[0]):'No upcoming work'} · {history.length} completed</Text>
+     <Text style={css.small}>{active.length?active[0].checkMonths?reminderText(active[0],m.snapshot().today):'Next due '+dueLabel(active[0]):'No upcoming work'} · {history.length} completed</Text>
     </View>
     <Icon name="chevron-forward" size={17}/>
    </TouchableOpacity>
@@ -94,6 +94,7 @@ function Assets({m}){
   </>}
   <Text style={css.note}>{total?total+' NZD recorded':'No costs recorded'} · {history.length} completed</Text>
   <Action primary label="Add maintenance" onPress={()=>m.start(asset.seed)}/>
+  {asset.saved&&<Action label="Track service hours" onPress={()=>m.trackHours(asset)}/>}
   <Action label="Log past work" onPress={()=>m.start(asset.seed,true)}/>
   <Text style={css.bold}>Upcoming</Text><Rows m={m} items={active}/>
   <Text style={css.bold}>Work history</Text><Rows m={m} items={history}/>
@@ -105,12 +106,12 @@ function TaskForm({m}){
  const next=panel==='complete'?nextDate(t,d.day):null
  const field=(k,label,maxLength=100)=><View style={css.field}><Text style={css.bold}>{label}</Text>
   <TextInput accessibilityLabel={label} value={d[k]} style={css.input} multiline={k==='notes'} maxLength={maxLength}
-   keyboardType={k==='cost'?'decimal-pad':'default'} onChangeText={value=>m.patch({[k]:value,...(k==='who'?{provider:undefined,contact:undefined}:{})})}/></View>
+   keyboardType={['cost','hours','targetHours'].includes(k)?'decimal-pad':'default'} onChangeText={value=>m.patch({[k]:value,...(k==='who'?{provider:undefined,contact:undefined}:{})})}/></View>
  const choose=(k,label,options)=><Choice label={label} value={d[k]} options={options} onChange={v=>m.patch({[k]:v,snooze:undefined})}/>
  const choices=(label,items,key,select)=><Choice label={label} value="none" options={Object.fromEntries(items.map((v,i)=>[i,key(v)]))} onChange={i=>select(items[i])}/>
  return <>
   {panel==='complete'?<Text style={css.heading}>{d.name}</Text>:<>
-   {panel==='create'&&!!c.templates.length&&choices('Suggestions from My Network',c.templates,v=>v.name,v=>m.patch({provider:undefined,contact:undefined,...v}))}
+   {panel==='create'&&!d.checkMonths&&!!c.templates.length&&choices('Suggestions from My Network',c.templates,v=>v.name,v=>m.patch({provider:undefined,contact:undefined,...v}))}
    {field('name',past?'Work completed':'What needs doing?')}
    {choose('area','Property area',{'':'Other',...Object.fromEntries(SUPPORT_AREAS.map(a=>[a.id,a.label]))})}
    {!!s.assets.length&&<Choice label="Saved asset (optional)" value={assetKey(d)}
@@ -118,8 +119,16 @@ function TaskForm({m}){
     onChange={m.chooseAsset}/>}
    {!d.assetId&&!d.savedAssetId&&field('asset','Asset name (optional)',120)}
   </>}
+  {panel==='log'&&!!d.savedAssetId&&field('hours','Meter hours (optional)',11)}
+  {panel==='complete'&&!!d.checkMonths&&<Text style={css.note}>History will include the last meter reading. Update it before marking the service done if needed.</Text>}
+  {!past&&!!d.checkMonths&&<>
+   <Text style={css.note}>Enter the meter reading yourself. We’ll remind you in the app to check it and flag service when your reading reaches the target. The date is an estimate.</Text>
+   {field('hours','Current meter hours',11)}
+   {field('targetHours','Next service at (hours)',11)}
+   {choose('checkMonths','Check meter',checks)}
+  </>}
   {!past&&choose('timing','Timing',timingLabels)}
-  <Text style={css.bold}>{past?'Completed on':'Next due'}</Text>
+  <Text style={css.bold}>{past?'Completed on':d.checkMonths?'Estimated service date':'Next due'}</Text>
   <Action icon="calendar-outline" label={dueLabel(d)} onPress={()=>setPick(!pick)}/>
   {pick&&<DateTimePicker value={new Date(d.day+'T12:00:00')} mode="date" display={Platform.OS==='ios'?'inline':'default'}
    minimumDate={new Date(1900,0,1)} maximumDate={past?new Date(s.today+'T23:59:59'):undefined}
@@ -129,9 +138,9 @@ function TaskForm({m}){
    }}/>}
   {!past&&<>
    {d.timing==='month'&&<Text style={css.small}>Pick any date in the month. The task is due by the last day.</Text>}
-   {choose('repeat','Repeat',repeatLabels)}
+   {!d.checkMonths&&choose('repeat','Repeat',repeatLabels)}
    {d.repeat!=='once'&&choose('basis','Calculate next date from',basisLabels)}
-   {choose('reminder','In-app reminder',reminderLabels)}
+   {choose('reminder',d.checkMonths?'Estimated date reminder':'In-app reminder',reminderLabels)}
   </>}
   {choices('Choose from My Network',c.people,v=>v.who,v=>m.patch({provider:undefined,contact:undefined,...v}))}
   {field('who','Who does it?')}
@@ -149,13 +158,19 @@ function Detail({m,navigation}){
   <Text style={css.heading}>{t.name}</Text>
   <Text>{[areaFor(t)?.label,taskAsset(t,s.assets),t.who].filter(Boolean).join(' · ')}</Text>
   {!!assetKey(t)&&<Action label="View asset history" onPress={()=>m.openAsset(assetKey(t))}/>}
-  <Text>{t.completed?'Completed '+displayDate(t.day)+(t.cost?' · '+money(Number(t.cost)):''):'Due '+dueLabel(t)+' · '+repeatLabels[t.repeat]}</Text>
+  <Text>{t.completed?'Completed '+displayDate(t.day)+(t.cost?' · '+money(Number(t.cost)):''):t.checkMonths?'Estimated service '+dueLabel(t):'Due '+dueLabel(t)+' · '+repeatLabels[t.repeat]}</Text>
+  {!!t.hours&&<Text style={css.note}>{meterText(t)}</Text>}
+  {!t.completed&&!!t.checkMonths&&<>
+   <Text style={css.bold}>Current meter hours</Text>
+   <TextInput style={css.input} accessibilityLabel="Current meter hours" keyboardType="decimal-pad" maxLength={11} value={s.draft.hours} onChangeText={hours=>m.patch({hours})}/>
+   <Action label="Update hours" disabled={s.busy} onPress={()=>m.updateHours()}/>
+  </>}
   {!!t.notes&&<Text style={css.note}>{t.notes}</Text>}
   {t.completed?<Action primary label={current?'View next maintenance':'Schedule again'} onPress={()=>current?m.show(current):m.start({area:t.area,name:t.name,who:t.who,asset:t.asset,assetId:t.assetId,savedAssetId:t.savedAssetId,provider:t.provider,contact:t.contact})}/>:<>
    {!!reminderDay(t)&&<Text style={css.note}>In-app reminder from {displayDate(reminderDay(t))}</Text>}
    <Action primary label="Mark done" onPress={()=>m.show(t,'complete')}/>
    <Action label="Edit or reschedule" onPress={()=>m.show(t,'edit')}/>
-   {!!reminderDay(t)&&reminderDay(t)<=s.today&&<Action label="Snooze reminder for 7 days" onPress={()=>m.snooze()}/>}
+   {!!reminderDay(t)&&reminderDay(t)<=s.today&&!serviceReached(t)&&<Action label="Snooze reminder for 7 days" onPress={()=>m.snooze()}/>}
    {!!t.provider&&<Action label="View provider" onPress={()=>{m.close();navigation.navigate('ProviderProfile',{providerId:t.provider})}}/>}
    {!!contact?.phone&&<Action label={'Call '+contact.name} onPress={()=>Linking.openURL(propertyContactPhoneHref(contact.phone))}/>}
    {!!contact?.email&&<Action label={'Email '+contact.name} onPress={()=>Linking.openURL(propertyContactEmailHref(contact.email))}/>}
@@ -222,7 +237,7 @@ function Dashboard({m,navigation,seed}){
     <Text style={{fontWeight:'600',fontSize:13,color:tab===k?'white':theme.ink}}>{k}</Text></TouchableOpacity>)}</View>
    {!!s.message&&<Text style={css.note}>{s.message}</Text>}
    {c.partial&&<Text>Some map or network suggestions could not load. Refresh to try again.</Text>}
-   {home&&!!alerts.length&&<Action label={'Reminder · '+alerts[0].name+' · '+dueLabel(alerts[0])+(alerts.length>1?' + '+(alerts.length-1)+' more':'')} onPress={()=>alerts.length>1?m.alerts():m.show(alerts[0])}/>}
+   {home&&!!alerts.length&&<Action label={'Reminder · '+alerts[0].name+' · '+reminderText(alerts[0],s.today)+(alerts.length>1?' + '+(alerts.length-1)+' more':'')} onPress={()=>alerts.length>1?m.alerts():m.show(alerts[0])}/>}
    {calendar&&<Month m={m} active={active}/>}
    <View style={css.card}>
     <View style={css.pad}>

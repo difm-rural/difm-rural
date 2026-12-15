@@ -1,6 +1,6 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import {nzToday,fresh,calendarDays,nextDate,reminderDay,status,validate,maintenanceModel,view,serviceSeed,assetKey,assetWork,propertyAssets,taskAsset} from '../shared/maintenance.ts'
+import {plusMonths,reminderText,meterText,nzToday,fresh,calendarDays,nextDate,reminderDay,status,validate,maintenanceModel,view,serviceSeed,assetKey,assetWork,propertyAssets,taskAsset} from '../shared/maintenance.ts'
 
 test('same-name tanks, older typed assets and removed map points retain distinct histories',()=>{
  const features=['a','b'].map(id=>({id,name:'Tank',kind:'tank',points:[{latitude:-36,longitude:174}]}))
@@ -172,4 +172,42 @@ test('equipment needs no map or work, can be renamed, and keeps private notes ou
  m.chooseAsset(key)
  m.chooseAsset('')
  assert.equal(assetKey(m.snapshot().draft),'')
+})
+
+test('meter checks repeat independently of the service estimate and stop deferring when due',()=>{
+ const t=fresh({name:'Tractor service',hours:'250',targetHours:'500',checkMonths:'3',readOn:'2026-11-30',day:'2028-11-30'})
+ assert.equal(reminderDay(t),'2027-02-28')
+ assert.match(reminderText(t,'2027-02-28'),/Check meter/)
+ assert.equal(reminderDay({...t,reminder:'off'}),'2027-02-28')
+ assert.equal(reminderDay({...t,snooze:'2027-03-07'}),'2027-03-07')
+ assert.equal(reminderDay({...t,readOn:'2028-11-01'}),'2028-11-23')
+ assert.match(meterText({...t,hours:'499.9'}),/0.1 h remaining/)
+ for(const hours of ['500','501']){
+  const due={...t,hours,snooze:'2027-03-07'}
+  assert.equal(reminderDay(due),due.readOn)
+  assert.match(reminderText(due,due.readOn),/Service due/)
+  assert.equal(status(due,due.readOn),1)
+ }
+})
+test('service plan starts from logged hours, validates readings and saves meter checks',async()=>{
+ const rows=[{id:'a',completed:true,day:'2026-01-01',details:fresh({savedAssetId:'tractor',asset:'Tractor',hours:'250'})}]
+ const db={from(table){return {select(){return this},eq(){return this},order(){return this},range(){return {data:table==='property_maintenance'?rows:[]}},maybeSingle(){return {data:null}}}},
+ rpc(_,p){rows[1]={id:p.p_id,day:p.p_day,revision:1,completed:false,details:p.p_details};return {error:null}}}
+ const m=maintenanceModel(db,'owner',()=> 'new')
+ await m.load()
+ m.trackHours(m.snapshot().assets[0])
+ assert.equal(m.snapshot().draft.hours,'250')
+ assert.equal(m.snapshot().draft.day,plusMonths(nzToday(),24))
+ await m.save('create')
+ assert.ok(m.snapshot().error)
+ m.patch({targetHours:'500'})
+ await m.save('create')
+ assert.equal(rows[1].details.readOn,nzToday())
+ m.show(view(m.snapshot()).active[0])
+ m.patch({hours:'249'})
+ await m.updateHours()
+ assert.ok(m.snapshot().error)
+ m.patch({hours:'500'})
+ await m.updateHours()
+ assert.equal(view(m.snapshot()).alerts[0].hours,'500')
 })
