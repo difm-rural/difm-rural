@@ -103,7 +103,7 @@ function AreaButton({area,selected,onPress,style}){
  </TouchableOpacity>
 }
 
-function PropertyDiagram({areas,selected,onSelect,onOpenProperty}){
+export function PropertyDiagram({areas,selected,onSelect,onOpenProperty}){
  const spots=propertySpokes(areas.length),ratio=propertyDiagramRatio(areas.length)
  const [size,setSize]=useState(0),hub=size*PROPERTY_HUB_SIZE/100
  return <View style={[styles.diagram,{aspectRatio:1/ratio}]} onLayout={event=>setSize(event.nativeEvent.layout.width)}>
@@ -119,7 +119,7 @@ function PropertyDiagram({areas,selected,onSelect,onOpenProperty}){
      :Array.from({length:9},(_,dash)=><View key={dash} style={{width:'7%',height:2,backgroundColor:'#72847a'}}/>)}
    </View>
   })}
-  <TouchableOpacity style={[styles.centre,{width:hub,height:hub,borderRadius:hub/2,left:(size-hub)/2,top:(size*ratio-hub)/2}]} accessibilityRole="button" accessibilityLabel="My Property" onPress={onOpenProperty}><Icon name="home-outline" size={22} color={colors.white}/><Text style={styles.centreText}>My Property</Text></TouchableOpacity>
+  <TouchableOpacity style={[styles.centre,{width:hub,height:hub,borderRadius:hub/2,left:(size-hub)/2,top:(size*ratio-hub)/2}]} accessibilityRole="button" accessibilityLabel="Open property map" onPress={onOpenProperty}><Icon name="home-outline" size={22} color={colors.white}/><Text style={styles.centreText}>Map</Text></TouchableOpacity>
   {size>0&&areas.map((area,index)=>{
    const pt=spots[index],width=size*PROPERTY_NODE_WIDTH/100
    return <AreaButton key={area.id} area={area} selected={area.id===selected} onPress={()=>onSelect(area.id)}
@@ -196,7 +196,7 @@ function PropertyNetworkScreen({navigation,route}){
     const {data:profile}=await supabase.from('profiles').select('region').eq('id',id).maybeSingle()
     setLocality(value=>value||matchLocality(profile?.region)||'')
    }
-  }catch{setError('Could not load My Property Network. Try again.')}
+  }catch{setError('Could not load your property areas. Try again.')}
  },[])
  useFocusEffect(useCallback(()=>{void load()},[load]))
  const areas=data?propertyAreas(data):[]
@@ -324,7 +324,7 @@ function PropertyNetworkScreen({navigation,route}){
  }
  function deleteContact(contact){
   const count=propertyContactServices(data,contact.id).length
-  Alert.alert('Delete '+contact.name+'?',count>1?'They will be removed from '+count+' services.':'They will be removed from My Property Network.',[
+  Alert.alert('Delete '+contact.name+'?',count>1?'They will be removed from '+count+' services.':'They will be removed from your property areas.',[
    {text:'Cancel',style:'cancel'},
    {text:'Delete',style:'destructive',onPress:async()=>{if(await mutate(()=>deletePropertyContact(supabase,owner,contact.id),'Contact deleted.'))setContactForm(null)}},
   ])
@@ -361,7 +361,7 @@ function PropertyNetworkScreen({navigation,route}){
   setPicks(active.map(item=>item.id));setSetupOpen(true);setFeedback('')
  }
  async function saveSetup(){
-  if(await mutate(()=>savePropertyAreas(supabase,owner,picks),started?'Property areas saved.':'Your network is set up.')){setSetupOpen(false);setSkipped(false);setList(true)}
+  if(await mutate(()=>savePropertyAreas(supabase,owner,picks),'Property areas saved.')){setSetupOpen(false);setSkipped(false);setList(true)}
  }
  // From the gaps list: open the area and start the local search for that service.
  function findHelp(item,service){
@@ -419,11 +419,11 @@ function PropertyNetworkScreen({navigation,route}){
   </View>
   {showSetup&&<View style={{flex:1}}>
    <ScrollView keyboardShouldPersistTaps="handled" contentContainerStyle={{padding:16,paddingBottom:16}}>
-    {started&&<LocalAction label="Back to My Property Network" icon="chevron-back" onPress={()=>setSetupOpen(false)}/>}
-    <Text style={styles.kicker}>MY PROPERTY NETWORK</Text>
+    {started&&<LocalAction label="Back to Property areas" icon="chevron-back" onPress={()=>setSetupOpen(false)}/>}
+    <Text style={styles.kicker}>MY PROPERTY</Text>
     <Text accessibilityRole="header" style={styles.title}>What's on your property?</Text>
     <Text style={styles.muted}>{started?'Tick the parts of your property to show. Unticking one hides it; its answers and providers are kept if you add it back.'
-     :"Tap everything that applies. We'll set up your network to match. You can change it any time."}</Text>
+     :"Tap everything that applies. We'll build your property diagram. You can change it any time."}</Text>
     {!!error&&<Text accessibilityRole="alert" style={styles.gap}>{error}</Text>}
     <View style={styles.tiles} accessibilityLabel="What's on your property">
      {SUPPORT_AREAS.map(item=>{
@@ -441,7 +441,7 @@ function PropertyNetworkScreen({navigation,route}){
    <View style={[styles.setupFooter,{paddingBottom:insets.bottom+16}]}>
     <TouchableOpacity accessibilityRole="button" accessibilityState={{disabled:busy||!picks.length}} disabled={busy||!picks.length}
      style={[styles.primaryButton,(busy||!picks.length)&&styles.disabled]} onPress={()=>void saveSetup()}>
-     <Text style={styles.primaryText}>{!picks.length?'Choose at least one':started?'Save property areas':'Set up my network ('+picks.length+' area'+(picks.length===1?'':'s')+')'}</Text>
+     <Text style={styles.primaryText}>{!picks.length?'Choose at least one':started?'Save property areas':'Save property areas ('+picks.length+' area'+(picks.length===1?'':'s')+')'}</Text>
     </TouchableOpacity>
     <TouchableOpacity accessibilityRole="button" style={styles.textButton} onPress={()=>{if(started)setSetupOpen(false);else setSkipped(true)}}>
      <Text style={styles.actionText}>{started?'Cancel':'Skip for now'}</Text>
@@ -449,15 +449,15 @@ function PropertyNetworkScreen({navigation,route}){
    </View>
   </View>}
   {!showSetup&&<ScrollView style={area?{display:'none'}:undefined} keyboardShouldPersistTaps="handled" contentContainerStyle={{padding:16,paddingBottom:insets.bottom+32}}>
-   <Text accessibilityRole="header" style={styles.title}>My Property Network</Text>
-   <Text style={styles.muted}>Your private maintenance areas, providers and linked jobs.</Text>
+   <Text accessibilityRole="header" style={styles.title}>Property areas</Text>
+   <Text style={styles.muted}>Manage services and who helps in each area.</Text>
    <View style={styles.row} accessibilityLabel="My Property">
-    <Text style={[styles.nodeLabel,styles.viewButton]}>My Network</Text>
+    <Text style={[styles.nodeLabel,styles.viewButton]}>Property areas</Text>
     <LocalAction label="My People" onPress={()=>navigation.navigate('Connections',{side:'locals',fromPropertyNetwork:true})}/>
    </View>
    {!area&&!!error&&<View><Text accessibilityRole="alert">{error}</Text><LocalAction label="Retry" onPress={()=>{setError('');void load()}}/></View>}
    {!area&&!!feedback&&<Text accessibilityLiveRegion="polite" style={styles.feedback}>{feedback}</Text>}
-   {!data&&!error&&<Loading label="Loading My Property Network…"/>}
+   {!data&&!error&&<Loading label="Loading property areas…"/>}
    {data&&<>
     <Text style={styles.muted}>{propertyNetworkCounts(areas).help} areas marked Needs help · {propertyNetworkCounts(areas).review} areas to review</Text>
     {gaps.length>0?<View style={styles.gaps}>
@@ -471,7 +471,7 @@ function PropertyNetworkScreen({navigation,route}){
     </View>:active.length>0&&<Text style={[styles.muted,{marginTop:12}]}>{propertyNetworkCounts(areas).review?'No services marked Needs help yet. Finish reviewing your areas.':'No services currently marked Needs help.'}</Text>}
     <View style={styles.partsHead}>
      <Text accessibilityRole="header" style={styles.sectionTitle}>Your property</Text>
-     {active.length>0&&<View style={styles.switch} accessibilityLabel="Network view">
+     {active.length>0&&<View style={styles.switch} accessibilityLabel="Property area view">
       {['List','Diagram'].map(view=><TouchableOpacity key={view} accessibilityRole="button" accessibilityState={{selected:list===(view==='List')}}
        onPress={()=>setList(view==='List')} style={[styles.switchButton,list===(view==='List')&&styles.switchOn]}>
        <Text style={list===(view==='List')?styles.nodeLabel:styles.muted}>{view}</Text>
@@ -479,7 +479,7 @@ function PropertyNetworkScreen({navigation,route}){
      </View>}
     </View>
     {!active.length?<View style={styles.card}>
-     <Text style={styles.muted}>Tell us what's on your property and we'll set up your network to match.</Text>
+     <Text style={styles.muted}>Tell us what's on your property and we'll build your property diagram.</Text>
      <TouchableOpacity accessibilityRole="button" style={[styles.primaryButton,{marginTop:12}]} onPress={openSetup}>
       <Text style={styles.primaryText}>Choose what's on your property</Text></TouchableOpacity>
     </View>:list?<>
@@ -499,17 +499,16 @@ function PropertyNetworkScreen({navigation,route}){
        <Text style={styles.small}>{progress.summary}</Text>
       </TouchableOpacity>
      })}
-     <LocalAction label="My Property" icon="map-outline" onPress={openProperty}/>
+     <LocalAction label="Open map" icon="map-outline" onPress={openProperty}/>
     </>:<PropertyDiagram areas={active} selected={highlight} onSelect={selectArea} onOpenProperty={openProperty}/>}
     {active.length>0&&<>
      <TouchableOpacity accessibilityRole="button" style={styles.dashed} onPress={openSetup}>
-      <Text style={styles.actionText}>+ Add another part of your property</Text></TouchableOpacity>
-     <LocalAction label="Update what's on your property" onPress={openSetup}/>
+      <Text style={styles.actionText}>Edit property areas</Text></TouchableOpacity>
     </>}
    </>}
   </ScrollView>}
   {area&&<ScrollView key={area.id} keyboardShouldPersistTaps="handled" contentContainerStyle={{padding:16,paddingBottom:insets.bottom+32}}>
-     <LocalAction label="Back to My Property Network" icon="chevron-back" onPress={()=>selectArea('')}/>
+     <LocalAction label="Back to Property areas" icon="chevron-back" onPress={()=>selectArea('')}/>
      <View style={styles.areaHeading}><Icon name={area.icon} size={32} color={colors.primary}/>
       <Text accessibilityRole="header" style={styles.title}>{area.label}</Text></View>
      <Text style={styles.muted}>Choose who helps from My People, or leave an area unassigned. Assignments are private and do not notify providers.</Text>
@@ -625,7 +624,7 @@ function PropertyNetworkScreen({navigation,route}){
           if(await mutate(()=>setProviderSaved(supabase,owner,person.id,true),'Saved to My People.'))
            setMatches(rows=>rows?.map(row=>row.id===person.id?{...row,saved:true}:row))
          }}/>}
-         <LocalAction label={linked.some(row=>row.id===person.id)?'Added to Property Network':'Add to Property Network'}
+         <LocalAction label={linked.some(row=>row.id===person.id)?'Linked to service':'Link to service'}
           disabled={busy||linked.some(row=>row.id===person.id)} onPress={()=>void mutate(()=>setPropertyProvider(supabase,owner,service,person.id,true),'Provider linked.')}/>
          <LocalAction label="Invite to job" disabled={busy} onPress={()=>openInvite(person)}/>
         </View>)}

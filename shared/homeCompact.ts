@@ -91,7 +91,7 @@ export function workGoRow(item: WorkGoItem): { icon: string; subtitle: string } 
   return { icon: item.entityType === 'booking' ? 'calendar-outline' : 'hammer-outline', subtitle: goStatus(item.nextMove, at) }
 }
 
-// My Work's customers row, like the My Property Network row.
+// My Work's customers row, like the Property areas row.
 export const customersRow = (people: number | null | undefined) =>
   people && people > 0 ? `My Customers · ${plural(people, 'person', 'people')}` : 'My Customers'
 
@@ -128,7 +128,7 @@ export function unpostedNeeds(network: NetworkData | null | undefined, jobs: Are
 }
 
 export const propertyNetworkRow = (people: number) =>
-  `My Property Network · ${plural(people, 'person', 'people')}`
+  `Property areas · ${plural(people, 'person', 'people')}`
 
 // Jobs tab "On the go": agreed (accepted) jobs on either side, one line each,
 // waiting-on-you first. Open jobs and pending offers have their own rows there.

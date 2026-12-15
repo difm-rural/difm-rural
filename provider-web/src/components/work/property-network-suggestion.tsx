@@ -52,7 +52,7 @@ export function PropertyNetworkSuggestion({owner,providerId,providerName,categor
  const name=providerName||'this provider'
  if(state==='added')return <section className="card property-suggestion" role="status">
   <p><strong>{name} is in your property network for {suggestion.areaLabel}.</strong></p>
-  <Link href={'/property-network?area='+suggestion.area} className="card-link">Open My Property Network</Link>
+  <Link href={'/property-network?area='+suggestion.area} className="card-link">Open Property areas</Link>
  </section>
  return <section className="card property-suggestion" aria-labelledby="property-suggestion-heading">
   <h2 id="property-suggestion-heading"><UsersRound size={20} aria-hidden="true"/> {propertySuggestionText(name,suggestion)}</h2>

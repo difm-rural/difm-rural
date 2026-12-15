@@ -52,8 +52,8 @@ test('My Property compact Home: one-line items, priority order, no empty state',
  assert.deepEqual(ranked.shown.map(i=>i.id),['w2','w1','n']);assert.equal(ranked.more,1)
  assert.equal(c.rankAttention([]).total,0)
  // Network row pluralises
- assert.equal(c.propertyNetworkRow(1),'My Property Network · 1 person')
- assert.equal(c.propertyNetworkRow(0),'My Property Network · 0 people')
+ assert.equal(c.propertyNetworkRow(1),'Property areas · 1 person')
+ assert.equal(c.propertyNetworkRow(0),'Property areas · 0 people')
  // The empty-state block is gone from both Home screens; subtitles too.
  for(const file of ['src/screens/tabs/HomeTabScreen.js','provider-web/src/app/page.tsx']){
   const source=readFileSync(new URL('../'+file,import.meta.url),'utf8')

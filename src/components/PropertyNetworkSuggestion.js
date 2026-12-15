@@ -62,7 +62,7 @@ export default function PropertyNetworkSuggestion({ providerId, providerName, wo
         <Text style={styles.title}>{name} is in your property network for {suggestion.areaLabel}.</Text>
         {onOpenNetwork && (
           <TouchableOpacity accessibilityRole="button" style={styles.link} onPress={() => onOpenNetwork(suggestion.area)}>
-            <Text style={styles.linkText}>Open My Property Network</Text>
+            <Text style={styles.linkText}>Open Property areas</Text>
           </TouchableOpacity>
         )}
       </View>

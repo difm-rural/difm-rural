@@ -83,7 +83,7 @@ export function PropertyMapEditor({owner}:{owner:string}){
  async function addArea(area:ReturnType<typeof mapSuggestions>[number]['area']){
   if(lock.current)return
   lock.current=true;setBusy(true);setError('')
-  try{await setPropertyArea(client,owner,area,true);setActive(current=>[...(current||[]),area]);setStatus('Support area added to My Property Network.')}
+  try{await setPropertyArea(client,owner,area,true);setActive(current=>[...(current||[]),area]);setStatus('Area added to My Property.')}
   catch{setError('Could not add the support area. Try again.')}
   finally{lock.current=false;setBusy(false)}
  }
@@ -91,7 +91,7 @@ export function PropertyMapEditor({owner}:{owner:string}){
  const suggestions=mapSuggestions(profile)
  return <section className="page work-page">
   <header className="home-heading"><div><h1>My Property Map</h1><p className="muted">Private to you. Outlines and measurements are approximate.</p></div>
-   <Link href="/property-network" className="card-link">Back to My Property Network</Link></header>
+   <Link href="/my-property" className="card-link">Back to My Property</Link></header>
   {error&&<p role="alert">{error}</p>}
   {status&&<p role="status">{status}</p>}
   {!ready&&!error&&<p role="status">Loading your property…</p>}
@@ -145,7 +145,7 @@ export function PropertyMapEditor({owner}:{owner:string}){
    {suggestions.length>0&&<section className="card"><h2>Suggested support</h2>
     {suggestions.map(suggestion=><p key={suggestion.area}>{suggestion.service}{active&&!active.includes(suggestion.area)&&
      <button type="button" className="lform-cancel" disabled={busy} onClick={()=>void addArea(suggestion.area)}>Add support area</button>}</p>)}
-    <Link href="/property-network" className="card-link">Review in My Property Network</Link>
+    <Link href="/property-network" className="card-link">Review in Property areas</Link>
    </section>}
    <div className="lform-actions">
     <button type="button" className="lform-save" disabled={busy} onClick={()=>void save()}>{busy?'Saving…':'Save property'}</button>

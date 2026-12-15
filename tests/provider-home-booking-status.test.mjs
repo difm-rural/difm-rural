@@ -225,7 +225,7 @@ const goRows=screen=>screen.nodes().filter(n=>n.type==='NavRow'&&n.props.icon!==
 test('Property home links to the private calendar',async()=>{
  const screen=await home([],{mode:'property'})
  const row=screen.nodes().find(n=>n.type==='NavRow'&&n.props.title==='My Property')
- assert.equal(row.props.subtitle,'Maintenance, network and map')
+ assert.equal(row.props.subtitle,'Maintenance, people and map')
  row.props.onPress();assert.equal(screen.navigation.at(-1)[0],'MyProperty')
 })
 test('My Property On the go: one item is a tappable NavRow with icon, title and status',async()=>{

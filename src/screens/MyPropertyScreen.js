@@ -10,6 +10,7 @@ import {registerForPushNotifications} from '../lib/push'
 import {supabase} from '../lib/supabase'
 import {newJobId} from '../lib/draftId'
 import {assetKey,assetWork,equipmentExamples,taskAsset} from '../../shared/maintenance'
+import {PropertyDiagram} from './PropertyNetworkScreen'
 import Icon from '../components/Icon'
 
 const theme=MODE_THEMES.property
@@ -112,7 +113,7 @@ function TaskForm({m}){
  const choices=(label,items,key,select)=><Choice label={label} value="none" options={Object.fromEntries(items.map((v,i)=>[i,key(v)]))} onChange={i=>select(items[i])}/>
  return <>
   {panel==='complete'?<Text style={css.heading}>{d.name}</Text>:<>
-   {panel==='create'&&!d.checkMonths&&!!c.templates.length&&choices('Suggestions from My Network',c.templates,v=>v.name,v=>m.patch({provider:undefined,contact:undefined,...v}))}
+   {panel==='create'&&!d.checkMonths&&!!c.templates.length&&choices('Suggestions from property areas',c.templates,v=>v.name,v=>m.patch({provider:undefined,contact:undefined,...v}))}
    {field('name',past?'Work completed':'What needs doing?')}
    {choose('area','Property area',{'':'Other',...Object.fromEntries(SUPPORT_AREAS.map(a=>[a.id,a.label]))})}
    {!!s.assets.length&&<Choice label="Saved asset (optional)" value={assetKey(d)}
@@ -143,7 +144,7 @@ function TaskForm({m}){
    {d.repeat!=='once'&&choose('basis','Calculate next date from',basisLabels)}
    {choose('reminder',d.checkMonths?'Estimated date reminder':'Reminder',reminderLabels)}
   </>}
-  {choices('Choose from My Network',c.people,v=>v.who,v=>m.patch({provider:undefined,contact:undefined,...v}))}
+  {choices('Choose a linked contact',c.people,v=>v.who,v=>m.patch({provider:undefined,contact:undefined,...v}))}
   {field('who','Who does it?')}
   {past&&field('cost','Cost in NZD (optional)',12)}
   {field('notes','Notes (optional)',1200)}
@@ -268,20 +269,31 @@ function Dashboard({m,navigation,seed}){
     {home&&<Image source={require('../../assets/brand/maintenance-hills.png')} style={css.hills} resizeMode="cover"/>}
     <Text style={css.small}>{home?'MY PROPERTY':c.title}</Text>
     <Text style={css.title}>{home?c.title:'Maintenance'}</Text>
-    {home&&<Text>{c.subtitle||'Private maintenance calendar'}</Text>}
+    {home&&<Text>{c.subtitle||'Your private property overview'}</Text>}
     <View style={css.inline}><Action primary icon="add" label="Add maintenance" onPress={()=>m.start(calendar&&!s.today.startsWith(s.month.slice(0,7))?{day:s.month}:{})}/>
      {home&&<Action label="View map" onPress={()=>navigation.navigate('PropertyMap')}/>}</View>
    </View>
-   {home&&<Action label={c.networkLabel} icon="people-outline" onPress={()=>navigation.navigate('PropertyNetwork')}/>}
    {home&&<View style={css.inline}>
-    <View style={css.grow}><Action label={'Property assets ('+s.assets.length+')'} icon="construct-outline" onPress={()=>m.openAsset()}/></View>
+    <View style={css.grow}><Action label="Property areas" onPress={()=>navigation.navigate('PropertyNetwork')}/></View>
+    <View style={css.grow}><Action label="My People" icon="people-outline" onPress={()=>navigation.navigate('Connections',{side:'locals'})}/></View>
+   </View>}
+   {home&&<View style={css.inline}>
+    <View style={css.grow}><Action label={'Assets ('+s.assets.length+')'} icon="construct-outline" onPress={()=>m.openAsset()}/></View>
     <Action label="Add asset" icon="add" onPress={()=>m.assetForm('newAsset')}/>
    </View>}
    <View style={css.tabs}>{['Home',...tabs].map(k=><TouchableOpacity key={k} accessibilityRole="tab" accessibilityState={{selected:tab===k}} style={[css.tab,tab===k&&css.primary]} onPress={()=>m.tab(k)}>
-    <Text style={{fontWeight:'600',fontSize:13,color:tab===k?'white':theme.ink}}>{k}</Text></TouchableOpacity>)}</View>
+    <Text style={{fontWeight:'600',fontSize:13,color:tab===k?'white':theme.ink}}>{k==='Home'?'Overview':k}</Text></TouchableOpacity>)}</View>
    {!!s.message&&<Text style={css.note}>{s.message}</Text>}
-   {c.partial&&<Text>Some map or network suggestions could not load. Refresh to try again.</Text>}
+   {c.partial&&<Text>Some map or property area suggestions could not load. Refresh to try again.</Text>}
    {home&&!!alerts.length&&<Action label={'Reminder · '+alerts[0].name+' · '+reminderText(alerts[0],s.today)+(alerts.length>1?' + '+(alerts.length-1)+' more':'')} onPress={()=>alerts.length>1?m.alerts():m.show(alerts[0])}/>}
+   {home&&<View style={[css.card,{padding:10}]}>
+    <Text accessibilityRole="header" style={css.heading}>Your property</Text>
+    {!c.areasAvailable?<Text>Refresh to load your property diagram.</Text>:c.areas.length?<><Text style={css.small}>Choose an area to see its services and who helps.</Text>
+     <PropertyDiagram areas={c.areas} onSelect={area=>navigation.push('PropertyNetwork',{area})} onOpenProperty={()=>navigation.navigate('PropertyMap')}/>
+     <Text style={css.small}>{c.networkLabel}</Text></>:<>
+     <Text>Choose the areas you look after to build your property diagram.</Text>
+     <Action label="Choose property areas" onPress={()=>navigation.navigate('PropertyNetwork')}/></>}
+   </View>}
    {calendar&&<Month m={m} active={active}/>}
    <View style={css.card}>
     <View style={css.pad}>
@@ -294,10 +306,10 @@ function Dashboard({m,navigation,seed}){
        <Text style={{color:tones[i][1],fontWeight:'700',fontSize:13}}>{n} {statusLabels[i]}</Text></TouchableOpacity>)}</View>}
     </View>
     <Rows m={m} items={visible}/>
-    {home&&!active.length&&<Text style={css.pad}>Add your first task or start from a service in Property Network.</Text>}
+    {home&&!active.length&&<Text style={css.pad}>Add your first task or start from a service in Property areas.</Text>}
    </View>
    {home&&Platform.OS!=='web'&&<PhoneReminders owner={m.owner}/>}
-   <Action label="Property Map" icon="map-outline" onPress={()=>navigation.navigate('PropertyMap')}/>
+   {!home&&<Action label="Property Map" icon="map-outline" onPress={()=>navigation.navigate('PropertyMap')}/>}
   </ScrollView>}
   {!!panel&&<Modal visible animationType="slide" onRequestClose={m.close}>
    <KeyboardAvoidingView style={[css.grow,{paddingTop:insets.top}]} behavior={Platform.OS==='ios'?'padding':undefined}>

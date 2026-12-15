@@ -135,7 +135,7 @@ export default async function HomePage() {
    ]:[
     {title:'Post a job',text:'Tell locals what you need',href:'/jobs/new',icon:Plus},
     {title:'Find local help',text:'Browse local services',href:'/browse',icon:Search},
-    {title:'My Property',text:maintenance||'Maintenance, network and map',href:'/my-property',icon:CalendarDays},
+    {title:'My Property',text:maintenance||'Maintenance, people and map',href:'/my-property',icon:CalendarDays},
    ]
    return <div className={'home-actions'+(work?'':' compact')}>{items.map((item,index)=><Link key={item.href} href={item.href} className={'home-action'+(index===0?' primary':'')}><item.icon size={22}/><strong>{item.title}</strong><span>{item.text}</span><ArrowRight size={18} className="home-action-arrow"/></Link>)}</div>
   }

@@ -1,6 +1,7 @@
 'use client'
 import {useEffect,useState,useSyncExternalStore,useRef} from 'react'
-import {ChevronLeft,ChevronRight,History,Map as MapIcon,Plus,RefreshCw,UsersRound,Wrench,X} from 'lucide-react'
+import {PropertyDiagram} from '../property-network/property-diagram'
+import {LayoutGrid,ChevronLeft,ChevronRight,Map as MapIcon,Plus,RefreshCw,UsersRound,Wrench,X} from 'lucide-react'
 import Link from '@/components/navigation-link'
 import {createClient} from '@/lib/supabase/client'
 import {propertyDiscoveryPath,propertyContactPhoneHref,propertyContactEmailHref} from '@shared/propertyNetwork'
@@ -128,7 +129,7 @@ function Sheet({m}:{m:Model}){
    </>}
   </>:<form className="mt-stack" onSubmit={e=>{e.preventDefault();if(panel==='create'||panel==='edit'||panel==='log'||panel==='complete')void m.save(panel)}}>
    {panel==='complete'?<h3>{t?.name}</h3>:<>
-    {panel==='create'&&!d.checkMonths&&!!c?.templates.length&&<label>Suggestions from My Network<select value="" onChange={e=>{const v=c.templates[Number(e.target.value)];if(v)m.patch({provider:undefined,contact:undefined,...v})}}>
+    {panel==='create'&&!d.checkMonths&&!!c?.templates.length&&<label>Suggestions from property areas<select value="" onChange={e=>{const v=c.templates[Number(e.target.value)];if(v)m.patch({provider:undefined,contact:undefined,...v})}}>
      <option value="" disabled>Choose a service (optional)</option>{c.templates.map((a,i)=><option key={i} value={i}>{a.name}</option>)}
     </select></label>}
     {field(past?'Work completed':'What needs doing?','name',100)}
@@ -156,7 +157,7 @@ function Sheet({m}:{m:Model}){
     {d.repeat!=='once'&&choice('Calculate next date from','basis',basisLabels)}
     {choice(d.checkMonths?'Estimated date reminder':'Reminder','reminder',reminderLabels)}
    </>}
-   <label>Choose from My Network<select value="" onChange={e=>m.patch({provider:undefined,contact:undefined,...c?.people[Number(e.target.value)]})}>
+   <label>Choose a linked contact<select value="" onChange={e=>m.patch({provider:undefined,contact:undefined,...c?.people[Number(e.target.value)]})}>
     <option value="" disabled>Choose a person</option>{c?.people.map((v,i)=><option key={i} value={i}>{v.who}</option>)}
    </select></label>
    {field('Who does it?','who',100)}
@@ -196,39 +197,48 @@ export function Maintenance({owner}:{owner:string}){
   })}</div>
   <button className="mt-wide" onClick={()=>big?m.month(0):m.tab('Calendar')}>{big?'This month':'Open calendar'}</button>
  </section>
- const tools=<section className="mt-card">
-  <div className="mt-line mt-pad"><h2>Property tools</h2><button onClick={()=>m.assetForm('newAsset')}><Plus size={16}/>Add asset</button></div>
-  <Link className="mt-row" href="/property-network"><UsersRound/>{c.networkLabel}</Link>
-  <button className="mt-row" onClick={()=>m.openAsset()}><Wrench/>Property assets ({s.assets.length})</button>
-  <Link className="mt-row" href="/property-network/map"><MapIcon/>Property Map</Link>
-  <button className="mt-row" onClick={()=>m.tab('History')}><History/>Work history</button>
- </section>
+ const tools=<nav className="mt-links" aria-label="My Property">
+  <Link href="/property-network"><LayoutGrid size={17}/>Property areas</Link>
+  <Link href="/connections?view=locals"><UsersRound size={17}/>My People</Link>
+  <button onClick={()=>m.openAsset()}><Wrench size={17}/>Assets ({s.assets.length})</button>
+  <Link href="/property-network/map"><MapIcon size={17}/>Map</Link>
+ </nav>
  return <section className="page mt mt-stack">
   <div className={home?'mt-hero':'mt-line'}>
    <div><small>{home?'MY PROPERTY':c.title}</small><h1>{home?c.title:'Maintenance'}</h1>
-   {home&&<p>{c.subtitle||'Private maintenance calendar'}</p>}</div>
+   {home&&<p>{c.subtitle||'Your private property overview'}</p>}</div>
    <div className="mt-line"><button className="mt-primary" onClick={()=>m.start(big&&!s.today.startsWith(s.month.slice(0,7))?{day:s.month}:{})}><Plus size={18}/>Add maintenance</button>
-    {home&&<Link href="/property-network/map"><MapIcon size={17}/> View map</Link>}</div>
+    {home&&<button onClick={()=>m.assetForm('newAsset')}><Plus size={16}/>Add asset</button>}</div>
   </div>
-  <div className="mt-line mt-tabs">{(['Home',...tabs] as const).map(k=><button key={k} aria-pressed={tab===k} onClick={()=>m.tab(k)}>{k==='Home'?'My Property':k}</button>)}
+  {tools}
+  <div className="mt-line mt-tabs">{(['Home',...tabs] as const).map(k=><button key={k} aria-pressed={tab===k} onClick={()=>m.tab(k)}>{k==='Home'?'Overview':k}</button>)}
    <button aria-label="Refresh maintenance" onClick={()=>m.load()}><RefreshCw size={15}/></button></div>
   {s.message&&<p role="status">{s.message}</p>}
-  {c.partial&&<p role="alert">Some map or network suggestions could not load. Refresh to try again.</p>}
+  {c.partial&&<p role="alert">Some map or property area suggestions could not load. Refresh to try again.</p>}
   {home&&alerts.length>0&&<button className="mt-note" onClick={()=>alerts.length>1?m.alerts():m.show(alerts[0])}>Reminder · {alerts[0].name} · {reminderText(alerts[0],s.today)}{alerts.length>1?' + '+(alerts.length-1)+' more':''}</button>}
-  <div className="mt-grid">
+  <div className={home?'mt-overview':'mt-grid'}>
+  {home&&<section className="mt-card mt-pad mt-diagram-card">
+   <div className="mt-line"><h2>Your property</h2>{!!c.areas.length&&<Link href="/property-network">View list <ChevronRight size={16}/></Link>}</div>
+   {!c.areasAvailable?<p>Refresh to load your property diagram.</p>:c.areas.length?<><small>Choose an area to see its services and who helps.</small>
+    <PropertyDiagram active={c.areas}/>
+    <small>{c.networkLabel}</small></>:<>
+    <p>Choose the areas you look after to build your property diagram.</p>
+    <Link className="mt-primary" href="/property-network">Choose property areas</Link></>}
+  </section>}
+  <div className="mt-stack">
   {big?calendar:<section className="mt-card">
    {tab==='History'?<div className="mt-line mt-pad"><h2>Work history</h2><button onClick={()=>m.start({},true)}>Log past work</button></div>:<>
     <div className="mt-line mt-pad"><h2>{home?'Maintenance':'Upcoming'}</h2><button onClick={()=>m.tab('Upcoming')}>View all <ChevronRight size={16}/></button></div>
     <div className="mt-stats">{counts.map((n,i)=><button className={'mt-tone'+i} aria-pressed={s.filter===i} key={i} onClick={()=>m.filter(i)}><strong>{n}</strong>{statusLabels[i]}</button>)}</div>
    </>}
    <Rows items={visible} model={m}/>
-   {!active.length&&home&&<div className="mt-pad"><p>Add your first task or start from a service in Property Network.</p><button onClick={()=>m.start()}>Add your first task</button></div>}
+   {!active.length&&home&&<div className="mt-pad"><p>Add your first task or start from a service in Property areas.</p><button onClick={()=>m.start()}>Add your first task</button></div>}
   </section>}
-  <div className="mt-stack">
-   {home&&tools}
+  {home&&calendar}
+  </div>
+  {!home&&<div className="mt-stack">
    {big?<section className="mt-card"><h2 className="mt-pad">Due this month</h2><Rows items={visible} model={m}/></section>:tab==='History'?<section className="mt-card mt-pad"><h2>{total} NZD</h2>Recorded costs across completed work</section>:calendar}
-   {!home&&tools}
-  </div></div>
+  </div>}</div>
   {s.panel&&<Sheet key={s.panel+(s.entry?.id||'')} m={m}/>}
  </section>
 }

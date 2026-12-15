@@ -95,7 +95,7 @@ export default function PropertyMapScreen({navigation}){
  async function addArea(area){
   if(lock.current)return
   lock.current=true;setBusy(true)
-  try{await setPropertyArea(supabase,owner,area,true);setActive(current=>[...(current||[]),area]);setFeedback('Support area added to My Property Network.')}
+  try{await setPropertyArea(supabase,owner,area,true);setActive(current=>[...(current||[]),area]);setFeedback('Area added to My Property.')}
   catch{setError('Could not add the support area. Try again.')}
   finally{lock.current=false;setBusy(false)}
  }
@@ -103,7 +103,7 @@ export default function PropertyMapScreen({navigation}){
  const suggestions=mapSuggestions(profile)
  return <ScrollView keyboardShouldPersistTaps="handled" style={styles.screen}
   contentContainerStyle={{padding:16,paddingTop:insets.top+12,paddingBottom:insets.bottom+20}}>
-  <LocalAction label="Back to My Property Network" icon="chevron-back" onPress={()=>navigation.goBack()}/>
+  <LocalAction label="Back to My Property" icon="chevron-back" onPress={()=>navigation.popTo('MyProperty')}/>
   <Text accessibilityRole="header" style={styles.title}>My Property Map</Text>
   <Text style={styles.muted}>Private to you. Outlines and measurements are approximate.</Text>
   {!!error&&<Text accessibilityRole="alert" style={styles.error}>{error}</Text>}

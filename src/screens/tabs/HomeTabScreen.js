@@ -245,7 +245,7 @@ export default function HomeTabScreen({ navigation }) {
               onPress={()=>navigation.getParent()?.navigate('Browse',{screen:'BrowseMain'})}/>
           </View>
           <NavRow theme={theme} style={{marginBottom:15}} icon="home-outline" title="My Property"
-            subtitle={maintenance||'Maintenance, network and map'} onPress={()=>navigation.navigate('MyProperty')}/>
+            subtitle={maintenance||'Maintenance, people and map'} onPress={()=>navigation.navigate('MyProperty')}/>
         </> : <>
           <Text style={styles.workEmpty}>{actionSummary.text}</Text>
           {invitationCount>0&&<TouchableOpacity onPress={()=>navigation.navigate('InvitedJobs')} accessibilityRole="button"

@@ -1,6 +1,7 @@
 import {AppShell} from '@/components/app-shell'
 import {requireProvider} from '@/lib/auth'
 import {Maintenance} from './maintenance'
+import '../property-network/property-network.css'
 import './maintenance.css'
 
 export default async function MyPropertyPage(){

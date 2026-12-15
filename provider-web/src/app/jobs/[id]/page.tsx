@@ -270,7 +270,7 @@ export default async function JobPage({params,searchParams}:{params:Promise<{id:
  </div>):<p className="muted">No providers invited yet.</p>}{job.status==='open'&&<Link href="/connections" className="card-link">Invite a previous provider</Link>}</section>:null
 
  const mainColumn=<>
-  {propertyLinkFailed==='1'&&own&&<p role="alert">Your job was posted, but could not be linked to the maintenance area. <Link href={'/property-network?area='+encodeURIComponent(propertyArea||'')}>Open My Network to link this existing job</Link>; do not post it again.</p>}
+  {propertyLinkFailed==='1'&&own&&<p role="alert">Your job was posted, but could not be linked to the maintenance area. <Link href={'/property-network?area='+encodeURIComponent(propertyArea||'')}>Open Property areas to link this existing job</Link>; do not post it again.</p>}
   {posted==='1'&&own&&<><p className="status-banner" role="status">Job posted.</p>{SHOW_POST_FEEDBACK&&<PostFeedback jobId={id}/>}</>}
   {accepted==='1'&&own&&job.status==='accepted'&&acceptedOffer&&<p className="status-banner job-success" role="status">Offer accepted.</p>}
   {edited==='1'&&own&&<p className="status-banner" role="status">Job changes saved.</p>}

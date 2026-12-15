@@ -266,7 +266,7 @@ export default function PostJobStep5Review({ navigation, route }) {
     if(dateError){setUploadStatus('');Alert.alert('Check the job dates',dateError);return}
     const { data: { user } } = await supabase.auth.getUser()
     if(!isEditMode && jobData.propertyOrigin){
-      if(!user){Alert.alert('Sign in again','Sign in to the account that owns this maintenance area and reopen it from My Network. No job or area link has been created.');setUploadStatus('');return}
+      if(!user){Alert.alert('Sign in again','Sign in to the account that owns this maintenance area and reopen it from Property areas. No job or area link has been created.');setUploadStatus('');return}
       try{propertyJobOrigin(jobData.propertyOrigin,user.id)}
       catch(error){Alert.alert('Check originating property',error.message);return}
     }
@@ -433,11 +433,11 @@ export default function PostJobStep5Review({ navigation, route }) {
             ? `${who} has been invited, and your job is also on the public board.`
             : `${who} has been invited. Only they can see this job.`)
         : 'Your job is live. Providers with matching capabilities and travel areas can now find it.'
-    const warnings = (propertyLinkFailed ? 'Your job was posted, but could not be linked to the maintenance area. Open My Network to link this existing job; do not post it again. ' : '')
+    const warnings = (propertyLinkFailed ? 'Your job was posted, but could not be linked to the maintenance area. Open Property areas to link this existing job; do not post it again. ' : '')
       + (photosFailed ? 'Some photos could not be saved. You can add them by editing the job.' : '')
       + (recommendationsFailed ? ` "${OPEN_TO_RECOMMENDATIONS_LABEL}" couldn't be turned on. You can turn it on by editing the job.` : '')
     if (!SHOW_JOB_POSTED_SCREEN) {
-      // No "Job posted" step (featureFlags): from My Property Network, back to
+      // No "Job posted" step (featureFlags): from Property areas, back to
       // that area as before; otherwise straight to the new job, with the posting
       // steps removed so Back returns to where posting started.
       if (jobData.propertyOrigin) {
@@ -460,7 +460,7 @@ export default function PostJobStep5Review({ navigation, route }) {
       jobId: newJob.id,
       propertyOrigin: jobData.propertyOrigin || undefined,
       title: successTitle,
-      body: successBody + (propertyLinkFailed ? ' Your job was posted, but could not be linked to the maintenance area. Open My Network to link this existing job; do not post it again.' : '') + (photosFailed ? ' Some photos could not be saved. You can add them by editing the job.' : ''),
+      body: successBody + (propertyLinkFailed ? ' Your job was posted, but could not be linked to the maintenance area. Open Property areas to link this existing job; do not post it again.' : '') + (photosFailed ? ' Some photos could not be saved. You can add them by editing the job.' : ''),
       returnTo: route.params?.origin,
     })
     return true

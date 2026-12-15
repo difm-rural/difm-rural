@@ -293,10 +293,13 @@ export default function ConnectionsScreen({ navigation, route }) {
           {inviteJob ? 'Choose a previous provider' : relationshipLabels[side]}
         </Text>
         {!inviteJob&&<Text style={styles.headerSubtitle}>{side==='locals'?'Providers you’ve saved or worked with':'Requesters you’ve completed work for'}</Text>}
+        {locals&&<TouchableOpacity accessibilityRole="button" onPress={()=>navigation.getParent()?.navigate('Home',{screen:'MyProperty',pop:true})}>
+          <Text style={[styles.headerSubtitle,{fontWeight:'700'}]}>‹ Back to My Property</Text>
+        </TouchableOpacity>}
         {!inviteJob&&side==='locals'&&<View style={styles.toggle}>
           <TouchableOpacity style={styles.toggleBtn} accessibilityRole="button" onPress={()=>
             route.params?.fromPropertyNetwork?navigation.goBack():navigation.getParent()?.navigate('Home',{screen:'PropertyNetwork'})}>
-            <Text style={styles.toggleText}>My Network</Text>
+            <Text style={styles.toggleText}>Property areas</Text>
           </TouchableOpacity>
           <View style={[styles.toggleBtn,styles.toggleBtnActive]}><Text style={[styles.toggleText,styles.toggleTextActive]}>My People</Text></View>
         </View>}
@@ -327,7 +330,7 @@ export default function ConnectionsScreen({ navigation, route }) {
                 onPress={() => setView(v)}
                 accessibilityRole="button"
                 accessibilityState={{ selected: view === v }}
-                accessibilityLabel={v === 'network' ? 'Network view' : 'List view'}>
+                accessibilityLabel={v === 'network' ? 'Property area view' : 'List view'}>
                 <Icon name={v === 'network' ? 'git-network-outline' : 'list-outline'} size={15} color={view === v ? colors.white : colors.textSecondary} />
                 <Text style={[styles.toggleText, view === v && styles.toggleTextActive]}>
                   {v === 'network' ? 'Network' : 'List'}

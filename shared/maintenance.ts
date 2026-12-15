@@ -193,8 +193,9 @@ async function loadContext(client:unknown,owner:string){
   ...(network?.people||[]).map(p=>({who:propertyProviderName(p),provider:p.id})),
   ...(network?.contacts||[]).map(c=>({who:c.name,contact:c.id}))]
  const features=(profile?.features||[]).map(({id,name,kind})=>({id,name,kind}))
- const templates=network?propertyAreas(network).filter(a=>a.active).flatMap(a=>a.services.filter(s=>s.status!=='irrelevant').map(s=>serviceSeed(network,s))):[]
- return {people,features,saved,mapAvailable:!!map,templates,networkLabel:network?propertyNetworkRow(propertyNetworkPeopleCount(network)):'My Property Network',contacts:network?.contacts||[],title:profile?.name||'My Property',
+ const areas=network?propertyAreas(network).filter(a=>a.active):[]
+ const templates=network?areas.flatMap(a=>a.services.filter(s=>s.status!=='irrelevant').map(s=>serviceSeed(network,s))):[]
+ return {people,features,saved,mapAvailable:!!map,templates,areas,areasAvailable:!!network,networkLabel:network?propertyNetworkRow(propertyNetworkPeopleCount(network)):'Property areas',contacts:network?.contacts||[],title:profile?.name||'My Property',
   subtitle:[profile?.propertyType,profile?.areaHa&&profile.areaHa+' ha'].filter(Boolean).join(' · '),partial:!map||!network}
 }
 export type Context=Awaited<ReturnType<typeof loadContext>>

@@ -23,12 +23,13 @@ export default async function ConnectionsPage({searchParams}:{searchParams:Promi
  const savedIds=new Set(saved.map(person=>person.id))
  const query=q.trim().toLowerCase()
  const shown=rows.filter(c=>!query||[c.person?.full_name,c.person?.region,...c.categories].some(v=>String(v??'').toLowerCase().includes(query)))
- return <AppShell providerName={profile?.full_name || 'Member'}><section className="page work-page">
+ return <AppShell activeHref={side==='locals'?'/my-property':undefined} providerName={profile?.full_name || 'Member'}><section className="page work-page">
+  {side==='locals'&&<Link className="card-link" href="/my-property">‹ Back to My Property</Link>}
   <header className="home-heading"><div><h1>{label}</h1><p className="muted">{side==='locals'?'Providers you’ve saved or worked with':'Requesters you’ve completed work for'}</p></div>
    <Link href="/connections/invitations" className="lform-cancel">Job invitations</Link>
   </header>
   {side==='locals'&&<nav className="activity-segments" aria-label="My Property">
-   <Link href="/property-network">My Network</Link><Link href={base} aria-current="page">My People</Link>
+   <Link href="/property-network">Property areas</Link><Link href={base} aria-current="page">My People</Link>
   </nav>}
   {side==='customers'&&<nav className="activity-segments" aria-label="Work relationships">
    {Object.entries(relationshipLabels).map(([value,name])=><Link key={value} href={'/connections?view='+value} aria-current={side===value?'page':undefined}>{name}</Link>)}

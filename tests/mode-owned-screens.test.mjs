@@ -110,7 +110,7 @@ test('web Home: no summary tiles repeating the main tiles; counts on the tiles, 
  assert.match(home,/\{actions\(true\)\}\s*\{\/\*[^*]*\*\/\}\s*<Link href="\/connections\?view=customers" className="home-network-row"><UsersRound size=\{20\} aria-hidden="true"\/><span>\{customersRow\(customerCount\)\}<\/span><ArrowRight size=\{18\} aria-hidden="true"\/><\/Link>/)
  const {customersRow,propertyNetworkRow}=await import('../shared/homeCompact.ts')
  assert.equal(customersRow(3),'My Customers · 3 people')
- assert.equal(propertyNetworkRow(2),'My Property Network · 2 people')
+ assert.equal(propertyNetworkRow(2),'Property areas · 2 people')
  // Property actions precede the activity feed and include one calendar link.
  assert.match(home,/title:'Post a job'[\s\S]*title:'Find local help'[\s\S]*title:'My Property',text:maintenance.*href:'\/my-property'/)
  assert.match(home,/\{actions\(false\)\}\s*\{propertyActivity\(\)\}/)

@@ -89,7 +89,7 @@ test('native Home keeps modes role-independent and the requester relationship ro
  assert.match(network,/href="\/my-property"[^\n]+Back to My Property<\/Link>/)
  const mobileNetwork=read('src/screens/PropertyNetworkScreen.js')
  assert.match(mobileNetwork,/label="Back to My Property"[^\n]+navigation\.popTo\('MyProperty'\)/)
- assert.match(mobileNetwork,/label="Back to My Property Network"[^\n]+selectArea\(''\)/)
+ assert.match(mobileNetwork,/label="Back to Property areas"[^\n]+selectArea\(''\)/)
  assert.match(network,/href="\/connections\?view=locals">My People/)
  assert.match(network,/href="\/property-network\/map"/)
 })
