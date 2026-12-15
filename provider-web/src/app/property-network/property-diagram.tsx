@@ -1,3 +1,4 @@
+import {workDescription,type DiagramWork} from '@shared/maintenance'
 import Link from '@/components/navigation-link'
 import {PropertyAreaIcon} from './area-icon'
 import {PROPERTY_NODE_HEIGHT,PROPERTY_NODE_WIDTH,propertyAreaStatus,propertyDiagramRatio,propertySpokes,type AreaId,type propertyAreas} from '@shared/propertyNetwork'
@@ -8,8 +9,10 @@ function AreaBadges({area}:{area:ReturnType<typeof propertyAreas>[number]}){
  )}</span>
 }
 
-export function PropertyDiagram({active,highlight,selectArea}:{
+export function PropertyDiagram({active,highlight,selectArea,work,onWork}:{
  active:ReturnType<typeof propertyAreas>
+ work?:Map<string,DiagramWork>
+ onWork?:(id:string)=>void
  highlight?:string
  selectArea?:(id:AreaId)=>void
 }){
@@ -20,6 +23,13 @@ export function PropertyDiagram({active,highlight,selectArea}:{
       <Link className="property-centre" href="/property-network/map" aria-label="Open property map">Map</Link>
       {active.map((area,index)=>{
        const style={left:spokes[index].x+'%',top:spokes[index].y+'%',width:PROPERTY_NODE_WIDTH+'%',minHeight:PROPERTY_NODE_HEIGHT}
+       const group=work?.get(area.id)
+       if(group?.items.length&&onWork)return <button type="button" key={area.id} className="property-node property-work"
+        style={style} data-area={area.id} data-tone={group.tone} onClick={()=>onWork(area.id)}
+        aria-label={workDescription(group)}>
+        <PropertyAreaIcon area={area.id} size={17}/><span>{area.label}</span>
+        <b>{group.badge}</b>{group.next&&<span className="property-next">{group.next}</span>}
+       </button>
        const content=<><PropertyAreaIcon area={area.id}/>{area.label}<AreaBadges area={area}/></>
        return selectArea
         ?<button type="button" className="property-node" data-area={area.id} style={style} key={area.id}

@@ -5,7 +5,7 @@ import {LayoutGrid,ChevronLeft,ChevronRight,Map as MapIcon,Plus,RefreshCw,UsersR
 import Link from '@/components/navigation-link'
 import {createClient} from '@/lib/supabase/client'
 import {propertyDiscoveryPath,propertyContactPhoneHref,propertyContactEmailHref} from '@shared/propertyNetwork'
-import {checks,meterText,serviceReached,reminderText,areaFor,basisLabels,calendarDays,displayDate,dueLabel,maintenanceModel,money,nextDate,reminderDay,reminderLabels,repeatLabels,status,statusLabels,tabs,timingLabels,titles,view,type Entry,type Model,type Draft} from '@shared/maintenance'
+import {diagramWork,checks,meterText,serviceReached,reminderText,areaFor,basisLabels,calendarDays,displayDate,dueLabel,maintenanceModel,money,nextDate,reminderDay,reminderLabels,repeatLabels,status,statusLabels,tabs,timingLabels,titles,view,type Entry,type Model,type Draft} from '@shared/maintenance'
 import {SUPPORT_AREAS} from '@shared/propertyNetwork'
 import {assetKey,assetWork,equipmentExamples,taskAsset} from '@shared/maintenance'
 import {PropertyAreaIcon} from '../property-network/area-icon'
@@ -90,12 +90,23 @@ function Sheet({m}:{m:Model}){
  const field=(label:string,k:'name'|'who'|'asset'|'cost'|'hours'|'targetHours',max:number)=><label>{label}
   <input value={d[k]||''} maxLength={max} required={k==='name'} inputMode={['cost','hours','targetHours'].includes(k)?'decimal':'text'} onChange={e=>m.patch({[k]:e.target.value,...(k==='who'?{provider:undefined,contact:undefined}:{})})}/>
  </label>
+ const group=panel==='areaWork'?diagramWork(c?.areas||[],active,s.assets,s.today).get(s.selected):undefined
  const dated=active.filter(a=>a.day===s.selected)
  return <dialog ref={ref} aria-label={titles[panel]} onCancel={e=>{e.preventDefault();m.close()}}>
-  <div className="mt-line mt-pad"><h2>{panel==='day'?displayDate(s.selected):panel==='detail'&&t?.completed?'Work history':titles[panel]}</h2>
+  <div className="mt-line mt-pad"><h2>{group?group.label:panel==='day'?displayDate(s.selected):panel==='detail'&&t?.completed?'Work history':titles[panel]}</h2>
    <button aria-label="Close" disabled={s.busy} onClick={m.close}><X size={20}/></button></div>
   <fieldset disabled={s.busy} className="mt-stack mt-pad">
-  {panel==='newAsset'||panel==='editAsset'||panel==='removeAsset'?<AssetForm m={m}/>:
+  {group?<section className="mt-stack">
+   {!!group.help.length&&<p className="mt-note">Needs help · {group.help.join(', ')}</p>}
+   {group.id&&<Link href={'/property-network?area='+group.id}>Services and people <ChevronRight size={16}/></Link>}
+   {group.items.map(({task,detail,urgent})=><button className="mt-row" key={task.id} onClick={()=>m.show(task)}>
+    <span className="mt-grow"><strong>{task.name}</strong>
+     <small>{taskAsset(task,s.assets)||areaFor(task)?.label}</small>
+     <small className={urgent?'mt-due':''}>{detail}</small>
+    </span><ChevronRight size={16}/>
+   </button>)}
+   <button className="mt-primary" onClick={()=>m.start({area:group.id})}>Add maintenance</button>
+  </section>:panel==='newAsset'||panel==='editAsset'||panel==='removeAsset'?<AssetForm m={m}/>:
    panel==='assets'||panel==='asset'?<Assets m={m}/>:panel==='alerts'?<Rows model={m} items={view(s).alerts}/>:panel==='day'?<>
    <Rows model={m} items={dated}/><button className="mt-primary" onClick={()=>m.start({day:s.selected})}>Add maintenance</button>
   </>:panel==='remove'?<>
@@ -182,6 +193,8 @@ export function Maintenance({owner}:{owner:string}){
  const {context:c,tab}=s,{active,visible,counts,total,alerts}=view(s)
  const home=tab==='Home',big=tab==='Calendar'
  if(!c||s.failed)return <section className="page mt">{s.failed?<><p role="alert">{s.error}</p><button onClick={()=>m.load()}>Refresh</button></>:'Loading My Property…'}</section>
+ const work=home?diagramWork(c.areas,active,s.assets,s.today):undefined
+ const other=work?.get('')
  const calendar=<section className={'mt-card mt-pad'+(big?' mt-large':'')}>
   <div className="mt-line"><h2>{displayDate(s.month,true)}</h2>
    <button aria-label="Previous month" onClick={()=>m.month(-1)}><ChevronLeft size={18}/></button>
@@ -219,11 +232,12 @@ export function Maintenance({owner}:{owner:string}){
   <div className={home?'mt-overview':'mt-grid'}>
   {home&&<section className="mt-card mt-pad mt-diagram-card">
    <div className="mt-line"><h2>Your property</h2>{!!c.areas.length&&<Link href="/property-network">View list <ChevronRight size={16}/></Link>}</div>
-   {!c.areasAvailable?<p>Refresh to load your property diagram.</p>:c.areas.length?<><small>Choose an area to see its services and who helps.</small>
-    <PropertyDiagram active={c.areas}/>
+   {!c.areasAvailable?<p>Refresh to load your property diagram.</p>:c.areas.length?<><small>Choose an area for maintenance, services and people.</small>
+    <PropertyDiagram active={c.areas} work={work} onWork={m.areaWork}/>
     <small>{c.networkLabel}</small></>:<>
     <p>Choose the areas you look after to build your property diagram.</p>
     <Link className="mt-primary" href="/property-network">Choose property areas</Link></>}
+   {other&&<button className="mt-row" onClick={()=>m.areaWork('')}><span className="mt-grow">Other maintenance ({other.items.length})<small>{other.items[0].detail}</small></span><ChevronRight size={16}/></button>}
   </section>}
   <div className="mt-stack">
   {big?calendar:<section className="mt-card">

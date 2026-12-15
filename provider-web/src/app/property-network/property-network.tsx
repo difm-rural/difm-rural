@@ -1,7 +1,7 @@
 'use client'
 
-import {Schedule} from '../my-property/schedule'
-import {serviceSeed} from '@shared/maintenance'
+import {Schedule,useOpenMaintenance} from '../my-property/schedule'
+import {serviceSeed,diagramWork,entries,nzToday,type Entry} from '@shared/maintenance'
 import {useCallback,useEffect,useRef,useState} from 'react'
 import Link from '@/components/navigation-link'
 import {createClient} from '@/lib/supabase/client'
@@ -89,9 +89,18 @@ export function PropertyNetwork({owner,initialArea,preferredArea}:{owner:string;
  const matchRequest=useRef(0)
  const [providerSearch,setProviderSearch]=useState('')
  const [providerLimit,setProviderLimit]=useState(12)
- const [list,setList]=useState(true)
- const [busy,setBusy]=useState(false)
  const [error,setError]=useState('')
+ const [list,setList]=useState(true)
+ const openMaintenance=useOpenMaintenance(owner)
+ const [tasks,setTasks]=useState<Entry[]>([])
+ useEffect(()=>{
+  if(list)return
+  let current=true
+  entries(client,owner,true).then(rows=>{if(current)setTasks(rows)})
+   .catch(()=>{if(current)setError('Could not load maintenance for the diagram.')})
+  return ()=>{current=false}
+ },[client,owner,list])
+ const [busy,setBusy]=useState(false)
  const [feedback,setFeedback]=useState('')
  const [serviceName,setServiceName]=useState('')
  const [picker,setPicker]=useState<string|null>(null)
@@ -393,7 +402,7 @@ export function PropertyNetwork({owner,initialArea,preferredArea}:{owner:string;
        </button></li>
       })}
       <li><Link href="/property-network/map" className="property-map-link">Open map</Link></li>
-     </ul>:<PropertyDiagram active={active} highlight={highlight} selectArea={selectArea}/>}
+     </ul>:<PropertyDiagram active={active} highlight={highlight} selectArea={selectArea} work={diagramWork(active,tasks,[],nzToday())} onWork={id=>openMaintenance({openAreaWork:id})}/>}
      {active.length>0&&<>
       <button type="button" className="property-add-area" onClick={openSetup}>Edit property areas</button>
      </>}

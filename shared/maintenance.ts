@@ -19,7 +19,7 @@ export type Draft={
 }
 export type Entry=Draft & {id:string;revision:number;completed:boolean;series_id:string}
 export type Seed=Partial<Draft>
-export type Destination=Seed|{openAsset:string}|{openReminders:string}
+export type Destination=Seed|{openAreaWork:string}|{openAsset:string}|{openReminders:string}
 type Action='create'|'log'|'edit'|'complete'|'remove'
 type Row=Pick<Entry,'id'|'day'|'revision'|'completed'|'series_id'>&{details:Omit<Draft,'day'>}
 type Query<T>={
@@ -199,11 +199,72 @@ async function loadContext(client:unknown,owner:string){
   subtitle:[profile?.propertyType,profile?.areaHa&&profile.areaHa+' ha'].filter(Boolean).join(' · '),partial:!map||!network}
 }
 export type Context=Awaited<ReturnType<typeof loadContext>>
-export type Panel=Action|'detail'|'day'|'alerts'|'assets'|'asset'|'newAsset'|'editAsset'|'removeAsset'|''
+export type Panel=Action|'areaWork'|'detail'|'day'|'alerts'|'assets'|'asset'|'newAsset'|'editAsset'|'removeAsset'|''
 type State={
  assetDraft?:SavedAsset
  rows:Entry[];context?:Context;today:string;month:string;selected:string;tab:typeof tabs[number]|'Home'
  filter:number;panel:Panel;draft:Draft;entry?:Entry;busy:boolean;error:string;message:string;failed:boolean;assets:Asset[];asset?:Asset
+}
+
+// One next action per task. A meter check can precede the estimated service
+// by years. Snoozing a check never postpones a service date or a reached target.
+function diagramAction(task:Entry,today:string,soon:string){
+ const reached=serviceReached(task)
+ const check=checkDay(task)
+ const nextCheck=task.snooze&&task.snooze>check?task.snooze:check
+ const meter=!!check&&!reached&&nextCheck<task.day
+ const day=reached?today:meter?nextCheck:task.day
+ const urgent=day<=today
+ const label=reached?'Service due':meter?(urgent?'Check meter':'Meter check'):task.checkMonths?(urgent?'Review date':'Estimate'):
+  day<today?'Overdue':day===today?'Due today':day<=soon?'Due soon':'Planned'
+ const detail=reached?'Service due at '+task.targetHours+' h':
+  meter?'Check meter · '+displayDate(day)+' · Last reading '+task.hours+' h':
+  task.checkMonths?'Estimated service · '+dueLabel(task):label+' · '+dueLabel(task)
+ return {task,day,urgent,label,detail}
+}
+type DiagramAction=ReturnType<typeof diagramAction>
+export type DiagramWork={
+ id:string;label:string;items:DiagramAction[];help:string[]
+ tone:'urgent'|'soon'|'planned';badge:string;next:string
+}
+export function workDescription(group:DiagramWork){
+ const count=group.items.length
+ return [group.label,group.items[0]?.detail,count+' maintenance '+(count===1?'task':'tasks'),
+  group.help.length?'Needs help with '+group.help.join(', '):''].filter(Boolean).join(', ')
+}
+export function diagramWork(areas:Context['areas'],rows:Entry[],assets:Asset[],today:string){
+ const soon=plusDays(today,14)
+ const groups=new Map<string,DiagramWork>()
+ for(const area of areas){
+  const help=area.services.filter(s=>s.status==='needs_help').map(s=>s.name)
+  groups.set(area.id,{id:area.id,label:area.label,items:[],help,tone:'planned',badge:'',next:''})
+ }
+ const other:DiagramWork={id:'',label:'Other maintenance',items:[],help:[],tone:'planned',badge:'',next:''}
+ const byAsset=new Map(assets.map(a=>[a.key,a.seed.area]))
+ for(const task of rows){
+  if(task.completed)continue
+  const id=task.area||byAsset.get(assetKey(task))||''
+  const group=groups.get(id)||other
+  group.items.push(diagramAction(task,today,soon))
+ }
+ if(other.items.length)groups.set('',other)
+ for(const group of groups.values()){
+  const {items,help}=group
+  items.sort((a,b)=>a.day.localeCompare(b.day))
+  const first=items[0]
+  if(!first)continue
+  const urgent=items.filter(i=>i.urgent).length
+  const next=items[urgent]
+  group.tone=urgent?'urgent':help.length||first.day<=soon?'soon':'planned'
+  group.badge=urgent>1?urgent+' due':urgent?first.label:help.length?'Needs help':first.label
+  if(next){
+   const far=next.day>plusMonths(today,11)
+   const date=parse(next.day).toLocaleDateString('en-NZ',{timeZone:'UTC',month:'short',
+    day:far?undefined:'numeric',year:far?'numeric':undefined})
+   group.next=(urgent||help.length?'Next ':'')+date
+  }else if(help.length)group.next='Needs help'
+ }
+ return groups
 }
 
 export function view(s:State){
@@ -216,7 +277,7 @@ export function view(s:State){
   related:history.filter(t=>t.series_id===s.entry?.series_id),
   past:s.panel==='log'||s.panel==='complete'}
 }
-export const titles={newAsset:'Add asset',editAsset:'Edit asset',removeAsset:'Remove asset?',assets:'Property assets',asset:'Asset details',alerts:'Maintenance reminders',create:'Add maintenance',detail:'Maintenance details',day:'Selected day',edit:'Edit maintenance',log:'Log past work',complete:'Complete maintenance',remove:'Remove task?', '':''}
+export const titles={areaWork:"Area maintenance",newAsset:'Add asset',editAsset:'Edit asset',removeAsset:'Remove asset?',assets:'Property assets',asset:'Asset details',alerts:'Maintenance reminders',create:'Add maintenance',detail:'Maintenance details',day:'Selected day',edit:'Edit maintenance',log:'Log past work',complete:'Complete maintenance',remove:'Remove task?', '':''}
 export function maintenanceModel(client:unknown,owner:string,newId:()=>string){
  let state:State={rows:[],assets:[],today:nzToday(),month:monthStart(nzToday()),selected:'',filter:-1,tab:'Home',draft:fresh(),panel:'',error:'',message:'',busy:false,failed:false}
  const listeners=new Set<()=>void>()
@@ -286,7 +347,13 @@ export function maintenanceModel(client:unknown,owner:string,newId:()=>string){
    if(pending){
     const target=pending
     pending=undefined
-    if('openReminders' in target){
+    if('openAreaWork' in target){
+     if(state.panel)return
+     const group=diagramWork(context.areas,rows,assets,state.today).get(target.openAreaWork)
+     set({tab:'Home',filter:-1,selected:target.openAreaWork,panel:group?.items.length?'areaWork':'',
+      message:group?.items.length?'':'No outstanding maintenance for this area.',asset:undefined,entry:undefined})
+    }
+    else if('openReminders' in target){
      if(state.panel)return
      const {alerts}=view(state)
      set({tab:'Home',filter:-1,message:alerts.length?'':'No outstanding reminders.'})
@@ -349,6 +416,7 @@ export function maintenanceModel(client:unknown,owner:string,newId:()=>string){
   tab:(tab:State['tab'])=>set({tab,filter:-1,message:''}),
   filter:(i:number)=>set({filter:state.filter===i?-1:i}),
   month:(step:number)=>set({month:step?plusMonths(state.month,step):monthStart(nzToday())}),
+  areaWork:(selected:string)=>set({panel:'areaWork',selected,error:'',entry:undefined,asset:undefined}),
   alerts:()=>set({panel:'alerts',error:''}),
   day:(selected:string)=>set({selected,panel:'day',error:''}),
   patch:(change:Seed)=>set({draft:{...state.draft,...change},error:''}),

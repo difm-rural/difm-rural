@@ -1,6 +1,6 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import {plusMonths,reminderText,meterText,nzToday,fresh,calendarDays,nextDate,reminderDay,status,validate,maintenanceModel,view,serviceSeed,assetKey,assetWork,propertyAssets,taskAsset} from '../shared/maintenance.ts'
+import {diagramWork,plusMonths,reminderText,meterText,nzToday,fresh,calendarDays,nextDate,reminderDay,status,validate,maintenanceModel,view,serviceSeed,assetKey,assetWork,propertyAssets,taskAsset} from '../shared/maintenance.ts'
 
 test('same-name tanks, older typed assets and removed map points retain distinct histories',()=>{
  const features=['a','b'].map(id=>({id,name:'Tank',kind:'tank',points:[{latitude:-36,longitude:174}]}))
@@ -231,4 +231,33 @@ test('a phone alert opens current reminders without overwriting work or reopenin
  await tap()
  assert.equal(m.snapshot().draft.name,'Draft')
  assert.equal(m.snapshot().panel,'create')
+})
+
+test('diagram prioritises current work, keeps next dates, and accounts for hidden areas',()=>{
+ const areas=[{id:'water',label:'Water',services:[{status:'needs_help',name:'Pump repairs'}]}]
+ const t=fresh({name:'Filters',day:'2026-12-29',area:'water'})
+ const assets=[{key:'saved:tank',seed:{area:'water'}}]
+ const groups=diagramWork(areas,[t,{...t,completed:true},{...t,area:'',savedAssetId:'tank',day:'2026-12-10'},
+  {...t,area:'machinery'},{...t,area:''}],assets,'2026-12-15')
+ const water=groups.get('water')
+ assert.deepEqual(water.help,['Pump repairs'])
+ assert.equal(water.items.length,2)
+ assert.equal(water.badge,'Overdue')
+ assert.equal(water.tone,'urgent')
+ assert.equal(water.next,'Next 29 Dec')
+ assert.equal(groups.get('').items.length,2)
+ assert.equal(groups.get('').tone,'soon')
+ assert.equal(diagramWork([], [{...t,completed:true}],[],'2026-12-15').size,0)
+})
+test('meter checks, snoozes, estimates and reached service targets stay distinct on the diagram',()=>{
+ const t=fresh({name:'Tractor service',area:'machinery',hours:'250',targetHours:'500',readOn:'2026-09-15',checkMonths:'3',day:'2028-12-15'})
+ const work=(patch={})=>diagramWork([{id:'machinery',label:'Machinery',services:[]}],[{...t,...patch}],[],'2026-12-15').get('machinery')
+ assert.equal(work().badge,'Check meter')
+ assert.equal(work().tone,'urgent')
+ assert.equal(work({snooze:'2026-12-22'}).tone,'soon')
+ assert.equal(work({snooze:'2026-12-22'}).next,'22 Dec')
+ assert.equal(work({snooze:'2026-12-22',hours:'500'}).badge,'Service due')
+ assert.equal(work({day:'2026-12-10'}).badge,'Review date')
+ assert.equal(work({readOn:'2026-12-15'}).tone,'planned')
+ assert.equal(work({day:'2026-12-15',checkMonths:undefined,reminder:'off'}).badge,'Due today')
 })

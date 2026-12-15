@@ -1,4 +1,4 @@
-import {serviceSeed} from '../../shared/maintenance'
+import {serviceSeed,workDescription,diagramWork,entries,nzToday} from '../../shared/maintenance'
 import React,{useCallback,useEffect,useRef,useState} from 'react'
 import {Alert,BackHandler,Image,Linking,Modal,ScrollView,Share,StyleSheet,Text,TextInput,TouchableOpacity,View} from 'react-native'
 import {useFocusEffect} from '@react-navigation/native'
@@ -89,7 +89,19 @@ function RegionSelect({value,onChange}){
 
 const NODE_TONE={help:colors.jobInk,unset:colors.textSecondary,sorted:colors.primaryDark,linked:colors.primaryDark}
 // A diagram node: tapping it opens the area's service checklist.
-function AreaButton({area,selected,onPress,style}){
+function AreaButton({area,selected,onPress,style,work}){
+ if(work?.items.length){
+  const [wash,ink]=work.tone==='urgent'?['#fcedea','#a5382b']:work.tone==='soon'?['#fff4dd','#865306']:['#e6f4e9','#266343']
+  return <TouchableOpacity accessibilityRole="button" onPress={onPress}
+   accessibilityLabel={workDescription(work)}
+   accessibilityHint="Opens maintenance and services"
+   style={[styles.areaButton,styles.diagramNode,style,{borderWidth:2,borderColor:ink,paddingHorizontal:1,paddingVertical:2}]}>
+   <Icon name={area.icon} size={17} color={colors.primary}/>
+   <Text numberOfLines={2} adjustsFontSizeToFit style={[styles.nodeLabel,styles.diagramLabel]}>{area.label}</Text>
+   <Text numberOfLines={1} adjustsFontSizeToFit style={[styles.badge,{color:ink,backgroundColor:wash,padding:2,borderRadius:5,fontWeight:'700'}]}>{work.badge}</Text>
+   {!!work.next&&<Text numberOfLines={1} adjustsFontSizeToFit style={styles.badge}>{work.next}</Text>}
+  </TouchableOpacity>
+ }
  const lines=propertyNodeStatus(area)
  return <TouchableOpacity accessibilityRole="button" accessibilityState={{selected}} onPress={onPress}
   accessibilityLabel={[area.label,...lines.map(line=>line.label)].join(', ')} accessibilityHint="Opens the service checklist"
@@ -103,7 +115,7 @@ function AreaButton({area,selected,onPress,style}){
  </TouchableOpacity>
 }
 
-export function PropertyDiagram({areas,selected,onSelect,onOpenProperty}){
+export function PropertyDiagram({areas,selected,onSelect,onOpenProperty,work}){
  const spots=propertySpokes(areas.length),ratio=propertyDiagramRatio(areas.length)
  const [size,setSize]=useState(0),hub=size*PROPERTY_HUB_SIZE/100
  return <View style={[styles.diagram,{aspectRatio:1/ratio}]} onLayout={event=>setSize(event.nativeEvent.layout.width)}>
@@ -122,7 +134,7 @@ export function PropertyDiagram({areas,selected,onSelect,onOpenProperty}){
   <TouchableOpacity style={[styles.centre,{width:hub,height:hub,borderRadius:hub/2,left:(size-hub)/2,top:(size*ratio-hub)/2}]} accessibilityRole="button" accessibilityLabel="Open property map" onPress={onOpenProperty}><Icon name="home-outline" size={22} color={colors.white}/><Text style={styles.centreText}>Map</Text></TouchableOpacity>
   {size>0&&areas.map((area,index)=>{
    const pt=spots[index],width=size*PROPERTY_NODE_WIDTH/100
-   return <AreaButton key={area.id} area={area} selected={area.id===selected} onPress={()=>onSelect(area.id)}
+   return <AreaButton key={area.id} area={area} work={work?.get(area.id)} selected={area.id===selected} onPress={()=>onSelect(area.id)}
     style={{width,left:size*pt.x/100-width/2,top:size*ratio*pt.y/100-PROPERTY_NODE_HEIGHT/2}}/>
   })}
  </View>
@@ -146,6 +158,14 @@ function PropertyNetworkScreen({navigation,route}){
   return ()=>clearTimeout(timer)
  },[feedback])
  const [list,setList]=useState(true)
+ const [tasks,setTasks]=useState([])
+ useFocusEffect(useCallback(()=>{
+  if(list||!owner)return
+  let current=true
+  entries(supabase,owner,true).then(rows=>{if(current)setTasks(rows)})
+   .catch(()=>{if(current)setError('Could not load maintenance for the diagram.')})
+  return ()=>{current=false}
+ },[list,owner]))
  const [selected,setSelected]=useState(route.params?.area || '')
  const [setupOpen,setSetupOpen]=useState(false)
  const [skipped,setSkipped]=useState(false)
@@ -201,6 +221,7 @@ function PropertyNetworkScreen({navigation,route}){
  useFocusEffect(useCallback(()=>{void load()},[load]))
  const areas=data?propertyAreas(data):[]
  const active=areas.filter(area=>area.active)
+ const work=list?null:diagramWork(active,tasks,[],nzToday())
  const area=active.find(item=>item.id===selected)
 
  function selectArea(id){
@@ -500,7 +521,7 @@ function PropertyNetworkScreen({navigation,route}){
       </TouchableOpacity>
      })}
      <LocalAction label="Open map" icon="map-outline" onPress={openProperty}/>
-    </>:<PropertyDiagram areas={active} selected={highlight} onSelect={selectArea} onOpenProperty={openProperty}/>}
+    </>:<PropertyDiagram areas={active} selected={highlight} work={work} onSelect={id=>work?.get(id)?.items.length?navigation.popTo('MyProperty',{seed:{openAreaWork:id}}):selectArea(id)} onOpenProperty={openProperty}/>}
     {active.length>0&&<>
      <TouchableOpacity accessibilityRole="button" style={styles.dashed} onPress={openSetup}>
       <Text style={styles.actionText}>Edit property areas</Text></TouchableOpacity>

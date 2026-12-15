@@ -90,3 +90,10 @@
 .property-post-job { display: inline-flex; align-items: center; min-height: 40px; padding: 0 14px; border-radius: 10px; border: 1px solid #ecd3a3; background: #fbefd9; color: #7a4f00; font-weight: 700; text-decoration: none; }
 .property-remove { display: block; margin: 20px auto 0; min-height: 40px; border: 0; background: transparent; color: #a32d2d; font: inherit; font-size: 13px; font-weight: 600; cursor: pointer; }
 .property-service h3 { margin-top: 0; }
+
+:is(.mt,.property-network) .property-work{--accent:#266343;--wash:#e6f4e9;gap:2px;grid-template-columns:minmax(0,1fr);border:2px solid var(--accent);padding:2px;line-height:1.05}
+:is(.mt,.property-network) .property-work[data-tone=urgent]{--accent:#a5382b;--wash:#fcedea}
+:is(.mt,.property-network) .property-work[data-tone=soon]{--accent:#865306;--wash:#fff4dd}
+:is(.mt,.property-network) .property-work b{background:var(--wash);color:var(--accent);font-size:11px;padding:3px;border-radius:6px;max-width:100%}
+:is(.mt,.property-network) .property-next{font-size:11px;font-weight:600}
+:is(.mt,.property-network) .property-work:hover{background:var(--wash);box-shadow:none}

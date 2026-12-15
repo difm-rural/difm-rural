@@ -30,7 +30,7 @@
 .mt .mt-links{display:flex;flex-wrap:wrap;gap:8px}
 .mt .mt-links>*{flex:1;min-width:max-content;border-color:#dce5dd}
 @media(max-width:910px){.mt .mt-overview{grid-template-columns:minmax(0,1fr)}}
-@media(max-width:359px){.mt .mt-diagram-card{padding:6px}.mt .property-node{font-size:11px;padding:2px}}
+@media(max-width:359px){.mt .mt-diagram-card{padding:5px}.mt .property-work b{font-size:10px;padding:2px}.mt .property-work .property-next{font-size:10px}.mt .property-node{font-size:11px;padding:2px}}
 .mt-tabs button{font-size:13px;padding:9px}
 .mt-stats{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;padding:0 15px 16px}
 .mt-stats strong{font-size:22px}
@@ -66,3 +66,5 @@
  .mt .mt-tabs button{padding:6px;font-size:12px}
  .mt .mt-hero :is(button,a){font-size:13px;padding:10px}
 }
+
+.mt .mt-due{color:#a5382b;font-weight:700}

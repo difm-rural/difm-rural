@@ -9,10 +9,14 @@ export function takeSeed(owner:string){
  pending=undefined
  return item?.owner===owner&&item.expires>Date.now()?item.seed:undefined
 }
-export function Schedule({owner,seed}:{owner:string;seed:Destination}){
+export function useOpenMaintenance(owner:string){
  const router=useRouter()
- return <button type="button" className="card-link" onClick={()=>{
+ return (seed:Destination)=>{
   pending={owner,seed,expires:Date.now()+30000}
   router.push('/my-property')
- }}>{'openAsset' in seed?'View maintenance and history':'Set maintenance reminder'}</button>
+ }
+}
+export function Schedule({owner,seed}:{owner:string;seed:Destination}){
+ const open=useOpenMaintenance(owner)
+ return <button type="button" className="card-link" onClick={()=>open(seed)}>{'openAsset' in seed?'View maintenance and history':'Set maintenance reminder'}</button>
 }

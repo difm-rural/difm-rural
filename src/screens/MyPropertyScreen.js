@@ -5,7 +5,7 @@ import {useFocusEffect} from '@react-navigation/native'
 import {useSafeAreaInsets} from 'react-native-safe-area-context'
 import {MODE_THEMES} from '../../shared/modeThemes'
 import {SUPPORT_AREAS,propertyContactEmailHref,propertyContactPhoneHref} from '../../shared/propertyNetwork'
-import {checks,meterText,serviceReached,reminderText,areaFor,basisLabels,calendarDays,displayDate,dueLabel,maintenanceModel,money,nextDate,reminderDay,reminderLabels,repeatLabels,status,statusLabels,tabs,timingLabels,titles,view} from '../../shared/maintenance'
+import {diagramWork,checks,meterText,serviceReached,reminderText,areaFor,basisLabels,calendarDays,displayDate,dueLabel,maintenanceModel,money,nextDate,reminderDay,reminderLabels,repeatLabels,status,statusLabels,tabs,timingLabels,titles,view} from '../../shared/maintenance'
 import {registerForPushNotifications} from '../lib/push'
 import {supabase} from '../lib/supabase'
 import {newJobId} from '../lib/draftId'
@@ -260,6 +260,9 @@ function Dashboard({m,navigation,seed}){
  },[m,seed]))
  useEffect(()=>{scroll.current?.scrollTo({y:0,animated:false})},[tab])
  const home=tab==='Home',calendar=tab==='Calendar'
+ const work=home?diagramWork(c?.areas||[],active,s.assets,s.today):undefined
+ const other=work?.get('')
+ const group=panel==='areaWork'?work?.get(s.selected):undefined
  return <>
   <View style={css.toolbar}><Action icon="chevron-back" label="Back" onPress={()=>navigation.goBack()}/><Text style={[css.bold,css.grow]}>My Property</Text>
    <Action label="Refresh" onPress={()=>m.load()}/></View>
@@ -288,11 +291,12 @@ function Dashboard({m,navigation,seed}){
    {home&&!!alerts.length&&<Action label={'Reminder · '+alerts[0].name+' · '+reminderText(alerts[0],s.today)+(alerts.length>1?' + '+(alerts.length-1)+' more':'')} onPress={()=>alerts.length>1?m.alerts():m.show(alerts[0])}/>}
    {home&&<View style={[css.card,{padding:10}]}>
     <Text accessibilityRole="header" style={css.heading}>Your property</Text>
-    {!c.areasAvailable?<Text>Refresh to load your property diagram.</Text>:c.areas.length?<><Text style={css.small}>Choose an area to see its services and who helps.</Text>
-     <PropertyDiagram areas={c.areas} onSelect={area=>navigation.push('PropertyNetwork',{area})} onOpenProperty={()=>navigation.navigate('PropertyMap')}/>
+    {!c.areasAvailable?<Text>Refresh to load your property diagram.</Text>:c.areas.length?<><Text style={css.small}>Choose an area for maintenance, services and people.</Text>
+     <PropertyDiagram areas={c.areas} work={work} onSelect={area=>work.get(area)?.items.length?m.areaWork(area):navigation.push('PropertyNetwork',{area})} onOpenProperty={()=>navigation.navigate('PropertyMap')}/>
      <Text style={css.small}>{c.networkLabel}</Text></>:<>
      <Text>Choose the areas you look after to build your property diagram.</Text>
      <Action label="Choose property areas" onPress={()=>navigation.navigate('PropertyNetwork')}/></>}
+    {!!other&&<Action label={'Other maintenance ('+other.items.length+') · '+other.items[0].detail} onPress={()=>m.areaWork('')}/>}
    </View>}
    {calendar&&<Month m={m} active={active}/>}
    <View style={css.card}>
@@ -313,10 +317,20 @@ function Dashboard({m,navigation,seed}){
   </ScrollView>}
   {!!panel&&<Modal visible animationType="slide" onRequestClose={m.close}>
    <KeyboardAvoidingView style={[css.grow,{paddingTop:insets.top}]} behavior={Platform.OS==='ios'?'padding':undefined}>
-    <View style={css.toolbar}><Text style={[css.heading,css.grow]}>{panel==='day'?displayDate(s.selected):titles[panel]}</Text><Action label="Close" disabled={s.busy} onPress={m.close}/></View>
+    <View style={css.toolbar}><Text style={[css.heading,css.grow]}>{group?group.label:panel==='day'?displayDate(s.selected):titles[panel]}</Text><Action label="Close" disabled={s.busy} onPress={m.close}/></View>
     <ScrollView key={panel+(s.entry?.id||'')} keyboardShouldPersistTaps="handled" contentContainerStyle={[css.stack,{paddingBottom:insets.bottom+32}]}>
      <View pointerEvents={s.busy?'none':'auto'} style={css.field}>
-      {panel==='newAsset'||panel==='editAsset'||panel==='removeAsset'?<AssetForm m={m}/>:
+      {group?<>
+       {!!group.help.length&&<Text style={css.note}>Needs help · {group.help.join(', ')}</Text>}
+       {!!group.id&&<Action label="Services and people" onPress={()=>{m.close();navigation.push('PropertyNetwork',{area:group.id})}}/>}
+       {group.items.map(({task,detail,urgent})=><TouchableOpacity accessibilityRole="button" style={css.row} key={task.id} onPress={()=>m.show(task)}>
+        <View style={css.grow}><Text style={css.bold}>{task.name}</Text>
+         <Text style={css.small}>{taskAsset(task,s.assets)||areaFor(task)?.label}</Text>
+         <Text style={[css.small,urgent&&{color:'#a5382b',fontWeight:'700'}]}>{detail}</Text>
+        </View><Icon name="chevron-forward" size={16} color={theme.primary}/>
+       </TouchableOpacity>)}
+       <Action primary label="Add maintenance" onPress={()=>m.start({area:group.id})}/>
+      </>:panel==='newAsset'||panel==='editAsset'||panel==='removeAsset'?<AssetForm m={m}/>:
        panel==='assets'||panel==='asset'?<Assets m={m}/>:panel==='alerts'?<Rows m={m} items={alerts}/>:panel==='detail'?<Detail m={m} navigation={navigation}/>:panel==='day'?<>
        <Rows m={m} items={active.filter(t=>t.day===s.selected)}/><Action primary label="Add maintenance" onPress={()=>m.start({day:s.selected})}/>
       </>:panel==='remove'?<>
