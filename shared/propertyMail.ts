@@ -1,3 +1,4 @@
+import {extractDocument} from './propertyDocument.ts'
 // Parse evidence only. Never render markup, follow links or execute message text.
 export function extractMail(mail:{subject:string;text?:string;html?:string}){
  const plain=mail.text||mail.html?.replace(/<(script|style)\b[^>]*>[\s\S]*?<\/\1>/gi,' ')
@@ -5,6 +6,16 @@ export function extractMail(mail:{subject:string;text?:string;html?:string}){
  const safe=(s:string)=>s.split(/\r?\n/).filter(line=>!/(?:ignore .*instructions?|system prompt|\bassistant\b|approve all|click here)/i.test(line)).join(' ')
  const title=safe(mail.subject).replace(/^(?:(?:fwd?|re):\s*)+/i,'').trim().slice(0,100)||'Forwarded email'
  const body=(title+' '+safe(plain.slice(0,40000))).replace(/\s+/g,' ')
+ // Labelled receipts and invoices use the same conservative NZ date and
+ // amount rules as pasted documents. Never use a due date as the event date.
+ if(mail.text&&/\b(invoice|receipt)\b/i.test(body)){
+  try{
+   const doc=extractDocument(title+'\n'+plain)
+   if(doc.kind==='Invoice received'||doc.kind==='Purchase'){
+    return {...doc,title:doc.title||title,evidence:'Forwarded document · '+title,confidence:'Unclear until reviewed. Check the original document.'}
+   }
+  }catch{ /* No labelled document fields. Try ordinary email rules below. */ }
+ }
  const rules:[RegExp,string][]=[
   [/\b(payment (received|confirmed)|paid in full)\b/i,'Payment confirmed'],
   [/\binvoice\s*(?:#|no\b|number|attached|[0-9])/i,'Invoice received'],

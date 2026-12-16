@@ -1,3 +1,4 @@
+import {propertyQuestion} from '../../../shared/propertyQuestion.ts'
 import {createClient} from 'npm:@supabase/supabase-js@2.108.2'
 import {redactPrivate,runGatedTool,ToolInputError} from '../../../shared/aiConnector.ts'
 import {submissionError,supplierDetails} from '../../../shared/propertySubmission.ts'
@@ -24,7 +25,10 @@ Deno.serve(async req=>{
      if(update?.details?.kind)update.details=supplierDetails(update.details)
     }
    }
-   const {data,error}=await service.rpc('property_bridge',{member:claims.sub,client:claims.client_id,session_key:claims.session_id,op,args})
+   const route=op==='question'?propertyQuestion(args?.query):undefined
+   if(op==='question'&&!route)throw new ToolInputError('Ask about work history, expenses, suppliers, assets, reminders or the Inbox. For a precise lookup use a section and a short keyword.')
+   const {data,error}=await service.rpc('property_bridge',{member:claims.sub,client:claims.client_id,session_key:claims.session_id,
+    op:route?.op||op,args:route?{property:args.property,query:route.query,offset:args.offset??0}:args})
    if(error&&op==='submit'){
     const guidance=submissionError(error)
     console.warn(JSON.stringify({op,code:/^[A-Z0-9]{5}$/.test(error.code)?error.code:'unknown',guidance}))
@@ -35,6 +39,8 @@ Deno.serve(async req=>{
    for(const item of items)if(item&&typeof item==='object'){
     for(const key of ['name','title','provider','asset','preferred_for','area'])if(item[key])item[key]=redactPrivate(item[key])
    }
+   if(route)return {items,section:route.op,morePossible:items.length===25,
+    guidance:'Candidate records only. Check dates, matches and currencies against the question. Activity and reminder results are newest date first. Page through results before making claims about totals or the earliest date. Never assume a scheduled service date is a meter reading.'}
    return {items}
   })
   return Response.json(outcome)

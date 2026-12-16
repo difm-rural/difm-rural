@@ -1,5 +1,6 @@
 import React,{useCallback,useEffect,useRef,useState,useSyncExternalStore} from 'react'
 import * as ImagePicker from 'expo-image-picker'
+import {jobPrimaryPhotoRequest} from '../lib/jobPrimaryPhoto'
 import {shrinkPhoto} from '../lib/shrinkPhoto'
 import {fileKinds,fileLabels,workFiles} from '../../shared/workFiles'
 import {Alert,Switch,Image,KeyboardAvoidingView,Linking,Modal,Platform,ScrollView,StyleSheet,Text,TextInput,TouchableOpacity,View} from 'react-native'
@@ -376,7 +377,13 @@ function Dashboard({m,navigation,seed}){
  const s=useSyncExternalStore(m.subscribe,m.snapshot),{context:c,tab,panel}=s
  const [inbox,setInbox]=useState(null)
  const [menu,setMenu]=useState('')
- const openInbox=(openSuppliers=false,addSupplier=false,activityId,quick=false)=>setInbox(inboxModel(supabase,{quick,activityId,openSuppliers,addSupplier,contacts:c.contacts,owner:m.owner,history:s.rows,title:c.title,newId:newJobId,domain:process.env.EXPO_PUBLIC_PROPERTY_MAIL_DOMAIN||'',
+ const openInbox=(openSuppliers=false,addSupplier=false,activityId,quick=false)=>setInbox(inboxModel(supabase,{quick,activityId,openSuppliers,addSupplier,contacts:c.contacts,assets:c.saved||[],owner:m.owner,history:s.rows,title:c.title,newId:newJobId,domain:process.env.EXPO_PUBLIC_PROPERTY_MAIL_DOMAIN||'',
+  choosePhoto:async()=>{
+   const result=await ImagePicker.launchImageLibraryAsync({mediaTypes:['images'],quality:1})
+   if(result.canceled)return
+   const asset=result.assets[0]
+   return ()=>jobPrimaryPhotoRequest('property-document-draft',asset)
+  },
   close:()=>{setInbox(null);void m.load()},
   plan:async seed=>{setInbox(null);await m.load();m.start(seed)},
   work:async id=>{setInbox(null);await m.load();const entry=m.snapshot().rows.find(t=>t.id===id);if(entry)m.show(entry)}}))

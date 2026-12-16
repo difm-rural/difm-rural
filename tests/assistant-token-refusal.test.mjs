@@ -22,8 +22,8 @@ test('member sessions, anon keys and non-JWTs pass through', () => {
   assert.equal(isAssistantRequest(req('a.@@@.c')), false)
 })
 
-test('all six member-acting functions refuse assistant tokens before doing work', () => {
-  for (const fn of ['draft-job-from-text', 'draft-job-from-photo', 'categorize-job', 'create-service-draft-from-photo', 'maps-proxy', 'marketplace-health']) {
+test('member-acting functions refuse assistant tokens before doing work', () => {
+  for (const fn of ['draft-job-from-text', 'draft-job-from-photo', 'categorize-job', 'create-service-draft-from-photo', 'maps-proxy', 'marketplace-health', 'property-document-draft']) {
     const source = readFileSync(new URL(`../supabase/functions/${fn}/index.ts`, import.meta.url), 'utf8')
     assert.match(source, /import \{ refuseAssistantToken \} from '\.\.\/_shared\/assistant-token\.ts'/, fn)
     const serve = source.indexOf('Deno.serve(')

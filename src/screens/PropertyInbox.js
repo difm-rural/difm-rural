@@ -6,7 +6,25 @@ function Input({field:f}){
  return <View style={styles.group}><Text style={styles.label}>{f.label}{f.date?' (YYYY-MM-DD)':''}</Text>
   {f.choices?<><Pressable accessibilityRole="button" style={styles.button} onPress={()=>open(!opened)}><Text>{f.value||'None'} ▾</Text></Pressable>
    {opened&&f.choices.map(v=><Pressable accessibilityRole="button" key={v} style={styles.button} onPress={()=>{f.set(v);open(false)}}><Text>{v||'None'}</Text></Pressable>)}</>:
-   <TextInput accessibilityLabel={f.label} style={styles.input} value={f.value} onChangeText={f.set}/>}</View>
+   <TextInput multiline={!!f.multiline} maxLength={f.multiline?40000:undefined} accessibilityLabel={f.label} style={[styles.input,f.multiline&&{height:145,textAlignVertical:'top'}]} value={f.value} onChangeText={f.set}/>}</View>
+}
+function DocumentPhoto({model,busy}){
+ const [read,setRead]=useState(null)
+ async function choose(){
+  setRead(null)
+  try{
+   const fn=await model.choosePhoto()
+   if(fn)setRead(()=>fn)
+  }catch{Alert.alert('Unable to open photos','Choose a photo from your library or paste the text instead.')}
+ }
+ return <View style={styles.group}>
+  <Pressable accessibilityRole="button" disabled={busy} style={styles.button} onPress={choose}>
+   <Text style={styles.label}>{read?'Choose a different photo':'Choose photo'}</Text>
+  </Pressable>
+  {!!read&&<Pressable accessibilityRole="button" disabled={busy} style={[styles.button,styles.primary]} onPress={()=>model.scanPhoto(read)}>
+   <Text style={styles.white}>Analyse photo with OpenAI</Text>
+  </Pressable>}
+ </View>
 }
 export function InboxContent({model}){
  const s=useSyncExternalStore(model.subscribe,model.snapshot,model.snapshot)
@@ -33,6 +51,7 @@ export function InboxContent({model}){
     {!!c.text&&<Text selectable style={styles.body}>{c.text}</Text>}
     {!!c.note&&<Text style={styles.note}>{c.note}</Text>}
     {!!c.address&&<><Text selectable>{c.address}</Text>{actions([{label:'Share address',press:()=>Share.share({message:c.address})}])}</>}
+    {!!c.photo&&!!model.choosePhoto&&<DocumentPhoto model={model} busy={s.busy}/>}
     {c.fields?.map(f=><Input key={f.label} field={f}/>)}
     {!!c.links?.length&&actions(c.links.map(link=>({label:link.label,press:()=>Linking.openURL(link.href).catch(()=>Alert.alert('Unable to open','Check your phone or email app.'))})))}
     {!!c.actions?.length&&actions(c.actions)}

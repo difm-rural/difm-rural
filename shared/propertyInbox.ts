@@ -1,3 +1,5 @@
+import {extractDocument} from './propertyDocument'
+import {nearbyNames,reviewEffect,reviewGroups} from './propertyReview'
 import {connectedAssistants,type GrantLike,type ConnectedAssistant} from './connectedAssistants'
 import {propertyKinds} from './propertyKinds'
 import {allRows} from './relationshipHistory'
@@ -14,10 +16,10 @@ type Db={
  from(name:string):{select(fields:string):{eq(field:string,value:string):PageQuery}}
 }
 export type Button={label:string;press:()=>void;primary?:boolean;selected?:boolean}
-export type Field={label:string;value:string;set:(v:string)=>void;choices?:readonly string[];date?:boolean}
-export type Card={title?:string;tag?:string;text?:string;note?:string;actions?:Button[];fields?:Field[];address?:string;links?:SupplierLink[];openSupplier?:()=>void}
-type Options={owner:string;title:string;domain:string;newId:()=>string;close:()=>void;work:(id:string)=>void;history?:SupplierWork[];plan?:(seed:Seed)=>void;quick?:boolean;openSuppliers?:boolean;addSupplier?:boolean;activityId?:string;contacts?:{id:string;name:string}[]}
-type State={page:string;busy:boolean;error:string;notice:string;rows:Item[];supplierRows?:Item[];selected:string[];settings?:Settings;clients:ConnectedAssistant[];
+export type Field={label:string;value:string;set:(v:string)=>void;choices?:readonly string[];date?:boolean;multiline?:boolean}
+export type Card={photo?:boolean;title?:string;tag?:string;text?:string;note?:string;actions?:Button[];fields?:Field[];address?:string;links?:SupplierLink[];openSupplier?:()=>void}
+type Options={choosePhoto?:()=>Promise<undefined|(()=>Promise<Fields>)>;assets?:{id:string;name:string;model?:string}[];owner:string;title:string;domain:string;newId:()=>string;close:()=>void;work:(id:string)=>void;history?:SupplierWork[];plan?:(seed:Seed)=>void;quick?:boolean;openSuppliers?:boolean;addSupplier?:boolean;activityId?:string;contacts?:{id:string;name:string;phone?:string|null;email?:string|null;note?:string|null}[]}
+type State={reviewed?:string[];page:string;busy:boolean;error:string;notice:string;rows:Item[];supplierRows?:Item[];selected:string[];settings?:Settings;clients:ConnectedAssistant[];
  draft:Fields;item?:Item;key:string;profiles:Fields[];suppliers:Supplier[];supplier?:Supplier;fromSuppliers?:boolean;registered?:string;related?:string;search:string;assistantError:boolean}
 const labels:Fields={title:'Activity title',day:'Activity date',provider:'Provider or business name',description:'Description',reference:'Order or transaction reference',amount:'Amount',currency:'Currency',asset:'Asset name',model:'New model',category:'Service category',contact:'Contact name',method:'Preferred contact method',email:'Email',phone:'Phone',account:'Account reference',website:'Website',preferred:'Preferred supplier for',quantity:'Quantity',followUp:'Follow-up date',kind:'Activity type'}
 const sources:Fields={manual:'Manual',job:'Completed job',assistant:'AI assistant',email:'Email'}
@@ -25,7 +27,7 @@ const tabs=['Review','Activities','Processed','Settings']
 function fields(d:Fields){
  const provider=['Provider','Provider update'].includes(d.kind)
  return ['kind','title',...(provider?['provider','contact','email','phone','website','method','category','preferred','account','asset']:
-  d.kind==='Asset update'?['asset','model']:['day','provider','asset','reference','quantity',...(d.kind==='Reminder'?[]:['amount','currency']),...(d.kind.endsWith('completed')?['followUp']:[])]),'description']
+  d.kind==='Asset update'?['asset','model']:['day','provider','asset','reference','quantity',...(d.kind==='Reminder'?[]:['amount','currency']),...((d.kind.endsWith('completed')||['Invoice received','Purchase','General activity'].includes(d.kind))?['followUp']:[])]),'description']
 }
 function describe(d:Fields){
  return [d.day&&displayDate(d.day),d.provider,d.asset,d.quantity,d.amount&&[d.currency,d.amount].join(' '),d.reference&&'Ref '+d.reference].filter(Boolean).join(' · ')
@@ -70,7 +72,7 @@ export function inboxModel(client:unknown,opt:Options){
   set({supplier:{...supplier,details},supplierRows:rows})
  }
  function page(name:string){
-  set({page:name,item:undefined,settings:undefined,registered:undefined,related:undefined,profiles:[],draft:{},error:'',notice:'',selected:[],search:'',supplier:undefined,fromSuppliers:false})
+  set({page:name,reviewed:undefined,item:undefined,settings:undefined,registered:undefined,related:undefined,profiles:[],draft:{},error:'',notice:'',selected:[],search:'',supplier:undefined,fromSuppliers:false})
   if(name==='Settings')void run(async()=>{
    const settings=await request('settings') as Settings
    set({settings,draft:{senders:settings.senders.join(', '),retention:String(settings.retention),enabled:String(settings.enabled)}})
@@ -78,6 +80,16 @@ export function inboxModel(client:unknown,opt:Options){
     const {data,error}=await db.auth.oauth.listGrants()
     set({clients:connectedAssistants(data),assistantError:!!error})
    }catch{set({assistantError:true})}
+  })
+ }
+ function reviewDocument(details:Fields){
+  page('Edit')
+  set({draft:details,key:opt.newId(),notice:'Check the extracted details before sending to Property Inbox.'})
+ }
+ function scanPhoto(prepare:()=>Promise<Fields>){
+  return run(async()=>{
+   try{reviewDocument(await prepare())}
+   catch{set({error:'Could not read this photo. Try a clearer image or paste the document text.'})}
   })
  }
  function edit(item?:Item){
@@ -113,7 +125,7 @@ export function inboxModel(client:unknown,opt:Options){
    await rpc('review_property',{items:rows.map(r=>({id:r.id,revision:r.revision,action,...extra}))})
    page('Review')
    await load()
-   set({notice:rows.length===1?'Suggestion '+action+'.':rows.length+' suggestions accepted.'})
+   set({reviewed:action==='accepted'?rows.map(i=>i.id):[],notice:rows.length===1?'Suggestion '+action+'.':rows.length+' suggestions accepted.'})
   })
  }
  function settings(op:string,args:object){
@@ -128,6 +140,15 @@ export function inboxModel(client:unknown,opt:Options){
   return {label,value:s.draft[key]||'',choices:key==='kind'?propertyKinds:undefined,date:['day','followUp'].includes(key),
    set:value=>set({draft:{...s.draft,[key]:value},error:'',...(['provider','kind'].includes(key)?{profiles:[],registered:undefined}:{})})}
  }
+ function followUp(i:Item):Button[]{
+  const d=i.details,source='follow:'+i.id
+  if(!d.followUp||!opt.plan||i.work_id||opt.history?.some(w=>w.source===source))return []
+  const matches=opt.assets?.filter(a=>a.name.toLowerCase()===d.asset?.toLowerCase())||[]
+  return [button('Plan follow-up · '+displayDate(d.followUp),()=>opt.plan?.({
+   source,day:d.followUp,name:('Follow up · '+d.title).slice(0,100),who:d.provider||'To arrange',
+   contact:i.contact_id||undefined,asset:d.asset||'',savedAssetId:matches.length===1?matches[0].id:undefined
+  }))]
+ }
  function view(){
   const cards:Card[]=[],d=s.draft,r=s.item
   const pending=s.rows.filter(i=>i.status==='pending'),accepted=s.rows.filter(i=>i.status==='accepted')
@@ -136,7 +157,15 @@ export function inboxModel(client:unknown,opt:Options){
   const find:Field={label:'Search by title, supplier or reference',value:s.search,set:search=>set({search})}
   const matches=(i:Item)=>[i.details.title,describe(i.details),i.details.kind].join(' ').toLowerCase().includes(s.search.toLowerCase())
   const supplierPage=s.page==='Suppliers'||s.page==='Supplier'||!!s.fromSuppliers
-  if(s.page==='Quick'){
+  if(s.page==='Document'){
+   cards.push({title:'Invoice or receipt',text:'Paste the text below. Extraction runs on this device. Only the fields you review and submit go to the Inbox.',
+    fields:[{...field('document','Document text'),multiline:true}],
+    actions:[button('Extract details',()=>{
+     try{reviewDocument(extractDocument(d.document||''))}
+     catch{set({error:'No usable details found. Try including the supplier, date and total.'})}
+    },true)]})
+   cards.push({title:'Read a photo',photo:true,text:'Choose a single invoice or receipt. If you select Analyse photo, the image is sent to OpenAI for extraction. Cover private details first. Rural Connections does not save the image.'})
+  }else if(s.page==='Quick'){
    const supply=d.kind!=='General activity'
    const purchase=d.kind==='Purchase'
    const supplier=s.supplier
@@ -230,6 +259,40 @@ export function inboxModel(client:unknown,opt:Options){
     text:direct?'Save privately or send to Inbox to link a registered provider. Possible duplicates require review. No invitation is sent.':s.fromSuppliers?'Review and accept your changes in Property Inbox. You can also link a registered provider there.':r?'Check the source before you accept.':'You can review this before adding it to your records.',
     note:direct&&d.preferred?'This replaces the preferred supplier for '+d.preferred+'.':undefined,
     fields:fields(d).filter(k=>!s.fromSuppliers||!['kind','title'].includes(k)&&!(k==='provider'&&d.kind==='Provider update')).map(k=>field(k))})
+   if(!s.fromSuppliers){
+    if(r||d.evidence)cards.push({tag:r?sources[r.source]:'Document draft',text:d.evidence,note:reviewEffect(d)})
+    for(const key of ['provider','asset']){
+     if(!d[key]||!fields(d).includes(key))continue
+     const names=(key==='provider'?opt.contacts:opt.assets)?.map(v=>v.name)||[]
+     const matches=nearbyNames(d[key],names)
+     const existing=names.some(n=>n.toLowerCase()===d[key].toLowerCase())
+     if(key==='provider'&&d.kind==='Provider'&&existing){
+      cards.push({title:'Already in My People',text:'Check the name and details before changing this contact.',actions:[
+       button('Review as provider update',()=>field('kind').set('Provider update'))]})
+     }else if(matches.length){
+      const exact=matches.find(n=>n.toLowerCase()===d[key].toLowerCase())
+      cards.push({title:key==='provider'?'Saved people and suppliers':'Saved equipment',
+       text:exact?'Matches '+exact:'Choose a saved name to use it in this suggestion.',
+       actions:matches.filter(n=>n!==exact).map(n=>button('Use '+n,()=>field(key).set(n)))})
+     }
+    }
+    if(d.kind==='Provider update'||d.kind==='Asset update'){
+     const saved=d.kind==='Provider update'?opt.contacts?.filter(v=>v.name.toLowerCase()===d.provider?.toLowerCase()):
+      opt.assets?.filter(v=>v.name.toLowerCase()===d.asset?.toLowerCase())
+     if(saved?.length===1){
+      const current=saved[0]
+      const before:Fields='model' in current?{model:current.model||''}:
+       {phone:'phone' in current?current.phone||'':'',email:'email' in current?current.email||'':'',description:'note' in current?current.note||'':''}
+      const changes=Object.keys(before).filter(k=>d[k]&&d[k]!==before[k])
+      if(changes.length)cards.push({title:'Changes to '+current.name,text:changes.map(k=>labels[k]+' · '+(before[k]||'—')+' → '+d[k]).join('\n')})
+     }else cards.push({note:'Choose a unique saved name before accepting this update.'})
+    }
+    const original=r?.details
+    if(original){
+     const changes=fields(d).filter(k=>(original[k]||'')!==(d[k]||''))
+     if(changes.length)cards.push({title:'Your edits',text:changes.map(k=>labels[k]+' · '+(original[k]||'—')+' → '+(d[k]||'—')).join('\n')})
+    }
+   }
    if(supplier&&d.provider&&r)cards.push({title:'Private provider',text:'No invitations are sent. Choose a matching registered profile only if you recognise it. A preferred supplier replaces the previous choice for that service.',
     actions:[button('Find registered match',()=>run(async()=>{
      const profiles=await request('profiles',{name:d.provider}) as Fields[]
@@ -237,6 +300,7 @@ export function inboxModel(client:unknown,opt:Options){
     })),...s.profiles.map(p=>button([p.business_name,p.full_name,p.region].filter(Boolean).join(' · '),()=>set({registered:s.registered===p.id?undefined:p.id}),false,s.registered===p.id))]})
    const save=(reviewOnly=false)=>run(async()=>{
     const details=Object.fromEntries(Object.entries(d).filter(([k,v])=>v.trim()&&(fields(d).includes(k)||['confidence','evidence'].includes(k))))
+    if(details.followUp&&details.day&&details.followUp<=details.day){set({error:'Choose a follow-up after the activity date.'});return}
     if(!details.amount)delete details.currency
     if(!details.title&&supplier)details.title=details.provider
     if(!r){
@@ -267,7 +331,7 @@ export function inboxModel(client:unknown,opt:Options){
      page('Review');await load();set({notice:'Added for review.'})
     }else{
      await rpc('review_property',{items:[{id:r.id,revision:r.revision,action:'accepted',details,registered:s.registered,related:s.related,separate:!s.related}]})
-     page('Review');await load();set({notice:'Update accepted.'})
+     page('Review');await load();set({reviewed:[r.id],notice:'Update accepted.'})
     }
    })
    if(r&&!supplier&&accepted.length)cards.push({title:'Related transaction',text:'Select an existing event to keep these together.',fields:[find],
@@ -304,30 +368,56 @@ export function inboxModel(client:unknown,opt:Options){
    const review=s.page==='Review',history=s.page==='Activities'
    const list=review?pending:history?[...accepted].sort((a,b)=>(b.details.day||'').localeCompare(a.details.day||'')):s.rows.filter(i=>i.status!=='pending')
    if(review)cards.push({text:'Check suggestions before they change your property records.',actions:[
+    button('Invoice or receipt',()=>page('Document'),true),
     button('＋ Add suggestion',()=>edit(),true),button('My Suppliers',openDirectory),button('Refresh',()=>run(load)),
     ...(s.selected.length?[button('Accept selected ('+s.selected.length+')',()=>accept(pending.filter(i=>s.selected.includes(i.id)),'accepted'),true)]:[])]})
    else cards.push({fields:[find]})
    if(!list.length)cards.push({title:review?'You’re all caught up':'No records yet',text:review?'Updates from completed jobs, email and assistants will appear here.':''})
-   for(const i of list.filter(matches)){
+   if(review&&s.reviewed)for(const i of accepted.filter(i=>s.reviewed?.includes(i.id))){
+    const actions=i.work_id?[button('Open work record',()=>opt.work(i.work_id!))]:followUp(i)
+    if(actions.length)cards.push({title:i.details.title,tag:'Accepted',actions})
+   }
+   const groups=review?reviewGroups(list):[list.filter(matches)]
+   for(const group of groups){
+    if(review&&group.length>1){
+     const v=group[0].details
+     const selectable=group.filter(eligible).map(i=>i.id)
+     const checked=selectable.every(id=>s.selected.includes(id))
+     cards.push({title:[v.provider,v.reference].filter(Boolean).join(' · '),tag:group.length+' suggestions',
+      text:'Grouped for review. Link matching transactions separately to avoid counting an expense twice.',
+      actions:selectable.length>1?[button(checked?'Clear group':'Select group',()=>{
+       const selected=checked?s.selected.filter(id=>!selectable.includes(id)):[...new Set([...s.selected,...selectable])]
+       if(selected.length>25){set({error:'Select up to 25 suggestions at once.'});return}
+       set({selected,error:''})
+      })]:[]})
+    }
+    for(const i of group){
     const v=i.details,match=byId(i.possible_duplicate||i.related)
     const actions:Button[]=[]
     if(review){
      if(eligible(i)){
       actions.push(button('Accept',()=>accept([i],'accepted'),true))
-      actions.push(button('Select',()=>set({selected:s.selected.includes(i.id)?s.selected.filter(id=>id!==i.id):[...s.selected,i.id].slice(0,25)}),false,s.selected.includes(i.id)))
+      actions.push(button(s.selected.includes(i.id)?'Selected':'Select',()=>{
+       if(!s.selected.includes(i.id)&&s.selected.length>=25){set({error:'Select up to 25 suggestions at once.'});return}
+       set({selected:s.selected.includes(i.id)?s.selected.filter(id=>id!==i.id):[...s.selected,i.id],error:''})
+      },false,s.selected.includes(i.id)))
      }
      actions.push(button(eligible(i)?'Edit':'Review details',()=>edit(i)),button('Link or duplicate',()=>{page('Link');set({item:i})}),button('Dismiss',()=>accept([i],'dismissed')))
     }else{
+     if(history)actions.push(...followUp(i))
      if(i.work_id)actions.push(button('Open work record',()=>opt.work(i.work_id!)))
      if(!history&&v.title&&i.status!=='accepted')actions.push(button('Clear details',()=>{page('Delete');set({item:i})}))
      if(history)actions.push(button('Show transaction',()=>{page('Transaction');set({item:i})}))
     }
     cards.push({tag:[sources[i.source],v.kind,!review&&i.status].filter(Boolean).join(' · '),title:v.title||'Details cleared',
      text:[describe(v),v.description,v.evidence,v.confidence,...['model','account','contact','preferred','category','method','website','phone','email','followUp'].filter(k=>v[k]).map(k=>labels[k]+' · '+v[k])].filter(Boolean).join('\n'),
-     note:match?(i.possible_duplicate?'Possible duplicate':'Related')+' · '+match.details.title:review&&!v.day?'Check details before accepting':undefined,actions})
+     note:review?[reviewEffect(v),v.followUp?'Suggested follow-up · '+displayDate(v.followUp)+' · plan separately after accepting':'',
+      match?(i.possible_duplicate?'Possible duplicate':'Related')+' · '+match.details.title:
+       !v.day&&!['Provider','Provider update','Asset update'].includes(v.kind)?'Check the date before accepting':''].filter(Boolean).join(' '):undefined,actions})
+    }
    }
   }else if(s.page==='Transaction'&&r){
-   for(const i of accepted.filter(i=>i.transaction_id===r.transaction_id))cards.push({title:i.details.title,tag:i.details.kind,text:[describe(i.details),i.details.description].filter(Boolean).join('\n'),note:i.expense!=null?'Recorded expense · '+i.details.currency+' '+i.expense:undefined})
+   for(const i of accepted.filter(i=>i.transaction_id===r.transaction_id))cards.push({title:i.details.title,tag:i.details.kind,actions:followUp(i),text:[describe(i.details),i.details.description].filter(Boolean).join('\n'),note:i.expense!=null?'Recorded expense · '+i.details.currency+' '+i.expense:undefined})
   }
   const supplierNav=s.page==='Suppliers'?(opt.openSuppliers?[]:[button('‹ Property Inbox',()=>page('Review'))]):
    [button(s.fromSuppliers&&s.supplier?'‹ Supplier details':'‹ My Suppliers',supplierBack)]
@@ -344,6 +434,6 @@ export function inboxModel(client:unknown,opt:Options){
    set({item})
   }
  }
- return {view,subscribe:(fn:()=>void)=>{listeners.add(fn);return ()=>{listeners.delete(fn)}},snapshot:()=>s,load:()=>run(initialLoad),close:opt.close}
+ return {view,scanPhoto,choosePhoto:opt.choosePhoto,subscribe:(fn:()=>void)=>{listeners.add(fn);return ()=>{listeners.delete(fn)}},snapshot:()=>s,load:()=>run(initialLoad),close:opt.close}
 }
 export type InboxModel=ReturnType<typeof inboxModel>

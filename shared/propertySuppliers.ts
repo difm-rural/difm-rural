@@ -11,7 +11,7 @@ type Query<T>={order(field:string):Query<T>;range(start:number,end:number):Promi
 type Reader={from(name:string):{select(fields:string):{eq(field:string,value:string):Query<SupplierRow>}}}
 export type Supplier={id:string;registered:string|null;details:Details}
 export type SupplierEvent={id:string;contact_id?:string;work_id?:string;expense?:number;status:string;details:Details}
-export type SupplierWork={id:string;name:string;day:string;completed:boolean;contact?:string;provider?:string;asset?:string}
+export type SupplierWork={id:string;name:string;day:string;completed:boolean;source?:string;contact?:string;provider?:string;asset?:string}
 export type SupplierLink={label:string;href:string}
 
 // Only approved suppliers have a property_suppliers record. Use live contact

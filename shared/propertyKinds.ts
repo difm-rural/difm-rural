@@ -1,2 +1,2 @@
 export const propertyKinds=['General activity','Quote requested','Quote received','Order placed','Order confirmed','Delivery scheduled','Delivery completed','Service booked','Maintenance completed','Repair completed','Inspection completed','Purchase','Invoice received','Payment confirmed','Asset installed','Asset replaced','Provider','Provider update','Expense','Reminder','Asset update'] as const
-export const propertyReads=['properties','summary','assets','providers','activities','transactions','reminders','inbox','duplicates'] as const
+export const propertyReads=['question','properties','summary','assets','providers','activities','transactions','reminders','inbox','duplicates'] as const
