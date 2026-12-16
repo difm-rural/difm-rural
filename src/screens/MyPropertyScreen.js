@@ -8,6 +8,7 @@ import {useFocusEffect} from '@react-navigation/native'
 import {useSafeAreaInsets} from 'react-native-safe-area-context'
 import {MODE_THEMES} from '../../shared/modeThemes'
 import {SUPPORT_AREAS,propertyContactEmailHref,propertyContactPhoneHref} from '../../shared/propertyNetwork'
+import {equipmentProgress,historyFilters} from '../../shared/propertyWeek'
 import {moveOptions,actionDay,nextAction,diagramWork,checks,meterText,serviceReached,areaFor,basisLabels,calendarDays,displayDate,dueLabel,maintenanceModel,money,nextDate,reminderDay,reminderLabels,repeatLabels,status,statusLabels,tabs,timingLabels,titles,view} from '../../shared/maintenance'
 import {registerForPushNotifications} from '../lib/push'
 import {supabase} from '../lib/supabase'
@@ -74,11 +75,13 @@ function AssetForm({m}){
  </>
 }
 function Assets({m}){
+ const [query,setQuery]=useState('')
  const {asset,assets,rows,context}=m.snapshot()
  if(!asset)return <>
   <Action primary label="Add asset" icon="add" onPress={()=>m.assetForm('newAsset')}/>
   <Text style={css.note}>{context.saved===null?'Saved equipment could not load. Close and refresh.':'Add equipment here without a map pin. Saved map features and names from maintenance also appear here.'}</Text>
-  {assets.map(a=>{
+  <TextInput accessibilityLabel="Find equipment" style={css.input} value={query} onChangeText={setQuery} placeholder="Find equipment or a map feature"/>
+  {assets.filter(a=>[a.label,a.subtitle,a.saved?.model].join(' ').toLowerCase().includes(query.trim().toLowerCase())).map(a=>{
    const {active,history}=assetWork(rows,a.key)
    return <TouchableOpacity accessibilityRole="button" style={css.row} key={a.key} onPress={()=>m.openAsset(a.key)}>
     <Icon name={a.seed.assetId?'map-outline':'construct-outline'} color={theme.primary}/>
@@ -102,7 +105,19 @@ function Assets({m}){
   </>}
   <Text style={css.note}>{total?total+' NZD recorded':'No costs recorded'} · {history.length} completed</Text>
   <Action primary label="Add maintenance" onPress={()=>m.start(asset.seed)}/>
-  {asset.saved&&<Action label="Track service hours" onPress={()=>m.trackHours(asset)}/>}
+  {active.filter(t=>t.checkMonths).map(t=>{
+   const progress=equipmentProgress(t,history)
+   return <View key={t.id} style={[css.card,css.pad]}>
+    <Text style={css.bold}>{t.name}</Text><Text>{meterText(t)}</Text>
+    {!!progress&&<>
+     <View style={{backgroundColor:theme.tint,height:8,borderRadius:4}}>
+      <View style={{backgroundColor:theme.primary,width:progress.percent+'%',height:8,borderRadius:4}}/>
+     </View><Text style={css.small}>{progress.percent}% · {progress.caption}</Text></>}
+    <Text style={css.bold}>{nextAction(t,m.snapshot().today).detail}</Text>
+    <Action label="Update hours" onPress={()=>m.show(t)}/>
+   </View>
+  })}
+  {asset.saved&&<Action label="Track service hours"  onPress={()=>m.trackHours(asset)}/>}
   <Action label="Log past work" onPress={()=>m.start(asset.seed,true)}/>
   <Text style={css.bold}>Upcoming</Text><Rows m={m} items={active}/>
   <Text style={css.bold}>Work history</Text><Rows m={m} items={history}/>
@@ -361,10 +376,11 @@ function Dashboard({m,navigation,seed}){
  const s=useSyncExternalStore(m.subscribe,m.snapshot),{context:c,tab,panel}=s
  const [inbox,setInbox]=useState(null)
  const [menu,setMenu]=useState('')
- const openInbox=(openSuppliers=false,addSupplier=false,activityId)=>setInbox(inboxModel(supabase,{activityId,openSuppliers,addSupplier,contacts:c.contacts,owner:m.owner,history:s.rows,title:c.title,newId:newJobId,domain:process.env.EXPO_PUBLIC_PROPERTY_MAIL_DOMAIN||'',
+ const openInbox=(openSuppliers=false,addSupplier=false,activityId,quick=false)=>setInbox(inboxModel(supabase,{quick,activityId,openSuppliers,addSupplier,contacts:c.contacts,owner:m.owner,history:s.rows,title:c.title,newId:newJobId,domain:process.env.EXPO_PUBLIC_PROPERTY_MAIL_DOMAIN||'',
   close:()=>{setInbox(null);void m.load()},
+  plan:async seed=>{setInbox(null);await m.load();m.start(seed)},
   work:async id=>{setInbox(null);await m.load();const entry=m.snapshot().rows.find(t=>t.id===id);if(entry)m.show(entry)}}))
- const {active,visible,counts,total,attention,coming,recent}=view(s)
+ const {active,visible,counts,total,attention,coming,recent,week,idea,timeline}=view(s)
  const first=attention[0],step=first&&nextAction(first,s.today)
  const lastSeed=useRef(null),scroll=useRef(null)
  const insets=useSafeAreaInsets()
@@ -402,6 +418,7 @@ function Dashboard({m,navigation,seed}){
    </View>
    {home&&!!menu&&<View style={[css.card,css.pad]}>
     {menu==='add'?<>
+     <Action primary label="Quick entry" onPress={()=>{setMenu('');openInbox(false,false,undefined,true)}}/>
      <Action label="Add maintenance" onPress={()=>{setMenu('');m.start()}}/>
      <Action label="Add asset" onPress={()=>{setMenu('');m.assetForm('newAsset')}}/>
      <Action label="Log past work" onPress={()=>{setMenu('');m.start({},true)}}/>
@@ -411,9 +428,22 @@ function Dashboard({m,navigation,seed}){
      <Action label="Property areas" onPress={()=>navigation.navigate('PropertyNetwork')}/>
      <Action label="View map" onPress={()=>navigation.navigate('PropertyMap')}/>
      <Action label="Refresh" onPress={()=>{setMenu('');void m.load()}}/>
+     <View style={css.inline}>
+      <Text style={[css.bold,css.grow]}>Monday summary</Text>
+      <Switch accessibilityLabel="Monday summary" disabled={!c.preferences||!!s.preferenceBusy}
+       value={!!c.preferences?.weekly_enabled} onValueChange={async value=>{
+        if(value&&Platform.OS!=='web'&&!await registerForPushNotifications()){
+         Alert.alert('Phone alerts unavailable','Check notification permissions and try again.')
+         return
+        }
+        await m.preferences({weekly_enabled:value})
+       }}/>
+     </View>
+     <Text style={css.small}>{c.preferences?'Notifications and registered phones only. Quiet weeks are skipped.':'Weekly settings unavailable. Try refreshing.'}</Text>
      {Platform.OS!=='web'&&<PhoneReminders owner={m.owner}/>}
     </>}
    </View>}
+   {!!s.preferenceError&&<Text accessibilityRole="alert">{s.preferenceError}</Text>}
    {home&&!!first&&<View style={[css.card,css.pad,css.attention]}>
     <Text style={css.bold}>Needs attention · {attention.length}</Text>
     <Text accessibilityRole="header" style={css.heading}>{first.name}</Text>
@@ -447,18 +477,31 @@ function Dashboard({m,navigation,seed}){
      <Action label="Choose property areas" onPress={()=>navigation.navigate('PropertyNetwork')}/></>}
     {!!other&&<Action label={'Other maintenance ('+other.items.length+') · '+other.items[0].detail} onPress={()=>m.areaWork('')}/>}
    </View>}
+   {home&&<Action label={'This week · '+week.length+' due or overdue'} onPress={m.week}/>}
    {calendar&&<Month m={m} active={active}/>}
    <View style={css.card}>
     <View style={css.pad}>
      <View style={css.inline}>
-      <Text style={[css.heading,css.grow]}>{home?'Coming up':calendar?'Due this month':tab==='History'?'Work history':'Upcoming'}</Text>
+      <Text style={[css.heading,css.grow]}>{home?'Coming up':calendar?'Due this month':tab==='History'?'Property history':'Upcoming'}</Text>
       {tab==='History'?<Action label="Log past work" onPress={()=>m.start({},true)}/>:!calendar&&(home||s.filter>=0)&&<Action label={home?'View all':'Clear filter'} onPress={()=>m.tab('Upcoming')}/>}
      </View>
-     {tab==='History'?<><Text>Record work you did yourself or arranged with any contractor.</Text><Text style={css.note}>Recorded costs · {total} NZD</Text></>:!calendar&&!home&&
+     {tab==='History'?<>
+      <TextInput style={css.input} value={s.historyQuery} onChangeText={v=>m.search(v)}
+       accessibilityLabel="Search property history" placeholder="Search work, suppliers, items or notes"/>
+      <View style={css.inline}>{historyFilters.map(f=><Action key={f} label={f} primary={s.historyFilter===f} onPress={()=>m.search(s.historyQuery,f)}/>)}</View>
+      <Action label="Quick entry" onPress={()=>openInbox(false,false,undefined,true)}/>
+      <Text style={css.note}>All completed work · {total} NZD</Text>
+      {s.activities===undefined?<Text>Loading activities…</Text>:s.activities===null?<Action label="Only work loaded. Retry activities" onPress={m.loadHistory}/>:null}
+     </>:!calendar&&!home&&
       <View style={css.inline}>{counts.map((n,i)=><TouchableOpacity accessibilityRole="button" key={i} style={[css.stat,{backgroundColor:tones[i][0],borderColor:s.filter===i?tones[i][1]:'transparent'}]} onPress={()=>m.filter(i)}>
        <Text style={{color:tones[i][1],fontWeight:'700',fontSize:13}}>{n} {statusLabels[i]}</Text></TouchableOpacity>)}</View>}
     </View>
-    {home&&!coming.length?<Text style={css.pad}>{active.length?'No other maintenance scheduled.':'Start with one task you want to remember.'}</Text>:<Rows m={m} items={home?coming:visible}/>}
+    {tab==='History'?timeline.length?timeline.map(item=>item.completed?<Rows key={item.id} m={m} items={[item]}/>:
+      <TouchableOpacity accessibilityRole="button" key={item.id} style={css.row} onPress={()=>openInbox(false,false,item.id)}>
+       <View style={css.grow}><Text style={css.bold}>{item.details.title}</Text>
+        <Text style={css.small}>{[item.details.kind,item.details.provider,item.details.quantity,displayDate(item.details.day)].filter(Boolean).join(' · ')}</Text></View>
+       <Icon name="chevron-forward" size={16} color={theme.primary}/>
+      </TouchableOpacity>):<Text style={css.pad}>No matching records.</Text>:home&&!coming.length?<Text style={css.pad}>{active.length?'No other maintenance scheduled.':'Start with one task you want to remember.'}</Text>:<Rows m={m} items={home?coming:visible}/>}
    </View>
    {home&&<View style={css.card}>
     <View style={[css.inline,css.pad]}><Text style={[css.heading,css.grow]}>Recent activity</Text>
@@ -470,7 +513,13 @@ function Dashboard({m,navigation,seed}){
       <Icon name="chevron-forward" size={16} color={theme.primary}/>
      </TouchableOpacity>):<Action label="Log past work" onPress={()=>m.start({},true)}/>}
    </View>}
-   {!home&&<Action label="Property Map" icon="map-outline" onPress={()=>navigation.navigate('PropertyMap')}/>}
+   {home&&!!idea&&!!c.preferences&&<View style={[css.card,css.pad]}>
+    <Text style={css.small}>{idea.season} suggestion</Text>
+    <Text style={css.heading}>{idea.name}</Text>
+    <Action primary label="Plan reminder" onPress={()=>m.start({area:idea.area,name:idea.name,source:idea.source})}/>
+    <Action label="Hide this season" disabled={s.preferenceBusy} onPress={()=>m.preferences({dismissed_season:idea.key})}/>
+   </View>}
+   {!home&&<Action label="Property Map"  icon="map-outline" onPress={()=>navigation.navigate('PropertyMap')}/>}
   </ScrollView>}
   {!!s.setup&&<PropertySetup m={m} d={s.setup}/>}
   {!!inbox&&<PropertyInbox model={inbox} insets={insets}/>}
@@ -479,7 +528,13 @@ function Dashboard({m,navigation,seed}){
     <View style={css.toolbar}><Text style={[css.heading,css.grow]}>{group?group.label:panel==='day'?displayDate(s.selected):titles[panel]}</Text><Action label="Close" disabled={s.busy} onPress={m.close}/></View>
     <ScrollView key={panel+(s.entry?.id||'')} keyboardShouldPersistTaps="handled" contentContainerStyle={[css.stack,{paddingBottom:insets.bottom+32}]}>
      <View pointerEvents={s.busy?'none':'auto'} style={css.field}>
-      {panel==='quickDone'?<>
+      {panel==='week'?<>
+       <Text style={css.heading}>{c.title} · Next seven days</Text>
+       <Text>Includes overdue work and meter checks.</Text>
+       {c.inboxCount!=null&&<Text>{c.inboxCount} awaiting review in Property Inbox.</Text>}
+       {week.length?<Rows m={m} items={week}/>:<Text>No maintenance due this week.</Text>}
+       <Text style={css.bold}>Recently completed</Text><Rows m={m} items={view(s).history.slice(0,3)}/>
+      </>:panel==='quickDone'?<>
        <Text style={css.bold}>{s.entry.name}</Text><Text>Record as completed today · {displayDate(s.draft.day)}</Text>
        {!!nextDate(s.entry,s.draft.day)&&<Text>Next due {displayDate(nextDate(s.entry,s.draft.day),s.entry.timing==='month')}</Text>}
        <Action primary label="Confirm done" onPress={()=>m.save('complete')}/>

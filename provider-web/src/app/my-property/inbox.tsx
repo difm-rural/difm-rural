@@ -32,7 +32,7 @@ export function InboxDialog({model}:{model:InboxModel}){
     {c.note&&<strong className="mt-note">{c.note}</strong>}
     {c.address&&<><code>{c.address}</code><div className="mt-line"><button onClick={()=>navigator.clipboard.writeText(c.address!).then(()=>setCopied(c.address!)).catch(()=>setCopied('failed'))}>{copied===c.address?'Copied':copied==='failed'?'Select address to copy':'Copy address'}</button>
      <a download="My Property.vcf" href={'data:text/vcard;charset=utf-8,'+encodeURIComponent('BEGIN:VCARD\r\nVERSION:3.0\r\nFN:My Property\r\nEMAIL:'+c.address+'\r\nEND:VCARD\r\n')}>Save contact</a></div></>}
-    {c.fields?.map(f=><label key={f.label}>{f.label}{f.choices?<select value={f.value} onChange={e=>f.set(e.target.value)}>{f.choices.map(v=><option key={v}>{v}</option>)}</select>:
+    {c.fields?.map(f=><label key={f.label}>{f.label}{f.choices?<select value={f.value} onChange={e=>f.set(e.target.value)}>{f.choices.map(v=><option value={v} key={v}>{v||'None'}</option>)}</select>:
      <input type={f.date?'date':'text'} value={f.value} onChange={e=>f.set(e.target.value)}/>}</label>)}
     {!!c.links?.length&&<div className="mt-line">{c.links.map(link=><a key={link.label} href={link.href}>{link.label}</a>)}</div>}
     {!!c.actions?.length&&actions(c.actions)}
@@ -41,12 +41,13 @@ export function InboxDialog({model}:{model:InboxModel}){
   </fieldset>
  </dialog>
 }
-export function InboxButton({m,suppliers=false,addSupplier=false,activity}:{m:Model;activity?:ActivityPreview;suppliers?:boolean;addSupplier?:boolean}){
+export function InboxButton({m,suppliers=false,addSupplier=false,activity,quick=false}:{m:Model;quick?:boolean;activity?:ActivityPreview;suppliers?:boolean;addSupplier?:boolean}){
  const [model,setModel]=useState<InboxModel>()
  const c=m.snapshot().context!
  const close=()=>{setModel(undefined);void m.load()}
- const open=()=>setModel(inboxModel(createClient(),{openSuppliers:suppliers,addSupplier,activityId:activity?.id,contacts:c.contacts,title:c.title,owner:m.owner,history:m.snapshot().rows,domain:process.env.NEXT_PUBLIC_PROPERTY_MAIL_DOMAIN||'',newId:()=>crypto.randomUUID(),close,
+ const open=()=>setModel(inboxModel(createClient(),{openSuppliers:suppliers,quick,addSupplier,activityId:activity?.id,contacts:c.contacts,title:c.title,owner:m.owner,history:m.snapshot().rows,domain:process.env.NEXT_PUBLIC_PROPERTY_MAIL_DOMAIN||'',newId:()=>crypto.randomUUID(),close,
+  plan:async seed=>{setModel(undefined);await m.load();m.start(seed)},
   work:async id=>{setModel(undefined);await m.load();const entry=m.snapshot().rows.find(t=>t.id===id);if(entry)m.show(entry)}}))
- return <><button onClick={open} className={activity?'mt-row':undefined}>{activity?<><span className="mt-grow">{activity.title}<small>{activity.kind} · {displayDate(activity.day)}</small></span><ChevronRight size={16}/></>:suppliers?<><Store size={17}/>{addSupplier?'Add supplier':'My Suppliers'}</>:<><Inbox size={17}/>Property Inbox {c.inboxCount!=null?'('+c.inboxCount+')':''}</>}</button>
+ return <><button onClick={open} className={activity?'mt-row':undefined}>{quick?'Quick entry':activity?<><span className="mt-grow">{activity.title}<small>{activity.kind} · {displayDate(activity.day)}</small></span><ChevronRight size={16}/></>:suppliers?<><Store size={17}/>{addSupplier?'Add supplier':'My Suppliers'}</>:<><Inbox size={17}/>Property Inbox {c.inboxCount!=null?'('+c.inboxCount+')':''}</>}</button>
  {model&&<InboxDialog model={model}/>}</>
 }

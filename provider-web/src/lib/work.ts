@@ -23,6 +23,7 @@ export function messagePreview(content: string | null) {
 }
 export function notificationHref(notification: {type:string;metadata?:Record<string,unknown> | null}) {
   const m=notification.metadata || {}
+  if(notification.type==='property_weekly')return '/my-property?week=1'
   if(notification.type==='maintenance_reminder'||notification.type==='property_inbox')return '/my-property'
   if(notification.type==='availability_check' || m.availability_prompt)return '/account/availability'
   if(notification.type==='new_message' && m.sender_id){

@@ -1,3 +1,4 @@
+import {propertyPreferences,seasonalIdea,searchHistory,type Activity,type Preferences} from './propertyWeek'
 import {propertyNetworkRow} from './homeCompact'
 import {SUPPORT_AREAS,propertyNetworkPeopleCount,loadPropertyNetwork,propertyAreas,propertyProviderName,linkedPropertyContacts,linkedPropertyProviders,type NetworkData,type PropertyService} from './propertyNetwork'
 import {loadPropertyMap,FEATURE_TYPES,type Feature,type FeatureKind} from './propertyMap'
@@ -22,7 +23,7 @@ export type Draft={
 }
 export type Entry=Draft & {id:string;revision:number;completed:boolean;series_id:string}
 export type Seed=Partial<Draft>
-export type Destination=Seed|{recordWork:Seed}|{openAreaWork:string}|{openAsset:string}|{openReminders:string}
+export type Destination=Seed|{openWeek:string}|{recordWork:Seed}|{openAreaWork:string}|{openAsset:string}|{openReminders:string}
 type Action='record'|'create'|'log'|'edit'|'complete'|'remove'
 type Row=Pick<Entry,'id'|'day'|'revision'|'completed'|'series_id'>&{details:Omit<Draft,'day'>}
 type Query<T>={
@@ -222,13 +223,13 @@ async function recentActivities(client:unknown,owner:string):Promise<ActivityPre
  return data
 }
 async function loadContext(client:unknown,owner:string){
- const [network,map,saved,setup,inboxCount,activities]=await Promise.all([
+ const [network,map,saved,setup,inboxCount,activities,preferences]=await Promise.all([
   loadPropertyNetwork(client,owner).catch(()=>null),loadPropertyMap(client,owner).catch(()=>null),
   allRows<SavedAsset>(()=>(client as Client).from<SavedAsset>('property_assets')
    .select('id,name,area,model,notes,revision,maintenance_properties!inner(is_primary)')
    .eq('owner_id',owner).eq('maintenance_properties.is_primary',true).order('created_at').order('id')).catch(()=>null),
   readSetup(client,owner),
-  pendingCount(client,owner),recentActivities(client,owner).catch(()=>null)
+  pendingCount(client,owner),recentActivities(client,owner).catch(()=>null),propertyPreferences(client,owner).catch(()=>null)
  ])
  const profile=map?.profile
  const people:Seed[]=[{who:diy},{who:'To arrange'},
@@ -237,7 +238,7 @@ async function loadContext(client:unknown,owner:string){
  const features=(profile?.features||[]).map(({id,name,kind})=>({id,name,kind}))
  const areas=network?propertyAreas(network).filter(a=>a.active):[]
  const templates=network?areas.flatMap(a=>a.services.filter(s=>s.status!=='irrelevant').map(s=>serviceSeed(network,s))):[]
- return {people,features,saved,setup,inboxCount,activities,mapAvailable:!!map,templates,areas,areasAvailable:!!network,networkLabel:network?propertyNetworkRow(propertyNetworkPeopleCount(network)):'Property areas',contacts:network?.contacts||[],title:profile?.name||'My Property',
+ return {people,features,saved,setup,inboxCount,activities,preferences,mapAvailable:!!map,templates,areas,areasAvailable:!!network,networkLabel:network?propertyNetworkRow(propertyNetworkPeopleCount(network)):'Property areas',contacts:network?.contacts||[],title:profile?.name||'My Property',
   subtitle:[profile?.propertyType,profile?.areaHa&&profile.areaHa+' ha'].filter(Boolean).join(' · '),partial:!map||!network}
 }
 async function pendingCount(client:unknown,owner:string){
@@ -250,8 +251,9 @@ async function pendingCount(client:unknown,owner:string){
  }catch{return undefined}
 }
 export type Context=Awaited<ReturnType<typeof loadContext>>
-export type Panel=Action|'quickDone'|'reschedule'|'attention'|'areaWork'|'detail'|'day'|'alerts'|'assets'|'asset'|'newAsset'|'editAsset'|'removeAsset'|''
+export type Panel=Action|'week'|'quickDone'|'reschedule'|'attention'|'areaWork'|'detail'|'day'|'alerts'|'assets'|'asset'|'newAsset'|'editAsset'|'removeAsset'|''
 type State={
+ historyQuery:string;historyFilter:string;activities?:Activity[]|null;preferenceBusy?:boolean;preferenceError?:string
  setup?:Setup
  assetDraft?:SavedAsset
  rows:Entry[];context?:Context;today:string;month:string;selected:string;tab:typeof tabs[number]|'Home'
@@ -327,7 +329,11 @@ export function view(s:State){
  const coming=active.filter(t=>!needsAttention.has(t)).slice(0,4)
  const recent=[...history.slice(0,3),...(s.context?.activities||[])]
   .sort((a,b)=>b.day.localeCompare(a.day)).slice(0,3)
- return {active,history,visible,alerts,attention,coming,recent,
+ const end=plusDays(s.today,6)
+ const week=active.filter(t=>actionDay(t,s.today)<=end)
+ const idea=seasonalIdea(s.today,s.context?.areas||[],s.rows,s.context?.preferences?.dismissed_season)
+ const timeline=s.tab==='History'?searchHistory(history,s.activities||[],s.historyQuery,s.historyFilter):[]
+ return {active,history,visible,alerts,attention,coming,recent,week,idea,timeline,
   counts:statusLabels.map((_,i)=>active.filter(t=>status(t,s.today)===i).length),
   total:money(history.reduce((sum,t)=>sum+Number(t.cost||0),0)),
   related:history.filter(t=>t.series_id===s.entry?.series_id),
@@ -339,12 +345,29 @@ export function moveOptions(today:string){
   day:plusDays(today,n),label:n===1?'Tomorrow':n===7?'In a week':'Saturday'
  }))
 }
-export const titles={quickDone:'Mark done',reschedule:'Reschedule',attention:'Needs attention',record:'Edit work record',areaWork:"Area maintenance",newAsset:'Add asset',editAsset:'Edit asset',removeAsset:'Remove asset?',assets:'Property assets',asset:'Asset details',alerts:'Maintenance reminders',create:'Add maintenance',detail:'Maintenance details',day:'Selected day',edit:'Edit maintenance',log:'Log past work',complete:'Complete maintenance',remove:'Remove task?', '':''}
+export const titles={week:'This week',quickDone:'Mark done',reschedule:'Reschedule',attention:'Needs attention',record:'Edit work record',areaWork:"Area maintenance",newAsset:'Add asset',editAsset:'Edit asset',removeAsset:'Remove asset?',assets:'Property assets',asset:'Asset details',alerts:'Maintenance reminders',create:'Add maintenance',detail:'Maintenance details',day:'Selected day',edit:'Edit maintenance',log:'Log past work',complete:'Complete maintenance',remove:'Remove task?', '':''}
 export function maintenanceModel(client:unknown,owner:string,newId:()=>string){
- let state:State={rows:[],assets:[],today:nzToday(),month:monthStart(nzToday()),selected:'',filter:-1,tab:'Home',draft:fresh(),panel:'',error:'',message:'',busy:false,failed:false}
+ let state:State={historyQuery:'',historyFilter:'All',rows:[],assets:[],today:nzToday(),month:monthStart(nzToday()),selected:'',filter:-1,tab:'Home',draft:fresh(),panel:'',error:'',message:'',busy:false,failed:false}
  const listeners=new Set<()=>void>()
  function set(change:Partial<State>){state={...state,...change};listeners.forEach(fn=>fn())}
  let generation=0,requestId='',pending:Destination|undefined
+ let historyVersion=0
+ async function loadHistory(){
+  const version=++historyVersion
+  set({activities:undefined})
+  const activities=await allRows<Activity>(()=>(client as Client).from<Activity>('property_inbox')
+   .select('id,work_id,details').eq('owner_id',owner).eq('status','accepted').order('id')).catch(()=>null)
+  if(version===historyVersion)set({activities})
+ }
+ async function preferences(change:Partial<Preferences>){
+  if(state.preferenceBusy||!state.context)return
+  set({preferenceBusy:true,preferenceError:''})
+  try{
+   const saved=await propertyPreferences(client,owner,change)
+   set({context:{...state.context,preferences:saved}})
+  }catch{set({preferenceError:'Could not save this preference. Refresh and try again.'})}
+  finally{set({preferenceBusy:false})}
+ }
  function openAsset(key?:string){
   const asset=state.assets.find(a=>a.key===key)
   set({asset,entry:undefined,panel:asset?'asset':'assets',error:key&&!asset?'This asset could not be found. Refresh and try again.':''})
@@ -406,6 +429,7 @@ export function maintenanceModel(client:unknown,owner:string,newId:()=>string){
    if(version!==generation)return
    const assets=propertyAssets(context.features,rows,context.mapAvailable,context.saved||[])
    set({rows,context,assets,asset:assets.find(a=>a.key===state.asset?.key),today:nzToday(),failed:false,error:''})
+   if(state.tab==='History')void loadHistory()
    if(pending){
     const target=pending
     pending=undefined
@@ -420,6 +444,9 @@ export function maintenanceModel(client:unknown,owner:string,newId:()=>string){
      const group=diagramWork(context.areas,rows,assets,state.today).get(target.openAreaWork)
      set({tab:'Home',filter:-1,selected:target.openAreaWork,panel:group?.items.length?'areaWork':'',
       message:group?.items.length?'':'No outstanding maintenance for this area.',asset:undefined,entry:undefined})
+    }
+    else if('openWeek' in target){
+     if(!state.panel)set({tab:'Home',panel:'week',message:'',error:'',filter:-1})
     }
     else if('openReminders' in target){
      if(state.panel)return
@@ -536,7 +563,13 @@ export function maintenanceModel(client:unknown,owner:string,newId:()=>string){
   },
   tick:()=>set({today:nzToday()}),
   close:()=>{if(!state.busy)set({panel:'',asset:undefined,error:''})},
-  tab:(tab:State['tab'])=>set({tab,filter:-1,message:''}),
+  tab:(tab:State['tab'])=>{
+   set({tab,filter:-1,message:'',historyQuery:'',historyFilter:'All'})
+   if(tab==='History')void loadHistory()
+  },
+  search:(historyQuery:string,historyFilter=state.historyFilter)=>set({historyQuery,historyFilter}),
+  preferences,loadHistory,
+  week:()=>set({panel:'week',error:''}),
   filter:(i:number)=>set({filter:state.filter===i?-1:i}),
   month:(step:number)=>set({month:step?plusMonths(state.month,step):monthStart(nzToday())}),
   areaWork:(selected:string)=>set({panel:'areaWork',selected,error:'',entry:undefined,asset:undefined}),

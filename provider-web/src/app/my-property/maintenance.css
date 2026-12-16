@@ -96,3 +96,6 @@
  .mt .mt-links>:is(a,button){min-width:0;padding:10px 4px;font-size:13px}
  .mt .mt-attention .mt-grow{flex-basis:100%}
 }
+
+.mt .mt-week{margin-left:auto;background:var(--mint)}
+.mt progress{width:100%;accent-color:var(--leaf)}

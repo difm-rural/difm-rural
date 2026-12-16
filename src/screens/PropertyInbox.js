@@ -4,8 +4,8 @@ import {Alert,KeyboardAvoidingView,Linking,Modal,Platform,Pressable,ScrollView,S
 function Input({field:f}){
  const [opened,open]=useState(false)
  return <View style={styles.group}><Text style={styles.label}>{f.label}{f.date?' (YYYY-MM-DD)':''}</Text>
-  {f.choices?<><Pressable accessibilityRole="button" style={styles.button} onPress={()=>open(!opened)}><Text>{f.value} ▾</Text></Pressable>
-   {opened&&f.choices.map(v=><Pressable accessibilityRole="button" key={v} style={styles.button} onPress={()=>{f.set(v);open(false)}}><Text>{v}</Text></Pressable>)}</>:
+  {f.choices?<><Pressable accessibilityRole="button" style={styles.button} onPress={()=>open(!opened)}><Text>{f.value||'None'} ▾</Text></Pressable>
+   {opened&&f.choices.map(v=><Pressable accessibilityRole="button" key={v} style={styles.button} onPress={()=>{f.set(v);open(false)}}><Text>{v||'None'}</Text></Pressable>)}</>:
    <TextInput accessibilityLabel={f.label} style={styles.input} value={f.value} onChangeText={f.set}/>}</View>
 }
 export function InboxContent({model}){

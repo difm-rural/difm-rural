@@ -34,15 +34,36 @@ export function supplierMatches({details:d}:Supplier,query:string){
  return query.toLowerCase().trim().split(/\s+/).every(word=>text.includes(word))
 }
 
-export function supplierLinks(d:Details):SupplierLink[]{
+// Reorder only from this contact's confirmed item history. Keep different
+// products and delivery/purchase dates separate when estimating intervals.
+export function supplies(supplier:Supplier,events:SupplierEvent[],today:string){
+ const groups=new Map<string,Details[]>()
+ for(const r of events){
+  const d=r.details
+  if(r.contact_id!==supplier.id||r.status!=='accepted'||!d.day||d.day>today||
+    !['Purchase','Delivery completed'].includes(d.kind)||!d.title)continue
+  const key=d.kind+'|'+d.title.trim().toLowerCase()
+  if(!groups.has(key))groups.set(key,[])
+  groups.get(key)!.push(d)
+ }
+ return [...groups.values()].map(group=>{
+  group.sort((a,b)=>b.day.localeCompare(a.day))
+  const latest=group[0]
+  const days=[...new Set(group.map(d=>Date.parse(d.day)).filter(Number.isFinite))]
+  const interval=days.length>=3?Math.round((days[0]-days.at(-1)!)/(days.length-1)/86400000):0
+  const estimate=interval?new Date(days[0]+interval*86400000).toISOString().slice(0,10):''
+  return {latest,estimate,interval}
+ }).sort((a,b)=>b.latest.day.localeCompare(a.latest.day))
+}
+export function supplierLinks(d:Details,item?:Details):SupplierLink[]{
  const links:SupplierLink[]=[]
  if(d.phone)links.push({label:'Call',href:propertyContactPhoneHref(d.phone)})
  // Only use an explicitly saved mailbox. Never accept mailto parameters from a suggestion.
  if(/^[a-z0-9._+-]+@[a-z0-9.-]+\.[a-z]{2,}$/i.test(d.email)){
   const href='mailto:'+d.email
   links.push({label:'Email',href})
-  const body=['Hello,','', 'I’d like to reorder [item and quantity].',d.account?'My account reference is '+d.account+'.':'','Please confirm pricing and availability.','Thank you.'].join('\n')
-  links.push({label:'Draft reorder',href:href+'?subject=Reorder&body='+encodeURIComponent(body)})
+  const body=['Hello,','', 'I’d like to reorder '+(item?[item.title,item.quantity].filter(Boolean).join(' · ').replace(/[\r\n]+/g,' '):'[item and quantity]')+'.',d.account?'My account reference is '+d.account+'.':'','Please confirm pricing and availability.','Thank you.'].join('\n')
+  links.push({label:item?'Draft repeat order':'Draft reorder',href:href+'?subject=Reorder&body='+encodeURIComponent(body)})
  }
  return links
 }

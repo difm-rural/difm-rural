@@ -3,6 +3,7 @@ import {useEffect,useState,useSyncExternalStore,useRef} from 'react'
 import {WorkFiles} from './work-files'
 import {SetupDialog} from './setup'
 import {InboxButton} from './inbox'
+import {equipmentProgress,historyFilters} from '@shared/propertyWeek'
 import {setupLabel} from '@shared/propertySetup'
 import {PropertyDiagram} from '../property-network/property-diagram'
 import {Settings,LayoutGrid,ChevronLeft,ChevronRight,Map as MapIcon,Plus,RefreshCw,UsersRound,Wrench,X} from 'lucide-react'
@@ -49,10 +50,12 @@ function AssetForm({m}:{m:Model}){
 }
 function Assets({m}:{m:Model}){
  const {asset,assets,rows,context}=m.snapshot()
+ const [query,setQuery]=useState('')
  if(!asset)return <>
   <button className="mt-primary" onClick={()=>m.assetForm('newAsset')}><Plus size={18}/>Add asset</button>
   {context?.saved===null?<p role="alert">Saved equipment could not load. Close and refresh.</p>:<p className="mt-note">Add equipment here without a map pin. Saved map features and names from maintenance also appear here.</p>}
-  {assets.map(a=>{
+  <label>Find equipment or a map feature<input type="search" value={query} onChange={e=>setQuery(e.target.value)}/></label>
+  {assets.filter(a=>[a.label,a.subtitle,a.saved?.model].join(' ').toLowerCase().includes(query.trim().toLowerCase())).map(a=>{
    const {active,history}=assetWork(rows,a.key)
    return <button className="mt-row" key={a.key} onClick={()=>m.openAsset(a.key)}>
     <span className="mt-icon">{a.seed.assetId?<MapIcon size={20}/>:<Wrench size={20}/>}</span>
@@ -74,6 +77,15 @@ function Assets({m}:{m:Model}){
   </>}
   <div className="mt-note">{total?total+' NZD recorded':'No costs recorded'} · {history.length} completed</div>
   <button className="mt-primary" onClick={()=>m.start(asset.seed)}>Add maintenance</button>
+  {active.filter(t=>t.checkMonths).map(t=>{
+   const progress=equipmentProgress(t,history)
+   return <section className="mt-stack mt-note" key={t.id}>
+    <h3>{t.name}</h3><p>{meterText(t)}</p>
+    {progress&&<><progress aria-label={progress.caption} max={100} value={progress.percent}/><small>{progress.percent}% · {progress.caption}</small></>}
+    <strong>{nextAction(t,m.snapshot().today).detail}</strong>
+    <button onClick={()=>m.show(t)}>Update hours</button>
+   </section>
+  })}
   {asset.saved&&<button onClick={()=>m.trackHours(asset)}>Track service hours</button>}
   <button onClick={()=>m.start(asset.seed,true)}>Log past work</button>
   <h3>Upcoming</h3><Rows model={m} items={active}/>
@@ -100,7 +112,12 @@ function Sheet({m}:{m:Model}){
   <div className="mt-line mt-pad"><h2>{group?group.label:panel==='day'?displayDate(s.selected):panel==='detail'&&t?.completed?'Work history':titles[panel]}</h2>
    <button aria-label="Close" disabled={s.busy} onClick={m.close}><X size={20}/></button></div>
   <fieldset disabled={s.busy} className="mt-stack mt-pad">
-  {panel==='quickDone'&&t?<>
+  {panel==='week'?<>
+   <h3>{c?.title} · Next seven days</h3>
+   <p>Includes overdue work and meter checks. {c?.inboxCount!=null&&c.inboxCount+' awaiting review in Property Inbox.'}</p>
+   {view(s).week.length?<Rows model={m} items={view(s).week}/>:<p>No maintenance due this week.</p>}
+   <h3>Recently completed</h3><Rows model={m} items={view(s).history.slice(0,3)}/>
+  </>:panel==='quickDone'&&t?<>
    <h3>{t.name}</h3><p>Record as completed today · {displayDate(d.day)}</p>
    {nextDate(t,d.day)&&<p>Next due {displayDate(nextDate(t,d.day)!,t.timing==='month')}</p>}
    <button className="mt-primary" onClick={()=>m.save('complete')}>Confirm done</button>
@@ -217,11 +234,14 @@ export function Maintenance({owner}:{owner:string}){
  const [m]=useState(()=>maintenanceModel(createClient(),owner,()=>crypto.randomUUID()))
  const s=useSyncExternalStore(m.subscribe,m.snapshot,m.snapshot)
  useEffect(()=>{
-  void m.load(takeSeed(owner))
+  const url=new URL(window.location.href)
+  const weekly=url.searchParams.get('week')==='1'
+  void m.load(weekly?{openWeek:'weekly'}:takeSeed(owner))
+  if(weekly){url.searchParams.delete('week');window.history.replaceState(window.history.state,'',url)}
   const timer=setInterval(m.tick,60000)
   return ()=>clearInterval(timer)
  },[m,owner])
- const {context:c,tab}=s,{active,visible,counts,total,attention,coming,recent}=view(s)
+ const {context:c,tab}=s,{active,visible,counts,total,attention,coming,recent,week,idea,timeline}=view(s)
  const first=attention[0],step=first&&nextAction(first,s.today)
  const home=tab==='Home',big=tab==='Calendar'
  if(!c||s.failed)return <section className="page mt">{s.failed?<><p role="alert">{s.error}</p><button onClick={()=>m.load()}>Refresh</button></>:'Loading My Property…'}</section>
@@ -262,17 +282,23 @@ export function Maintenance({owner}:{owner:string}){
   </div>
   {home&&menu&&<div className="mt-line mt-card mt-menu">
    {menu==='add'?<>
+    <InboxButton m={m} quick/>
     <button onClick={()=>{setMenu('');m.start()}}>Add maintenance</button>
     <button onClick={()=>{setMenu('');m.assetForm('newAsset')}}>Add asset</button>
     <button onClick={()=>{setMenu('');m.start({},true)}}>Log past work</button>
     <InboxButton m={m} suppliers addSupplier/>
    </>:<>
     <button onClick={()=>{setMenu('');m.openSetup()}}>{setup}</button>
+    <button disabled={!c.preferences||s.preferenceBusy} aria-pressed={!!c.preferences?.weekly_enabled}
+     onClick={()=>m.preferences({weekly_enabled:!c.preferences?.weekly_enabled})}>
+     Monday summary · {c.preferences?c.preferences.weekly_enabled?'On':'Off':'Unavailable'}</button>
+    <small>Notifications and registered phones only. Quiet weeks are skipped.</small>
     <Link href="/property-network"><LayoutGrid size={17}/>Property areas</Link>
     <Link href="/property-network/map"><MapIcon size={17}/>Map</Link>
     <button onClick={()=>{setMenu('');void m.load()}}><RefreshCw size={15}/>Refresh</button>
    </>}
   </div>}
+  {s.preferenceError&&<p role="alert">{s.preferenceError}</p>}
   {home&&first&&<section className="mt-card mt-line mt-attention">
    <div className="mt-grow"><small>Needs attention · {attention.length}</small>
     <h2>{first.name}</h2><p>{step.detail}</p></div>
@@ -284,7 +310,8 @@ export function Maintenance({owner}:{owner:string}){
   </section>}
   {tools}
   <div className="mt-line mt-tabs">{(['Home',...tabs] as const).map(k=><button key={k} aria-pressed={tab===k} onClick={()=>{setMenu('');m.tab(k)}}>{k==='Home'?'Overview':k}</button>)}
-   {!home&&<button aria-label="Refresh maintenance" onClick={()=>m.load()}><RefreshCw size={15}/></button>}</div>
+   {home&&<button className="mt-week" onClick={m.week}>This week ({week.length})</button>}
+   {!home&&<button aria-label="Refresh maintenance"  onClick={()=>m.load()}><RefreshCw size={15}/></button>}</div>
   {s.message&&<p role="status">{s.message}</p>}
   {c.partial&&<p role="alert">Some map or property area suggestions could not load. Refresh to try again.</p>}
   <div className={home?'mt-overview':'mt-grid'}>
@@ -308,12 +335,24 @@ export function Maintenance({owner}:{owner:string}){
     <div className="mt-line mt-pad"><h2>Recent activity</h2><button onClick={()=>m.tab('History')}>Work history <ChevronRight size={16}/></button></div>
     {c.activities===null&&<small className="mt-pad">Only work history loaded. Refresh to retry.</small>}
     {recent.length?recent.map(item=>'completed' in item?<Rows key={item.id} model={m} items={[item]}/>:<InboxButton key={item.id} m={m} activity={item}/>):<button onClick={()=>m.start({},true)}>Log past work</button>}
-   </section></>:big?calendar:<section className="mt-card">
-   {tab==='History'?<><p className="mt-pad">Record work you did yourself or arranged with any contractor.</p><div className="mt-line mt-pad"><h2>Work history</h2><button onClick={()=>m.start({},true)}>Log past work</button></div></>:<>
+   </section>
+   {idea&&c.preferences&&<section className="mt-card mt-pad mt-stack">
+    <small>{idea.season} suggestion</small><h2>{idea.name}</h2>
+    <div className="mt-line"><button className="mt-primary" onClick={()=>m.start({area:idea.area,name:idea.name,source:idea.source})}>Plan reminder</button>
+     <button disabled={s.preferenceBusy} onClick={()=>m.preferences({dismissed_season:idea.key})}>Hide this season</button></div>
+   </section>}</>:big?calendar:<section className="mt-card">
+   {tab==='History'?<div className="mt-pad mt-stack">
+    <div className="mt-line"><h2>Property history</h2><InboxButton m={m} quick/><button onClick={()=>m.start({},true)}>Log past work</button></div>
+    <label>Search work, suppliers, items or notes<input type="search" value={s.historyQuery} onChange={e=>m.search(e.target.value)}/></label>
+    <div className="mt-line">{historyFilters.map(f=><button key={f} aria-pressed={s.historyFilter===f} onClick={()=>m.search(s.historyQuery,f)}>{f}</button>)}</div>
+    {s.activities===undefined?<small>Loading activities…</small>:s.activities===null?<button onClick={m.loadHistory}>Only work loaded. Retry activities</button>:null}
+   </div>:<>
     <div className="mt-line mt-pad"><h2>Upcoming</h2>{s.filter>=0&&<button onClick={()=>m.tab('Upcoming')}>Clear filter</button>}</div>
     <div className="mt-stats">{counts.map((n,i)=><button className={'mt-tone'+i} aria-pressed={s.filter===i} key={i} onClick={()=>m.filter(i)}><strong>{n}</strong>{statusLabels[i]}</button>)}</div>
    </>}
-   <Rows items={visible} model={m}/>
+   {tab==='History'?timeline.length?timeline.map(item=>'completed' in item?<Rows key={item.id} items={[item]} model={m}/>:
+    <InboxButton key={item.id} m={m} activity={{id:item.id,title:item.details.title,day:item.details.day,kind:[item.details.kind,item.details.provider,item.details.quantity].filter(Boolean).join(' · ')}}/>):
+    <p className="mt-pad">No matching records.</p>:<Rows items={visible} model={m}/>}
   </section>}
   </div>
   {!home&&<div className="mt-stack">

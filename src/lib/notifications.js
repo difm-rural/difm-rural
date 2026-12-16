@@ -132,6 +132,13 @@ export async function openNotificationTarget(navigation, userId, notification) {
   }
 
   try {
+    if (notification.type === 'property_weekly') {
+      const tabs = navigation.getParent?.()
+      if (!tabs) return false
+      tabs.navigate('Home', { screen: 'MyProperty', params: { seed: { openWeek: notification.id } } })
+      markRead()
+      return true
+    }
     if (notification.type === 'property_inbox') {
       const tabs = navigation.getParent?.()
       if (!tabs) return false

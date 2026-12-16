@@ -1,8 +1,8 @@
 import {connectedAssistants,type GrantLike,type ConnectedAssistant} from './connectedAssistants'
 import {propertyKinds} from './propertyKinds'
 import {allRows} from './relationshipHistory'
-import {nzToday,displayDate} from './maintenance'
-import {loadSuppliers,supplierActivity,supplierLinks,supplierMatches,type Supplier,type SupplierLink,type SupplierWork} from './propertySuppliers'
+import {nzToday,displayDate,type Seed} from './maintenance'
+import {supplies,loadSuppliers,supplierActivity,supplierLinks,supplierMatches,type Supplier,type SupplierLink,type SupplierWork} from './propertySuppliers'
 type Fields=Record<string,string>
 type Item={id:string;revision:number;source:string;status:string;details:Fields;original?:Fields;possible_duplicate?:string;related?:string;transaction_id:string;work_id?:string;contact_id?:string;expense?:number}
 type Grant={read:boolean;submit:boolean}
@@ -16,7 +16,7 @@ type Db={
 export type Button={label:string;press:()=>void;primary?:boolean;selected?:boolean}
 export type Field={label:string;value:string;set:(v:string)=>void;choices?:readonly string[];date?:boolean}
 export type Card={title?:string;tag?:string;text?:string;note?:string;actions?:Button[];fields?:Field[];address?:string;links?:SupplierLink[];openSupplier?:()=>void}
-type Options={owner:string;title:string;domain:string;newId:()=>string;close:()=>void;work:(id:string)=>void;history?:SupplierWork[];openSuppliers?:boolean;addSupplier?:boolean;activityId?:string;contacts?:{id:string;name:string}[]}
+type Options={owner:string;title:string;domain:string;newId:()=>string;close:()=>void;work:(id:string)=>void;history?:SupplierWork[];plan?:(seed:Seed)=>void;quick?:boolean;openSuppliers?:boolean;addSupplier?:boolean;activityId?:string;contacts?:{id:string;name:string}[]}
 type State={page:string;busy:boolean;error:string;notice:string;rows:Item[];supplierRows?:Item[];selected:string[];settings?:Settings;clients:ConnectedAssistant[];
  draft:Fields;item?:Item;key:string;profiles:Fields[];suppliers:Supplier[];supplier?:Supplier;fromSuppliers?:boolean;registered?:string;related?:string;search:string;assistantError:boolean}
 const labels:Fields={title:'Activity title',day:'Activity date',provider:'Provider or business name',description:'Description',reference:'Order or transaction reference',amount:'Amount',currency:'Currency',asset:'Asset name',model:'New model',category:'Service category',contact:'Contact name',method:'Preferred contact method',email:'Email',phone:'Phone',account:'Account reference',website:'Website',preferred:'Preferred supplier for',quantity:'Quantity',followUp:'Follow-up date',kind:'Activity type'}
@@ -97,10 +97,16 @@ export function inboxModel(client:unknown,opt:Options){
   set({page:'Edit',fromSuppliers:true,key:opt.newId(),error:'',notice:'',
    draft:v?{...v,kind:'Provider update',title:v.provider}:{kind:'Provider'}})
  }
+ function quick(kind='General activity',item?:Fields){
+  const supplier=s.supplier
+  set({page:'Quick',key:opt.newId(),notice:'',error:'',fromSuppliers:!!supplier,
+   draft:{day:nzToday(),kind,title:item?.title||'',provider:supplier?.details.provider||'',quantity:item?.quantity||'',currency:'NZD'}})
+ }
+ if(opt.quick)quick()
  if(opt.addSupplier)supplierForm()
  function supplierBack(){
-  set({page:s.page==='Edit'&&s.supplier?'Supplier':'Suppliers',fromSuppliers:false,
-   supplier:s.page==='Edit'?s.supplier:undefined,draft:{},error:'',notice:''})
+  set({page:(s.page==='Edit'||s.page==='Quick')&&s.supplier?'Supplier':'Suppliers',fromSuppliers:false,
+   supplier:s.page==='Edit'||s.page==='Quick'?s.supplier:undefined,draft:{},error:'',notice:''})
  }
  function accept(rows:Item[],action:string,extra:object={}){
   void run(async()=>{
@@ -130,7 +136,50 @@ export function inboxModel(client:unknown,opt:Options){
   const find:Field={label:'Search by title, supplier or reference',value:s.search,set:search=>set({search})}
   const matches=(i:Item)=>[i.details.title,describe(i.details),i.details.kind].join(' ').toLowerCase().includes(s.search.toLowerCase())
   const supplierPage=s.page==='Suppliers'||s.page==='Supplier'||!!s.fromSuppliers
-  if(s.page==='Suppliers'){
+  if(s.page==='Quick'){
+   const supply=d.kind!=='General activity'
+   const purchase=d.kind==='Purchase'
+   const supplier=s.supplier
+   const saveQuick=()=>run(async()=>{
+    if(!d.title.trim()||d.title.trim().length>100){set({error:'Enter a description of up to 100 characters.'});return}
+    if(!/^\d{4}-\d{2}-\d{2}$/.test(d.day)||d.day>nzToday()){set({error:'Choose today or an earlier date.'});return}
+    if(purchase&&d.amount&&!/^\d{1,10}(\.\d{1,2})?$/.test(d.amount)){set({error:'Enter a cost like 42.50.'});return}
+    const details=Object.fromEntries(Object.entries(d).filter(([k,v])=>v.trim()&&
+      (k!=='quantity'||supply)&&(!['amount','currency'].includes(k)||purchase&&!!d.amount)))
+    const id=await request('manual',{key:s.key,details})
+    if(typeof id!=='string')throw Error()
+    try{
+     await rpc('review_property',{items:[{id,revision:1,action:'accepted'}]})
+    }catch{
+     page('Review')
+     await load()
+     set({notice:'Check this entry in Property Inbox before retrying. It may match another record.'})
+     return
+    }
+    if(supplier){
+     supplierBack()
+     await load(supplier)
+    }else{
+     page('Activities')
+     await load()
+    }
+    set({notice:'Saved to property history.'})
+   })
+   const suppliers=s.suppliers.map(v=>v.details.provider)
+   const input=(k:string,label:string)=>{
+    const f=field(k,label)
+    return {...f,set:(value:string)=>{f.set(value);set({key:opt.newId()})}}
+   }
+   cards.push({title:supplier?.details.provider||'What would you like to record?',text:'Private to you. Nothing is sent to a supplier.',
+    fields:[
+     {...input('kind','Record'),choices:['General activity','Delivery completed','Purchase']},
+     input('title',supply?'Item, e.g. LPG bottles':'What happened?'),input('day','Date'),
+     ...(supply?[input('quantity','Quantity (optional)')]:[]),
+     ...(purchase?[input('amount','Cost in NZD (optional)')]:[]),
+     ...(!supplier&&suppliers.length?[{...input('provider','Supplier (optional)'),choices:['',...suppliers]}]:[]),
+     input('description','Notes (optional)')],
+    actions:[button('Save entry',saveQuick,true),button('Cancel',supplier?supplierBack:opt.close)]})
+  }else if(s.page==='Suppliers'){
    const results=s.suppliers.filter(v=>supplierMatches(v,s.search))
    const existing=(opt.contacts||[]).filter(c=>!s.suppliers.some(v=>v.id===c.id))
    cards.push({fields:[{...find,label:'Search by name, service or account'}],actions:[
@@ -159,8 +208,18 @@ export function inboxModel(client:unknown,opt:Options){
    cards.push({title:v.provider,tag:[v.category,s.supplier.registered&&'Registered provider linked'].filter(Boolean).join(' · '),
     note:v.preferred&&'★ Preferred for '+v.preferred,
     text:['contact','account','phone','email','method','website','asset','description'].filter(k=>v[k]).map(k=>labels[k]+' · '+v[k]).join('\n'),
-    links:supplierLinks(v),actions:[button('Update or link',supplierForm)]})
+    links:supplierLinks(v),actions:[button('Update or link',supplierForm),button('Record delivery',()=>quick('Delivery completed')),button('Record purchase',()=>quick('Purchase'))]})
    if(!s.busy&&!s.error){
+    const contact=s.supplier.id
+    for(const {latest,interval,estimate} of supplies(s.supplier,s.supplierRows||[],nzToday())){
+     const plan=()=>opt.plan?.({name:('Reorder '+latest.title).slice(0,100),who:v.provider,contact,
+      day:estimate&&estimate>nzToday()?estimate:nzToday(),notes:latest.quantity?'Last quantity · '+latest.quantity:''})
+     cards.push({title:latest.title,tag:latest.kind==='Purchase'?'Last purchase':'Last delivery',
+      text:[displayDate(latest.day),latest.quantity,latest.amount&&[latest.currency,latest.amount].join(' ')].filter(Boolean).join(' · '),
+      note:estimate?'Estimated next date · '+displayDate(estimate)+' · average interval '+interval+' days':undefined,
+      links:supplierLinks(v,latest).filter(link=>link.label==='Draft repeat order'),
+      actions:[button(latest.kind==='Purchase'?'Record another purchase':'Record another delivery',()=>quick(latest.kind,latest)),...(opt.plan?[button('Plan reorder reminder',plan)]:[])]})
+    }
     cards.push({title:'Supplier activity',note:spending&&'Recorded expenses · '+spending,text:entries.length?'':'No linked activities yet.'})
     for(const entry of entries)cards.push({...entry,actions:entry.work?[button('Open work record',()=>opt.work(entry.work!))]:[]})
    }
@@ -268,16 +327,16 @@ export function inboxModel(client:unknown,opt:Options){
      note:match?(i.possible_duplicate?'Possible duplicate':'Related')+' · '+match.details.title:review&&!v.day?'Check details before accepting':undefined,actions})
    }
   }else if(s.page==='Transaction'&&r){
-   for(const i of accepted.filter(i=>i.transaction_id===r.transaction_id))cards.push({title:i.details.title,tag:i.details.kind,text:describe(i.details),note:i.expense!=null?'Recorded expense · '+i.details.currency+' '+i.expense:undefined})
+   for(const i of accepted.filter(i=>i.transaction_id===r.transaction_id))cards.push({title:i.details.title,tag:i.details.kind,text:[describe(i.details),i.details.description].filter(Boolean).join('\n'),note:i.expense!=null?'Recorded expense · '+i.details.currency+' '+i.expense:undefined})
   }
   const supplierNav=s.page==='Suppliers'?(opt.openSuppliers?[]:[button('‹ Property Inbox',()=>page('Review'))]):
    [button(s.fromSuppliers&&s.supplier?'‹ Supplier details':'‹ My Suppliers',supplierBack)]
-  return {cards,nav:supplierPage?supplierNav:tabs.includes(s.page)?nav:[button('‹ Back',()=>page(s.page==='Transaction'?'Activities':'Review'))],
-   heading:supplierPage?'My Suppliers':'Property Inbox',title:opt.title,
+  return {cards,nav:s.page==='Quick'?[]:supplierPage?supplierNav:tabs.includes(s.page)?nav:[button('‹ Back',()=>page(s.page==='Transaction'?'Activities':'Review'))],
+   heading:s.page==='Quick'?'Quick entry':supplierPage?'My Suppliers':'Property Inbox',title:opt.title,
    count:s.page==='Suppliers'&&!s.busy&&!s.error?s.suppliers.length:undefined}
  }
  async function initialLoad(){
-  if(s.page==='Suppliers'||s.fromSuppliers)return directory()
+  if(s.page==='Suppliers'||s.page==='Quick'||s.fromSuppliers)return directory()
   await load()
   if(opt.activityId){
    const item=s.rows.find(r=>r.id===opt.activityId&&r.status==='accepted')
