@@ -29,7 +29,7 @@ const shown=app=>app.text()+' '+app.all().filter(n=>n.type==='LocationMap').map(
 const baseJob={id:'job',requester_id:'owner',status:'open',title:'Repair the fence',description:'Repair the boundary fence.',category:'Fencing',price_type:'fixed',price:250,location_name:'10 Farm Road, Waitoki',location_area:'Waitoki',latitude:-36.5,longitude:174.5,hide_exact_location:true,materials_type:'provider',access_conditions:['dogs_on_property'],location_note:'Use the second gate',schedule_type:'flexible'}
 const question=(id,answer=null)=>({id,asker_id:'p',question:'Question '+id,answer,created_at:'2026-11-22T01:00:00Z'})
 const bid=id=>({id,provider_id:id,amount:200,status:'pending',pricing_type:'fixed'})
-async function openScreen({review=null,schedule=null,stats={},providerName=null,job={},questions=[question('answered','Yes'),question('first'),question('second')],bids=[bid('p'),bid('q')],userId='owner',params={fromManage:true}}={}) {
+async function openScreen({receipt=null,review=null,schedule=null,stats={},providerName=null,job={},questions=[question('answered','Yes'),question('first'),question('second')],bids=[bid('p'),bid('q')],userId='owner',params={fromManage:true}}={}) {
  const db={job:{...baseJob,...job},questions:structuredClone(questions),bids:structuredClone(bids)}
  const log={scroll:[],updates:[],accept:[],alerts:[],navigate:[],replace:[],reads:[],timers:[],calendar:[],late:[],arrival:[],completed:[]}
  let focused=true,dirty=false,tree,slots=[],at=0,effects=[]
@@ -42,7 +42,7 @@ async function openScreen({review=null,schedule=null,stats={},providerName=null,
   let single=false,write=null,filters=[];log.reads.push(table)
   const result=()=>{
    if(write){log.updates.push({table,write,filters});if(table==='job_questions')db.questions=db.questions.map(q=>q.id===filters.find(([key])=>key==='id')?.[1]?{...q,...write}:q);return {data:table==='bids'&&single?{id:filters.find(([key])=>key==='id')?.[1]}:null,error:null}}
-   const data=table==='jobs_public'?db.job:table==='profiles'?{id:userId,primary_role:'provider'}:table==='bids'?db.bids:table==='profiles_public'?(single?profiles[0]:profiles):(table==='job_questions'||table==='job_questions_public')?db.questions:single?null:[]
+   const data=table==='job_withdrawals'?receipt:table==='jobs_public'?db.job:table==='profiles'?{id:userId,primary_role:'provider'}:table==='bids'?(receipt&&single?db.bids.find(b=>b.provider_id===userId):db.bids):table==='profiles_public'?(single?profiles[0]:profiles):(table==='job_questions'||table==='job_questions_public')?db.questions:single?null:[]
    return {data,error:null}
   }
   const query=new Proxy({},{get:(_,key)=>key==='then'?(resolve,reject)=>Promise.resolve(result()).then(resolve,reject):(...args)=>{if(key==='upsert')log.updates.push({table,upsert:args});if(key==='delete')log.updates.push({table,delete:true,filters});if(key==='insert')log.updates.push({table,insert:args[0]});if(key==='single'||key==='maybeSingle')single=true;if(key==='update')write=args[0];if(key==='eq')filters.push(args);return query}})
@@ -51,12 +51,25 @@ async function openScreen({review=null,schedule=null,stats={},providerName=null,
  const component=name=>({__esModule:true,default:name})
  const mocks={'../../shared/selectColumns':selectColumns,'../../shared/providerQuestions':providerQuestions,'../../shared/jobQuestions':jobQuestions,'../../shared/notSelected':notSelected,'../../shared/notInterested':notInterested,'../lib/badgeEvents':{requestBadgeRefresh(){}},'../lib/contactWarning':{confirmContactDetails:async()=>true},react,'react-native':{StyleSheet:{create:v=>v},Platform:{OS:'android'},Alert:{alert:(...v)=>log.alerts.push(v)},...Object.fromEntries(['View','Text','TextInput','TouchableOpacity','ScrollView','Image','KeyboardAvoidingView'].map(v=>[v,v]))},'@react-navigation/native':{useIsFocused:()=>focused},'react-native-safe-area-context':{useSafeAreaInsets:()=>({top:0,bottom:0})},'../context/UserContext':{useUser:()=>({refreshProfile(){}})},'../theme/tokens':tokens,'../lib/supabase':{supabase},'../lib/roles':{canProvide:()=>true},'../lib/offers':offers,'../../shared/offers':offers,'../../shared/formatting.js':formatting,'../../shared/dates':dates,'../../shared/postingDates':postingDates,'../../shared/requestedDate':requested,'../../shared/jobMapTarget':mapTarget,'../../shared/displayLocation':displayLocation,'../lib/quickPickDates':{localDate:()=>null},'../lib/analytics':{trackEvent(){}},'../lib/listingPerformance':{recordJobProviderView(){}},'../lib/providerStats':{fetchProviderStats:async()=>stats},'../lib/workSchedule':{fetchWorkSchedule:async()=>schedule,saveArrivalWindow:async args=>{log.arrival.push(args);schedule={arrival_start_at:args.start,arrival_end_at:args.end};return {data:schedule,error:null}},sendRunningLate:async args=>{log.late.push(args);return {error:null}},addWorkToPhoneCalendar:async args=>{log.calendar.push(args)},formatArrivalWindow:schedule=>schedule.arrival_start_at},'../lib/location':{stripPlusCode:v=>v,coarseSuburb:v=>v},'../lib/maps':{staticMapUrl:()=>'/map.png',staticMapPolygonUrl:()=>'/polygon.png'},'../lib/jobActions':{markJobComplete:async id=>{log.completed.push(id);db.job={...db.job,status:'completed'};return {error:null}},acceptBid:async(job,offer)=>{log.accept.push({job,offer});db.job={...db.job,status:'accepted'};db.bids=db.bids.map(b=>({...b,status:b.id===offer.id?'accepted':'rejected'}));return {error:null}}},'../lib/watchlist':{},'../lib/reviews':{loadReview:async()=>review},'../../shared/jobReviewStatus':{jobReviewStatus:()=>[]},'../../shared/paymentAcknowledgement':{paymentAcknowledgementAvailable:()=>true},'../lib/lifecycle':{jobStatusLabel:status=>status},'../lib/nextMove':{jobNextMove},'../../shared/jobInvitations':{ACTIVE_JOB_INVITATIONS:[]},'../lib/invites':{respondToJobInvitation:async()=>({})},'../lib/referrals':{fetchMyReferral:async()=>null,updateReferralStatus:async()=>({})},'../../shared/referrals':{firstName:(name,fallback='Someone')=>String(name??'').trim().split(/\s+/)[0]||fallback},'../components/JobPrimaryImage':{JobPrivateGallery:'JobPrivateGallery'},'../components/JobArrangementSummary':{JobArrangementSummary:'JobArrangementSummary',JobStatusNotice:'JobStatusNotice'}}
  const module={exports:{}}
- new Function('setTimeout','clearTimeout','require','module','exports',code)((fn,ms)=>{const timer={fn,ms};log.timers.push(timer);return timer},()=>{},name=>{if(name in mocks)return mocks[name];if(name.includes('/components/'))return component(name.split('/').at(-1));throw new Error('Unexpected import '+name)},module,module.exports)
+ new Function('setInterval','setTimeout','clearTimeout','require','module','exports',code)((fn,ms)=>{log.poll={fn,ms}},(fn,ms)=>{const timer={fn,ms};log.timers.push(timer);return timer},()=>{},name=>{if(name in mocks)return mocks[name];if(name.includes('/components/'))return component(name.split('/').at(-1));throw new Error('Unexpected import '+name)},module,module.exports)
  const render=()=>{at=0;dirty=false;tree=module.exports.default({route:{params:{job:db.job,...params}},navigation:{navigate:(...args)=>log.navigate.push(args),replace:(...args)=>log.replace.push(args),goBack(){}}});const queue=effects;effects=[];queue.forEach(fn=>fn());return nodes(tree)}
  const settle=async()=>{for(let i=0;i<25;i++){if(dirty||!tree)render();await new Promise(resolve=>setImmediate(resolve))}return nodes(tree)}
  const app={db,log,render,settle,all:()=>nodes(tree),text:()=>text(tree),press:async label=>{const n=nodes(tree).find(n=>n.props?.accessibilityLabel===label||n.props?.title===label);assert.ok(n,label);await n.props.onPress();return settle()},type:async value=>{nodes(tree).find(n=>n.props?.accessibilityLabel==='Answer').props.onChangeText(value);return settle()},focus:async value=>{focused=value;dirty=true;return settle()}}
  await settle();return app
 }
+test('provider sees their withdrawal reason through reassignment, without the replacement or offer form',async()=>{
+ const app=await openScreen({userId:'p',receipt:{reason:'Unavailable (tractor repair)'},bids:[bid('q')]})
+ assert.match(app.text(),/You withdrew from this job/)
+ assert.match(app.text(),/Unavailable \(tractor repair\)/)
+ assert.match(app.text(),/reopened for offers/)
+ app.db.job={...app.db.job,status:'accepted'}
+ assert.equal(app.log.poll.ms,30000)
+ app.log.poll.fn()
+ await app.settle()
+ assert.match(app.text(),/accepted another offer/)
+ assert.match(app.text(),/tractor repair/)
+ assert.doesNotMatch(app.text(),/reopened|Provider q|Make an offer|Farm Road/)
+})
 test('owner open: unanswered Q&A then offers then collapsed details, with one title and no map above actions',async()=>{
  const app=await openScreen();const all=app.all(),body=app.text()
  assert.ok(body.indexOf('Questions & Answers')<body.indexOf('Offer'))

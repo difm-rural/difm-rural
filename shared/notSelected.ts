@@ -23,3 +23,16 @@ export function showLiveRefresh({ jobStatus, hasRole }: { jobStatus?: string | n
 export function removedQuestionsLine(count: number): string | null {
   return count > 0 ? `${count} removed` : null
 }
+
+// A withdrawal describes your offer. Only the visible job determines whether
+// someone else has since taken the work. A later offer takes precedence.
+export function withdrawalSummary(reason?: string | null, status?: string | null, hasOffer = false) {
+  if (!reason || hasOffer) return null
+  const message = status === 'open' ? 'The job has reopened for offers.'
+    : status === 'cancelled' ? 'The requester cancelled this job.'
+    : status === 'completed' ? 'This job has been completed.'
+    : ['accepted', 'in_progress', 'awaiting_completion'].includes(status || '')
+      ? 'The requester accepted another offer.'
+      : 'The current job status is unavailable.'
+  return { title: 'You withdrew from this job', reason, message }
+}

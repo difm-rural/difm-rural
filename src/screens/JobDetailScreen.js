@@ -5,7 +5,7 @@ import {formatOfferAvailability} from '../../shared/offers'
 import {formatDate as nzDate,formatMoney as nzMoney} from '../../shared/formatting.js'
 import {toLocalIsoDate} from '../../shared/dates'
 import { NOT_INTERESTED, PASSED_CHOICE, canPassOnJob, hasPassed } from '../../shared/notInterested'
-import { NOT_SELECTED, isNotSelectedView } from '../../shared/notSelected'
+import { withdrawalSummary, NOT_SELECTED, isNotSelectedView } from '../../shared/notSelected'
 import {ANSWER_PLACEHOLDER, FOLLOW_UP_FIELD_LABEL, FOLLOW_UP_LABEL, FOLLOW_UP_PREFIX, NEW_ANSWER_LABEL, canAddFollowUp, canAskNewQuestion, followUpContext, questionThreads, QUESTION_MAX_LENGTH, REMOVED_QUESTION_TEXT, newAnswerQuestionIds, REMOVE_QUESTION_CONFIRM, isEditedQuestion, isRemovedQuestion, liveQuestions, questionAuthorActions, questionAuthorName, questionByline, questionTextError} from '../../shared/jobQuestions'
 import {offerDefaultDay, requestedLabel} from '../../shared/requestedDate'
 import { localDate } from '../lib/quickPickDates'
@@ -121,6 +121,7 @@ export default function JobDetailScreen({ route, navigation }) {
   const [requesterProfile, setRequesterProfile] = useState(null)
   const focused = useIsFocused()
   const [verifiedJobId, setVerifiedJobId] = useState(null)
+  const [withdrawal, setWithdrawal] = useState(null)
   const [jobUnavailable, setJobUnavailable] = useState(false)
   const [myInvite, setMyInvite] = useState(null)
   // Referrals: "Know someone?" (anyone but the owner) and the recommended person's banner.
@@ -230,9 +231,25 @@ export default function JobDetailScreen({ route, navigation }) {
 
     // Read through jobs_public so the exact address stays masked for viewers who
     // aren't the owner or the accepted provider (can_see_job_location decides).
-    const { data: latestJob } = await supabase.from('jobs_public').select(JOB_PUBLIC_COLUMNS).eq('id', initialJob.id).single()
+    const [{ data: latestJob, error: jobError }, { data: receipt, error: receiptError }] = await Promise.all([
+      supabase.from('jobs_public').select(JOB_PUBLIC_COLUMNS).eq('id', initialJob.id).maybeSingle(),
+      supabase.from('job_withdrawals').select('reason').eq('provider_id', user.id).eq('job_id', initialJob.id).maybeSingle(),
+    ])
+    if (jobError || receiptError) { setJobUnavailable(true); return }
+    if (receipt && !latestJob) setWithdrawal({ id: initialJob.id, reason: receipt.reason, status: null })
     if (!latestJob) { setJobUnavailable(true); setMyInvite(null); return }
     setJobUnavailable(false)
+    if (receipt) {
+      const { data: newerOffer, error } = await supabase.from('bids').select('id').eq('job_id', latestJob.id).eq('provider_id', user.id).maybeSingle()
+      if (error) { setJobUnavailable(true); return }
+      if (!newerOffer) {
+        setMyBid(null)
+        setJob(latestJob)
+        setWithdrawal({ id: latestJob.id, reason: receipt.reason, status: latestJob.status })
+        return
+      }
+    }
+    setWithdrawal(null)
     const currentJob = latestJob
     setJob(currentJob)
     setVerifiedJobId(currentJob.id)
@@ -890,6 +907,13 @@ Accepting also shares your exact address with ${(bid.profiles?.full_name || 'the
   const ADDRESS_PRIVATE_NOTE = 'Exact address is shared once your offer is accepted.'
   const openJobMap = () => navigation.navigate('JobMap', { job, requesterName: requesterProfile?.full_name || 'Requester' })
 
+  const summary = withdrawal?.id === initialJob.id && withdrawalSummary(withdrawal.reason, withdrawal.status)
+  useEffect(() => {
+    if (!focused || withdrawal?.status !== 'open') return
+    const timer = setInterval(() => { void fetchData().catch(() => {}) }, 30000)
+    return () => clearInterval(timer)
+  }, [focused, initialJob.id, withdrawal?.status])
+
   const headerJSX = (
     <View>
     <SideHeader kind="job" label="JOB" topInset={insets.top} />
@@ -918,6 +942,24 @@ Accepting also shares your exact address with ${(bid.profiles?.full_name || 'the
   )
 
   // ─── Provider accepted view ───────────────────────────────────────────────────
+  if (summary) {
+    return <View style={{ flex: 1, backgroundColor: colors.background }}>
+      <SideHeader kind="job" label="JOB" topInset={insets.top} />
+      <ScrollView style={styles.container}>
+        <TouchableOpacity accessibilityRole="button" style={styles.backBtn} onPress={() => navigation.goBack()}>
+          <Text style={styles.backBtnText}>Back</Text>
+        </TouchableOpacity>
+        <Text style={styles.headerTitle}>{job.title}</Text>
+        <View style={styles.notSelectedBanner} accessibilityLiveRegion="polite">
+          <Text style={styles.notSelectedEyebrow}>Offer withdrawn</Text>
+          <Text style={styles.notSelectedTitle}>{summary.title}</Text>
+          <Text style={styles.notSelectedBody}>Your reason · {summary.reason}</Text>
+          <Text style={styles.notSelectedBody}>{summary.message}</Text>
+        </View>
+        <Button title="Refresh" onPress={() => fetchData().catch(() => Alert.alert('Could not refresh'))} />
+      </ScrollView>
+    </View>
+  }
   if (jobUnavailable || (initialJob.visibility === 'invite_only' && verifiedJobId !== initialJob.id)) {
     return <View style={styles.container}>{headerJSX}<Text style={styles.title}>{jobUnavailable ? 'This job is unavailable.' : 'Loading job…'}</Text></View>
   }
@@ -950,8 +992,8 @@ Accepting also shares your exact address with ${(bid.profiles?.full_name || 'the
       })
       if (error) { Alert.alert('Could not withdraw', 'Check your connection and try again.'); return }
       setWithdrawVisible(false)
-      Alert.alert('You have withdrawn', 'The job is open for offers again.')
-      navigation.goBack()
+      setWithdrawal({ id: job.id, reason: note ? `${reason} (${note.slice(0, 300)})` : reason, status: null })
+      await fetchData().catch(() => Alert.alert('You withdrew. Refresh to check the job status.'))
     }
 
     function handleMarkComplete() {

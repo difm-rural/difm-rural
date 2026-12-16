@@ -22,7 +22,7 @@ export async function manageArrangement(_:ActionState,data:FormData):Promise<Act
   const id=value(data,'id'),kind=value(data,'kind'),intent=value(data,'intent') as WorkAction
   if(!['job','booking'].includes(kind))return {error:'Please reopen this arrangement from Activity.'}
   // Completing a booking goes back to the booking page with a banner (?step=completed).
-  let completedBooking=false
+  let completedBooking=false, withdrewFromJob=false
   try {
     const work=await timed('manage.loadActivityWork',loadActivityWork(supabase,kind as 'job'|'booking',id))
     checked=written=performance.now()
@@ -32,6 +32,7 @@ export async function manageArrangement(_:ActionState,data:FormData):Promise<Act
     if(intent==='withdraw_job'){
       const {error}=await supabase.rpc('withdraw_from_accepted_job',{p_job_id:id,p_reason:note?reason+' ('+note.slice(0,300)+')':reason})
       if(error)throw error
+      withdrewFromJob=true
     }else if(['close_grazing','relist_grazing'].includes(intent)){
       const {error}=await supabase.rpc('complete_grazing_arrangement',{p_booking_id:id,p_relist:intent==='relist_grazing'})
       if(error)throw error
@@ -54,7 +55,7 @@ export async function manageArrangement(_:ActionState,data:FormData):Promise<Act
     revalidatePath('/');revalidatePath('/activity');revalidatePath('/listings');revalidatePath('/browse')
     revalidatePath('/activity/'+kind+'/'+id+'/manage');revalidatePath(kind==='job'?'/jobs/'+id:'/bookings/'+id)
     if(completedBooking)return {error:'',success:'Booking completed.'}
-    return {error:'',success:intent==='withdraw_job'?'You have withdrawn. The job is open for offers again.':kind==='job'&&intent==='complete'?'Job completed.':intent==='request_cancel'?'Cancellation requested. The provider needs to confirm.':intent==='relist'?'Your offering is live again.':intent==='relist_grazing'?'Grazing booking completed. The booking is complete and your grazing is available for new requests. Both parties can leave reviews.':intent==='close_grazing'?'Grazing booking completed. The booking is complete and your grazing is now closed to new requests. Both parties can leave reviews.':'Saved. The arrangement has been updated.'}
+    return {error:'',success:kind==='job'&&intent==='complete'?'Job completed.':intent==='request_cancel'?'Cancellation requested. The provider needs to confirm.':intent==='relist'?'Your offering is live again.':intent==='relist_grazing'?'Grazing booking completed. The booking is complete and your grazing is available for new requests. Both parties can leave reviews.':intent==='close_grazing'?'Grazing booking completed. The booking is complete and your grazing is now closed to new requests. Both parties can leave reviews.':'Saved. The arrangement has been updated.'}
   }catch{return {error:'Could not save this change. Check your connection, refresh and try again.'}}
   finally{
     // Same shape as the review action's log: find where a slow save spends its time in Vercel logs.
@@ -62,6 +63,7 @@ export async function manageArrangement(_:ActionState,data:FormData):Promise<Act
     if(end-started>=3000)console.warn('Slow manage action',{kind,intent,authMs:Math.round(authenticated-started),
       lookupMs:Math.round(checked-authenticated),writeMs:Math.round(written-checked),remainingMs:Math.round(end-written)})
     // redirect() throws, so it runs here, after the try/catch has returned its result.
+    if(withdrewFromJob)redirect('/jobs/'+encodeURIComponent(id))
     if(completedBooking)redirect('/bookings/'+encodeURIComponent(id)+'?step=completed')
   }
 }

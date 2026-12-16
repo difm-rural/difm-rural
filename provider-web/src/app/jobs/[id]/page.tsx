@@ -24,7 +24,7 @@ import { ActionForm } from '@/components/action-form'
 import { LiveRefresh } from '@/components/live-refresh'
 import { acceptOffer, changeOffer, jobQuestion, passOnJob, removeJob, undoPassOnJob } from '../../work-actions'
 import { NOT_INTERESTED, canPassOnJob, hasPassed } from '@shared/notInterested'
-import { NOT_SELECTED, isNotSelectedView, removedQuestionsLine, showLiveRefresh } from '@shared/notSelected'
+import { withdrawalSummary, NOT_SELECTED, isNotSelectedView, removedQuestionsLine, showLiveRefresh } from '@shared/notSelected'
 import { statusLabel, jobBoardStatusLabel } from '@/lib/work'
 import { SCHEDULES, MATERIALS, ACCESS, jobOwnerActions } from '@/lib/job-input'
 import { formatOfferAmount, formatOfferAvailability, OFFER_MATERIALS_LABELS, isSeparateQuote, offerQuoteLine } from '@shared/offers'
@@ -67,8 +67,25 @@ export default async function JobPage({params,searchParams}:{params:Promise<{id:
  const newAnswersRead=Promise.resolve(supabase.from('notifications').select('metadata').eq('user_id',user.id).eq('read',false).eq('type','question_answered').eq('metadata->>job_id',id)).then(({data})=>newAnswerQuestionIds(data))
  // The mark-read write follows that read but no longer holds up the job read.
  const markedRead=newAnswersRead.then(()=>markNotificationsReadFor(supabase,user.id,{jobId:id})).catch(()=>{})
- const [{data:job,error},newAnswers]=await Promise.all([supabase.from('jobs_public').select(JOB_PUBLIC_COLUMNS).eq('id',id).maybeSingle(),newAnswersRead])
- if(error)throw new Error('Could not load this job. Refresh to try again.');if(!job)notFound()
+ const [{data:job,error},newAnswers,{data:receipt,error:receiptError}]=await Promise.all([supabase.from('jobs_public').select(JOB_PUBLIC_COLUMNS).eq('id',id).maybeSingle(),newAnswersRead,
+  supabase.from('job_withdrawals').select('reason').eq('provider_id',user.id).eq('job_id',id).maybeSingle()])
+ const withdrawalView=(summary:NonNullable<ReturnType<typeof withdrawalSummary>>) => {
+  endRenderTiming()
+  return <AppShell providerName={profile?.full_name || 'Member'}><EnsureMode mode="work"/>
+   <section className="page work-page"><Link href="/jobs" className="card-link">Back to Jobs</Link>
+    <header className="home-heading work-head job-head"><div><p className="eyebrow">Offer withdrawn</p><h1>{job?.title || 'Job'}</h1></div>
+     <LiveRefresh watchOpen={job?.status==='open'}/></header>
+    <section className="work-not-selected-banner" role="status"><div><h2>{summary.title}</h2>
+     <p style={{overflowWrap:'anywhere'}}><strong>Your reason</strong> · {summary.reason}</p><p>{summary.message}</p>
+    </div></section>
+   </section></AppShell>
+ }
+ if(error||receiptError)throw new Error('Could not load this job. Refresh to try again.')
+ if(!job){
+  const summary=withdrawalSummary(receipt?.reason)
+  if(summary){await markedRead;return withdrawalView(summary)}
+  notFound()
+ }
  const own=job.requester_id===user.id
  const {data:completedWork}=own&&job.status==='completed'?await supabase.from('jobs').select('completed_at').eq('id',id).eq('requester_id',user.id).maybeSingle():{data:null}
  const canAskQuestion=!own&&job.status==='open'
@@ -95,6 +112,11 @@ export default async function JobPage({params,searchParams}:{params:Promise<{id:
   ['accepted','in_progress','awaiting_completion','completed'].includes(job.status)?supabase.from('work_schedules').select('arrival_start_at').eq('job_id',id).maybeSingle():Promise.resolve({data:null}),
  ])
  await Promise.all([viewRecorded,markedRead])
+ if(!own&&receipt){
+  if(offerError)throw new Error('Could not check your offer. Refresh to try again.')
+  const summary=withdrawalSummary(receipt.reason,job.status,!!offers?.length)
+  if(summary)return withdrawalView(summary)
+ }
  // The conversation only needs the offers: start it now, alongside the name reads.
  const earlyAccepted=offers?.find(b=>b.status==='accepted')?.provider_id || null
  let convPerson:string|null=null,convPlacement:'side'|'inline'|null=null

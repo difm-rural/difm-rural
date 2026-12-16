@@ -1,7 +1,7 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import {readFileSync} from 'node:fs'
-import {NOT_SELECTED,isNotSelectedView,removedQuestionsLine,showLiveRefresh} from '../shared/notSelected.ts'
+import {withdrawalSummary,NOT_SELECTED,isNotSelectedView,removedQuestionsLine,showLiveRefresh} from '../shared/notSelected.ts'
 
 const read=f=>readFileSync(new URL('../'+f,import.meta.url),'utf8')
 
@@ -43,4 +43,14 @@ test('app: Manage job folds removed questions on a closed job',()=>{
  const manage=read('src/screens/ManageTaskScreen.js')
  assert.match(manage,/const removedSettledCount = job\.status !== 'open' \? settledQuestions\.filter\(isRemovedQuestion\)\.length : 0/)
  assert.match(manage,/removedQuestionsLine\(removedSettledCount\)/)
+})
+
+test('a withdrawal belongs to the provider, while later offers and job outcomes take precedence',()=>{
+ assert.equal(withdrawalSummary(null,'open'),null)
+ assert.equal(withdrawalSummary('Busy','accepted',true),null)
+ for(const state of ['accepted','in_progress','awaiting_completion'])
+  assert.equal(withdrawalSummary('Busy',state).message,'The requester accepted another offer.')
+ assert.match(withdrawalSummary('Busy','completed').message,/completed/)
+ assert.match(withdrawalSummary('Busy','cancelled').message,/cancelled/)
+ assert.match(withdrawalSummary('Busy',null).message,/unavailable/)
 })
