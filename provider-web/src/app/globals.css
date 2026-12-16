@@ -397,6 +397,9 @@ a.row:hover { background: var(--sage); }
 .activity-segments { display: inline-flex; align-self: start; justify-self: start; border: 1px solid var(--line); border-radius: 10px; overflow: hidden; }
 .activity-segments a { display: inline-flex; align-items: center; gap: 10px; min-height: 46px; padding: 10px 22px; font-size: 14px; font-weight: 700; }
 .activity-segments a[aria-current="page"] { background: var(--mode-tint, var(--forest)); color: var(--mode-ink, white); }
+.work-history-filters { display: flex; flex-wrap: wrap; gap: 8px; }
+.work-history-filters a { display: inline-flex; align-items: center; min-height: 42px; padding: 8px 14px; border-radius: 24px; border: 1px solid var(--line); font-size: 14px; font-weight: 700; }
+.work-history-filters a[aria-current="page"] { background: var(--mode-tint, var(--forest)); color: var(--mode-ink, white); border-color: currentColor; }
 .activity-segments span { font-size: 12px; opacity: .8; }
 .activity-action { border-top: 1px solid var(--line); padding: 16px 0; }
 .activity-action summary.lform-save { min-height: 44px; color: #fff; }

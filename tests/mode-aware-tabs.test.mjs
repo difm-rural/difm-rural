@@ -1,3 +1,4 @@
+import * as workHistory from '../shared/workHistory.ts'
 // Mode-aware tabs: what Jobs, Listings and Activity show in My Property vs
 // My Work (the approved mode table), the mode-aware tab dots, and the mode
 // switch + "Switched to …" banner when a notification opens the other side.
@@ -48,6 +49,7 @@ function renderTab(file,{mode,states={},params={},profile={primary_role:'both'}}
   if(name.endsWith('/context/UserContext'))return {useUser:()=>({profile})}
   if(name.endsWith('/theme/modeTheme'))return {MODE_ICONS:{property:'home',work:'build'},modeTheme:()=>({}),useModeTheme:()=>({})}
   if(name.endsWith('/tokens'))return {colors:{},spacing:{sm:8,xl:20}}
+  if(name.endsWith('/shared/workHistory'))return workHistory
   if(name.endsWith('/shared/homeMode'))return homeMode
   if(name.endsWith('/shared/homeCompact'))return homeCompact
   if(name.endsWith('/shared/homeSummary'))return summary
@@ -200,7 +202,7 @@ test('Activity History splits by side, with per-mode empty state',()=>{
  const ids=s=>s.all.filter(n=>n.type==='JobServiceCard'||n.type?.name==='BookingWorkCard').map(n=>(n.props.item||n.props.booking).id)
  assert.deepEqual(ids(property),['c1']);assert.ok(property.text.includes('1 completed'))
  const work=renderTab('ActivityTabScreen.js',{mode:'work',states:activityStates(done)})
- assert.deepEqual(ids(work),['c2','cb']);assert.ok(work.text.includes('2 completed'))
+ assert.deepEqual(ids(work),['c2','cb']);assert.ok(work.text.includes('2 past items'))
  const empty=renderTab('ActivityTabScreen.js',{mode:'property',states:activityStates({...done,7:[done[7][1]]})})
  assert.equal(empty.find((p,n)=>n.type==='EmptyState').title,'No history yet')
 })
@@ -277,4 +279,24 @@ test('the banner shows the switch for two seconds; the referral link switches to
  assert.match(read('src/context/ModeContext.js'),/registerModeController\(\{ get: \(\) => modeRef\.current, set: next => setMode\(next, 'entry'\) \}\)/)
  assert.match(read('src/context/ModeContext.js'),/<ModeSwitchToast \/>/)
  assert.match(read('src/navigation/AppNavigator.js'),/ensureMode\('work'\)\s*\n\s*navigationRef\.navigate\('Jobs', \{ screen: 'JobDetail'/)
+})
+
+test('My Work history filters past offers and opens withdrawal details by id',()=>{
+ const rows=[{id:'j',title:'Hill fence',outcome:'withdrawn',_viewerRole:'provider',reason:'Broken tractor',withdrawnAt:'2026-12-16T20:00:00Z',message:'The requester accepted another offer.'},
+  {id:'k',title:'Shed',outcome:'not-selected',_viewerRole:'provider'}]
+ const states=activityStates({6:'withdrawn',7:rows,8:[{...booking('b','provider'),status:'cancelled'}],9:'history'})
+ const work=renderTab('ActivityTabScreen.js',{mode:'work',states})
+ for(const f of workHistory.workFilters)assert.ok(work.text.includes(f.label))
+ assert.ok(work.text.includes('Withdrawn · 17 Dec 2026'))
+ assert.ok(work.text.includes('Your reason · Broken tractor'))
+ assert.ok(work.text.includes(rows[0].message))
+ assert.ok(!work.text.includes('Shed'))
+ assert.ok(work.text.includes('1 past item'))
+ work.find((p,n)=>n.type==='TouchableOpacity'&&p.children?.some?.(child=>child?.props?.children==='View details →')).onPress()
+ assert.deepEqual(work.calls,[['JobDetail',{job:{id:'j',title:'Hill fence',_viewerRole:'provider'}}]])
+ const cancelled=renderTab('ActivityTabScreen.js',{mode:'work',states:{...states,6:'cancelled'}})
+ assert.equal(cancelled.find((p,n)=>n.type?.name==='BookingWorkCard').booking.status,'cancelled')
+ assert.ok(!cancelled.text.includes('Hill fence'))
+ const property=renderTab('ActivityTabScreen.js',{mode:'property',states})
+ assert.ok(!property.text.includes('Withdrawn')&&!property.text.includes('Hill fence'))
 })

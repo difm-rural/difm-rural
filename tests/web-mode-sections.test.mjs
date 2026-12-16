@@ -288,3 +288,25 @@ test('Notifications are unchanged; /listings is reached from Listings (Work) and
  assert.match(read('provider-web/src/app/browse/page.tsx'),/<Link href="\/listings" className="listing-management-link">/)
  assert.match(read('provider-web/src/app/page.tsx'),/\{title:'My offerings',text:'Manage or add offerings'[^}]*href:'\/listings'/)
 })
+
+test('work history counts withdrawals once, links to the job and filters both offers and bookings',async()=>{
+ const tables={
+  job_withdrawals:[{job_id:'fence',reason:'Tractor repair',withdrawn_at:'2026-12-16T20:00:00Z'}],
+  bids:[{id:'b',job_id:'shed',status:'rejected',amount:20},{id:'a',job_id:'hay',status:'accepted',amount:30}],
+  jobs_public:[{id:'fence',title:'Hill fence',status:'accepted'},{id:'shed',title:'Old shed',status:'completed'},{id:'hay',title:'Hay',status:'completed'}],
+  bookings:[{id:'booking',provider_id:'me',status:'cancelled',service:{title:'Delivery'}}],
+ }
+ const render=(filter,mode='work',view='history')=>renderPage('provider-web/src/app/activity/page.tsx',mode,{tables,params:{view,filter}})
+ const all=await render('all')
+ assert.equal(text(all.all.find(n=>n.type==='Link'&&n.props.href==='/activity?view=history')),'History 4')
+ const withdrawn=await render('withdrawn')
+ assert.ok(withdrawn.calls.find(c=>c[0]==='job_withdrawals').some(q=>q[0]==='eq'&&q[1]==='provider_id'&&q[2]==='me'))
+ const card=withdrawn.all.find(n=>n.props.href==='/jobs/fence')
+ assert.match(text(card),/Hill fenceWithdrawn · 17 Dec 2026Your reason · Tractor repairThe requester accepted another offer/)
+ for(const [filter,href] of [['withdrawn','/jobs/fence'],['not-selected','/jobs/shed'],['completed','/jobs/hay'],['cancelled','/bookings/booking']]){
+  const list=hrefs((await render(filter)).all).filter(h=>/^\/(jobs|bookings)\//.test(h)&&!h.includes('#'))
+  assert.deepEqual(list,[href])
+ }
+ assert.ok(!(await render('all','property')).tables.includes('job_withdrawals'))
+ assert.ok(!hrefs((await render('withdrawn','work','active')).all).includes('/jobs/fence'))
+})

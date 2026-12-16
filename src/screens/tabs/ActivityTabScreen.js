@@ -1,5 +1,7 @@
+import { workFilters, pastOffers, outcomeLabel } from '../../../shared/workHistory'
+import { formatDate } from '../../../shared/formatting.js'
 import { bookingPricingType } from '../../lib/listingEstimate'
-import React, { useCallback, useState } from 'react'
+import React, { useCallback, useRef, useState } from 'react'
 import {
   Alert,
   Image,
@@ -15,12 +17,11 @@ import {homeUpcoming,homeWorkFocus,homeWorkLabel} from '../../../shared/homeSumm
 import { useSafeAreaInsets } from 'react-native-safe-area-context'
 import { supabase } from '../../lib/supabase'
 import { recommendedCounts } from '../../../shared/referrals'
-import { JOB_ACTIVE_STATUSES, BOOKING_ACTIVE_STATUSES, isJobAwarded, isBookingWithdrawable, isBookingUnderway, isBookingDismissable } from '../../lib/lifecycle'
+import { JOB_ACTIVE_STATUSES, BOOKING_ACTIVE_STATUSES, BOOKING_TERMINAL_STATUSES, isJobAwarded, isBookingWithdrawable, isBookingUnderway } from '../../lib/lifecycle'
 import {
   declineBooking as apiDeclineBooking,
   markBookingReady as apiMarkBookingReady,
   confirmBookingCancellation as apiConfirmBookingCancellation,
-  dismissProviderBooking as apiDismissProviderBooking,
   cancelBookingByRequester as apiCancelBookingByRequester,
 } from '../../lib/bookingActions'
 import { colors } from '../../theme/tokens'
@@ -51,7 +52,6 @@ function BookingWorkCard({
   onReady,
   onCancelRequest,
   onConfirmCancellation,
-  onDismiss,
   onReview,
 }) {
   const serviceItem = {
@@ -70,7 +70,6 @@ function BookingWorkCard({
   const providerPending = viewerRole === 'provider' && booking.status === 'pending' && !providerNeedsQuote
   const providerActive = viewerRole === 'provider' && serviceItem.kind !== 'grazing' && isBookingUnderway(booking.status)
   const providerCanConfirmCancellation = viewerRole === 'provider' && booking.status === 'cancellation_requested'
-  const providerCanDismiss = viewerRole === 'provider' && isBookingDismissable(booking.status)
   const canReview = booking.status === 'completed' && !!onReview
   const otherName = viewerRole === 'provider' ? booking.requesterName : booking.providerName
   const nextMove = bookingNextMove(booking, viewerRole, { otherName })
@@ -149,17 +148,6 @@ function BookingWorkCard({
         </TouchableOpacity>
       )}
 
-      {!detailsOnly && providerCanDismiss && (
-        <TouchableOpacity
-          style={styles.miniPrimaryBtn}
-          onPress={onDismiss}
-          accessibilityRole="button"
-          accessibilityLabel="Dismiss service booking">
-          <Text style={styles.miniPrimaryText}>Dismiss</Text>
-        </TouchableOpacity>
-      )}
-
-
       {viewerRole === 'requester' && booking.status === 'cancellation_requested' && (
         <Text style={styles.bookingHint}>Waiting for provider</Text>
       )}
@@ -199,9 +187,9 @@ export default function ActivityTabScreen({ navigation,route }) {
   const [activeBidJobs, setActiveBidJobs]         = useState([])
   const [providerBookings, setProviderBookings]   = useState([])
 
-  const [completedCount, setCompletedCount] = useState(0)
-  const [completedJobs, setCompletedJobs] = useState([])
-  const [completedBookings, setCompletedBookings] = useState([])
+  const [historyFilter, setHistoryFilter] = useState('all')
+  const [pastJobs, setPastJobs] = useState([])
+  const [pastBookings, setPastBookings] = useState([])
   const [activityView, setActivityView] = useState('progress')  // 'progress' | 'history'
   // Home mode decides what this tab shows (approved mode table): Property =
   // jobs you posted and bookings you made; Work = your offers, jobs you're doing
@@ -221,10 +209,14 @@ export default function ActivityTabScreen({ navigation,route }) {
   const [savingReview, setSavingReview] = useState(false)
   const [cancelBookingTarget, setCancelBookingTarget] = useState(null)
 
+  const [historyError, setHistoryError] = useState(false)
+  const historyRequest = useRef(0)
+
   useFocusEffect(useCallback(() => {
     if(focus)setActivityView('progress')
     load()
-  }, [focus]))
+    return () => { historyRequest.current++ }
+  }, [focus, mode, activityView]))
   useFocusEffect(useCallback(() => {
     let active = true
     const unsubscribe = onBadgeRefresh(async () => {
@@ -238,8 +230,20 @@ export default function ActivityTabScreen({ navigation,route }) {
   }, []))
 
   async function load() {
+    const request = ++historyRequest.current
     const { data: { user } } = await supabase.auth.getUser()
+    if (request !== historyRequest.current) return
     if (!user) { setLoading(false); return }
+    if (!focus && activityView === 'history') {
+      try {
+        await fetchHistory(user.id, request)
+      } catch {
+        if (request === historyRequest.current) setHistoryError(true)
+      } finally {
+        if (request === historyRequest.current) { setLoading(false); setRefreshing(false) }
+      }
+      return
+    }
 
     supabase.from('notifications').select('id', { count: 'exact', head: true })
       .eq('user_id', user.id).eq('read', false)
@@ -252,10 +256,8 @@ export default function ActivityTabScreen({ navigation,route }) {
       .single()
     setProfile(prof)
 
-    const role = prof?.primary_role || prof?.role || 'requester'
     const tasks = [fetchRequesterData(user.id)] // everyone can request
     if (canProvide(prof)) tasks.push(fetchProviderData(user.id))
-    tasks.push(fetchCompletedData(user.id, role))
 
     await Promise.all(tasks)
     setLoading(false)
@@ -389,7 +391,7 @@ export default function ActivityTabScreen({ navigation,route }) {
       .from('bookings')
       .select(`${BOOKING_COLUMNS}, services:services_public(*)`)
       .eq('provider_id', uid)
-      .in('status', [...BOOKING_ACTIVE_STATUSES, 'withdrawn', 'cancelled'])
+      .in('status', BOOKING_ACTIVE_STATUSES)
       .order('created_at', { ascending: false }).limit(LIST_LIMIT)
 
     const rawBookings = bookingsData || []
@@ -399,10 +401,7 @@ export default function ActivityTabScreen({ navigation,route }) {
         .from('profiles_public').select('id, full_name').in('id', requesterIds)
       const profileMap = {}
       reqProfiles?.forEach(p => { profileMap[p.id] = p })
-      const visibleBookings = rawBookings.filter(b =>
-        !(isBookingDismissable(b.status) && b.provider_archive_at)
-      )
-      setProviderBookings(visibleBookings.map(b => ({
+      setProviderBookings(rawBookings.map(b => ({
         ...b,
         service: b.services,
         requesterName: profileMap[b.requester_id]?.full_name || '—',
@@ -412,78 +411,50 @@ export default function ActivityTabScreen({ navigation,route }) {
     }
   }
 
-  async function fetchCompletedData(uid, role) {
-    const jobs = []
-    const bookings = []
-    const promises = []
+  async function fetchHistory(uid, request) {
+    const role = homeRole(mode)
+    const otherId = propertyMode ? 'provider_id' : 'requester_id'
+    const [jobs, bookings] = await Promise.all([
+      propertyMode
+        ? supabase.from('jobs').select(JOB_LIST_COLUMNS).eq('requester_id', uid).eq('status', 'completed')
+            .order('created_at', { ascending: false }).limit(LIST_LIMIT)
+        : fetchPastOffers(uid),
+      supabase.from('bookings').select(`${BOOKING_COLUMNS}, services:services_public(*)`)
+        .eq(propertyMode ? 'requester_id' : 'provider_id', uid)
+        .in('status', propertyMode ? ['completed'] : BOOKING_TERMINAL_STATUSES)
+        .order('created_at', { ascending: false }).limit(LIST_LIMIT),
+    ])
+    const rows = bookings.data || []
+    const ids = [...new Set(rows.map(b => b[otherId]).filter(Boolean))]
+    const profiles = ids.length ? await supabase.from('profiles_public').select('id, full_name').in('id', ids) : { data: [] }
+    if (request !== historyRequest.current) return
+    const names = new Map((profiles.data || []).map(p => [p.id, p.full_name]))
+    setPastBookings(rows.map(b => ({
+      ...b, service: b.services, _viewerRole: role,
+      [propertyMode ? 'providerName' : 'requesterName']: names.get(b[otherId]) || '—',
+    })))
+    setPastJobs((jobs.data || []).map(job => ({ ...job, _viewerRole: role, bidCount: 0 })))
+    setHistoryError(!!(jobs.error || bookings.error || profiles.error))
+  }
 
-    // Everyone can request, so always include completed requester history.
-    {
-      promises.push(
-        supabase.from('jobs').select(JOB_LIST_COLUMNS)
-          .eq('requester_id', uid).eq('status', 'completed')
-          .order('created_at', { ascending: false }).limit(LIST_LIMIT)
-          .then(({ data }) => { jobs.push(...((data || []).map(j => ({ ...j, _viewerRole: 'requester', bidCount: 0 })))) })
-      )
-      promises.push(
-        supabase.from('bookings').select(`${BOOKING_COLUMNS}, services:services_public(*)`)
-          .eq('requester_id', uid).eq('status', 'completed')
-          .order('created_at', { ascending: false }).limit(LIST_LIMIT)
-          .then(async ({ data }) => {
-            const raw = data || []
-            const providerIds = [...new Set(raw.map(b => b.provider_id).filter(Boolean))]
-            let profileMap = {}
-            if (providerIds.length > 0) {
-              const { data: profiles } = await supabase.from('profiles_public').select('id, full_name').in('id', providerIds)
-              profiles?.forEach(p => { profileMap[p.id] = p })
-            }
-            bookings.push(...raw.map(b => ({
-              ...b,
-              service: b.services,
-              providerName: profileMap[b.provider_id]?.full_name || '—',
-              _viewerRole: 'requester',
-            })))
-          })
-      )
+  async function fetchPastOffers(uid) {
+    const [offers, receipts] = await Promise.all([
+      supabase.from('bids').select('job_id,status,amount').eq('provider_id', uid)
+        .order('created_at', { ascending: false }).limit(LIST_LIMIT),
+      supabase.from('job_withdrawals').select('job_id,reason,withdrawn_at').eq('provider_id', uid)
+        .order('withdrawn_at', { ascending: false }).limit(LIST_LIMIT),
+    ])
+    if (offers.error || receipts.error) return { error: offers.error || receipts.error }
+    const ids = [...new Set([...offers.data, ...receipts.data].map(row => row.job_id))]
+    const visible = new Map()
+    for (let i = 0; i < ids.length; i += 150) {
+      const result = await supabase.from('jobs_public').select(JOB_PUBLIC_LIST_COLUMNS).in('id', ids.slice(i, i+150))
+      if (result.error) return { error: result.error }
+      for (const job of result.data) visible.set(job.id, job)
     }
-
-    if (role === 'provider' || role === 'both') { // provider history is additive
-      promises.push(
-        supabase.from('bids').select(`${BID_COLUMNS}, jobs(${JOB_LIST_COLUMNS})`)
-          .eq('provider_id', uid).eq('status', 'accepted')
-          .order('created_at', { ascending: false }).limit(LIST_LIMIT)
-          .then(({ data }) => {
-            jobs.push(...((data || [])
-              .filter(b => b.jobs?.status === 'completed')
-              .map(b => ({ ...b.jobs, _bidAmount: b.amount, _viewerRole: 'provider', bidCount: 0 }))))
-          })
-      )
-      promises.push(
-        supabase.from('bookings').select(`${BOOKING_COLUMNS}, services:services_public(*)`)
-          .eq('provider_id', uid).eq('status', 'completed')
-          .order('created_at', { ascending: false }).limit(LIST_LIMIT)
-          .then(async ({ data }) => {
-            const raw = data || []
-            const requesterIds = [...new Set(raw.map(b => b.requester_id).filter(Boolean))]
-            let profileMap = {}
-            if (requesterIds.length > 0) {
-              const { data: profiles } = await supabase.from('profiles_public').select('id, full_name').in('id', requesterIds)
-              profiles?.forEach(p => { profileMap[p.id] = p })
-            }
-            bookings.push(...raw.map(b => ({
-              ...b,
-              service: b.services,
-              requesterName: profileMap[b.requester_id]?.full_name || '—',
-              _viewerRole: 'provider',
-            })))
-          })
-      )
-    }
-
-    await Promise.all(promises)
-    setCompletedJobs(jobs)
-    setCompletedBookings(bookings)
-    setCompletedCount(jobs.length + bookings.length)
+    return { data: pastOffers(offers.data, receipts.data, visible).map(row => ({
+      ...visible.get(row.id), ...row, _bidAmount: row.offer?.amount,
+    })) }
   }
 
   function declineBooking(bookingId) {
@@ -499,16 +470,6 @@ export default function ActivityTabScreen({ navigation,route }) {
         },
       },
     ])
-  }
-
-  async function dismissProviderBooking(booking) {
-    const { data: { user } } = await supabase.auth.getUser()
-    if (!user) return
-
-    const { error } = await apiDismissProviderBooking(booking.id, user.id)
-
-    if (error) Alert.alert('Could not dismiss booking', error.message)
-    else load()
   }
 
   function completeBooking(bookingId, requesterName) {
@@ -607,8 +568,9 @@ export default function ActivityTabScreen({ navigation,route }) {
   const isProvider  = canProvide(profile)
   // Per mode: the header count, the empty state and History cover this mode's side only.
   const totalActive = propertyMode ? activeJobs.length + myBookings.length : activeBidJobs.length + providerBookings.length
-  const historyJobs = completedJobs.filter(job => job._viewerRole === homeRole(mode))
-  const historyBookings = completedBookings.filter(b => b._viewerRole === homeRole(mode))
+  const matchesHistory = outcome => propertyMode || historyFilter === 'all' || historyFilter === outcome
+  const historyJobs = pastJobs.filter(job => job._viewerRole === homeRole(mode) && matchesHistory(job.outcome))
+  const historyBookings = pastBookings.filter(b => b._viewerRole === homeRole(mode) && matchesHistory(b.status))
   const historyCount = historyJobs.length + historyBookings.length
   const shownProviderJobs=focus?activeBidJobs.filter(job=>{
     if(focus==='requests')return false
@@ -642,7 +604,7 @@ export default function ActivityTabScreen({ navigation,route }) {
             <Text style={styles.headerTitle} accessibilityRole="header">Activity</Text>
             <Text style={styles.headerSub}>
               {activityView === 'history'
-                ? `${historyCount} completed`
+                ? propertyMode ? `${historyCount} completed` : `${historyCount} past item${historyCount === 1 ? '' : 's'}`
                 : totalActive > 0
                   ? `${totalActive} active item${totalActive === 1 ? '' : 's'}`
                   : 'No active items'}
@@ -675,7 +637,7 @@ export default function ActivityTabScreen({ navigation,route }) {
             <TouchableOpacity
               key={id}
               style={[styles.segmentBtn, activityView === id && [styles.segmentBtnActive, { backgroundColor: theme.tint }]]}
-              onPress={() => {if(focus)navigation.setParams({homeFocus:null});setActivityView(id)}}
+              onPress={() => {if(focus)navigation.setParams({homeFocus:null});if(id!==activityView)setLoading(true);setActivityView(id)}}
               accessibilityRole="button"
               accessibilityState={{ selected: activityView === id }}>
               <Text style={[styles.segmentText, activityView === id && [styles.segmentTextActive, chipText]]}>{label}</Text>
@@ -794,7 +756,6 @@ export default function ActivityTabScreen({ navigation,route }) {
                   onDecline={() => declineBooking(b.id)}
                   onReady={() => completeBooking(b.id, b.requesterName)}
                   onConfirmCancellation={() => confirmCancellation(b.id)}
-                  onDismiss={() => dismissProviderBooking(b)}
                 /></View>)}</View>
           </View>
         )}
@@ -802,24 +763,46 @@ export default function ActivityTabScreen({ navigation,route }) {
         </>
         )}
 
-        {/* ── History view — completed jobs & services ── */}
+        {!focus && activityView === 'history' && !propertyMode && (
+          <View style={styles.filters}>
+            {workFilters.map(({ key, label }) => (
+              <TouchableOpacity key={key} accessibilityRole="button" accessibilityState={{ selected: historyFilter === key }}
+                onPress={() => setHistoryFilter(key)} style={[styles.filter, historyFilter === key && chip]}>
+                <Text style={[styles.segmentText, historyFilter === key && chipText]}>{label}</Text>
+              </TouchableOpacity>
+            ))}
+          </View>
+        )}
+        {!focus && activityView === 'history' && historyError &&
+          <Text accessibilityRole="alert">Some history could not be loaded. Pull down to retry.</Text>}
         {!focus&&activityView === 'history' && (
-          historyCount === 0 ? (
+          historyCount === 0 ? historyError ? null : !propertyMode && historyFilter !== 'all' ? (
+            <EmptyState theme={theme} icon="time-outline" title={`No matches for “${outcomeLabel(historyFilter)}”`} body="Choose All to see your full history." />
+          ) : (
             <EmptyState theme={theme}
               tone="positive"
               icon="time-outline"
               title="No history yet"
               body={propertyMode
                 ? 'Jobs and bookings you got help with will show up here once they’re done.'
-                : 'Jobs and bookings you did for others will show up here once they’re done.'}
+                : 'Past offers, jobs and booking requests will appear here.'}
             />
           ) : (
             <>
               {historyJobs.length > 0 && (
                 <View style={styles.cardSection}>
-                  <Text style={styles.sectionLabel}>Completed jobs</Text>
+                  <Text style={styles.sectionLabel}>{propertyMode ? 'Completed jobs' : 'Your jobs and offers'}</Text>
                   <View style={{paddingHorizontal:16,gap:12}}>{historyJobs.map(job=><View key={job.id+'-'+job._viewerRole} style={{width:'100%'}}>
-                      <JobServiceCard fullWidth
+                      {job.outcome && job.outcome !== 'completed' ? (
+                        <TouchableOpacity accessibilityRole="button" style={styles.historyCard}
+                          onPress={() => navigation.navigate('JobDetail', { job: { id: job.id, title: job.title, _viewerRole: 'provider' } })}>
+                          <Text style={styles.historyTitle}>{job.title}</Text>
+                          <Text style={[styles.segmentText, chipText]}>{outcomeLabel(job.outcome)}{job.withdrawnAt ? ' · ' + formatDate(job.withdrawnAt) : ''}</Text>
+                          {!!job.reason && <Text style={styles.historyBody}>Your reason · {job.reason}</Text>}
+                          {!!job.message && <Text style={styles.historyBody}>{job.message}</Text>}
+                          <Text style={[styles.segmentText, chipText]}>View details →</Text>
+                        </TouchableOpacity>
+                      ) : <JobServiceCard fullWidth
                         item={job}
                         showStatusBadge
                         status="completed"
@@ -827,16 +810,17 @@ export default function ActivityTabScreen({ navigation,route }) {
                           if (job._viewerRole === 'requester') navigation.navigate('ManageTask', { job, bidCount: 0 })
                           else navigation.navigate('JobDetail', { job })
                         }}
-                      /></View>)}</View>
+                      />}</View>)}</View>
                 </View>
               )}
 
               {historyBookings.length > 0 && (
                 <View style={styles.cardSection}>
-                  <Text style={styles.sectionLabel}>Completed bookings</Text>
+                  <Text style={styles.sectionLabel}>{propertyMode ? 'Completed bookings' : 'Booking requests & bookings'}</Text>
                   <View style={{paddingHorizontal:16,gap:12}}>{historyBookings.map(b=><View key={b.id+'-'+b._viewerRole} style={{width:'100%'}}>
                       <BookingWorkCard fullWidth
-                        booking={{ ...b, status: 'completed' }}
+                        booking={b}
+                        detailsOnly={b.status !== 'completed'}
                         viewerRole={b._viewerRole}
                         onPress={() => navigation.navigate('ServiceBookingDetail', { booking: b, viewerRole: b._viewerRole })}
                         onReview={() => openBookingReview(b)}
@@ -919,6 +903,11 @@ const styles = StyleSheet.create({
     marginBottom: 10,
     marginTop: 4,
   },
+  filters: { flexDirection: 'row', flexWrap: 'wrap', gap: 8, marginBottom: 18 },
+  filter: { justifyContent: 'center', minHeight: 44, paddingHorizontal: 13, borderWidth: 1, borderColor: colors.border, borderRadius: 24, backgroundColor: colors.white },
+  historyCard: { padding: 16, gap: 8, borderRadius: 14, borderWidth: 1, borderColor: colors.border, backgroundColor: colors.white },
+  historyTitle: { fontSize: 17, fontWeight: '700', color: colors.textPrimary },
+  historyBody: { fontSize: 14, lineHeight: 20, color: colors.textSecondary },
   cardSection: { marginBottom: 20 },
   bookingWorkWrap: { width: CARD_WIDTH, gap: 8 },
   miniActionRow: { flexDirection: 'row', gap: 6 },
