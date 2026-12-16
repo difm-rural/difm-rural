@@ -1,6 +1,6 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import {diagramWork,plusMonths,reminderText,meterText,nzToday,fresh,calendarDays,nextDate,reminderDay,status,validate,maintenanceModel,view,serviceSeed,assetKey,assetWork,propertyAssets,taskAsset} from '../shared/maintenance.ts'
+import {nextAction,moveOptions,diagramWork,plusMonths,reminderText,meterText,nzToday,fresh,calendarDays,nextDate,reminderDay,status,validate,maintenanceModel,view,serviceSeed,assetKey,assetWork,propertyAssets,taskAsset} from '../shared/maintenance.ts'
 
 test('same-name tanks, older typed assets and removed map points retain distinct histories',()=>{
  const features=['a','b'].map(id=>({id,name:'Tank',kind:'tank',points:[{latitude:-36,longitude:174}]}))
@@ -260,4 +260,45 @@ test('meter checks, snoozes, estimates and reached service targets stay distinct
  assert.equal(work({day:'2026-12-10'}).badge,'Review date')
  assert.equal(work({readOn:'2026-12-15'}).tone,'planned')
  assert.equal(work({day:'2026-12-15',checkMonths:undefined,reminder:'off'}).badge,'Due today')
+})
+
+test('overview, diagram and calendar use the meter check before the estimate',()=>{
+ const today='2027-03-15'
+ const meter={...fresh({name:'Tractor',day:'2028-12-15',hours:'250',targetHours:'500',readOn:'2026-12-15',checkMonths:'3'}),id:'tractor'}
+ const todayTask={...fresh({day:today,name:'Firewood',reminder:'off'}),id:'fire'}
+ const future={...fresh({day:'2027-04-10',name:'Gutters'}),id:'gutter'}
+ const history={...future,id:'past',completed:true,day:'2027-01-31'}
+ const delivery={id:'gas',title:'Gas',day:'2027-02-04'}
+ const s={today,rows:[history,todayTask,future,meter],month:'2027-03-01',tab:'Calendar',context:{activities:[delivery]}}
+ const v=view(s)
+ assert.deepEqual(v.attention,[todayTask,meter])
+ assert.deepEqual(v.coming,[future])
+ assert.deepEqual(v.visible,[todayTask,meter])
+ assert.deepEqual(v.recent,[delivery,history])
+ assert.equal(nextAction(todayTask,today).label,'Due today')
+ assert.equal(nextAction(meter,today).label,'Check meter')
+ assert.equal(diagramWork([],v.active,[],today).get('').items[1].day,today)
+ assert.equal(view({...s,month:'2028-12-01'}).visible.length,0)
+ assert.equal(nextAction({...meter,snooze:'2027-03-22'},today).day,'2027-03-22')
+ assert.equal(nextAction({...meter,hours:'500'},today).label,'Service due')
+})
+test('quick reschedule and completion preserve revisions and return to Overview',async()=>{
+ const calls=[]
+ const m=maintenanceModel({rpc:async(_,args)=>{calls.push(args);return {error:null}},
+  from(){return {select(){return this},eq(){return this},order(){return this},range(){return {data:[]}}}}},'owner',()=> 'id')
+ const t={...fresh({name:'Gutters',day:'2026-12-31',timing:'month',repeat:'year',snooze:'2027-01-05'}),id:'task',revision:4}
+ m.show(t,'reschedule')
+ const choices=moveOptions('2026-12-31')
+ assert.deepEqual(choices.map(o=>o.day),['2027-01-01','2027-01-02','2027-01-07'])
+ await m.moveTo(choices[0].day)
+ assert.equal(calls[0].p_day,'2027-01-01')
+ assert.equal(calls[0].p_details.snooze,undefined)
+ assert.equal(calls[0].p_details.timing,'exact')
+ assert.equal(calls[0].p_revision,4)
+ m.show(t,'quickDone')
+ await m.save('complete')
+ assert.equal(calls[1].p_day,nzToday())
+ assert.ok(calls[1].p_next)
+ assert.equal(m.snapshot().tab,'Home')
+ assert.equal(m.snapshot().panel,'')
 })

@@ -2,7 +2,7 @@ import {useEffect,useRef,useState,useSyncExternalStore} from 'react'
 import {ChevronRight,Inbox,Store,X} from 'lucide-react'
 import {createClient} from '@/lib/supabase/client'
 import {inboxModel,type Button,type InboxModel} from '@shared/propertyInbox'
-import type {Model} from '@shared/maintenance'
+import {displayDate,type ActivityPreview,type Model} from '@shared/maintenance'
 
 export function InboxDialog({model}:{model:InboxModel}){
  const ref=useRef<HTMLDialogElement>(null)
@@ -41,12 +41,12 @@ export function InboxDialog({model}:{model:InboxModel}){
   </fieldset>
  </dialog>
 }
-export function InboxButton({m,suppliers=false}:{m:Model;suppliers?:boolean}){
+export function InboxButton({m,suppliers=false,addSupplier=false,activity}:{m:Model;activity?:ActivityPreview;suppliers?:boolean;addSupplier?:boolean}){
  const [model,setModel]=useState<InboxModel>()
  const c=m.snapshot().context!
  const close=()=>{setModel(undefined);void m.load()}
- const open=()=>setModel(inboxModel(createClient(),{openSuppliers:suppliers,contacts:c.contacts,title:c.title,owner:m.owner,history:m.snapshot().rows,domain:process.env.NEXT_PUBLIC_PROPERTY_MAIL_DOMAIN||'',newId:()=>crypto.randomUUID(),close,
+ const open=()=>setModel(inboxModel(createClient(),{openSuppliers:suppliers,addSupplier,activityId:activity?.id,contacts:c.contacts,title:c.title,owner:m.owner,history:m.snapshot().rows,domain:process.env.NEXT_PUBLIC_PROPERTY_MAIL_DOMAIN||'',newId:()=>crypto.randomUUID(),close,
   work:async id=>{setModel(undefined);await m.load();const entry=m.snapshot().rows.find(t=>t.id===id);if(entry)m.show(entry)}}))
- return <><button onClick={open}>{suppliers?<><Store size={17}/>My Suppliers</>:<><Inbox size={17}/>Property Inbox {c.inboxCount!=null?'('+c.inboxCount+')':''}</>}</button>
+ return <><button onClick={open} className={activity?'mt-row':undefined}>{activity?<><span className="mt-grow">{activity.title}<small>{activity.kind} · {displayDate(activity.day)}</small></span><ChevronRight size={16}/></>:suppliers?<><Store size={17}/>{addSupplier?'Add supplier':'My Suppliers'}</>:<><Inbox size={17}/>Property Inbox {c.inboxCount!=null?'('+c.inboxCount+')':''}</>}</button>
  {model&&<InboxDialog model={model}/>}</>
 }

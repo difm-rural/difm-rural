@@ -5,11 +5,11 @@ import {SetupDialog} from './setup'
 import {InboxButton} from './inbox'
 import {setupLabel} from '@shared/propertySetup'
 import {PropertyDiagram} from '../property-network/property-diagram'
-import {LayoutGrid,ChevronLeft,ChevronRight,Map as MapIcon,Plus,RefreshCw,UsersRound,Wrench,X} from 'lucide-react'
+import {Settings,LayoutGrid,ChevronLeft,ChevronRight,Map as MapIcon,Plus,RefreshCw,UsersRound,Wrench,X} from 'lucide-react'
 import Link from '@/components/navigation-link'
 import {createClient} from '@/lib/supabase/client'
 import {propertyDiscoveryPath,propertyContactPhoneHref,propertyContactEmailHref} from '@shared/propertyNetwork'
-import {diagramWork,checks,meterText,serviceReached,reminderText,areaFor,basisLabels,calendarDays,displayDate,dueLabel,maintenanceModel,money,nextDate,reminderDay,reminderLabels,repeatLabels,status,statusLabels,tabs,timingLabels,titles,view,type Entry,type Model,type Draft} from '@shared/maintenance'
+import {moveOptions,actionDay,nextAction,diagramWork,checks,meterText,serviceReached,areaFor,basisLabels,calendarDays,displayDate,dueLabel,maintenanceModel,money,nextDate,reminderDay,reminderLabels,repeatLabels,status,statusLabels,tabs,timingLabels,titles,view,type Entry,type Model,type Draft} from '@shared/maintenance'
 import {SUPPORT_AREAS} from '@shared/propertyNetwork'
 import {assetKey,assetWork,equipmentExamples,taskAsset} from '@shared/maintenance'
 import {PropertyAreaIcon} from '../property-network/area-icon'
@@ -18,12 +18,12 @@ import {takeSeed} from './schedule'
 function Rows({model,items}:{model:Model;items:Entry[]}){
  const {today,assets}=model.snapshot()
  return items.length?<>{items.map(t=>{
-  const a=areaFor(t),i=status(t,today)
+  const a=areaFor(t),i=status(t,today),action=t.completed?null:nextAction(t,today)
   return <button type="button" className="mt-row" key={t.id} onClick={()=>model.show(t)}>
    <span className="mt-icon">{a?<PropertyAreaIcon area={a.id}/>:<Wrench size={20}/>}</span>
    <span className="mt-grow"><strong>{t.name}</strong><small>{[taskAsset(t,assets)||a?.label,t.who,t.hours&&(t.completed?t.hours+' h':t.hours+' / '+t.targetHours+' h')].filter(Boolean).join(' · ')}</small></span>
-   <span className="mt-end">{t.completed?t.cost?money(Number(t.cost)):'Done':<b className={'mt-tone'+i}>{serviceReached(t)?'Due now':statusLabels[i]}</b>}
-    <small>{displayDate(t.day,!t.completed&&t.timing==='month')}</small></span><ChevronRight size={16}/>
+   <span className="mt-end">{t.completed?t.cost?money(Number(t.cost)):'Done':<b className={'mt-tone'+i}>{action?.label}</b>}
+    <small>{action?.date||displayDate(t.day)}</small></span><ChevronRight size={16}/>
   </button>
  })}</>:<p className="mt-pad">Nothing here yet.</p>
 }
@@ -57,7 +57,7 @@ function Assets({m}:{m:Model}){
    return <button className="mt-row" key={a.key} onClick={()=>m.openAsset(a.key)}>
     <span className="mt-icon">{a.seed.assetId?<MapIcon size={20}/>:<Wrench size={20}/>}</span>
     <span className="mt-grow"><strong>{a.label}</strong><small>{a.subtitle}</small>
-    <small>{active.length?active[0].checkMonths?reminderText(active[0],m.snapshot().today):'Next due '+dueLabel(active[0]):'No upcoming work'} · {history.length} completed</small></span><ChevronRight size={16}/>
+    <small>{active.length?nextAction(active[0],m.snapshot().today).detail:'No upcoming work'} · {history.length} completed</small></span><ChevronRight size={16}/>
    </button>
   })}
   <Link href="/property-network/map">Open Property Map</Link>
@@ -95,12 +95,21 @@ function Sheet({m}:{m:Model}){
   <input value={d[k]||''} maxLength={max} required={k==='name'} inputMode={['cost','hours','targetHours'].includes(k)?'decimal':'text'} onChange={e=>m.patch({[k]:e.target.value,...(k==='who'?{provider:undefined,contact:undefined}:{})})}/>
  </label>
  const group=panel==='areaWork'?diagramWork(c?.areas||[],active,s.assets,s.today).get(s.selected):undefined
- const dated=active.filter(a=>a.day===s.selected)
+ const dated=active.filter(a=>actionDay(a,s.today)===s.selected)
  return <dialog ref={ref} aria-label={titles[panel]} onCancel={e=>{e.preventDefault();m.close()}}>
   <div className="mt-line mt-pad"><h2>{group?group.label:panel==='day'?displayDate(s.selected):panel==='detail'&&t?.completed?'Work history':titles[panel]}</h2>
    <button aria-label="Close" disabled={s.busy} onClick={m.close}><X size={20}/></button></div>
   <fieldset disabled={s.busy} className="mt-stack mt-pad">
-  {group?<section className="mt-stack">
+  {panel==='quickDone'&&t?<>
+   <h3>{t.name}</h3><p>Record as completed today · {displayDate(d.day)}</p>
+   {nextDate(t,d.day)&&<p>Next due {displayDate(nextDate(t,d.day)!,t.timing==='month')}</p>}
+   <button className="mt-primary" onClick={()=>m.save('complete')}>Confirm done</button>
+   <button onClick={()=>m.show(t,'complete')}>Change date or add details</button>
+  </>:panel==='reschedule'&&t?<>
+   <h3>{t.name}</h3><p>Move from {dueLabel(t)} to a specific date</p>
+   {moveOptions(s.today).map(o=><button key={o.day} onClick={()=>m.moveTo(o.day)}>{o.label} · {displayDate(o.day)}</button>)}
+   <button onClick={()=>m.show(t,'edit')}>Choose another date or month</button>
+  </>:group?<section className="mt-stack">
    {!!group.help.length&&<p className="mt-note">Needs help · {group.help.join(', ')}</p>}
    {group.id&&<Link href={'/property-network?area='+group.id}>Services and people <ChevronRight size={16}/></Link>}
    {group.items.map(({task,detail,urgent})=><button className="mt-row" key={task.id} onClick={()=>m.show(task)}>
@@ -111,7 +120,7 @@ function Sheet({m}:{m:Model}){
    </button>)}
    <button className="mt-primary" onClick={()=>m.start({area:group.id})}>Add maintenance</button>
   </section>:panel==='newAsset'||panel==='editAsset'||panel==='removeAsset'?<AssetForm m={m}/>:
-   panel==='assets'||panel==='asset'?<Assets m={m}/>:panel==='alerts'?<Rows model={m} items={view(s).alerts}/>:panel==='day'?<>
+   panel==='assets'||panel==='asset'?<Assets m={m}/>:panel==='attention'?<Rows model={m} items={view(s).attention}/>:panel==='alerts'?<Rows model={m} items={view(s).alerts}/>:panel==='day'?<>
    <Rows model={m} items={dated}/><button className="mt-primary" onClick={()=>m.start({day:s.selected})}>Add maintenance</button>
   </>:panel==='remove'?<>
    <p>Remove {t?.name} from your calendar? Completed work stays in history.</p>
@@ -204,6 +213,7 @@ function Sheet({m}:{m:Model}){
 }
 
 export function Maintenance({owner}:{owner:string}){
+ const [menu,setMenu]=useState<'add'|'settings'|''>('')
  const [m]=useState(()=>maintenanceModel(createClient(),owner,()=>crypto.randomUUID()))
  const s=useSyncExternalStore(m.subscribe,m.snapshot,m.snapshot)
  useEffect(()=>{
@@ -211,7 +221,8 @@ export function Maintenance({owner}:{owner:string}){
   const timer=setInterval(m.tick,60000)
   return ()=>clearInterval(timer)
  },[m,owner])
- const {context:c,tab}=s,{active,visible,counts,total,alerts}=view(s)
+ const {context:c,tab}=s,{active,visible,counts,total,attention,coming,recent}=view(s)
+ const first=attention[0],step=first&&nextAction(first,s.today)
  const home=tab==='Home',big=tab==='Calendar'
  if(!c||s.failed)return <section className="page mt">{s.failed?<><p role="alert">{s.error}</p><button onClick={()=>m.load()}>Refresh</button></>:'Loading My Property…'}</section>
  const work=home?diagramWork(c.areas,active,s.assets,s.today):undefined
@@ -223,7 +234,7 @@ export function Maintenance({owner}:{owner:string}){
   <div className="mt-days">{['Mon','Tue','Wed','Thu','Fri','Sat','Sun'].map(w=><small key={w}>{w}</small>)}
   {calendarDays(s.month).map((day,i)=>{
    if(!day)return <span key={i}/>
-   const rows=active.filter(t=>t.day===day)
+   const rows=active.filter(t=>actionDay(t,s.today)===day)
    return <button key={day} aria-label={displayDate(day)+', '+rows.length+' due'} aria-current={day===s.today?'date':undefined} onClick={()=>m.day(day)}>
     {Number(day.slice(-2))}
     <span>{rows.slice(0,3).map(r=><i key={r.id} className={'mt-tone'+status(r,s.today)}>{big?r.name:''}</i>)}</span>
@@ -231,31 +242,54 @@ export function Maintenance({owner}:{owner:string}){
   })}</div>
   <button className="mt-wide" onClick={()=>big?m.month(0):m.tab('Calendar')}>{big?'This month':'Open calendar'}</button>
  </section>
+ const setup=setupLabel(c,s.assets)
  const tools=<nav className="mt-links" aria-label="My Property">
-  <Link href="/property-network"><LayoutGrid size={17}/>Property areas</Link>
-  <Link href="/connections?view=locals"><UsersRound size={17}/>My People</Link>
   <InboxButton m={m} suppliers/>
+  <Link href="/connections?view=locals"><UsersRound size={17}/>My People</Link>
   <button onClick={()=>m.openAsset()}><Wrench size={17}/>Assets ({s.assets.length})</button>
-  <Link href="/property-network/map"><MapIcon size={17}/>Map</Link>
+  <InboxButton m={m}/>
  </nav>
  return <section className="page mt mt-stack">
   <div className={home?'mt-hero':'mt-line'}>
    <div><small>{home?'MY PROPERTY':c.title}</small><h1>{home?c.title:'Maintenance'}</h1>
    {home&&<p>{c.subtitle||'Your private property overview'}</p>}</div>
-   <div className="mt-line"><button className="mt-primary" onClick={()=>m.start(big&&!s.today.startsWith(s.month.slice(0,7))?{day:s.month}:{})}><Plus size={18}/>Add maintenance</button>
-    {home&&<><button onClick={()=>m.assetForm('newAsset')}><Plus size={16}/>Add asset</button>
-     <button onClick={()=>m.start({},true)}>Log past work</button>
-     <button onClick={m.openSetup}><LayoutGrid size={16}/>{setupLabel(c,s.assets)}</button><InboxButton m={m}/></>}</div>
+   <div className="mt-line">
+    {home?<><button className="mt-primary" aria-expanded={menu==='add'} onClick={()=>setMenu(menu==='add'?'':'add')}><Plus size={18}/>Add</button>
+     <button aria-expanded={menu==='settings'} onClick={()=>setMenu(menu==='settings'?'':'settings')}><Settings size={17}/>Settings</button>
+     {setup!=='Recheck My Property'&&<button onClick={m.openSetup}>{setup}</button>}
+    </>:<button className="mt-primary" onClick={()=>m.start(big&&!s.today.startsWith(s.month.slice(0,7))?{day:s.month}:{})}><Plus size={18}/>Add maintenance</button>}
+   </div>
   </div>
+  {home&&menu&&<div className="mt-line mt-card mt-menu">
+   {menu==='add'?<>
+    <button onClick={()=>{setMenu('');m.start()}}>Add maintenance</button>
+    <button onClick={()=>{setMenu('');m.assetForm('newAsset')}}>Add asset</button>
+    <button onClick={()=>{setMenu('');m.start({},true)}}>Log past work</button>
+    <InboxButton m={m} suppliers addSupplier/>
+   </>:<>
+    <button onClick={()=>{setMenu('');m.openSetup()}}>{setup}</button>
+    <Link href="/property-network"><LayoutGrid size={17}/>Property areas</Link>
+    <Link href="/property-network/map"><MapIcon size={17}/>Map</Link>
+    <button onClick={()=>{setMenu('');void m.load()}}><RefreshCw size={15}/>Refresh</button>
+   </>}
+  </div>}
+  {home&&first&&<section className="mt-card mt-line mt-attention">
+   <div className="mt-grow"><small>Needs attention · {attention.length}</small>
+    <h2>{first.name}</h2><p>{step.detail}</p></div>
+   {first.checkMonths&&!serviceReached(first)?
+    <button className="mt-primary" onClick={()=>m.show(first)}>Update hours</button>:
+    <button className="mt-primary" onClick={()=>m.show(first,'quickDone')}>Mark done</button>}
+   <button onClick={()=>m.show(first,first.checkMonths?'edit':'reschedule')}>{first.checkMonths?'Edit service':'Reschedule'}</button>
+   <button onClick={()=>attention.length>1?m.attention():m.show(first)}>{attention.length>1?'View all':'Details'} <ChevronRight size={16}/></button>
+  </section>}
   {tools}
-  <div className="mt-line mt-tabs">{(['Home',...tabs] as const).map(k=><button key={k} aria-pressed={tab===k} onClick={()=>m.tab(k)}>{k==='Home'?'Overview':k}</button>)}
-   <button aria-label="Refresh maintenance" onClick={()=>m.load()}><RefreshCw size={15}/></button></div>
+  <div className="mt-line mt-tabs">{(['Home',...tabs] as const).map(k=><button key={k} aria-pressed={tab===k} onClick={()=>{setMenu('');m.tab(k)}}>{k==='Home'?'Overview':k}</button>)}
+   {!home&&<button aria-label="Refresh maintenance" onClick={()=>m.load()}><RefreshCw size={15}/></button>}</div>
   {s.message&&<p role="status">{s.message}</p>}
   {c.partial&&<p role="alert">Some map or property area suggestions could not load. Refresh to try again.</p>}
-  {home&&alerts.length>0&&<button className="mt-note" onClick={()=>alerts.length>1?m.alerts():m.show(alerts[0])}>Reminder · {alerts[0].name} · {reminderText(alerts[0],s.today)}{alerts.length>1?' + '+(alerts.length-1)+' more':''}</button>}
   <div className={home?'mt-overview':'mt-grid'}>
   {home&&<section className="mt-card mt-pad mt-diagram-card">
-   <div className="mt-line"><h2>Your property</h2>{!!c.areas.length&&<Link href="/property-network">View list <ChevronRight size={16}/></Link>}</div>
+   <div className="mt-line"><h2>Your property</h2>{!!c.areas.length&&<Link href="/property-network">Property areas <ChevronRight size={16}/></Link>}</div>
    {!c.areasAvailable?<p>Refresh to load your property diagram.</p>:c.areas.length?<><small>Choose an area for maintenance, services and people.</small>
     <PropertyDiagram active={c.areas} work={work} onWork={m.areaWork}/>
     <small>{c.networkLabel}</small></>:<>
@@ -264,15 +298,23 @@ export function Maintenance({owner}:{owner:string}){
    {other&&<button className="mt-row" onClick={()=>m.areaWork('')}><span className="mt-grow">Other maintenance ({other.items.length})<small>{other.items[0].detail}</small></span><ChevronRight size={16}/></button>}
   </section>}
   <div className="mt-stack">
-  {big?calendar:<section className="mt-card">
+  {home?<><section className="mt-card">
+    <div className="mt-line mt-pad"><h2>Coming up</h2><button onClick={()=>m.tab('Upcoming')}>View all <ChevronRight size={16}/></button></div>
+    {coming.length?<Rows model={m} items={coming}/>:<div className="mt-pad">
+     <p>{active.length?'No other maintenance scheduled.':'Start with one task you want to remember.'}</p>
+     <button onClick={()=>m.start()}>Add maintenance</button></div>}
+   </section>
+   <section className="mt-card">
+    <div className="mt-line mt-pad"><h2>Recent activity</h2><button onClick={()=>m.tab('History')}>Work history <ChevronRight size={16}/></button></div>
+    {c.activities===null&&<small className="mt-pad">Only work history loaded. Refresh to retry.</small>}
+    {recent.length?recent.map(item=>'completed' in item?<Rows key={item.id} model={m} items={[item]}/>:<InboxButton key={item.id} m={m} activity={item}/>):<button onClick={()=>m.start({},true)}>Log past work</button>}
+   </section></>:big?calendar:<section className="mt-card">
    {tab==='History'?<><p className="mt-pad">Record work you did yourself or arranged with any contractor.</p><div className="mt-line mt-pad"><h2>Work history</h2><button onClick={()=>m.start({},true)}>Log past work</button></div></>:<>
-    <div className="mt-line mt-pad"><h2>{home?'Maintenance':'Upcoming'}</h2><button onClick={()=>m.tab('Upcoming')}>View all <ChevronRight size={16}/></button></div>
+    <div className="mt-line mt-pad"><h2>Upcoming</h2>{s.filter>=0&&<button onClick={()=>m.tab('Upcoming')}>Clear filter</button>}</div>
     <div className="mt-stats">{counts.map((n,i)=><button className={'mt-tone'+i} aria-pressed={s.filter===i} key={i} onClick={()=>m.filter(i)}><strong>{n}</strong>{statusLabels[i]}</button>)}</div>
    </>}
    <Rows items={visible} model={m}/>
-   {!active.length&&home&&<div className="mt-pad"><p>Add your first task or start from a service in Property areas.</p><button onClick={()=>m.start()}>Add your first task</button></div>}
   </section>}
-  {home&&calendar}
   </div>
   {!home&&<div className="mt-stack">
    {big?<section className="mt-card"><h2 className="mt-pad">Due this month</h2><Rows items={visible} model={m}/></section>:tab==='History'?<section className="mt-card mt-pad"><h2>{total} NZD</h2>Recorded costs across completed work</section>:calendar}

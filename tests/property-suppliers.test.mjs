@@ -62,3 +62,39 @@ test('reorder only opens a draft and cannot inject recipients from saved details
  assert.ok(!links.at(-1).href.includes('&bcc='))
  assert.deepEqual(supplierLinks({email:'gas@example.org?bcc=other@example.org'}),[])
 })
+
+test('direct manual supplier saves only its own new id and leaves matches for review',async()=>{
+ for(const match of [false,true]){
+  const calls=[]
+  const db={
+   from(){return {select(){return this},eq(){return this},order(){return this},range(){return {data:[]}}}},
+   rpc(name,args){
+    calls.push({name,args})
+    if(name==='property_request')return {data:'new-manual'}
+    return {error:match?{code:'P0001',message:'Review possible match'}:null}
+   }
+  }
+  const m=inboxModel(db,{openSuppliers:true,addSupplier:true,owner:'owner',newId:()=> 'unique'})
+  await m.load()
+  m.view().cards[0].fields[0].set('Hill Gas')
+  const save=m.view().cards.at(-1).actions[0]
+  assert.equal(save.label,'Save supplier')
+  await save.press()
+  assert.equal(calls[0].args.op,'manual')
+  assert.equal(calls[0].args.args.details.provider,'Hill Gas')
+  assert.deepEqual(calls[1],{name:'review_property',args:{items:[{id:'new-manual',revision:1,action:'accepted'}]}})
+  assert.equal(m.snapshot().page,match?'Review':'Suppliers')
+ }
+})
+
+test('recent activity opens only the accepted transaction requested by the owner',async()=>{
+ const rows=['accepted','pending'].map(status=>({id:status,status,transaction_id:status,details:{kind:'Purchase',title:status}}))
+ const db={from(){return {select(){return this},order(){return this},eq(){return this},range(){return {data:rows}}}}}
+ for(const activityId of ['accepted','pending']){
+  const m=inboxModel(db,{owner:'owner',activityId})
+  await m.load()
+  assert.equal(m.snapshot().page,activityId==='accepted'?'Transaction':'Activities')
+  assert.ok(m.view().cards.some(c=>c.title==='accepted'))
+  assert.ok(!m.view().cards.some(c=>c.title==='pending'))
+ }
+})

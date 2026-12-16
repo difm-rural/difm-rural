@@ -9,7 +9,7 @@ export const repeatLabels={once:'Once',weekly:'Weekly',monthly:'Monthly',quarter
 export const reminderLabels={off:'Off',day:'On the day',week:'1 week before',two:'2 weeks before',month:'4 weeks before'}
 export const timingLabels={exact:'Exact date',month:'Whole month'}
 export const basisLabels={done:'Completion date',due:'Scheduled date'}
-export const statusLabels=['Overdue','Due soon','Planned']
+export const statusLabels=['Overdue','Next 14 days','Planned']
 export const tabs=['Upcoming','Calendar','History'] as const
 export const diy='I do this myself'
 export const checks={'1':'Monthly','3':'Every 3 months','6':'Every 6 months'}
@@ -93,7 +93,18 @@ export function reminderDay(t:Draft){
  if(check&&check<day)day=check
  return t.snooze&&t.snooze>day?t.snooze:day
 }
-export function status(t:Draft,today:string){return serviceReached(t)?1:t.day<today?0:t.day<=plusDays(today,14)?1:2}
+// Keep service estimates on the record. Schedule the next actionable step.
+export function actionDay(t:Draft,today:string){
+ if(serviceReached(t))return today
+ const check=checkDay(t)
+ if(!check)return t.day
+ const next=t.snooze&&t.snooze>check?t.snooze:check
+ return next<t.day?next:t.day
+}
+export function status(t:Draft,today:string){
+ const day=actionDay(t,today)
+ return day<today?0:day<=plusDays(today,14)?1:2
+}
 export function areaFor(t:Seed){return SUPPORT_AREAS.find(a=>a.id===t.area)}
 export function serviceSeed(data:NetworkData,s:PropertyService):Seed{
  const person=linkedPropertyProviders(data,s)[0],contact=linkedPropertyContacts(data,s)[0]
@@ -180,7 +191,8 @@ export function propertyAssets(features:Pick<Feature,'id'|'name'|'kind'>[],rows:
 }
 export function assetWork(rows:Entry[],key:string){
  const matches=rows.filter(t=>assetKey(t)===key)
- const active=matches.filter(t=>!t.completed)
+ const today=nzToday()
+ const active=matches.filter(t=>!t.completed).sort((a,b)=>actionDay(a,today).localeCompare(actionDay(b,today)))
  const history=matches.filter(t=>t.completed).reverse()
  const costs=history.filter(t=>t.cost!==''&&t.cost!=null)
  const total=costs.length?money(costs.reduce((n,t)=>n+Math.round(Number(t.cost)*100),0)/100):null
@@ -191,14 +203,32 @@ export function taskAsset(t:Entry,assets:Asset[]){
  if(t.completed||(!t.assetId&&!t.savedAssetId))return t.asset
  return assets.find(a=>a.key===assetKey(t))?.label||t.asset
 }
+export type ActivityPreview={id:string;day:string;title:string;kind:string}
+async function recentActivities(client:unknown,owner:string):Promise<ActivityPreview[]>{
+ // Linked completions already appear in work history. Fetch only the three
+ // dated, accepted summaries that could appear alongside them.
+ type Query={
+  eq(key:string,value:string):Query;is(key:string,value:null):Query
+  lte(key:string,value:string):Query;order(key:string,options:{ascending:boolean}):Query
+  limit(n:number):PromiseLike<{data:ActivityPreview[]|null;error:unknown}>
+ }
+ type Reader={from(name:string):{select(columns:string):Query}}
+ const {data,error}=await (client as Reader).from('property_inbox')
+  .select('id,day:details->>day,title:details->>title,kind:details->>kind')
+  .eq('owner_id',owner).eq('status','accepted').is('work_id',null)
+  .lte('details->>day',nzToday()).order('details->>day',{ascending:false})
+  .order('submitted',{ascending:false}).limit(3)
+ if(error||!data)throw new Error('Activity unavailable')
+ return data
+}
 async function loadContext(client:unknown,owner:string){
- const [network,map,saved,setup,inboxCount]=await Promise.all([
+ const [network,map,saved,setup,inboxCount,activities]=await Promise.all([
   loadPropertyNetwork(client,owner).catch(()=>null),loadPropertyMap(client,owner).catch(()=>null),
   allRows<SavedAsset>(()=>(client as Client).from<SavedAsset>('property_assets')
    .select('id,name,area,model,notes,revision,maintenance_properties!inner(is_primary)')
    .eq('owner_id',owner).eq('maintenance_properties.is_primary',true).order('created_at').order('id')).catch(()=>null),
   readSetup(client,owner),
-  pendingCount(client,owner)
+  pendingCount(client,owner),recentActivities(client,owner).catch(()=>null)
  ])
  const profile=map?.profile
  const people:Seed[]=[{who:diy},{who:'To arrange'},
@@ -207,7 +237,7 @@ async function loadContext(client:unknown,owner:string){
  const features=(profile?.features||[]).map(({id,name,kind})=>({id,name,kind}))
  const areas=network?propertyAreas(network).filter(a=>a.active):[]
  const templates=network?areas.flatMap(a=>a.services.filter(s=>s.status!=='irrelevant').map(s=>serviceSeed(network,s))):[]
- return {people,features,saved,setup,inboxCount,mapAvailable:!!map,templates,areas,areasAvailable:!!network,networkLabel:network?propertyNetworkRow(propertyNetworkPeopleCount(network)):'Property areas',contacts:network?.contacts||[],title:profile?.name||'My Property',
+ return {people,features,saved,setup,inboxCount,activities,mapAvailable:!!map,templates,areas,areasAvailable:!!network,networkLabel:network?propertyNetworkRow(propertyNetworkPeopleCount(network)):'Property areas',contacts:network?.contacts||[],title:profile?.name||'My Property',
   subtitle:[profile?.propertyType,profile?.areaHa&&profile.areaHa+' ha'].filter(Boolean).join(' · '),partial:!map||!network}
 }
 async function pendingCount(client:unknown,owner:string){
@@ -220,7 +250,7 @@ async function pendingCount(client:unknown,owner:string){
  }catch{return undefined}
 }
 export type Context=Awaited<ReturnType<typeof loadContext>>
-export type Panel=Action|'areaWork'|'detail'|'day'|'alerts'|'assets'|'asset'|'newAsset'|'editAsset'|'removeAsset'|''
+export type Panel=Action|'quickDone'|'reschedule'|'attention'|'areaWork'|'detail'|'day'|'alerts'|'assets'|'asset'|'newAsset'|'editAsset'|'removeAsset'|''
 type State={
  setup?:Setup
  assetDraft?:SavedAsset
@@ -230,21 +260,20 @@ type State={
 
 // One next action per task. A meter check can precede the estimated service
 // by years. Snoozing a check never postpones a service date or a reached target.
-function diagramAction(task:Entry,today:string,soon:string){
+export function nextAction(task:Entry,today:string,soon=plusDays(today,14)){
  const reached=serviceReached(task)
- const check=checkDay(task)
- const nextCheck=task.snooze&&task.snooze>check?task.snooze:check
- const meter=!!check&&!reached&&nextCheck<task.day
- const day=reached?today:meter?nextCheck:task.day
+ const day=actionDay(task,today)
+ const meter=!reached&&day<task.day
  const urgent=day<=today
  const label=reached?'Service due':meter?(urgent?'Check meter':'Meter check'):task.checkMonths?(urgent?'Review date':'Estimate'):
   day<today?'Overdue':day===today?'Due today':day<=soon?'Due soon':'Planned'
  const detail=reached?'Service due at '+task.targetHours+' h':
   meter?'Check meter · '+displayDate(day)+' · Last reading '+task.hours+' h':
   task.checkMonths?'Estimated service · '+dueLabel(task):label+' · '+dueLabel(task)
- return {task,day,urgent,label,detail}
+ return {task,day,urgent,label,detail,meter,
+  date:reached?'Today':meter?displayDate(day):dueLabel(task)}
 }
-type DiagramAction=ReturnType<typeof diagramAction>
+type DiagramAction=ReturnType<typeof nextAction>
 export type DiagramWork={
  id:string;label:string;items:DiagramAction[];help:string[]
  tone:'urgent'|'soon'|'planned';badge:string;next:string
@@ -267,7 +296,7 @@ export function diagramWork(areas:Context['areas'],rows:Entry[],assets:Asset[],t
   if(task.completed)continue
   const id=task.area||byAsset.get(assetKey(task))||''
   const group=groups.get(id)||other
-  group.items.push(diagramAction(task,today,soon))
+  group.items.push(nextAction(task,today,soon))
  }
  if(other.items.length)groups.set('',other)
  for(const group of groups.values()){
@@ -290,16 +319,27 @@ export function diagramWork(areas:Context['areas'],rows:Entry[],assets:Asset[],t
 }
 
 export function view(s:State){
- const active=s.rows.filter(t=>!t.completed).sort((a,b)=>Number(serviceReached(b))-Number(serviceReached(a))), history=s.rows.filter(t=>t.completed).reverse()
- const visible=s.tab==='History'?history:s.tab==='Calendar'?active.filter(t=>monthStart(t.day)===s.month):s.filter<0?active:active.filter(t=>status(t,s.today)===s.filter)
+ const active=s.rows.filter(t=>!t.completed).sort((a,b)=>actionDay(a,s.today).localeCompare(actionDay(b,s.today))), history=s.rows.filter(t=>t.completed).reverse()
+ const visible=s.tab==='History'?history:s.tab==='Calendar'?active.filter(t=>monthStart(actionDay(t,s.today))===s.month):s.filter<0?active:active.filter(t=>status(t,s.today)===s.filter)
  const alerts=active.filter(t=>reminderDay(t)&&reminderDay(t)<=s.today)
- return {active,history,visible:s.tab==='Home'&&s.filter<0?visible.slice(0,5):visible,alerts,
+ const needsAttention=new Set([...alerts,...active.filter(t=>actionDay(t,s.today)<=s.today)])
+ const attention=active.filter(t=>needsAttention.has(t))
+ const coming=active.filter(t=>!needsAttention.has(t)).slice(0,4)
+ const recent=[...history.slice(0,3),...(s.context?.activities||[])]
+  .sort((a,b)=>b.day.localeCompare(a.day)).slice(0,3)
+ return {active,history,visible,alerts,attention,coming,recent,
   counts:statusLabels.map((_,i)=>active.filter(t=>status(t,s.today)===i).length),
   total:money(history.reduce((sum,t)=>sum+Number(t.cost||0),0)),
   related:history.filter(t=>t.series_id===s.entry?.series_id),
   past:s.panel==='record'||s.panel==='log'||s.panel==='complete'}
 }
-export const titles={record:'Edit work record',areaWork:"Area maintenance",newAsset:'Add asset',editAsset:'Edit asset',removeAsset:'Remove asset?',assets:'Property assets',asset:'Asset details',alerts:'Maintenance reminders',create:'Add maintenance',detail:'Maintenance details',day:'Selected day',edit:'Edit maintenance',log:'Log past work',complete:'Complete maintenance',remove:'Remove task?', '':''}
+export function moveOptions(today:string){
+ const saturday=(6-parse(today).getUTCDay()+7)%7
+ return [1,...(saturday>1?[saturday]:[]),7].map(n=>({
+  day:plusDays(today,n),label:n===1?'Tomorrow':n===7?'In a week':'Saturday'
+ }))
+}
+export const titles={quickDone:'Mark done',reschedule:'Reschedule',attention:'Needs attention',record:'Edit work record',areaWork:"Area maintenance",newAsset:'Add asset',editAsset:'Edit asset',removeAsset:'Remove asset?',assets:'Property assets',asset:'Asset details',alerts:'Maintenance reminders',create:'Add maintenance',detail:'Maintenance details',day:'Selected day',edit:'Edit maintenance',log:'Log past work',complete:'Complete maintenance',remove:'Remove task?', '':''}
 export function maintenanceModel(client:unknown,owner:string,newId:()=>string){
  let state:State={rows:[],assets:[],today:nzToday(),month:monthStart(nzToday()),selected:'',filter:-1,tab:'Home',draft:fresh(),panel:'',error:'',message:'',busy:false,failed:false}
  const listeners=new Set<()=>void>()
@@ -355,7 +395,7 @@ export function maintenanceModel(client:unknown,owner:string,newId:()=>string){
  }
  function show(entry:Entry,panel:Panel='detail'){
   const {id,revision,series_id,completed,...draft}=entry
-  set({entry,panel,error:'',message:'',draft:panel==='complete'?{...draft,day:nzToday(),cost:'',notes:'',timing:'exact'}:draft})
+  set({entry,panel,error:'',message:'',draft:panel==='complete'||panel==='quickDone'?{...draft,day:nzToday(),cost:'',notes:'',timing:'exact'}:draft})
  }
  async function load(seed?:Destination){
   if(state.busy)return
@@ -440,6 +480,7 @@ export function maintenanceModel(client:unknown,owner:string,newId:()=>string){
  async function save(action:Action,draft=state.draft){
   if(state.busy)return
   const t=state.entry,past=action==='record'||action==='log'||action==='complete'
+  const quick=state.panel==='quickDone'||state.panel==='reschedule'
   const returnKey=state.asset&&assetKey(draft)
   const oldIds=new Set(state.rows.map(row=>row.id))
   const problem=validate(draft,past,nzToday())
@@ -464,7 +505,7 @@ export function maintenanceModel(client:unknown,owner:string,newId:()=>string){
     p_details:{...details,name:details.name.trim(),who:details.who.trim()||(past?'':'To arrange'),notes:details.notes.trim(),asset:details.asset.trim()}
    })
    if(error)throw error
-   set({panel:'',filter:-1,tab:past?'History':state.tab==='Calendar'?'Calendar':'Upcoming',month:monthStart(when),
+   set({panel:'',filter:-1,tab:quick?'Home':past?'History':state.tab==='Calendar'?'Calendar':'Upcoming',month:monthStart(when),
     message:next?'Completed. Next due '+displayDate(next,t?.timing==='month'):past?'Saved to work history':action==='remove'?'Task removed':'Maintenance saved'})
   }catch(e){
    const code=(e as {code?:string})?.code
@@ -473,7 +514,7 @@ export function maintenanceModel(client:unknown,owner:string,newId:()=>string){
   }
   set({busy:false})
   await load()
-  if(past&&!returnKey&&!state.panel&&!state.failed){
+  if(!quick&&past&&!returnKey&&!state.panel&&!state.failed){
    const record=state.rows.find(row=>row.completed&&(action==='complete'?row.series_id===id&&!oldIds.has(row.id):row.id===id))
    if(record)show(record)
   }
@@ -499,6 +540,8 @@ export function maintenanceModel(client:unknown,owner:string,newId:()=>string){
   filter:(i:number)=>set({filter:state.filter===i?-1:i}),
   month:(step:number)=>set({month:step?plusMonths(state.month,step):monthStart(nzToday())}),
   areaWork:(selected:string)=>set({panel:'areaWork',selected,error:'',entry:undefined,asset:undefined}),
+  moveTo:(day:string)=>save('edit',{...state.draft,day,timing:'exact',snooze:undefined}),
+  attention:()=>set({panel:'attention',error:''}),
   alerts:()=>set({panel:'alerts',error:''}),
   day:(selected:string)=>set({selected,panel:'day',error:''}),
   patch:(change:Seed)=>set({draft:{...state.draft,...change},error:''}),

@@ -16,7 +16,7 @@ type Db={
 export type Button={label:string;press:()=>void;primary?:boolean;selected?:boolean}
 export type Field={label:string;value:string;set:(v:string)=>void;choices?:readonly string[];date?:boolean}
 export type Card={title?:string;tag?:string;text?:string;note?:string;actions?:Button[];fields?:Field[];address?:string;links?:SupplierLink[];openSupplier?:()=>void}
-type Options={owner:string;title:string;domain:string;newId:()=>string;close:()=>void;work:(id:string)=>void;history?:SupplierWork[];openSuppliers?:boolean;contacts?:{id:string;name:string}[]}
+type Options={owner:string;title:string;domain:string;newId:()=>string;close:()=>void;work:(id:string)=>void;history?:SupplierWork[];openSuppliers?:boolean;addSupplier?:boolean;activityId?:string;contacts?:{id:string;name:string}[]}
 type State={page:string;busy:boolean;error:string;notice:string;rows:Item[];supplierRows?:Item[];selected:string[];settings?:Settings;clients:ConnectedAssistant[];
  draft:Fields;item?:Item;key:string;profiles:Fields[];suppliers:Supplier[];supplier?:Supplier;fromSuppliers?:boolean;registered?:string;related?:string;search:string;assistantError:boolean}
 const labels:Fields={title:'Activity title',day:'Activity date',provider:'Provider or business name',description:'Description',reference:'Order or transaction reference',amount:'Amount',currency:'Currency',asset:'Asset name',model:'New model',category:'Service category',contact:'Contact name',method:'Preferred contact method',email:'Email',phone:'Phone',account:'Account reference',website:'Website',preferred:'Preferred supplier for',quantity:'Quantity',followUp:'Follow-up date',kind:'Activity type'}
@@ -97,6 +97,7 @@ export function inboxModel(client:unknown,opt:Options){
   set({page:'Edit',fromSuppliers:true,key:opt.newId(),error:'',notice:'',
    draft:v?{...v,kind:'Provider update',title:v.provider}:{kind:'Provider'}})
  }
+ if(opt.addSupplier)supplierForm()
  function supplierBack(){
   set({page:s.page==='Edit'&&s.supplier?'Supplier':'Suppliers',fromSuppliers:false,
    supplier:s.page==='Edit'?s.supplier:undefined,draft:{},error:'',notice:''})
@@ -165,20 +166,45 @@ export function inboxModel(client:unknown,opt:Options){
    }
   }else if(s.page==='Edit'){
    const supplier=['Provider','Provider update'].includes(d.kind)
+   const direct=s.fromSuppliers&&!r&&d.kind==='Provider'
    cards.push({title:s.fromSuppliers?d.kind==='Provider update'?d.provider:'Add supplier':r?'Check the details':'Add a suggestion',
-    text:s.fromSuppliers?'Review and accept your changes in Property Inbox. You can also link a registered provider there.':r?'Check the source before you accept.':'You can review this before adding it to your records.',
+    text:direct?'Save privately or send to Inbox to link a registered provider. Possible duplicates require review. No invitation is sent.':s.fromSuppliers?'Review and accept your changes in Property Inbox. You can also link a registered provider there.':r?'Check the source before you accept.':'You can review this before adding it to your records.',
+    note:direct&&d.preferred?'This replaces the preferred supplier for '+d.preferred+'.':undefined,
     fields:fields(d).filter(k=>!s.fromSuppliers||!['kind','title'].includes(k)&&!(k==='provider'&&d.kind==='Provider update')).map(k=>field(k))})
    if(supplier&&d.provider&&r)cards.push({title:'Private provider',text:'No invitations are sent. Choose a matching registered profile only if you recognise it. A preferred supplier replaces the previous choice for that service.',
     actions:[button('Find registered match',()=>run(async()=>{
      const profiles=await request('profiles',{name:d.provider}) as Fields[]
      set({profiles,notice:profiles.length?'':'No exact name match.'})
     })),...s.profiles.map(p=>button([p.business_name,p.full_name,p.region].filter(Boolean).join(' · '),()=>set({registered:s.registered===p.id?undefined:p.id}),false,s.registered===p.id))]})
-   const save=()=>run(async()=>{
+   const save=(reviewOnly=false)=>run(async()=>{
     const details=Object.fromEntries(Object.entries(d).filter(([k,v])=>v.trim()&&(fields(d).includes(k)||['confidence','evidence'].includes(k))))
     if(!details.amount)delete details.currency
     if(!details.title&&supplier)details.title=details.provider
     if(!r){
-     await request('manual',{key:s.key,details})
+     if(direct&&!details.provider){set({error:'Enter a business name.'});return}
+     let id
+     try{id=await request('manual',{key:s.key,details})}
+     catch(error){
+      // If the server queued the old draft before disconnecting, do not
+      // accidentally confirm that version after the owner edits and retries.
+      if(direct)set({key:opt.newId()})
+      throw error
+     }
+     if(direct&&!reviewOnly&&typeof id==='string'){
+      // Only the owner's freshly submitted manual entry. Never bypass match checks.
+      try{
+       await rpc('review_property',{items:[{id,revision:1,action:'accepted'}]})
+      }catch{
+       page('Review')
+       await load()
+       set({notice:'Check Property Inbox and My Suppliers before retrying. A matching record may already exist.'})
+       return
+      }
+      page('Suppliers')
+      await directory()
+      set({notice:'Supplier saved.'})
+      return
+     }
      page('Review');await load();set({notice:'Added for review.'})
     }else{
      await rpc('review_property',{items:[{id:r.id,revision:r.revision,action:'accepted',details,registered:s.registered,related:s.related,separate:!s.related}]})
@@ -187,7 +213,7 @@ export function inboxModel(client:unknown,opt:Options){
    })
    if(r&&!supplier&&accepted.length)cards.push({title:'Related transaction',text:'Select an existing event to keep these together.',fields:[find],
     actions:accepted.filter(matches).slice(0,10).map(v=>button(v.details.title+' · '+describe(v.details),()=>set({related:s.related===v.id?undefined:v.id}),false,s.related===v.id))})
-   cards.push({actions:[button(r?s.related?'Accept in transaction':r.possible_duplicate||r.related?'Accept as separate':'Edit and accept':'Send to inbox',save,true),button('Cancel',s.fromSuppliers?supplierBack:()=>page('Review'))]})
+   cards.push({actions:[button(direct?'Save supplier':r?s.related?'Accept in transaction':r.possible_duplicate||r.related?'Accept as separate':'Edit and accept':'Send to inbox',()=>save(),true),...(direct?[button('Send to inbox',()=>save(true))]:[]),button('Cancel',s.fromSuppliers?supplierBack:()=>page('Review'))]})
   }else if(s.page==='Delete'&&r){
    cards.push({title:'Clear these details?',text:'This permanently clears the suggestion text. The source, review status and date stay for the audit trail. Linked records stay unchanged.',
     actions:[button('Clear details',()=>run(async()=>{await request('purge',{id:r.id});page('Processed');await load()}),true),button('Cancel',()=>page('Processed'))]})
@@ -250,6 +276,15 @@ export function inboxModel(client:unknown,opt:Options){
    heading:supplierPage?'My Suppliers':'Property Inbox',title:opt.title,
    count:s.page==='Suppliers'&&!s.busy&&!s.error?s.suppliers.length:undefined}
  }
- return {view,subscribe:(fn:()=>void)=>{listeners.add(fn);return ()=>{listeners.delete(fn)}},snapshot:()=>s,load:()=>run(s.page==='Suppliers'?directory:load),close:opt.close}
+ async function initialLoad(){
+  if(s.page==='Suppliers'||s.fromSuppliers)return directory()
+  await load()
+  if(opt.activityId){
+   const item=s.rows.find(r=>r.id===opt.activityId&&r.status==='accepted')
+   page(item?'Transaction':'Activities')
+   set({item})
+  }
+ }
+ return {view,subscribe:(fn:()=>void)=>{listeners.add(fn);return ()=>{listeners.delete(fn)}},snapshot:()=>s,load:()=>run(initialLoad),close:opt.close}
 }
 export type InboxModel=ReturnType<typeof inboxModel>

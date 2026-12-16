@@ -8,7 +8,7 @@ import {useFocusEffect} from '@react-navigation/native'
 import {useSafeAreaInsets} from 'react-native-safe-area-context'
 import {MODE_THEMES} from '../../shared/modeThemes'
 import {SUPPORT_AREAS,propertyContactEmailHref,propertyContactPhoneHref} from '../../shared/propertyNetwork'
-import {diagramWork,checks,meterText,serviceReached,reminderText,areaFor,basisLabels,calendarDays,displayDate,dueLabel,maintenanceModel,money,nextDate,reminderDay,reminderLabels,repeatLabels,status,statusLabels,tabs,timingLabels,titles,view} from '../../shared/maintenance'
+import {moveOptions,actionDay,nextAction,diagramWork,checks,meterText,serviceReached,areaFor,basisLabels,calendarDays,displayDate,dueLabel,maintenanceModel,money,nextDate,reminderDay,reminderLabels,repeatLabels,status,statusLabels,tabs,timingLabels,titles,view} from '../../shared/maintenance'
 import {registerForPushNotifications} from '../lib/push'
 import {supabase} from '../lib/supabase'
 import {newJobId} from '../lib/draftId'
@@ -31,13 +31,13 @@ function Rows({m,items}){
  const {today,assets}=m.snapshot()
  if(!items.length)return <Text style={css.pad}>Nothing here yet.</Text>
  return items.map(t=>{
-  const a=areaFor(t),i=status(t,today)
+  const a=areaFor(t),i=status(t,today),action=t.completed?null:nextAction(t,today)
   return <TouchableOpacity accessibilityRole="button" key={t.id} style={css.row} onPress={()=>m.show(t)}>
    <View style={css.icon}><Icon name={a?.icon||'construct-outline'} size={19} color={theme.primary}/></View>
    <View style={css.grow}><Text style={css.bold}>{t.name}</Text><Text style={css.small}>{[taskAsset(t,assets)||a?.label,t.who,t.hours&&(t.completed?t.hours+' h':t.hours+' / '+t.targetHours+' h')].filter(Boolean).join(' · ')}</Text></View>
    <View style={css.end}><Text style={[css.badge,!t.completed&&{color:tones[i][1],backgroundColor:tones[i][0]}]}>
-    {t.completed?t.cost?money(Number(t.cost)):'Done':serviceReached(t)?'Due now':statusLabels[i]}</Text>
-    <Text style={css.small}>{displayDate(t.day,!t.completed&&t.timing==='month')}</Text></View>
+    {t.completed?t.cost?money(Number(t.cost)):'Done':action?.label}</Text>
+    <Text style={css.small}>{action?.date||displayDate(t.day)}</Text></View>
   </TouchableOpacity>
  })
 }
@@ -84,7 +84,7 @@ function Assets({m}){
     <Icon name={a.seed.assetId?'map-outline':'construct-outline'} color={theme.primary}/>
     <View style={css.grow}>
      <Text style={css.bold}>{a.label}</Text><Text style={css.small}>{a.subtitle}</Text>
-     <Text style={css.small}>{active.length?active[0].checkMonths?reminderText(active[0],m.snapshot().today):'Next due '+dueLabel(active[0]):'No upcoming work'} · {history.length} completed</Text>
+     <Text style={css.small}>{active.length?nextAction(active[0],m.snapshot().today).detail:'No upcoming work'} · {history.length} completed</Text>
     </View>
     <Icon name="chevron-forward" size={17}/>
    </TouchableOpacity>
@@ -256,7 +256,7 @@ function Month({m,active}){
   <View style={css.days}>
    {['Mon','Tue','Wed','Thu','Fri','Sat','Sun'].map(day=><Text key={day} style={[css.day,css.small,{textAlign:'center',paddingTop:12}]}>{day}</Text>)}
    {calendarDays(s.month).map((day,i)=>{
-    const rows=active.filter(t=>t.day===day)
+    const rows=active.filter(t=>actionDay(t,s.today)===day)
     return day?<TouchableOpacity key={day} accessibilityRole="button" accessibilityLabel={displayDate(day)+', '+rows.length+' due'} style={[css.day,day===s.today&&css.primary]} onPress={()=>m.day(day)}>
      <Text style={{color:day===s.today?'white':theme.ink}}>{Number(day.slice(-2))}</Text>
      <View style={{height:6,flexDirection:'row',gap:2}}>{rows.slice(0,4).map(t=><View key={t.id} style={{width:5,height:5,borderRadius:3,backgroundColor:day===s.today?'white':tones[status(t,s.today)][1]}}/>)}</View>
@@ -360,10 +360,12 @@ function PropertySetup({m,d}){
 function Dashboard({m,navigation,seed}){
  const s=useSyncExternalStore(m.subscribe,m.snapshot),{context:c,tab,panel}=s
  const [inbox,setInbox]=useState(null)
- const openInbox=(openSuppliers=false)=>setInbox(inboxModel(supabase,{openSuppliers,contacts:c.contacts,owner:m.owner,history:s.rows,title:c.title,newId:newJobId,domain:process.env.EXPO_PUBLIC_PROPERTY_MAIL_DOMAIN||'',
+ const [menu,setMenu]=useState('')
+ const openInbox=(openSuppliers=false,addSupplier=false,activityId)=>setInbox(inboxModel(supabase,{activityId,openSuppliers,addSupplier,contacts:c.contacts,owner:m.owner,history:s.rows,title:c.title,newId:newJobId,domain:process.env.EXPO_PUBLIC_PROPERTY_MAIL_DOMAIN||'',
   close:()=>{setInbox(null);void m.load()},
   work:async id=>{setInbox(null);await m.load();const entry=m.snapshot().rows.find(t=>t.id===id);if(entry)m.show(entry)}}))
- const {active,visible,counts,total,alerts}=view(s)
+ const {active,visible,counts,total,attention,coming,recent}=view(s)
+ const first=attention[0],step=first&&nextAction(first,s.today)
  const lastSeed=useRef(null),scroll=useRef(null)
  const insets=useSafeAreaInsets()
  useFocusEffect(useCallback(()=>{
@@ -374,44 +376,71 @@ function Dashboard({m,navigation,seed}){
  },[m,seed]))
  useEffect(()=>{scroll.current?.scrollTo({y:0,animated:false})},[tab])
  const home=tab==='Home',calendar=tab==='Calendar'
+ const setup=c&&setupLabel(c,s.assets)
  const work=home?diagramWork(c?.areas||[],active,s.assets,s.today):undefined
  const other=work?.get('')
  const group=panel==='areaWork'?work?.get(s.selected):undefined
  return <>
   <View style={css.toolbar}><Action icon="chevron-back" label="Back" onPress={()=>navigation.goBack()}/><Text style={[css.bold,css.grow]}>My Property</Text>
-   <Action label="Refresh" onPress={()=>m.load()}/></View>
+   {home&&c&&!s.failed?<Action label="Settings" icon="settings-outline" onPress={()=>{scroll.current?.scrollTo({y:0});setMenu(menu==='settings'?'':'settings')}}/>:
+    <Action label="Refresh" onPress={()=>m.load()}/>}</View>
   {!c||s.failed?<Text style={css.pad}>{s.failed?s.error:'Loading My Property…'}</Text>:
   <ScrollView ref={scroll} contentContainerStyle={[css.stack,{paddingBottom:32+insets.bottom}]}>
    <View style={home?css.hero:css.field}>
     {home&&<Image source={require('../../assets/brand/maintenance-hills.png')} style={css.hills} resizeMode="cover"/>}
-    <Text style={css.small}>{home?'MY PROPERTY':c.title}</Text>
-    <Text style={css.title}>{home?c.title:'Maintenance'}</Text>
-    {home&&<Text>{c.subtitle||'Your private property overview'}</Text>}
-    {home&&<Action label={setupLabel(c,s.assets)} icon="list-outline" onPress={m.openSetup}/>}
-    {home&&<Action label={'Property Inbox'+(c.inboxCount!=null?' ('+c.inboxCount+')':'')} icon="mail-outline" onPress={()=>openInbox()}/>}
-    <View style={css.inline}><Action primary icon="add" label="Add maintenance" onPress={()=>m.start(calendar&&!s.today.startsWith(s.month.slice(0,7))?{day:s.month}:{})}/>
-     {home&&<Action label="View map" onPress={()=>navigation.navigate('PropertyMap')}/>}</View>
+    {home?<><View style={css.inline}>
+     <View style={css.grow}>
+      <Text style={css.title}>{c.title}</Text>
+      <Text>{c.subtitle||'Your private property overview'}</Text>
+     </View>
+     <Action primary label="Add" icon="add" onPress={()=>setMenu(menu==='add'?'':'add')}/>
+    </View>
+    {setup!=='Recheck My Property'&&<Action label={setup} onPress={m.openSetup}/>}</>:<>
+     <Text style={css.small}>{c.title}</Text><Text style={css.title}>Maintenance</Text>
+     <Action primary icon="add" label="Add maintenance" onPress={()=>m.start(calendar&&!s.today.startsWith(s.month.slice(0,7))?{day:s.month}:{})}/>
+    </>}
    </View>
-   {home&&<View style={css.inline}>
-    <View style={css.grow}><Action label="Property areas" onPress={()=>navigation.navigate('PropertyNetwork')}/></View>
-    <View style={css.grow}><Action label={'Assets ('+s.assets.length+')'} icon="construct-outline" onPress={()=>m.openAsset()}/></View>
+   {home&&!!menu&&<View style={[css.card,css.pad]}>
+    {menu==='add'?<>
+     <Action label="Add maintenance" onPress={()=>{setMenu('');m.start()}}/>
+     <Action label="Add asset" onPress={()=>{setMenu('');m.assetForm('newAsset')}}/>
+     <Action label="Log past work" onPress={()=>{setMenu('');m.start({},true)}}/>
+     <Action label="Add supplier" onPress={()=>{setMenu('');openInbox(true,true)}}/>
+    </>:<>
+     <Action label={setup} onPress={()=>{setMenu('');m.openSetup()}}/>
+     <Action label="Property areas" onPress={()=>navigation.navigate('PropertyNetwork')}/>
+     <Action label="View map" onPress={()=>navigation.navigate('PropertyMap')}/>
+     <Action label="Refresh" onPress={()=>{setMenu('');void m.load()}}/>
+     {Platform.OS!=='web'&&<PhoneReminders owner={m.owner}/>}
+    </>}
+   </View>}
+   {home&&!!first&&<View style={[css.card,css.pad,css.attention]}>
+    <Text style={css.bold}>Needs attention · {attention.length}</Text>
+    <Text accessibilityRole="header" style={css.heading}>{first.name}</Text>
+    <Text>{step.detail}</Text>
+    <View style={css.inline}>
+     {first.checkMonths&&!serviceReached(first)?<Action primary label="Update hours" onPress={()=>m.show(first)}/>:
+      <Action primary label="Mark done" onPress={()=>m.show(first,'quickDone')}/>}
+     <Action label={first.checkMonths?'Edit service':'Reschedule'} onPress={()=>m.show(first,first.checkMonths?'edit':'reschedule')}/>
+     <Action label={attention.length>1?'View all':'Details'} onPress={()=>attention.length>1?m.attention():m.show(first)}/>
+    </View>
    </View>}
    {home&&<View style={css.inline}>
-    <View style={css.grow}><Action label="My People" icon="people-outline" onPress={()=>navigation.navigate('Connections',{side:'locals'})}/></View>
     <View style={css.grow}><Action label="My Suppliers" icon="storefront-outline" onPress={()=>openInbox(true)}/></View>
+    <View style={css.grow}><Action label="My People" icon="people-outline" onPress={()=>navigation.navigate('Connections',{side:'locals'})}/></View>
    </View>}
    {home&&<View style={css.inline}>
-    <View style={css.grow}><Action label="Add asset" icon="add" onPress={()=>m.assetForm('newAsset')}/></View>
-    <View style={css.grow}><Action label="Log past work" icon="time-outline" onPress={()=>m.start({},true)}/></View>
+    <View style={css.grow}><Action label={'Assets ('+s.assets.length+')'} icon="construct-outline" onPress={()=>m.openAsset()}/></View>
+    <View style={css.grow}><Action label={'Inbox'+(c.inboxCount!=null?' ('+c.inboxCount+')':'')} icon="mail-outline" onPress={()=>openInbox()}/></View>
    </View>}
-   <View style={css.tabs}>{['Home',...tabs].map(k=><TouchableOpacity key={k} accessibilityRole="tab" accessibilityState={{selected:tab===k}} style={[css.tab,tab===k&&css.primary]} onPress={()=>m.tab(k)}>
+   <View style={css.tabs}>{['Home',...tabs].map(k=><TouchableOpacity key={k} accessibilityRole="tab" accessibilityState={{selected:tab===k}} style={[css.tab,tab===k&&css.primary]} onPress={()=>{setMenu('');m.tab(k)}}>
     <Text style={{fontWeight:'600',fontSize:13,color:tab===k?'white':theme.ink}}>{k==='Home'?'Overview':k}</Text></TouchableOpacity>)}</View>
    {!!s.message&&<Text style={css.note}>{s.message}</Text>}
-   {c.partial&&<Text>Some map or property area suggestions could not load. Refresh to try again.</Text>}
-   {home&&!!alerts.length&&<Action label={'Reminder · '+alerts[0].name+' · '+reminderText(alerts[0],s.today)+(alerts.length>1?' + '+(alerts.length-1)+' more':'')} onPress={()=>alerts.length>1?m.alerts():m.show(alerts[0])}/>}
+   {c.partial&&<Text>Some map or property area suggestions could not load. Try refreshing My Property.</Text>}
    {home&&<View style={[css.card,{padding:10}]}>
-    <Text accessibilityRole="header" style={css.heading}>Your property</Text>
-    {!c.areasAvailable?<Text>Refresh to load your property diagram.</Text>:c.areas.length?<><Text style={css.small}>Choose an area for maintenance, services and people.</Text>
+    <View style={css.inline}><Text accessibilityRole="header" style={[css.heading,css.grow]}>Your property</Text>
+     <Action label="Property areas" onPress={()=>navigation.navigate('PropertyNetwork')}/></View>
+    {!c.areasAvailable?<Text>Use Settings to refresh your property diagram.</Text>:c.areas.length?<><Text style={css.small}>Choose an area for maintenance, services and people.</Text>
      <PropertyDiagram areas={c.areas} work={work} onSelect={area=>work.get(area)?.items.length?m.areaWork(area):navigation.push('PropertyNetwork',{area})} onOpenProperty={()=>navigation.navigate('PropertyMap')}/>
      <Text style={css.small}>{c.networkLabel}</Text></>:<>
      <Text>Choose the areas you look after to build your property diagram.</Text>
@@ -422,17 +451,25 @@ function Dashboard({m,navigation,seed}){
    <View style={css.card}>
     <View style={css.pad}>
      <View style={css.inline}>
-      <Text style={[css.heading,css.grow]}>{home?'Maintenance':calendar?'Due this month':tab==='History'?'Work history':'Upcoming'}</Text>
-      {tab==='History'?<Action label="Log past work" onPress={()=>m.start({},true)}/>:!calendar&&<Action label="View all" onPress={()=>m.tab('Upcoming')}/>}
+      <Text style={[css.heading,css.grow]}>{home?'Coming up':calendar?'Due this month':tab==='History'?'Work history':'Upcoming'}</Text>
+      {tab==='History'?<Action label="Log past work" onPress={()=>m.start({},true)}/>:!calendar&&(home||s.filter>=0)&&<Action label={home?'View all':'Clear filter'} onPress={()=>m.tab('Upcoming')}/>}
      </View>
-     {tab==='History'?<><Text>Record work you did yourself or arranged with any contractor.</Text><Text style={css.note}>Recorded costs · {total} NZD</Text></>:!calendar&&
+     {tab==='History'?<><Text>Record work you did yourself or arranged with any contractor.</Text><Text style={css.note}>Recorded costs · {total} NZD</Text></>:!calendar&&!home&&
       <View style={css.inline}>{counts.map((n,i)=><TouchableOpacity accessibilityRole="button" key={i} style={[css.stat,{backgroundColor:tones[i][0],borderColor:s.filter===i?tones[i][1]:'transparent'}]} onPress={()=>m.filter(i)}>
        <Text style={{color:tones[i][1],fontWeight:'700',fontSize:13}}>{n} {statusLabels[i]}</Text></TouchableOpacity>)}</View>}
     </View>
-    <Rows m={m} items={visible}/>
-    {home&&!active.length&&<Text style={css.pad}>Add your first task or start from a service in Property areas.</Text>}
+    {home&&!coming.length?<Text style={css.pad}>{active.length?'No other maintenance scheduled.':'Start with one task you want to remember.'}</Text>:<Rows m={m} items={home?coming:visible}/>}
    </View>
-   {home&&Platform.OS!=='web'&&<PhoneReminders owner={m.owner}/>}
+   {home&&<View style={css.card}>
+    <View style={[css.inline,css.pad]}><Text style={[css.heading,css.grow]}>Recent activity</Text>
+     <Action label="Work history" onPress={()=>m.tab('History')}/></View>
+    {c.activities===null&&<Text style={css.pad}>Only work history loaded. Refresh in Settings to retry.</Text>}
+    {recent.length?recent.map(item=>item.completed?<Rows key={item.id} m={m} items={[item]}/>:
+     <TouchableOpacity accessibilityRole="button" key={item.id} style={css.row} onPress={()=>openInbox(false,false,item.id)}>
+      <View style={css.grow}><Text style={css.bold}>{item.title}</Text><Text style={css.small}>{item.kind} · {displayDate(item.day)}</Text></View>
+      <Icon name="chevron-forward" size={16} color={theme.primary}/>
+     </TouchableOpacity>):<Action label="Log past work" onPress={()=>m.start({},true)}/>}
+   </View>}
    {!home&&<Action label="Property Map" icon="map-outline" onPress={()=>navigation.navigate('PropertyMap')}/>}
   </ScrollView>}
   {!!s.setup&&<PropertySetup m={m} d={s.setup}/>}
@@ -442,7 +479,16 @@ function Dashboard({m,navigation,seed}){
     <View style={css.toolbar}><Text style={[css.heading,css.grow]}>{group?group.label:panel==='day'?displayDate(s.selected):titles[panel]}</Text><Action label="Close" disabled={s.busy} onPress={m.close}/></View>
     <ScrollView key={panel+(s.entry?.id||'')} keyboardShouldPersistTaps="handled" contentContainerStyle={[css.stack,{paddingBottom:insets.bottom+32}]}>
      <View pointerEvents={s.busy?'none':'auto'} style={css.field}>
-      {group?<>
+      {panel==='quickDone'?<>
+       <Text style={css.bold}>{s.entry.name}</Text><Text>Record as completed today · {displayDate(s.draft.day)}</Text>
+       {!!nextDate(s.entry,s.draft.day)&&<Text>Next due {displayDate(nextDate(s.entry,s.draft.day),s.entry.timing==='month')}</Text>}
+       <Action primary label="Confirm done" onPress={()=>m.save('complete')}/>
+       <Action label="Change date or add details" onPress={()=>m.show(s.entry,'complete')}/>
+      </>:panel==='reschedule'?<>
+       <Text style={css.bold}>{s.entry.name}</Text><Text>Move from {dueLabel(s.entry)} to a specific date</Text>
+       {moveOptions(s.today).map(o=><Action key={o.day} label={o.label+' · '+displayDate(o.day)} onPress={()=>m.moveTo(o.day)}/>)}
+       <Action label="Choose another date or month" onPress={()=>m.show(s.entry,'edit')}/>
+      </>:group?<>
        {!!group.help.length&&<Text style={css.note}>Needs help · {group.help.join(', ')}</Text>}
        {!!group.id&&<Action label="Services and people" onPress={()=>{m.close();navigation.push('PropertyNetwork',{area:group.id})}}/>}
        {group.items.map(({task,detail,urgent})=><TouchableOpacity accessibilityRole="button" style={css.row} key={task.id} onPress={()=>m.show(task)}>
@@ -453,8 +499,8 @@ function Dashboard({m,navigation,seed}){
        </TouchableOpacity>)}
        <Action primary label="Add maintenance" onPress={()=>m.start({area:group.id})}/>
       </>:panel==='newAsset'||panel==='editAsset'||panel==='removeAsset'?<AssetForm m={m}/>:
-       panel==='assets'||panel==='asset'?<Assets m={m}/>:panel==='alerts'?<Rows m={m} items={alerts}/>:panel==='detail'?<Detail m={m} navigation={navigation}/>:panel==='day'?<>
-       <Rows m={m} items={active.filter(t=>t.day===s.selected)}/><Action primary label="Add maintenance" onPress={()=>m.start({day:s.selected})}/>
+       panel==='assets'||panel==='asset'?<Assets m={m}/>:panel==='attention'?<Rows m={m} items={attention}/>:panel==='alerts'?<Rows m={m} items={view(s).alerts}/>:panel==='detail'?<Detail m={m} navigation={navigation}/>:panel==='day'?<>
+       <Rows m={m} items={active.filter(t=>actionDay(t,s.today)===s.selected)}/><Action primary label="Add maintenance" onPress={()=>m.start({day:s.selected})}/>
       </>:panel==='remove'?<>
        <Text>Remove {s.entry.name} from the calendar? Completed work stays in history.</Text>
        <Action label="Remove task" onPress={()=>m.save('remove')}/>
@@ -488,10 +534,11 @@ const css=StyleSheet.create({
  toolbar:{flexDirection:'row',alignItems:'center',padding:12,gap:10,backgroundColor:'white'},
  title:{fontSize:28,fontWeight:'800',color:theme.ink},heading:{fontSize:19,fontWeight:'700',color:theme.ink},
  bold:{fontSize:14,fontWeight:'600',color:theme.ink},small:{fontSize:12,color:'#526659',marginTop:3},
- hero:{backgroundColor:'#d9ebe6',borderRadius:14,padding:18,paddingBottom:112,gap:8,overflow:'hidden'},
- hills:{position:'absolute',bottom:0,left:0,width:'100%',height:104},
+ hero:{backgroundColor:'#d9ebe6',borderRadius:14,padding:18,paddingBottom:60,gap:8,overflow:'hidden'},
+ hills:{position:'absolute',bottom:0,left:0,width:'100%',height:56},
  inline:{flexDirection:'row',alignItems:'center',flexWrap:'wrap',gap:7},tabs:{flexDirection:'row',backgroundColor:theme.tint,borderRadius:8},
  tab:{flex:1,alignItems:'center',justifyContent:'center',minHeight:44},
+ attention:{borderLeftWidth:5,borderLeftColor:'#bc6418',backgroundColor:'#fffbf1',gap:7},
  card:{borderRadius:12,backgroundColor:'white',borderWidth:1,borderColor:theme.tintBorder,overflow:'hidden'},
  row:{flexDirection:'row',alignItems:'center',paddingHorizontal:12,paddingVertical:16,borderTopWidth:1,borderColor:'#edf0ec',gap:9},
  end:{alignItems:'flex-end',maxWidth:'38%'},badge:{fontSize:12,fontWeight:'600',paddingHorizontal:7,paddingVertical:4,borderRadius:14},

@@ -24,9 +24,9 @@
 .mt-hero .mt-line{margin-top:18px}
 .mt-tabs{gap:4px}
 .mt .property-node{text-align:center;text-decoration:none}
-.mt .property-diagram{margin:14px auto;width:min(100%,390px)}
+.mt .property-diagram{margin:14px auto;width:min(100%,490px)}
 .mt .property-node:focus-visible,.mt .property-centre:focus-visible{outline:3px solid #aa5b12}
-.mt .mt-overview{display:grid;gap:16px;grid-template-columns:minmax(0,1.18fr) minmax(300px,1fr);align-items:start}
+.mt .mt-overview{display:grid;gap:16px;grid-template-columns:minmax(0,1.32fr) minmax(300px,1fr);align-items:start}
 .mt .mt-links{display:flex;flex-wrap:wrap;gap:8px}
 .mt .mt-links>:is(a,button){flex:1;min-width:max-content;border-color:#dce5dd}
 @media(max-width:910px){.mt .mt-overview{grid-template-columns:minmax(0,1fr)}}
@@ -85,3 +85,14 @@
 .mt .mt-file-grid label{position:relative;cursor:pointer;border:1px solid #c6dbcd;padding:12px;color:var(--leaf);border-radius:9px;text-align:center}
 .mt .mt-file-grid input{position:absolute;inset:0;opacity:0;width:100%;height:100%;cursor:pointer}
 .mt-file-grid label:focus-within{outline:2px solid var(--leaf)}
+
+.mt .mt-menu{padding:8px;background:var(--mint)}
+.mt .mt-attention{padding:18px;border-left:5px solid #bc6418;background:#fffbf1;gap:12px}
+.mt .mt-attention small{color:#884513;font-weight:700}
+.mt .mt-attention .mt-grow{min-width:min(100%,190px)}
+.mt .mt-attention button,.mt .mt-menu button{min-height:44px;border-color:#dce5dd}
+@media(max-width:540px){
+ .mt .mt-links{display:grid;grid-template-columns:repeat(2,minmax(0,1fr))}
+ .mt .mt-links>:is(a,button){min-width:0;padding:10px 4px;font-size:13px}
+ .mt .mt-attention .mt-grow{flex-basis:100%}
+}
