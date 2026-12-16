@@ -236,7 +236,9 @@ export function Maintenance({owner}:{owner:string}){
  useEffect(()=>{
   const url=new URL(window.location.href)
   const weekly=url.searchParams.get('week')==='1'
-  void m.load(weekly?{openWeek:'weekly'}:takeSeed(owner))
+  const setup=url.searchParams.get('setup')==='1'
+  void m.load(setup?{openSetup:true}:weekly?{openWeek:'weekly'}:takeSeed(owner))
+  if(setup){url.searchParams.delete('setup');window.history.replaceState(window.history.state,'',url)}
   if(weekly){url.searchParams.delete('week');window.history.replaceState(window.history.state,'',url)}
   const timer=setInterval(m.tick,60000)
   return ()=>clearInterval(timer)

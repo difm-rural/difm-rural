@@ -39,7 +39,7 @@ export default async function HomePage() {
     loadReviewPrompts(supabase,user.id).catch(()=>[]),
     loadPropertyJobs(supabase,user.id).catch(()=>null),
     supabase.from('notifications').select('id',{count:'exact',head:true}).eq('user_id', user.id).eq('read',false).eq('type','new_message'),
-    homeMaintenance(supabase,user.id).catch(()=>null),
+    homeMaintenance(supabase).catch(()=>null),
   ])
   const offerIds = [...new Set((offers.data || []).map(o => o.job_id))]
   const offerJobs = offerIds.length ? await supabase.from('jobs_public').select('id,title,status,requester_id,created_at,scheduled_date,date_from').in('id',offerIds) : {data:[],error:null}
@@ -130,12 +130,12 @@ export default async function HomePage() {
   const liveListings=listings.error?null:(listings.data||[]).filter(listing=>listing.is_active&&!listing.closed_at).length
   function actions(work:boolean){
    const items=work?[
-    {title:'Find work',text:'Browse available jobs.',href:'/jobs',icon:Search},
-    {title:'My offerings',text:'Manage or add offerings'+(liveListings===null?'':' · '+liveListings+' live'),href:'/listings',icon:ListChecks},
+    {title:'Find local jobs',text:'Browse available jobs.',href:'/jobs',icon:Search},
+    {title:'Manage my offerings',text:'Edit or add services'+(liveListings===null?'':' · '+liveListings+' live'),href:'/listings',icon:ListChecks},
    ]:[
     {title:'Post a job',text:'Tell locals what you need',href:'/jobs/new',icon:Plus},
     {title:'Find local help',text:'Browse local services',href:'/browse',icon:Search},
-    {title:'My Property',text:maintenance||'Maintenance, people and map',href:'/my-property',icon:CalendarDays},
+    {title:maintenance?.title||'Manage my property',text:maintenance?.text||'Maintenance, people and map',href:'/my-property'+(maintenance?.setup?'?setup=1':''),icon:CalendarDays},
    ]
    return <div className={'home-actions'+(work?'':' compact')}>{items.map((item,index)=><Link key={item.href} href={item.href} className={'home-action'+(index===0?' primary':'')}><item.icon size={22}/><strong>{item.title}</strong><span>{item.text}</span><ArrowRight size={18} className="home-action-arrow"/></Link>)}</div>
   }
@@ -165,11 +165,11 @@ export default async function HomePage() {
    {(!profile.full_name?.trim() || !profile.region?.trim()) && <section className="card account-form-section"><h2>Finish your profile</h2><p>Add your public name and town or region.</p><Link href="/setup" className="card-link">Finish your profile</Link></section>}
    {hasError&&<div className="home-load-error" role="alert">Some activity could not be loaded. Check your connection and use Refresh to try again.</div>}
    <HomeModes attention={{property:goItems.filter(item=>item.viewerRole==='requester'&&item.needsAction).length,work:goItems.filter(item=>item.viewerRole==='provider'&&item.needsAction).length+(invitations.count||0)}} refresh={<LiveRefresh/>} property={<>
-    <header className="home-heading"><div><p className="eyebrow home-eyebrow">{HOME_MODES[0].eyebrow}</p><h1>{HOME_MODES[0].heading}</h1></div></header>
+    <header className="home-heading"><div><h1>{HOME_MODES[0].heading}</h1></div></header>
     {actions(false)}
     {propertyActivity()}
    </>} work={<>
-    <header className="home-heading"><div><p className="eyebrow home-eyebrow">{HOME_MODES[1].eyebrow}</p><h1>{HOME_MODES[1].heading}</h1></div></header>
+    <header className="home-heading"><div><h1>{HOME_MODES[1].heading}</h1></div></header>
     {invitationCount>0&&<p><Link href="/connections/invitations" className="card-link">{invitationCount} {invitationCount===1?'invitation':'invitations'} to review ›</Link></p>}
     {/* Top of the jobs group: your patch this week (or a prompt to say what work you do). */}
     <Suspense fallback={<PatchSummarySkeleton/>}><PatchSummary supabase={supabase} userId={user.id}/></Suspense>

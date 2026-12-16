@@ -1,5 +1,7 @@
 'use client'
 import {useEffect,useRef,useState} from 'react'
+import {useMode} from '@/components/mode-provider'
+import {seasonalForMode} from '@shared/homeMode'
 import Link from '@/components/navigation-link'
 import {Leaf,X,Briefcase,Tag,UserRound,Sprout} from 'lucide-react'
 import {createClient} from '@/lib/supabase/client'
@@ -13,10 +15,12 @@ const ACTION_SIDE: Record<string, { cls: string; Icon: typeof Briefcase }> = {
 }
 export function SeasonalReminders({campaigns}:{campaigns:SeasonalCampaign[]}){
   const [client]=useState(()=>createClient()),[dismissed,setDismissed]=useState<string[]>([]),[busy,setBusy]=useState<string[]>([]),[errors,setErrors]=useState<string[]>([])
+  const {mode}=useMode()
+  const visible=campaigns.filter(c=>seasonalForMode(c,mode)&&!dismissed.includes(c.id))
   const shown=useRef(new Set<string>())
   useEffect(()=>{
-    campaigns.forEach(c=>{if(!shown.current.has(c.id)){shown.current.add(c.id);void recordSeasonalEvent(client,c.id,'impression')}})
-  },[campaigns,client])
+    visible.forEach(c=>{if(!shown.current.has(c.id)){shown.current.add(c.id);void recordSeasonalEvent(client,c.id,'impression')}})
+  },[visible,client])
   async function dismiss(id:string){
     if(busy.includes(id))return
     setBusy(items=>[...items,id]);setErrors(items=>items.filter(item=>item!==id))
@@ -24,7 +28,6 @@ export function SeasonalReminders({campaigns}:{campaigns:SeasonalCampaign[]}){
     if(saved)setDismissed(items=>[...items,id]);else setErrors(items=>[...items,id])
     setBusy(items=>items.filter(item=>item!==id))
   }
-  const visible=campaigns.filter(c=>!dismissed.includes(c.id))
   if(!visible.length)return null
   return <section className="seasonal-section" aria-labelledby="seasonal-heading"><h2 id="seasonal-heading">Useful right now</h2><div className="seasonal-grid">{visible.map(c=>{
     const action=SEASONAL_ACTIONS[c.primary_action]

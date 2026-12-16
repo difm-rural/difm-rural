@@ -48,7 +48,7 @@ test('Home shows the patch card in My Work, with a prompt when inactive', () => 
   assert.match(home, /params:\{openSection:'notifications'\}/)
   assert.match(home, /params:\{openSection:'skills'\}/)
   // Inside My Work, above Find work.
-  assert.ok(home.indexOf('<PatchSummaryCard') < home.indexOf('title="Find work"'))
+  assert.ok(home.indexOf('<PatchSummaryCard') < home.indexOf('title="Find local jobs"'))
   assert.ok(home.indexOf('<PatchSummaryCard') > home.indexOf('propertyMode ? <>'))
   const card = read('src/components/PatchSummaryCard.js')
   assert.match(card, /<Text style=\{styles\.kicker\}>Your patch this week<\/Text>/)

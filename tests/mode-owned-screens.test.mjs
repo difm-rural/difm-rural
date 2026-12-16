@@ -84,15 +84,15 @@ test('web Work-only buttons, selected pills, steps and manage buttons follow the
  assert.match(rule('.lform-save'),/background: var\(--forest\)/)
 })
 
-test('web Home follows the mode like the phone: tiles, rows and eyebrow',()=>{
+test('web Home follows the mode like the phone: tiles, rows and workspace hint',()=>{
  assert.match(rule('.home-action.primary'),/background: var\(--mode-primary, var\(--forest\)\); color: var\(--mode-on-primary, white\); border-color: var\(--mode-primary, var\(--forest\)\)/)
  assert.match(rule('.home-action'),/border: 1px solid var\(--mode-tint-border, var\(--line\)\); background: white/)
  assert.match(rule('.home-v2 .home-attention .row'),/border: 1px solid var\(--mode-tint-border, var\(--line\)\); border-radius: 10px; background: var\(--mode-tint, white\); color: var\(--mode-ink, var\(--ink\)\)/)
- assert.match(rule('.home-eyebrow'),/color: var\(--mode-primary, var\(--forest\)\)/)
+ assert.match(rule('.home-mode-note'),/color: var\(--muted\)/)
  assert.doesNotMatch(css,/\.home-action\.primary \{[^}]*#2d6a4f/)
  const home=read('provider-web/src/app/page.tsx')
- assert.match(home,/<p className="eyebrow home-eyebrow">\{HOME_MODES\[0\]\.eyebrow\}<\/p>/)
- assert.match(home,/<p className="eyebrow home-eyebrow">\{HOME_MODES\[1\]\.eyebrow\}<\/p>/)
+ assert.doesNotMatch(home,/home-eyebrow/)
+ assert.match(read('provider-web/src/components/home-modes.tsx'),/\{workspaceHint\}/)
  // The first tile is the primary one in both modes (Post a job / Find work).
  assert.match(home,/className=\{'home-action'\+\(index===0\?' primary':''\)\}/)
  // Attention icons and side tags keep their type colours.
@@ -103,7 +103,7 @@ test('web Home: no summary tiles repeating the main tiles; counts on the tiles, 
  const home=read('provider-web/src/app/page.tsx')
  // Work: the live count is on the My listings tile ("· 0 live" too); no home-quick/home-work-links summaries.
  assert.match(home,/const liveListings=listings\.error\?null:\(listings\.data\|\|\[\]\)\.filter\(listing=>listing\.is_active&&!listing\.closed_at\)\.length/)
- assert.match(home,/\{title:'My offerings',text:'Manage or add offerings'\+\(liveListings===null\?'':' · '\+liveListings\+' live'\),href:'\/listings',icon:ListChecks\}/)
+ assert.match(home,/\{title:'Manage my offerings',text:'Edit or add services'\+\(liveListings===null\?'':' · '\+liveListings\+' live'\),href:'\/listings',icon:ListChecks\}/)
  assert.doesNotMatch(home,/home-quick|home-work-links|live listings/)
  assert.doesNotMatch(css,/home-work-links/)
  // Work: My Customers is one full-width row straight after the two tiles.
@@ -112,7 +112,7 @@ test('web Home: no summary tiles repeating the main tiles; counts on the tiles, 
  assert.equal(customersRow(3),'My Customers · 3 people')
  assert.equal(propertyNetworkRow(2),'Property areas · 2 people')
  // Property actions precede the activity feed and include one calendar link.
- assert.match(home,/title:'Post a job'[\s\S]*title:'Find local help'[\s\S]*title:'My Property',text:maintenance.*href:'\/my-property'/)
+ assert.match(home,/title:'Post a job'[\s\S]*title:'Find local help'[\s\S]*title:maintenance.*'Manage my property',text:maintenance.*href:'\/my-property'/)
  assert.match(home,/\{actions\(false\)\}\s*\{propertyActivity\(\)\}/)
  assert.equal(home.split('/my-property').length,2)
  // Rows take the mode palette (tint, tint border, ink), not brand green.

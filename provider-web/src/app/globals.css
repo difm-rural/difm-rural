@@ -243,7 +243,7 @@ a.row:hover { background: var(--sage); }
    tint / tintBorder / ink (attention icons and tags keep type colours). */
 .home-action.primary { background: var(--mode-primary, var(--forest)); color: var(--mode-on-primary, white); border-color: var(--mode-primary, var(--forest)); }
 .home-action.primary span { color: var(--mode-on-primary, white); opacity: .88; }
-.home-eyebrow { margin: 0 0 4px; color: var(--mode-primary, var(--forest)); }
+.home-mode-note { margin: -6px 0 18px; color: var(--muted); font-size: 14px; line-height: 1.4; }
 .home-v2 .home-attention .list { gap: 8px; }
 .home-v2 .home-attention .list > li { border-top: 0; }
 .home-v2 .home-attention .row { padding: 10px 12px; border: 1px solid var(--mode-tint-border, var(--line)); border-radius: 10px; background: var(--mode-tint, white); color: var(--mode-ink, var(--ink)); }
@@ -1023,7 +1023,7 @@ a.row:hover { background: var(--sage); }
 .home-actions.compact { grid-template-columns: repeat(3,minmax(0,1fr)); gap: 12px; }
 .home-actions.compact .home-action { min-height: 0; padding: 16px; grid-template-columns: 22px minmax(0,1fr); gap: 5px 10px; align-content: start; }
 .home-actions.compact .home-action-arrow { right: 13px; top: 18px; }
-.home-actions.compact span { line-height: 1.35; overflow-wrap: anywhere; }
+.home-actions.compact span { white-space: pre-line; line-height: 1.35; overflow-wrap: anywhere; }
 .home-actions.compact .home-action:last-child { background: var(--mode-tint,var(--sage)); }
 @media(max-width: 1020px) {
  .home-actions.compact .home-action { padding: 14px 12px; gap: 5px 8px; }

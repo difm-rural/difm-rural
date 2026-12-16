@@ -17,7 +17,7 @@ import NavRow from '../../components/NavRow'
 import {fetchNotificationInbox} from '../../lib/notifications'
 import Loading from '../../components/Loading'
 import Icon from '../../components/Icon'
-import {HOME_MODES,homeRole} from '../../../shared/homeMode'
+import {HOME_MODES,homeRole,workspaceHint,seasonalForMode} from '../../../shared/homeMode'
 import {useMode} from '../../context/ModeContext'
 import {MODE_ICONS,modeTheme,useModeTheme} from '../../theme/modeTheme'
 import {homeCustomerCount,homeAttentionSummary} from '../../../shared/homeSummary'
@@ -71,7 +71,7 @@ export default function HomeTabScreen({ navigation }) {
   const [unreadCount, setUnreadCount] = useState(null)
   const [invitedJobs, setInvitedJobs]   = useState(null)
   const [customerCount,setCustomerCount]=useState(null)
-  const [seasonalReminders, setSeasonalReminders] = useState([])
+  const [campaigns, setSeasonalReminders] = useState([])
   const [seasonalExpanded, setSeasonalExpanded] = useState(false)
   // Everything in flight with a next move; "Needs attention" is the subset
   // that needs your action, "On the go" ranks them all.
@@ -107,7 +107,7 @@ export default function HomeTabScreen({ navigation }) {
       loadPropertyNetwork(supabase,user.id).catch(()=>null),
       homeCustomerCount(supabase,user.id),
       loadPropertyJobs(supabase,user.id).catch(()=>null),
-      homeMaintenance(supabase,user.id).catch(()=>null),
+      homeMaintenance(supabase).catch(()=>null),
     ])
     if (revision!==loadRevision.current)return
     setUnreadCount(notifs?.unreadCount??null)
@@ -119,7 +119,6 @@ export default function HomeTabScreen({ navigation }) {
     setNetwork(propertyNetwork)
     setPropertyJobs(ownJobs)
     setCustomerCount(customers)
-    reminders.forEach(reminder => recordSeasonalEvent(reminder.id, 'impression'))
     }catch{if(revision===loadRevision.current)setLoadError(true)}
     finally{if(revision===loadRevision.current){setLoading(false);setRefreshing(false)}}
   }
@@ -145,6 +144,17 @@ export default function HomeTabScreen({ navigation }) {
       navigation.getParent()?.navigate('Account', { screen: 'Profile' })
     }
   }
+
+  const seasonalReminders=campaigns.filter(c=>seasonalForMode(c,mode))
+  const visibleReminders=seasonalExpanded?seasonalReminders:seasonalReminders.slice(0,2)
+  const seenReminders=useRef(new Set())
+  useEffect(()=>{
+    for(const reminder of visibleReminders){
+      if(seenReminders.current.has(reminder.id))continue
+      seenReminders.current.add(reminder.id)
+      recordSeasonalEvent(reminder.id,'impression')
+    }
+  },[visibleReminders])
 
   const propertyMode=mode==='property'
   // The work-stage counts were removed (On the go lists that work by name, and
@@ -219,7 +229,7 @@ export default function HomeTabScreen({ navigation }) {
             {HOME_MODES.map(item=>{
               const own=modeTheme(item.id),active=mode===item.id,ink=active?own.onPrimary:own.ink
               return <TouchableOpacity key={item.id} style={[styles.modeButton,{backgroundColor:active?own.primary:own.tint,borderColor:active?own.primary:own.tintBorder}]}
-                accessibilityRole="radio" accessibilityState={{checked:active}} onPress={()=>setMode(item.id)}>
+                accessibilityRole="radio" accessibilityState={{checked:active}} onPress={()=>{setSeasonalExpanded(false);setMode(item.id)}}>
                 <Icon name={MODE_ICONS[item.id]} size={18} color={ink}/>
                 <Text style={[styles.modeLabel,{color:ink}]}>{item.label}{modeAttention[item.id]>0?` (${modeAttention[item.id]})`:''}</Text>
               </TouchableOpacity>
@@ -234,7 +244,7 @@ export default function HomeTabScreen({ navigation }) {
         refreshControl={<RefreshControl refreshing={refreshing} onRefresh={onRefresh} tintColor={theme.primary} colors={[theme.primary]} />}
         showsVerticalScrollIndicator={false}>
 
-        <Text style={[styles.eyebrow,{color:theme.primary}]}>{HOME_MODES.find(item=>item.id===mode).eyebrow}</Text>
+        <Text style={styles.workspaceHint}>{workspaceHint}</Text>
         <Text style={[styles.title, styles.homeHeading]} accessibilityRole="header">{HOME_MODES.find(item=>item.id===mode).heading}</Text>
         {(loadError||!activeMoves)&&<Text style={styles.subtitle} accessibilityRole="alert">Some activity could not be loaded. Pull down to try again.</Text>}
         {propertyMode ? <>
@@ -244,8 +254,9 @@ export default function HomeTabScreen({ navigation }) {
             <PrimaryAction title="Find local help" variant="secondary"
               onPress={()=>navigation.getParent()?.navigate('Browse',{screen:'BrowseMain'})}/>
           </View>
-          <NavRow theme={theme} style={{marginBottom:15}} icon="home-outline" title="My Property"
-            subtitle={maintenance||'Maintenance, people and map'} onPress={()=>navigation.navigate('MyProperty')}/>
+          <NavRow theme={theme} style={{marginBottom:15}} icon="home-outline" title={maintenance?.title||'Manage my property'}
+            subtitle={maintenance?.text||'Maintenance, people and map'}
+            onPress={()=>maintenance?.setup?navigation.navigate('MyProperty',{seed:{openSetup:true}}):navigation.navigate('MyProperty')}/>
         </> : <>
           <Text style={styles.workEmpty}>{actionSummary.text}</Text>
           {invitationCount>0&&<TouchableOpacity onPress={()=>navigation.navigate('InvitedJobs')} accessibilityRole="button"
@@ -261,9 +272,9 @@ export default function HomeTabScreen({ navigation }) {
               onOpenStat={kind=>navigation.getParent()?.navigate('Jobs',{screen:'JobsBoard',params:{patch:kind}})}
               onOpenSettings={()=>navigation.getParent()?.navigate('Account',{screen:'AccountMain',params:{openSection:'notifications'}})}/>}
           <View style={styles.actionsGrid}>
-            <PrimaryAction title="Find work" subtitle="Browse available jobs."
+            <PrimaryAction title="Find local jobs" subtitle="Browse available jobs."
               onPress={()=>navigation.getParent()?.navigate('Jobs',{screen:'JobsBoard'})}/>
-            <PrimaryAction title="My offerings" subtitle="Manage or add offerings" variant="secondary"
+            <PrimaryAction title="Manage my offerings" subtitle="Edit or add services" variant="secondary"
               onPress={()=>navigation.navigate('MyServices')}/>
           </View>
         </>}
@@ -346,7 +357,7 @@ export default function HomeTabScreen({ navigation }) {
             </View>
             {/* Vertical stack, not a rail (docs/UI_PATTERNS.md). */}
             <View style={styles.seasonalList}>
-              {(seasonalExpanded ? seasonalReminders : seasonalReminders.slice(0, 2)).map(campaign => (
+              {visibleReminders.map(campaign => (
                 <SeasonalReminderCard
                   key={campaign.id}
                   campaign={campaign}
@@ -392,7 +403,7 @@ const styles = StyleSheet.create({
   modeSwitch:{flexDirection:'row',gap:8},
   modeButton:{flex:1,minHeight:48,flexDirection:'row',gap:6,alignItems:'center',justifyContent:'center',borderRadius:10,borderWidth:1},
   modeLabel:{fontWeight:'700'},
-  eyebrow:{fontSize:12,fontWeight:'700',letterSpacing:0.8,textTransform:'uppercase',marginTop:spacing.sm},
+  workspaceHint:{fontSize:13,lineHeight:18,color:colors.textSecondary,marginTop:spacing.sm,marginBottom:4},
   networkRow:   { marginVertical: 12 },   // the row itself is NavRow
   goSection:    { marginBottom: 12 },
   networkPreview:{flexDirection:'row',alignItems:'center',gap:14,padding:14,backgroundColor:colors.primaryLight,borderRadius:16,marginVertical:12},

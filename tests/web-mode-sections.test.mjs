@@ -286,7 +286,7 @@ test('Notifications are unchanged; /listings is reached from Listings (Work) and
  assert.doesNotMatch(read('provider-web/src/app/notifications/page.tsx'),/viewerMode|EnsureMode/)
  assert.doesNotMatch(read('provider-web/src/components/app-shell.tsx'),/href: ?'\/listings'/)
  assert.match(read('provider-web/src/app/browse/page.tsx'),/<Link href="\/listings" className="listing-management-link">/)
- assert.match(read('provider-web/src/app/page.tsx'),/\{title:'My offerings',text:'Manage or add offerings'[^}]*href:'\/listings'/)
+ assert.match(read('provider-web/src/app/page.tsx'),/\{title:'Manage my offerings',text:'Edit or add services'[^}]*href:'\/listings'/)
 })
 
 test('work history counts withdrawals once, links to the job and filters both offers and bookings',async()=>{

@@ -144,7 +144,7 @@ test('phone: ModeContext syncs on sign-in and on return to the app; only the Hom
  assert.match(context,/AppState\.addEventListener\('change', state => \{\s*if \(state !== 'active'\) return/)
  assert.match(context,/via === 'toggle' \? pushMode\(who, stamp\) : null/)
  assert.match(context,/set: next => setMode\(next, 'entry'\)/)
- assert.match(read('src/screens/tabs/HomeTabScreen.js'),/onPress=\{\(\)=>setMode\(item\.id\)\}/)
+ assert.match(read('src/screens/tabs/HomeTabScreen.js'),/onPress=\{\(\)=>\{setSeasonalExpanded\(false\);setMode\(item\.id\)\}\}/)
  // updateUserPreferences reports success so a failed save stays pending.
  const prefs=read('src/lib/preferences.js')
  assert.match(prefs,/return !error/)

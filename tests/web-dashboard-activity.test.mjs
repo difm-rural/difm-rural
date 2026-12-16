@@ -15,7 +15,7 @@ const jsx=webRequire('react/jsx-runtime'),{renderToStaticMarkup}=webRequire('rea
 const source=await readFile(new URL('../provider-web/src/app/page.tsx',import.meta.url),'utf8')
 const code=ts.transpileModule(source,{compilerOptions:{jsx:ts.JsxEmit.ReactJSX,module:ts.ModuleKind.CommonJS,target:ts.ScriptTarget.ES2022}}).outputText
 
-async function dashboard({viewError=false,awardError=false,awardHidden=false,onlyPending=false,bookingRows=[],notificationEvents=[]}={}){
+async function dashboard({mode='work',tile=null,viewError=false,awardError=false,awardHidden=false,onlyPending=false,bookingRows=[],notificationEvents=[]}={}){
  const calls=[]
  const jobs=[
   {id:'awarded',title:'Awarded fence',status:'accepted',requester_id:'owner',created_at:'2026-11-01'},
@@ -56,11 +56,11 @@ async function dashboard({viewError=false,awardError=false,awardHidden=false,onl
   '@shared/formatting':{formatDate:()=>''},
   '@shared/notificationBody':{},'@shared/marketSide':{},
   '@shared/nextMove':{jobNextMove,bookingNextMove},'@shared/onTheGo':{rankOnTheGo},
-  '@shared/maintenance':{homeMaintenance:async()=>null},
+  '@shared/maintenance':{homeMaintenance:async()=>tile},
   '@shared/propertyNetwork':{loadPropertyNetwork:async()=>null,propertyNetworkHomeLines:()=>[],propertyNetworkHelpCount:()=>0,propertyNetworkPeopleCount:()=>0},'@shared/homeCompact':homeCompact,'@shared/propertyNetworkJobs':{loadPropertyJobs:async()=>null,propertyPostParams:()=>({}),propertyPostPath:()=>'/jobs/new'},
   './property-network/area-icon':{PropertyAreaIcon:()=>null},
   '@shared/homeSummary':{homeCustomerCount,homeUpcoming,homeWorkSummary,homeAttentionSummary},'@shared/recommendationCounts':{uninvitedRecommendationCounts:async()=>new Map()},'@shared/homeMode':homeModes,
-  '@/components/home-modes':{HomeModes:({work})=>work},
+  '@/components/home-modes':{HomeModes:panels=>panels[mode]},
   // Your patch this week: streamed in a Suspense boundary; stubbed (it reads its own RPC).
   'react':{Suspense:'Suspense'},'@/components/patch-summary':{PatchSummary:'PatchSummary',PatchSummarySkeleton:'PatchSummarySkeleton'},
   '@/components/seasonal-reminders':{SeasonalReminders:()=>null},
@@ -114,8 +114,8 @@ test('dashboard keeps available activity and signals an actual lookup error',asy
 test('Work Home keeps two action cards and opens listing management rather than creation',async()=>{
  const {html}=await dashboard();const actions=html.match(/<div class="home-actions">([\s\S]*?)<\/div>/)?.[1]
  assert.ok(actions);assert.equal((actions.match(/<a /g)||[]).length,2)
- assert.match(actions,/href="\/jobs"[^>]*>[\s\S]*Find work/)
- assert.match(actions,/href="\/listings"[^>]*>[\s\S]*My offerings[\s\S]*Manage or add offerings/)
+ assert.match(actions,/href="\/jobs"[^>]*>[\s\S]*Find local jobs/)
+ assert.match(actions,/href="\/listings"[^>]*>[\s\S]*Manage my offerings[\s\S]*Edit or add services/)
  assert.doesNotMatch(actions,/\/listings\/new/)
 })
 
@@ -144,4 +144,12 @@ for(const status of ['withdrawn','cancelled','declined','completed','confirmed']
  const query=calls.find(call=>call.table==='notifications')
  assert.equal(query.cols,'id');assert.equal(query.options.count,'exact');assert.equal(query.options.head,true)
  assert.ok(query.filters.some(([op,key,value])=>op==='eq'&&key==='user_id'&&value==='viewer'))
+})
+
+test('property Home links setup directly and keeps the named property summary on the regular action',async()=>{
+ const setup=await dashboard({mode:'property',tile:{title:'Set up my property',text:'Get started',setup:true}})
+ assert.ok(setup.html.includes('/my-property?setup=1'))
+ const home=await dashboard({mode:'property',tile:{title:'Manage my property',text:'Camden · 1 suggestion to review',setup:false}})
+ assert.ok(home.html.includes('href="/my-property"'))
+ assert.match(home.html,/Manage my property[\s\S]*Camden · 1 suggestion to review/)
 })

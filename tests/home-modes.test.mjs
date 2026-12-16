@@ -62,7 +62,7 @@ test('web changes both panels immediately and remembers the selected mode for th
  mode='work'
  const restored=render()
  assert.deepEqual([...panels(restored)],[true,false])
- const buttons=restored.props.children[0].props.children[0].props.children
+ const buttons=restored.props.children[0].props.children[0].props.children[0].props.children
  // Each tile carries its own mode's palette as CSS variables.
  assert.equal(buttons[0].props.style['--mode-primary'],MODE_THEMES.property.primary)
  assert.equal(buttons[1].props.style['--mode-tint'],MODE_THEMES.work.tint)
@@ -98,7 +98,7 @@ test('web mode switch shows two clear tiles: icon, label and a one-line descript
  const source=readFileSync(new URL('../provider-web/src/components/home-modes.tsx',import.meta.url),'utf8')
  const css=readFileSync(new URL('../provider-web/src/app/globals.css',import.meta.url),'utf8')
  // House = My Property, wrench = My Work, as on the phone.
- assert.match(source,/property:\{Icon:House,hint:'Jobs you need done'\}/)
+ assert.match(source,/property:\{Icon:House,hint:'Property care and local help'\}/)
  assert.match(source,/work:\{Icon:Wrench,hint:'Work you do for others'\}/)
  // Each tile in its own mode palette: unselected = tint + ink, selected = primary + onPrimary.
  assert.match(css,/\.home-mode-toggle button \{[^}]*border: 1\.5px solid var\(--mode-tint-border\)[^}]*background: var\(--mode-tint\); color: var\(--mode-ink\)/)

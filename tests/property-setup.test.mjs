@@ -116,3 +116,13 @@ test('failed save keeps the current step available for retry',async()=>{
  await m.advanceSetup('exit')
  assert.equal((await f.open()).view().areas[0].active,false)
 })
+
+test('Home setup destination opens a draft at its saved step',async()=>{
+ const f=fixture(true)
+ const first=await f.open()
+ await first.m.advanceSetup('next')
+ await first.m.advanceSetup('exit')
+ const m=maintenanceModel(f.db,'member',()=> 'id')
+ await m.load({openSetup:true})
+ assert.equal(m.snapshot().setup.step,1)
+})

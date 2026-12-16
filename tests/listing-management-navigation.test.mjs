@@ -36,8 +36,8 @@ function native(file,{viewer=true,rows=[]}={}){
 }
 test('mobile Work keeps two Home cards and routes My listings to management',()=>{
  const s=native('tabs/HomeTabScreen.js'),cards=s.all.filter(n=>typeof n.type==='function'&&n.props.title)
- assert.deepEqual(cards.map(n=>n.props.title),['Find work','My offerings'])
- const manage=cards[1];assert.equal(manage.props.subtitle,'Manage or add offerings');manage.props.onPress();assert.deepEqual(s.calls.pop(),['MyServices'])
+ assert.deepEqual(cards.map(n=>n.props.title),['Find local jobs','Manage my offerings'])
+ const manage=cards[1];assert.equal(manage.props.subtitle,'Edit or add services');manage.props.onPress();assert.deepEqual(s.calls.pop(),['MyServices'])
  cards[0].props.onPress();assert.deepEqual(s.calls.pop(),['Jobs',{screen:'JobsBoard'}])
 })
 test('mobile discovery management row follows search and categories and remains member-only',()=>{

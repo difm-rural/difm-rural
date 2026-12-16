@@ -6,7 +6,7 @@ test('Home uses the same personalised seasonal RPC as mobile',async()=>{
  const calls=[]
  const client={async rpc(...args){calls.push(args);return {data:cards,error:null}}}
  assert.deepEqual(await loadSeasonalReminders(client),cards)
- assert.deepEqual(calls,[['get_my_seasonal_campaigns']])
+ assert.deepEqual(calls,[['home_seasonal_campaigns']])
 })
 test('seasonal failure never blocks Home',async()=>{
  assert.deepEqual(await loadSeasonalReminders({rpc:async()=>({error:new Error('Offline')})}),[])

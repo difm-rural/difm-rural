@@ -23,7 +23,7 @@ export type Draft={
 }
 export type Entry=Draft & {id:string;revision:number;completed:boolean;series_id:string}
 export type Seed=Partial<Draft>
-export type Destination=Seed|{openWeek:string}|{recordWork:Seed}|{openAreaWork:string}|{openAsset:string}|{openReminders:string}
+export type Destination=Seed|{openSetup:true}|{openWeek:string}|{recordWork:Seed}|{openAreaWork:string}|{openAsset:string}|{openReminders:string}
 type Action='record'|'create'|'log'|'edit'|'complete'|'remove'
 type Row=Pick<Entry,'id'|'day'|'revision'|'completed'|'series_id'>&{details:Omit<Draft,'day'>}
 type Query<T>={
@@ -144,10 +144,39 @@ export async function entries(client:unknown,owner:string,activeOnly=false){
  })
  return records.map(({details,id,day,revision,completed,series_id})=>({...details,id,day,revision,completed,series_id}))
 }
-export async function homeMaintenance(client:unknown,owner:string){
- const rows=await entries(client,owner,true),today=nzToday()
- const alerts=rows.filter(t=>reminderDay(t)&&reminderDay(t)<=today)
- return alerts.length?alerts.length+' maintenance reminder'+(alerts.length===1?'':'s')+' · '+alerts[0].name+(alerts[0].checkMonths?' · '+reminderText(alerts[0],today):''):null
+type HomeProperty={
+ name:string;started:boolean;draft:boolean;pending:number;assets:number;suppliers:number;tasks:Draft[]
+}
+export function propertyAction(data:HomeProperty,today=nzToday()){
+ const {started,draft,pending,assets,suppliers,tasks}=data
+ const name=data.name.trim()
+ const count=(n:number,label:string)=>n+' '+label+(n===1?'':'s')
+ const inbox=pending?count(pending,'suggestion')+' to review':''
+ const manage=(first:string,second='')=>({
+  title:'Manage my property',setup:false,
+  text:[[name,first].filter(Boolean).join(' · '),second].filter(Boolean).join('\n'),
+ })
+ const due=tasks.filter(t=>!t.snooze||t.snooze<=today||serviceReached(t))
+  .map(t=>({t,day:actionDay(t,today),remind:reminderDay(t)}))
+  .filter(({day,remind})=>day<=plusDays(today,6)||(remind&&remind<=today))
+  .sort((a,b)=>a.day.localeCompare(b.day))
+ if(due.length){
+  const {t,day}=due[0]
+  const detail=t.checkMonths?reminderText(t,today):t.timing==='month'?dueLabel(t)
+   :day===today?'due today':day<today?'overdue':'due '+displayDate(day)
+  return manage(inbox||count(due.length,'maintenance reminder'),t.name+' · '+detail)
+ }
+ if(inbox)return manage(inbox,'Open Property Inbox to review')
+ if(draft)return {title:'Continue property setup',text:[name,'Pick up where you left off'].filter(Boolean).join(' · '),setup:true}
+ if(!started&&!name&&!tasks.length&&!suppliers&&!assets)
+  return {title:'Set up my property',text:'Organise your maintenance, equipment and suppliers',setup:true}
+ const totals=[assets&&count(assets,'asset'),suppliers&&count(suppliers,'supplier')].filter(Boolean).join(' · ')
+ return manage('Nothing due this week',totals||'Maintenance, people and map')
+}
+export async function homeMaintenance(client:unknown){
+ type Reader={rpc(name:string):PromiseLike<{data:HomeProperty|null;error:unknown}>}
+ const {data,error}=await (client as Reader).rpc('home_property_summary')
+ return !error&&data?propertyAction(data):null
 }
 const assetAreas:Record<FeatureKind,string>={tank:'water',pump:'water',trough:'water',gate:'fencing',building:'upkeep',driveway:'access'}
 export type SavedAsset={id:string;name:string;area:string;model:string;notes:string;revision:number}
@@ -433,7 +462,8 @@ export function maintenanceModel(client:unknown,owner:string,newId:()=>string){
    if(pending){
     const target=pending
     pending=undefined
-    if('recordWork' in target){
+    if('openSetup' in target)openSetup()
+    else if('recordWork' in target){
      const seed=target.recordWork
      const existing=rows.find(t=>t.completed&&seed.source&&t.source===seed.source)
      if(existing)show(existing)

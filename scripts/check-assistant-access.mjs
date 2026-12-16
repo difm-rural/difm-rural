@@ -33,7 +33,7 @@ if(!snapshot||legacy.digest('hex')!=='df6b82f98674dea40a89219bd2bde33358ae1662b7
 }
 const done=randomUUID()
 for(const file of ['assert.sql','fixtures.sql'])input+=read(tests+file)+'\n'
-input+=read('tests/job-withdrawal.sql')+'\n'+read('tests/maintenance-assistant.sql')+'\n'+read('tests/property-inbox.sql')+'\n'+read('tests/property-week.sql')+'\n\\echo '+done+'\n'
+input+=read('tests/home-workspaces.sql')+'\n'+read('tests/job-withdrawal.sql')+'\n'+read('tests/maintenance-assistant.sql')+'\n'+read('tests/property-inbox.sql')+'\n'+read('tests/property-week.sql')+'\n\\echo '+done+'\n'
 const args=['-X','-q','-v','ON_ERROR_STOP=1','-o','/dev/null']
 const docker=['run','--rm','-i','--network','none','--user','postgres','--entrypoint','bash','postgres:17',
  '-ec',`initdb -D /tmp/check -U postgres -A trust --locale=C --encoding=UTF8 >/dev/null

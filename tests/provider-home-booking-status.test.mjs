@@ -63,7 +63,7 @@ test('grazing location copy follows the viewer role; other listing policies are 
 
 // Exercise the real native Home loading and badge callbacks, with only network,
 // native UI and React hooks replaced. No notification is read or deleted.
-async function home(initialMoves,{unreadCount=27,invites=[],mode='work',customers=0}={}){
+async function home(initialMoves,{unreadCount=27,invites=[],mode='work',customers=0,property=null,campaigns=[]}={}){
  const slots=[],effects=[],navigation=[],inboxCalls=[];let index=0,tree,currentMoves=initialMoves,badge,loadNext
  const jsx=(type,props)=>({type,props})
  const react={useState(v){const at=index++;if(!(at in slots))slots[at]=typeof v==='function'?v():v;return [slots[at],v=>{slots[at]=typeof v==='function'?v(slots[at]):v}]},useRef(v){const at=index++;slots[at]??={current:v};return slots[at]},useCallback:f=>f,useEffect(){}}
@@ -74,12 +74,12 @@ async function home(initialMoves,{unreadCount=27,invites=[],mode='work',customer
   '@react-navigation/native':{useFocusEffect:f=>{if(!tree)effects.push(f)}},'react-native-safe-area-context':{useSafeAreaInsets:()=>({top:0,bottom:0})},
   '@react-native-async-storage/async-storage':{__esModule:true,default:{getItem:async()=> mode,setItem:async()=>{}}},
   '../../../shared/homeMode':modes,'../../../shared/homeSummary':summary,'../../../shared/onTheGo':{rankOnTheGo},
-  '../../../shared/maintenance':{homeMaintenance:async()=>null},
+  '../../../shared/maintenance':{homeMaintenance:async()=>property},
   '../../../shared/propertyNetwork':{loadPropertyNetwork:async()=>null,propertyNetworkHomeLines:()=>[],propertyNetworkHelpCount:()=>0,propertyNetworkPeopleCount:()=>0},'../../../shared/homeCompact':homeCompact,'../../../shared/propertyNetworkJobs':{loadPropertyJobs:async()=>null,propertyPostParams:()=>({}),propertyPostPath:()=>'/jobs/new'},
   '../../lib/supabase':{supabase:{auth:{getUser:async()=>({data:{user:{id:'viewer'}}})},from:()=>({select:()=>({eq:()=>({neq:async()=>({count:customers})})})})}},
   '../../lib/notifications':{fetchNotificationInbox:async options=>{inboxCalls.push(options);return {items:[],unreadCount}}},
   '../../lib/invites':{fetchInvitedJobsForProvider:async()=>invites},
-  '../../lib/seasonalReminders':{fetchSeasonalReminders:async()=>[],recordSeasonalEvent(){}},
+  '../../lib/seasonalReminders':{fetchSeasonalReminders:async()=>campaigns,recordSeasonalEvent(){}},
   '../../../shared/reviewPrompts':{dismissReviewPrompt:async()=>{}},
   '../../lib/nextMove':{fetchActiveNextMoves:async()=>{if(loadNext){const next=loadNext;loadNext=null;return next()}return currentMoves}},
   '../../lib/restartFlag':{takeRestartingFlag:async()=>false},
@@ -221,10 +221,10 @@ const goJob={id:'go-job',entityId:'j1',entityType:'job',viewerRole:'requester',t
  nextMove:{label:'Job confirmed',badge:'Booked',tone:'scheduled',needsAction:false},arrivalAt:'2026-12-07T21:00:00Z',needsAction:false}
 const goBooking={id:'go-booking',entityId:'b1',entityType:'booking',viewerRole:'requester',title:'Water delivery 10,000 L',item:{id:'b1',status:'confirmed',scheduled_date:'2026-12-09'},
  nextMove:{label:'Booking confirmed',badge:'Booked',tone:'scheduled',needsAction:false},needsAction:false}
-const goRows=screen=>screen.nodes().filter(n=>n.type==='NavRow'&&n.props.icon!=='people-outline'&&n.props.title!=='My Property')
+const goRows=screen=>screen.nodes().filter(n=>n.type==='NavRow'&&n.props.icon!=='people-outline'&&n.props.icon!=='home-outline')
 test('Property home links to the private calendar',async()=>{
  const screen=await home([],{mode:'property'})
- const row=screen.nodes().find(n=>n.type==='NavRow'&&n.props.title==='My Property')
+ const row=screen.nodes().find(n=>n.type==='NavRow'&&n.props.title==='Manage my property')
  assert.equal(row.props.subtitle,'Maintenance, people and map')
  row.props.onPress();assert.equal(screen.navigation.at(-1)[0],'MyProperty')
 })
@@ -261,7 +261,7 @@ const qItem=needJob('q1','Replace a strainer post and some long fence wire along
 const offerItem=needJob('o1','Paint the shed','Review and choose from 2 offers',{bidCount:2})
 const reviewItem={...needJob('r1','Clear the gutters','Leave a review for Pat'),review:true,item:{id:'r1',status:'completed'},
  nextMove:{label:'Waiting on you to review',badge:'Waiting on you to review',detail:'Leave a review for Pat',tone:'attention',needsAction:true,icon:'star-outline'}}
-const attentionRows=screen=>screen.nodes().filter(n=>n.type==='NavRow'&&n.props.title!=='My Property'&&n.props.icon!=='people-outline'&&n.props.icon!=='hammer-outline'&&n.props.icon!=='calendar-outline')
+const attentionRows=screen=>screen.nodes().filter(n=>n.type==='NavRow'&&n.props.icon!=='home-outline'&&n.props.icon!=='people-outline'&&n.props.icon!=='hammer-outline'&&n.props.icon!=='calendar-outline')
 test('My Property Needs attention: question, offer and review items are NavRows above On the go',async()=>{
  const screen=await home([qItem,offerItem,reviewItem,goJob],{mode:'property'})
  const rows=attentionRows(screen)
@@ -391,4 +391,15 @@ for(const [role,status,exact] of [['provider','pending',false],['provider','conf
  }
  if(role==='requester')assert.match(html,/Pat covers: Cambridge \+ 40 km/)
  else assert.doesNotMatch(html,/covers:/)
+})
+
+test('Home opens the setup questionnaire and only renders seasonal cards for this workspace',async()=>{
+ const campaigns=[{id:'work',primary_action:'manage_profile',audience:'provider'},{id:'property',primary_action:'post_job',audience:'requester'}]
+ const screen=await home([],{mode:'property',property:{title:'Continue property setup',text:'Camden',setup:true},campaigns})
+ screen.nodes().find(n=>n.type==='NavRow'&&n.props.title==='Continue property setup').props.onPress()
+ assert.deepEqual(screen.navigation.at(-1),['MyProperty',{seed:{openSetup:true}}])
+ const cards=s=>s.nodes().filter(n=>n.type==='SeasonalReminderCard').map(n=>n.props.campaign.id)
+ assert.deepEqual(cards(screen),['property'])
+ assert.deepEqual(cards(await home([],{mode:'work',campaigns})),['work'])
+ assert.ok(screen.text().includes(modes.workspaceHint))
 })

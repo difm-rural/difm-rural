@@ -2,7 +2,7 @@ import { supabase } from './supabase'
 
 export async function fetchSeasonalReminders() {
   try {
-    const { data, error } = await supabase.rpc('get_my_seasonal_campaigns')
+    const { data, error } = await supabase.rpc('home_seasonal_campaigns')
     if (error) throw error
     return data || []
   } catch {

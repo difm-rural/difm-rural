@@ -1,5 +1,5 @@
 import type {SupabaseClient} from '@supabase/supabase-js'
-export type SeasonalCampaign={id:string;title:string;body:string;category:string|null;capability:string|null;primary_action:string}
+export type SeasonalCampaign={id:string;title:string;body:string;category:string|null;capability:string|null;primary_action:string;audience:string}
 export const SEASONAL_ACTIONS:Record<string,{label:string;href:string}>={
   post_job:{label:'Post a job',href:'/jobs/new'},
   browse_services:{label:'Find local help',href:'/browse'},
@@ -7,7 +7,7 @@ export const SEASONAL_ACTIONS:Record<string,{label:string;href:string}>={
 }
 export async function loadSeasonalReminders(client:SupabaseClient):Promise<SeasonalCampaign[]>{
   try{
-    const {data,error}=await client.rpc('get_my_seasonal_campaigns')
+    const {data,error}=await client.rpc('home_seasonal_campaigns')
     return error?[]:data || []
   }catch{return []}
 }

@@ -2,14 +2,14 @@
 
 import {type CSSProperties,type ReactNode} from 'react'
 import {House,Wrench} from 'lucide-react'
-import {HOME_MODES,type HomeMode} from '@shared/homeMode'
+import {HOME_MODES,workspaceHint,type HomeMode} from '@shared/homeMode'
 import {useMode} from '@/components/mode-provider'
 import {MODE_THEMES} from '@shared/modeThemes'
 
 // Each mode is a tile with an icon and a one-line description, so the choice
 // reads as two options rather than a label beside a button. House = My
 // Property, wrench = My Work, as on the phone.
-const MODE_DETAIL={property:{Icon:House,hint:'Jobs you need done'},work:{Icon:Wrench,hint:'Work you do for others'}} as const
+const MODE_DETAIL={property:{Icon:House,hint:'Property care and local help'},work:{Icon:Wrench,hint:'Work you do for others'}} as const
 
 // Each tile wears its own mode's palette (shared/modeThemes.js), as on the
 // phone: selected = primary + onPrimary, unselected = tint + ink. The variables
@@ -26,7 +26,7 @@ function modeVars(id:HomeMode):CSSProperties{
 export function HomeModes({property,work,refresh,attention}:{property:ReactNode;work:ReactNode;refresh:ReactNode;attention?:Partial<Record<HomeMode,number>>}){
  const {mode,setMode}=useMode()
  return <>
-  <div className="home-mode-row">
+  <div><div className="home-mode-row">
    <div className="home-mode-toggle" role="group" aria-label="Home mode">
     {HOME_MODES.map(item=>{const count=attention?.[item.id]||0;const {Icon,hint}=MODE_DETAIL[item.id];return <button key={item.id} type="button" style={modeVars(item.id)} aria-pressed={mode===item.id} onClick={()=>setMode(item.id)} aria-label={item.label+' – '+hint+(count?', '+count+(count===1?' item needs':' items need')+' your attention':'')}>
      <Icon size={20} aria-hidden="true" className="home-mode-icon"/>
@@ -35,6 +35,7 @@ export function HomeModes({property,work,refresh,attention}:{property:ReactNode;
    </div>
    {refresh}
   </div>
+  <p className="home-mode-note">{workspaceHint}</p></div>
   <div hidden={mode!=='property'}>{property}</div>
   <div hidden={mode!=='work'}>{work}</div>
  </>
