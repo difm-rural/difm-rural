@@ -4,7 +4,8 @@ import {createPortal} from 'react-dom'
 import {CalendarDays,ChevronRight,Plus,RefreshCw,UserPlus} from 'lucide-react'
 import Link from '@/components/navigation-link'
 import {createClient} from '@/lib/supabase/client'
-import {businessModel,choices,dayLabel,editorFields,editorHelp,shiftMonth,schedule,tabs,visitLabel,type BusinessModel,type Visit} from '@shared/business'
+import {panels,operationList,areaHint} from '@shared/businessOperations'
+import {editorTitle,equipmentWarning,businessModel,choices,dayLabel,editorFields,editorHelp,shiftMonth,schedule,tabs,visitLabel,type BusinessModel,type Visit} from '@shared/business'
 import {billingFields,billingFilters,billingHint,initialSection,preview,sectionFor,sections,type BillingFilter,type Section} from '@shared/businessBilling'
 import type {Field} from '@shared/business'
 import {addDays} from '@shared/requestedDate'
@@ -16,12 +17,17 @@ function Editor({m}:{m:BusinessModel}){
  const [message,setMessage]=useState('')
  if(!f||!data)return null
  const work=f.kind==='work',settings=f.kind==='settings'
- const title=settings?'Set up my business':(f.revision?'Edit ':'Add ')+(work?(f.values.entry_type==='followup'?'follow-up':'work'):'customer')
+ const title=editorTitle(f)
+ const warning=equipmentWarning(data,f)
  const renderField=(field:Field)=>{
     const input={id:'biz-'+field.key,value:f.values[field.key],onChange:(e:{target:{value:string}})=>m.change(field.key,e.target.value)}
     return <div key={field.key}>
      <label htmlFor={input.id}>{field.label}</label>
-     {field.type==='choice'?<select {...input}>{Object.entries(choices[field.key]).map(([key,label])=><option key={key} value={key}>{label}</option>)}</select>
+     {field.type==='equipment'?<>
+       <select {...input}><option value="">No equipment</option>{data.equipment?.map(e=><option key={e.id} value={e.id}>{[e.name,e.reference].filter(Boolean).join(' · ')}</option>)}</select>
+       {!data.equipment?.length&&<small>Add equipment under Operations.</small>}
+       {warning&&<p role="status">{warning}</p>}
+      </>:field.type==='choice'?<select {...input}>{Object.entries(choices[field.key]).map(([key,label])=><option key={key} value={key}>{label}</option>)}</select>
       :field.type==='customer'?<div className="biz-line">
       <select {...input}><option value="">No customer</option>{data.customers.map(c=><option key={c.id} value={c.id}>{[c.name,c.location||c.phone].filter(Boolean).join(' · ')}</option>)}</select>
       <button type="button" onClick={()=>m.edit('customer')}>+ Add customer</button></div>
@@ -90,13 +96,20 @@ export function Business({owner}:{owner:string}){
     <Link className="biz-row" key={v.kind+v.id} href={(v.kind==='job'?'/jobs/':'/bookings/')+v.id}>{content}</Link>
   })
  }
+ const register=operationList(agenda?.dueItems||[],s.panel)
+ const report=agenda?.report,plan=agenda?.plan
+ function checks(items:ReturnType<typeof operationList>['list']){
+  return items.map(e=><button key={e.kind+e.id} className="biz-row" onClick={()=>m.edit(e.kind,e.id)}>
+   <div><strong>{e.name}</strong><small className={e.soon?'biz-late':''}>{e.detail}</small></div><ChevronRight size={18}/>
+  </button>)
+ }
  const query=s.search.trim().toLowerCase()
  const contacts=d?.customers.filter(c=>[c.name,c.phone,c.email,c.location].join(' ').toLowerCase().includes(query))||[]
  const members=d?.connections.filter(c=>c.name.toLowerCase().includes(query))||[]
  return <section className="page biz">
   <div className="biz-line"><Link href="/" className="card-link">‹ My Work</Link>
    {!form&&<button disabled={s.busy} onClick={()=>m.load()}><RefreshCw size={15}/> Refresh</button>}</div>
-  {!form&&<header className="biz-hero">
+  {!form&&tab!=='Operations'&&<header className="biz-hero">
    <div><p className="eyebrow">My Business</p><h1>{d?.settings?.name||'My work schedule'}</h1>
    <p>{[d?.settings?.services,d?.settings?.area].filter(Boolean).join(' · ')||'Plan your Rural Connections and private work together.'}</p></div>
    {d&&<button onClick={()=>m.edit('settings')}>{d.settings?'Edit business':'Set up my business'}</button>}
@@ -104,13 +117,57 @@ export function Business({owner}:{owner:string}){
   {s.error&&<p role="alert" className="home-load-error">{s.error}</p>}
   {s.notice&&<p role="status">{s.notice}</p>}
   {form?<Editor key={form.id} m={m}/>:!d||!agenda?(!s.error&&<p role="status">Loading schedule…</p>):<>
+   {tab==='Operations'?<div className="biz-line"><button onClick={()=>m.tab('Today')}>‹ Diary</button><h1>Operations</h1></div>:<>
    <div className="biz-line">
     <button className="biz-main" onClick={()=>m.edit('work','','',tab==='Week'||tab==='Month'?s.anchor:s.today)}><Plus size={17}/> Add work</button>
     <button onClick={()=>m.edit('customer')}><UserPlus size={17}/> Add customer</button>
     <button onClick={()=>m.followUp()}>+ Follow-up</button>
    </div>
-   <nav className="biz-line biz-tabs" aria-label="My Business">{tabs.map(t=><button key={t} aria-pressed={tab===t} onClick={()=>m.tab(t)}>{t}{t==='Follow-ups'&&agenda.due?' ('+agenda.due+')':''}</button>)}</nav>
-   {tab==='Billing'?<section className="card">
+   <nav className="biz-line biz-tabs" aria-label="My Business">{tabs.map(t=><button key={t} aria-pressed={tab===t} onClick={()=>m.tab(t)}>{t}{t==='Follow-ups'&&agenda.due?' ('+agenda.due+')':''}</button>)}</nav></>}
+   {tab==='Today'&&agenda.soon.some(e=>e.due_date!==s.today)&&<section className="card">
+    <h2>Services and renewals · overdue or due within 30 days</h2>
+    {checks(agenda.soon.filter(e=>e.due_date!==s.today))}
+   </section>}
+   {tab==='Operations'?<>
+    <nav className="biz-line" aria-label="Operations">{panels.map(p=><button key={p} aria-pressed={p===s.panel} onClick={()=>m.operations(p)}>{p}</button>)}</nav>
+    {s.panel==='Reports'||s.panel==='By area'?<>
+     <div className="biz-line"><button onClick={()=>m.period(-1)}>‹ Previous</button>
+      <strong>{s.panel==='Reports'?report?.label:plan?.label}</strong><button onClick={()=>m.period(1)}>Next ›</button>
+      <button onClick={()=>m.operations(s.panel)}>{s.panel==='Reports'?'This month':'This week'}</button>
+     </div>
+     {s.panel==='Reports'&&report?<section className="card">
+      <h2>Monthly report</h2><p>{report.note}</p>
+      <div className="biz-totals">{report.totals.map(t=><div key={t.label}>{t.label}<strong>{t.value}</strong></div>)}</div>
+      {report.warning&&<p>Excluded across your diary · {report.warning}</p>}
+      {report.completed.length>0&&<><h2>Completed work</h2>{rows(report.completed,true)}</>}
+      {report.invoices.length>0&&<><h2>Invoices</h2>{rows(report.invoices)}</>}
+     </section>:<>
+      <p>{areaHint}</p>
+      {!plan?.groups.length&&<p>No visits or work to arrange.</p>}
+      {plan?.groups.map(g=><section key={g.name} className="card"><h2>{g.name} · {g.items.length}</h2>
+       {g.items.map(v=><div key={v.kind+v.id} className="biz-line">{rows([v],true)}
+        {!v.day&&v.kind==='private'&&g.suggested&&<button onClick={()=>m.proposeDay(v.id,g.suggested!)}>Plan for {dayLabel(g.suggested)}</button>}
+       </div>)}</section>)}
+     </>}
+    </>:<section className="card">
+     <div className="biz-line"><button className="biz-main" onClick={()=>m.edit(register.form)}>{register.label}</button>
+      <button onClick={()=>m.edit('settings')}>Renewal reminders · {d.settings?.renewal_enabled?'On':'Off'}</button></div>
+     <p>{register.hint}</p>
+     {register.list.map(e=><div className="biz-line" key={e.id}>
+      {checks([e])}
+      {e.kind==='equipment'&&<>
+       <button onClick={()=>m.assign('work',e.id)}>+ Add work</button>
+       <button onClick={()=>m.assign('compliance',e.id)}>+ Add renewal</button>
+       <button aria-expanded={expanded===e.id} onClick={()=>expand(expanded===e.id?'':e.id)}>{expanded===e.id?'Hide diary':'View diary'}</button>
+       {expanded===e.id&&<div className="biz-history">
+        {!agenda.dueItems.some(c=>c.kind==='compliance'&&c.equipment_id===e.id)&&!agenda.all.some(v=>v.kind==='private'&&v.equipment_id===e.id)&&<p>No linked work or renewals yet.</p>}
+        {checks(agenda.dueItems.filter(c=>c.kind==='compliance'&&c.equipment_id===e.id))}
+        {rows(agenda.all.filter(v=>v.kind==='private'&&v.equipment_id===e.id),true)}
+       </div>}
+      </>}
+     </div>)}
+    </section>}
+   </>:tab==='Billing'?<section className="card">
     <h2>Private billing</h2><p className="muted">All private work · NZD. Outstanding includes overdue invoices.</p>
     <div className="biz-totals">{agenda.billing.totals.map(t=><div key={t.label}>{t.label}<strong>{t.value}</strong></div>)}</div>
     <input type="search" placeholder="Search work, customer or invoice" aria-label="Search billing" value={s.search} onChange={e=>m.search(e.target.value)}/>
@@ -163,12 +220,12 @@ export function Business({owner}:{owner:string}){
         aria-label={dayLabel(day)+' · '+count+' open'} aria-pressed={day===s.anchor}
         aria-current={day===s.today?'date':undefined} onClick={()=>m.tab('Month',day)}>
         {number}<small>{count||''}</small></button>:<span key={day}/>)}
-      </div><p className="muted">Counts include open work and follow-ups.</p>
+      </div><p className="muted">Counts include work, follow-ups, services and renewals.</p>
      </section>}
-     {agenda.days.map(({day,items})=><section className={'card biz-day'+(day===s.today?' current':'')} key={day}>
+     {agenda.days.map(({day,items,checks:due})=><section className={'card biz-day'+(day===s.today?' current':'')} key={day}>
      <div className="biz-line"><h2><CalendarDays size={18}/>{dayLabel(day)} {day.slice(0,4)}</h2>
      <button aria-label={'Add work for '+dayLabel(day)} onClick={()=>m.edit('work','','',day)}>+ Add</button></div>
-     {rows(items)}{!items.length&&<p className="muted">Nothing scheduled</p>}
+     {checks(due)}{rows(items)}{!items.length&&!due.length&&<p className="muted">Nothing scheduled</p>}
     </section>)}</div>
     <aside><section className="card"><h2>To arrange</h2>{rows(agenda.unscheduled)}
      {!agenda.unscheduled.length&&<p className="muted">No work waiting for a date.</p>}</section>

@@ -1,17 +1,17 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import {businessModel,checkForm,shiftMonth,monday,schedule,visitLabel} from '../shared/business.ts'
+import {businessModel,equipmentWarning,checkForm,shiftMonth,monday,schedule,visitLabel} from '../shared/business.ts'
 import {businessHome} from '../shared/homeSummary.ts'
 import {nzToday} from '../shared/postingDates.ts'
 
 function fixture(){
- const rows={business_customers:[],business_settings:[],business_work:[]}
+ const rows={business_equipment:[],business_compliance:[],business_customers:[],business_settings:[],business_work:[]}
  let n=0
  const client={
   rpc:async(name,args)=>{
    assert.equal(name,'business_diary')
    assert.equal(args.p_compact,false)
-   return {data:structuredClone({customers:rows.business_customers,settings:rows.business_settings[0],market:[],work:rows.business_work,connections:[]})}
+   return {data:structuredClone({equipment:rows.business_equipment,compliance:rows.business_compliance,customers:rows.business_customers,settings:rows.business_settings[0],market:[],work:rows.business_work,connections:[]})}
   },
   from(table){
    const store=rows[table]
@@ -228,4 +228,82 @@ test('saved private work retains its quote and payment across edits, duplicate r
  await m.save()
  assert.match(m.snapshot().error,/already in use/)
  assert.equal(rows.business_work.length,1)
+})
+
+test('equipment, renewal, same-day warning and calendar stay connected through the diary',async()=>{
+ const {m,rows}=fixture()
+ await m.load()
+ m.operations('Equipment')
+ m.edit('equipment')
+ m.change('name','Tractor')
+ m.change('due_date',nzToday())
+ await m.save()
+ const machine=rows.business_equipment[0]
+ m.assign('compliance',machine.id)
+ m.change('name','Insurance')
+ await m.save()
+ assert.match(m.snapshot().error,/renewal/)
+ m.change('due_date',nzToday())
+ await m.save()
+ assert.equal(m.snapshot().panel,'Compliance')
+ assert.equal(rows.business_compliance[0].equipment_id,machine.id)
+ m.assign('work',machine.id)
+ m.change('title','Harrow')
+ m.change('work_area','Kamo')
+ await m.save()
+ const data=m.snapshot().data
+ const agenda=schedule(data,nzToday(),'Month',nzToday())
+ assert.equal(agenda.soon.length,2)
+ assert.equal(agenda.days[0].checks.length,2)
+ assert.equal(agenda.month.cells.find(c=>c.day===nzToday()).count,3)
+ assert.equal(agenda.days[0].items[0].machine,'Tractor')
+ m.assign('work',machine.id)
+ assert.match(equipmentWarning(data,m.snapshot().form),/Harrow/)
+ m.cancel()
+ m.edit('work',rows.business_work[0].id)
+ assert.equal(equipmentWarning(data,m.snapshot().form),'')
+ m.cancel()
+ m.edit('settings')
+ m.change('name','Farm')
+ m.change('renewal_enabled','true')
+ await m.save()
+ assert.equal(rows.business_settings[0].renewal_enabled,true)
+ assert.equal(rows.business_settings[0].daily_enabled,false)
+})
+test('area plan groups the selected week with unscheduled visits and ignores follow-ups',()=>{
+ const data={customers:[],market:[{kind:'job',day:'2028-01-03',work_area:'Kamo',title:'Fencing'}],
+ work:[{day:null,work_area:' kamo ',title:'Mowing'},{day:'2028-01-10',title:'Later'},
+ {day:'2028-01-09',title:'Unknown area'},{day:'2028-01-03',entry_type:'followup',title:'Call'}]}
+ const a=schedule(data,'2028-01-03','Operations','2028-01-04')
+ assert.equal(a.plan.groups[0].suggested,'2028-01-03')
+ assert.equal(a.plan.groups[1].suggested,undefined)
+ assert.deepEqual(a.plan.groups.map(g=>[g.name,g.items.length]),[['Kamo',2],['Area not set',1]])
+})
+test('monthly reports use actual work dates, invoice dates and exact balances',()=>{
+ const d={customers:[],market:[],work:[
+  {title:'Visit',completed:true,day:'2027-12-31',work_date:'2028-01-01',invoice_date:'2027-12-31',invoice_amount:50,customer_id:'c'},
+  {title:'Second visit',completed:true,day:'2028-01-31',invoice_date:'2028-01-01',invoice_amount:100.20,received_amount:60.10,customer_id:'c'},
+  {title:'Undated',completed:true,invoice_amount:100},{title:'Call',completed:true,entry_type:'followup',day:'2028-01-01'}]}
+ const r=schedule(d,'2028-01-03','Operations','2028-01-28').report
+ assert.deepEqual(r.totals.map(t=>t.value),['2','1','1','$100.20','$60.10','$40.10'])
+ assert.match(r.warning,/undated invoice/)
+ assert.equal(checkForm('equipment',{name:'Quad',due_date:'2027-02-29'}),'Choose a valid service or renewal date.')
+})
+
+test('same-area date proposal needs an explicit save',async()=>{
+ const {m,rows}=fixture()
+ await m.load()
+ m.edit('work','','','')
+ m.change('title','Topping')
+ await m.save()
+ const w=rows.business_work[0]
+ m.operations('By area')
+ m.proposeDay(w.id,nzToday())
+ assert.equal(m.snapshot().form.values.day,nzToday())
+ assert.equal(w.day,null)
+ m.cancel()
+ assert.equal(w.day,null)
+ m.proposeDay(w.id,nzToday())
+ await m.save()
+ assert.equal(w.day,nzToday())
 })

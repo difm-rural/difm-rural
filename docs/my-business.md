@@ -21,3 +21,16 @@ Providers open **My Work → Manage my business**. Private diary entries belong 
 6. Check that repeating work starts without the last visit’s billing details. Verify that the customer, another provider and an assistant token cannot read the private record.
 
 Billing uses one quote and invoice per entry. There is no automatic dispatch, payment processing or tax calculation. Apply the database migration before releasing either client.
+
+## Phase 4 walkthrough
+
+Open **My Work → Manage my business → Operations**. Use **Diary** to return to Today.
+
+- **Equipment** records a vehicle, machine or tool, its reference, next service date and private notes. Select **Add work** from the equipment row to preselect it on a private job. One machine can be linked per entry. A same-day warning allows back-to-back visits. Repeat visits keep the area and equipment. The equipment diary lists linked visits and renewals. Remove those links before deleting the machine.
+- **Compliance** records provider-entered renewal dates for licences, inspections or insurance. A renewal can optionally be linked to equipment. After servicing or renewing, update the date and notes. These records do not verify compliance.
+- **By area** groups open visits for the selected Monday–Sunday week with work still awaiting a date. Enter a town or area on private work. Accepted marketplace jobs use the available general area. Bookings without a known job site appear under **Area not set**. Matching ignores case and extra spaces. **Plan for** proposes the earliest remaining visit date in the same named area that week. Review and save the private job to accept it. There is no routing service or automatic change to customer arrangements.
+- **Reports** uses private diary entries. Completed jobs use the date worked, falling back to the scheduled date. Customer counts use distinct linked customers. Invoice totals are in NZD for invoices dated in the selected month. Received and outstanding reflect current balances on those invoices, including later payments. Undated entries are flagged separately. Open individual entries to correct dates.
+
+Services and renewals appear on their dates in the schedule and calendar. Today also surfaces overdue items and the next 30 days. Enable **Renewal reminders** in business settings to receive a generic morning notification in New Zealand time 30 days before, seven days before and on the due date. The existing daily dispatch combines reminders into at most one notification per day. Phone notifications require device permission.
+
+Apply the operations migration before updating clients. The new private tables exclude assistant tokens, and equipment links require matching owners. Customer documents, compact Home summaries and lock-screen notifications omit equipment references and compliance details.

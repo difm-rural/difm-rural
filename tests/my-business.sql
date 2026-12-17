@@ -66,6 +66,20 @@ do $$ declare source_id uuid; begin
  assert exists(select from public.business_work where previous_id=source_id and quote_amount is null
    and agreed_amount is null and invoice_amount is null and received_amount is null and invoice_ref is null);
 end $$;
+do $$ declare machine uuid:='aa100000-0000-4000-8000-000000000001'; parent uuid; begin
+ insert into public.business_equipment(owner_id,id,name,due_date) values(auth.uid(),machine,'Private tractor','2028-04-15');
+ insert into public.business_compliance(owner_id,equipment_id,name,due_date) values(auth.uid(),machine,'Private warrant','2028-04-08');
+ insert into public.business_work(owner_id,title,equipment_id,work_area,day,repeat_rule)
+ values(auth.uid(),'Harrow',machine,'Kamo','2028-04-05','weekly') returning id into parent;
+ update public.business_work set completed=true where id=parent;
+ assert exists(select from public.business_work where previous_id=parent and work_area='Kamo' and equipment_id=machine);
+ assert public.business_diary()#>>'{equipment,0,name}'='Private tractor';
+ assert public.business_diary()#>>'{compliance,0,name}'='Private warrant';
+ assert public.business_diary(true)::text not like '%Private%';
+ assert public.business_home()::text not like '%Private%';
+ begin delete from public.business_equipment where id=machine; raise exception 'deleted linked equipment';
+ exception when foreign_key_violation then null; end;
+end $$;
 do $$ declare parent uuid; begin
  insert into public.business_work(owner_id,title,day,repeat_rule,entry_type,notes)
  values(auth.uid(),'Ring customer','2028-01-31','monthly','followup','Private') returning id into parent;
@@ -86,6 +100,11 @@ end $$;
 reset role;
 do $$ begin
  assert public.queue_business_day('2028-02-29 19:10+00')=0;
+ assert public.queue_business_day('2028-04-01 08:10+13')=0;
+ update public.business_settings set renewal_enabled=true;
+ assert public.queue_business_day('2028-04-01 08:10+13')=1;
+ assert public.queue_business_day('2028-04-01 09:10+13')=0;
+ assert public.queue_business_day('2028-04-02 09:10+12')=0;
  update public.business_settings set daily_enabled=true;
  assert public.queue_business_day('2028-02-29 18:10+00')=0;
  assert public.queue_business_day('2028-02-29 19:10+00')=1;
@@ -100,8 +119,15 @@ do $$ begin
 end $$;
 set local request.jwt.claim.sub='ace00000-0000-4000-8000-000000000003';
 do $$ begin
+ assert not exists(select from public.business_equipment);
+ assert not exists(select from public.business_compliance);
  assert not exists(select from public.business_customers);
  assert public.business_diary()->'work'='[]'::jsonb;
+ begin
+  insert into public.business_compliance(owner_id,equipment_id,name,due_date)
+  values(auth.uid(),'aa100000-0000-4000-8000-000000000001','Invalid','2028-04-08');
+  raise exception 'cross-owner equipment';
+ exception when foreign_key_violation then null; end;
  begin
   insert into public.business_work(owner_id,title,customer_id) values(auth.uid(),'Wrong','11111111-2222-4333-8444-555555555555');
   raise exception 'cross-owner link';
@@ -128,12 +154,18 @@ set local request.jwt.claim.sub='ace00000-0000-4000-8000-000000000002';
 set local request.jwt.claims='{"sub":"ace00000-0000-4000-8000-000000000002","role":"authenticated","client_id":"assistant-test"}';
 do $$ begin
  assert not exists(select from public.business_settings);
+ assert not exists(select from public.business_equipment);
+ assert not exists(select from public.business_compliance);
  assert not exists(select from public.business_customers);
  assert not exists(select from public.business_work);
  update public.business_work set title='Changed';
  assert not found;
  delete from public.business_customers;
  assert not found;
+ begin insert into public.business_equipment(owner_id,name) values(auth.uid(),'Blocked'); raise exception 'assistant equipment';
+ exception when insufficient_privilege then null; end;
+ begin insert into public.business_compliance(owner_id,name,due_date) values(auth.uid(),'Blocked',current_date); raise exception 'assistant compliance';
+ exception when insufficient_privilege then null; end;
  begin perform public.business_home(); raise exception 'assistant read home';
  exception when insufficient_privilege then null; end;
  begin perform public.business_diary(); raise exception 'assistant read diary';

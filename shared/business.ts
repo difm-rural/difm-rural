@@ -1,38 +1,59 @@
+import {areaPlan,monthlyReport,reminders,type Panel,type Register} from './businessOperations'
 import {bill,billingBody,billingError,billingFields,billingSummary,hasBilling,type Billing} from './businessBilling'
 import {nzCalendarDay, nzToday} from './postingDates'
 import {addDays} from './requestedDate'
 
-type Settings={daily_enabled:boolean;name:string;services:string;area:string;revision:number}
+type Settings={renewal_enabled:boolean;daily_enabled:boolean;name:string;services:string;area:string;revision:number}
 export type Customer={id:string;name:string;email:string;phone:string;location:string;notes:string;revision:number}
 export type Connection={id:string;name:string;times:number;jobs_count:number;bookings_count:number;categories:string[];first_engaged_at:string;last_engaged_at:string}
-type Appointment={id:string;title:string;day:string|null;start_time:string|null}
-type Manual=Appointment & Billing & {entry_type:string;connection_id:string|null;repeat_rule:string;previous_id:string|null;customer_id:string|null;location:string;notes:string;completed:boolean;revision:number}
+type Appointment={work_area?:string;id:string;title:string;day:string|null;start_time:string|null}
+type Manual=Appointment & Billing & {equipment_id:string|null;entry_type:string;connection_id:string|null;repeat_rule:string;previous_id:string|null;customer_id:string|null;location:string;notes:string;completed:boolean;revision:number}
 type Market=Appointment & {kind:'job'|'booking';customer:string;requested:string|null;status:string}
-export type Diary={settings:Settings|null;customers:Customer[];connections:Connection[];work:Manual[];market:Market[]}
-export type Visit=Market | (Manual & {kind:'private';customer:string})
-export const tabs=['Today','Week','Month','Follow-ups','My Customers','Completed','Billing'] as const
+export type Diary=Register & {settings:Settings|null;customers:Customer[];connections:Connection[];work:Manual[];market:Market[]}
+export type Visit=Market | (Manual & {kind:'private';customer:string;machine?:string})
+export const tabs=['Today','Week','Month','Follow-ups','My Customers','Completed','Billing','Operations'] as const
 type Tab=typeof tabs[number]
-type Form='settings'|'work'|'customer'
+type Form='equipment'|'compliance'|'settings'|'work'|'customer'
 type Values=Record<string,string>
 type Draft={kind:Form;id:string;revision:number;values:Values;completed:boolean}
-type State={data:Diary|null;today:string;tab:Tab;anchor:string;busy:boolean;error:string;notice:string;search:string;form?:Draft;parent?:Draft;confirm:boolean}
-export type Field={key:string;label:string;size:number;type?:'money'|'text'|'choice'|'date'|'time'|'customer'|'notes'|'email'|'tel'}
+type State={panel:Panel;data:Diary|null;today:string;tab:Tab;anchor:string;busy:boolean;error:string;notice:string;search:string;form?:Draft;parent?:Draft;confirm:boolean}
+export type Field={key:string;label:string;size:number;type?:'equipment'|'money'|'text'|'choice'|'date'|'time'|'customer'|'notes'|'email'|'tel'}
 export const choices:Record<string,Record<string,string>>={
+ renewal_enabled:{false:'Off',true:'On'},
  daily_enabled:{false:'Off',true:'On'},
  entry_type:{work:'Private work',followup:'Follow-up'},
  repeat_rule:{once:'Does not repeat',weekly:'Weekly',fortnightly:'Fortnightly',monthly:'Monthly',quarterly:'Every 3 months',halfyear:'Every 6 months',yearly:'Yearly'}
 }
 export const fields:Record<Form,Field[]>={
- settings:[{key:'name',label:'Business or personal name *',size:100},{key:'services',label:'What work do you do?',size:180},{key:'area',label:'Where do you work?',size:100},{key:'daily_enabled',label:'Morning notification for private work and follow-ups due today (8 am NZ)',type:'choice',size:5}],
+ equipment:[{key:'name',label:'Equipment name *',size:100},{key:'reference',label:'Model, plate or serial number',size:100},
+  {key:'due_date',label:'Next service',type:'date',size:10},{key:'notes',label:'Private service notes',type:'notes',size:1200}],
+ compliance:[{key:'name',label:'Licence, insurance or inspection *',size:100},{key:'reference',label:'Reference',size:100},
+  {key:'equipment_id',label:'Related equipment',type:'equipment',size:36},{key:'due_date',label:'Renewal date *',type:'date',size:10},
+  {key:'notes',label:'Private notes',type:'notes',size:1200}],
+ settings:[{key:'name',label:'Business or personal name *',size:100},{key:'services',label:'What work do you do?',size:180},{key:'area',label:'Where do you work?',size:100},{key:'daily_enabled',label:'Morning notification for private work and follow-ups due today (8 am NZ)',type:'choice',size:5},
+  {key:'renewal_enabled',label:'Service and renewal reminders · 30 days before, 7 days before and on the day',type:'choice',size:5}],
  customer:[{key:'name',label:'Customer or business name *',size:100},{key:'phone',label:'Phone',type:'tel',size:40},{key:'email',label:'Email',type:'email',size:254},{key:'location',label:'Property or address',size:240},{key:'notes',label:'Private notes',type:'notes',size:1200}],
- work:[{key:'entry_type',label:'Type',type:'choice',size:10},{key:'title',label:'Work description *',size:120},{key:'customer_id',label:'Customer',size:36,type:'customer'},{key:'day',label:'Date',type:'date',size:10},{key:'start_time',label:'Start time (NZ)',type:'time',size:5},{key:'repeat_rule',label:'Repeat after completion',type:'choice',size:12},{key:'location',label:'Work location',size:240},{key:'notes',label:'Private notes',size:1200,type:'notes'},...billingFields]
+ work:[{key:'entry_type',label:'Type',type:'choice',size:10},{key:'title',label:'Work description *',size:120},{key:'customer_id',label:'Customer',size:36,type:'customer'},{key:'day',label:'Date',type:'date',size:10},{key:'start_time',label:'Start time (NZ)',type:'time',size:5},{key:'repeat_rule',label:'Repeat after completion',type:'choice',size:12},{key:'work_area',label:'Town or area for scheduling',size:100},{key:'equipment_id',label:'Equipment',type:'equipment',size:36},{key:'location',label:'Work location',size:240},{key:'notes',label:'Private notes',size:1200,type:'notes'},...billingFields]
 }
 export function editorFields(f:Draft){
  const visible=fields[f.kind].filter(field=>!billingFields.some(b=>b.key===field.key))
 
- return visible.filter(field=>!(field.key==='entry_type'&&hasBilling(f.values)&&f.values.entry_type==='work')&&!(f.values.connection_id&&['entry_type','customer_id'].includes(field.key)))
+ return visible.filter(field=>!(field.type==='equipment'&&f.values.entry_type==='followup'&&!f.values.equipment_id)&&!(field.key==='entry_type'&&hasBilling(f.values)&&f.values.entry_type==='work')&&!(f.values.connection_id&&['entry_type','customer_id'].includes(field.key)))
+}
+export function editorTitle(f:Draft){
+ if(f.kind==='settings')return 'Set up my business'
+ const what=f.kind==='compliance'?'renewal':f.kind==='work'&&f.values.entry_type==='followup'?'follow-up':f.kind
+ return (f.revision?'Edit ':'Add ')+what
+}
+export function equipmentWarning(d:Diary,f:Draft){
+ const {equipment_id,day}=f.values
+ if(f.kind!=='work'||!equipment_id||!day||f.completed)return ''
+ const other=d.work.find(w=>w.id!==f.id&&w.equipment_id===equipment_id&&w.day===day&&!w.completed)
+ return other?'Also assigned that day · '+other.title:''
 }
 export function editorHelp(d:Diary,f:Draft){
+ if(f.kind==='equipment')return 'Private equipment register. Update the next service date after servicing.'
+ if(f.kind==='compliance')return 'Track your own renewal dates. Update this record after renewal.'
  if(f.kind==='settings')return 'Private settings. For push reminders, also allow app notifications on your phone.'
  if(f.kind==='customer')return 'Private contact. No invitation or message will be sent.'
  const linked=d.connections.find(c=>c.id===f.values.connection_id)
@@ -53,7 +74,7 @@ export function shiftMonth(day:string,step:number){
  date.setUTCMonth(date.getUTCMonth()+step)
  return date.toISOString().slice(0,10)
 }
-export function monthGrid(anchor:string,open:Visit[]){
+export function monthGrid(anchor:string,open:{day:string|null}[]){
  const first=shiftMonth(anchor,0),start=monday(first),end=shiftMonth(first,1)
  const counts=new Map<string,number>()
  for(const v of open)if(v.day)counts.set(v.day,(counts.get(v.day)||0)+1)
@@ -70,20 +91,22 @@ export function visitLabel(v:Visit,today?:string){
  const info=v.kind==='private'?v.location:v.status==='cancellation_requested'?'Cancellation requested':
   !v.day&&nzCalendarDay(v.requested)?'Requested '+dayLabel(nzCalendarDay(v.requested)!):''
  const due=v.kind==='private'&&!v.completed&&v.entry_type==='followup'&&today&&v.day&&v.day<=today
- return [v.kind==='private'&&v.work_date&&'Worked '+dayLabel(v.work_date),today&&bill(v,today)?.detail,due&&(v.day===today?'Due today':'Overdue'),v.kind==='private'&&v.completed&&'Completed',when,v.customer,source,info,v.kind==='private'&&v.repeat_rule!=='once'&&choices.repeat_rule[v.repeat_rule]].filter(Boolean).join(' · ')
+ return [v.kind==='private'&&v.work_date&&'Worked '+dayLabel(v.work_date),today&&bill(v,today)?.detail,due&&(v.day===today?'Due today':'Overdue'),v.kind==='private'&&v.completed&&'Completed',when,v.customer,source,v.work_area,v.kind==='private'&&v.machine,info,v.kind==='private'&&v.repeat_rule!=='once'&&choices.repeat_rule[v.repeat_rule]].filter(Boolean).join(' · ')
 }
 export function visits(d:Diary){
  const people=new Map(d.customers.map(c=>[c.id,c.name]))
  const members=new Map(d.connections?.map(c=>[c.id,c.name]))
- const rows:Visit[]=[...d.market,...d.work.map(w=>({...w,kind:'private' as const,customer:w.connection_id?members.get(w.connection_id)||'Former customer':people.get(w.customer_id||'')||''}))]
+ const machines=new Map(d.equipment?.map(e=>[e.id,e.name]))
+ const rows:Visit[]=[...d.market,...d.work.map(w=>({...w,kind:'private' as const,machine:machines.get(w.equipment_id||''),customer:w.connection_id?members.get(w.connection_id)||'Former customer':people.get(w.customer_id||'')||''}))]
  return rows.sort((a,b)=>(a.day||'z').localeCompare(b.day||'z')||(a.start_time||'z').localeCompare(b.start_time||'z')||a.title.localeCompare(b.title))
 }
 export function schedule(d:Diary,today:string,tab:Tab,anchor:string){
  const all=visits(d),open=all.filter(v=>v.kind!=='private'||!v.completed)
  const first=tab==='Week'?monday(anchor):tab==='Month'?anchor:today
+ const dueItems=reminders(d,today)
  const days=Array.from({length:tab==='Week'?7:1},(_,i)=>{
   const day=addDays(first,i)
-  return {day,items:open.filter(v=>v.day===day)}
+  return {day,items:open.filter(v=>v.day===day),checks:dueItems.filter(e=>e.due_date===day)}
  })
  const completed=all.filter(v=>v.kind==='private'&&v.completed).reverse()
  const unscheduled=open.filter(v=>!v.day)
@@ -100,7 +123,9 @@ export function schedule(d:Diary,today:string,tab:Tab,anchor:string){
    history.get(key)!.push(v)
   }
  }
- return {billing:billingSummary(all,today),history,due,month:monthGrid(anchor||today,open),callbacks,days,completed,unscheduled,earlier,next}
+ const plan=tab==='Operations'?areaPlan(open,monday(anchor),today):null
+ const report=tab==='Operations'?monthlyReport(all,anchor):null
+ return {dueItems,soon:dueItems.filter(e=>e.soon),plan,report,all,billing:billingSummary(all,today),history,due,month:monthGrid(anchor||today,[...open,...dueItems.map(e=>({day:e.due_date}))]),callbacks,days,completed,unscheduled,earlier,next}
 }
 
 export function checkForm(kind:Form,v:Values){
@@ -113,6 +138,8 @@ export function checkForm(kind:Form,v:Values){
   if(v.start_time&&!v.day)return 'Choose a date or clear the start time.'
   if(v.start_time&&!/^([01]\d|2[0-3]):[0-5]\d$/.test(v.start_time))return 'Use a 24-hour time such as 09:30.'
  }else if(!v.name?.trim())return 'Enter a name.'
+ if(kind==='compliance'&&!v.due_date)return 'Choose a renewal date.'
+ if(v.due_date&&(!/^\d{4}-\d\d-\d\d$/.test(v.due_date)||!nzCalendarDay(v.due_date)||v.due_date<'1900-01-01'||v.due_date>'9900-12-31'))return 'Choose a valid service or renewal date.'
  if(v.email&&!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(v.email.trim()))return 'Check the email address.'
  return ''
 }
@@ -125,7 +152,7 @@ type DB={
 }
 export function businessModel(client:unknown,owner:string,newId:()=>string){
  const db=client as DB
- let s:State={data:null,tab:'Today',today:nzToday(),anchor:nzToday(),busy:false,error:'',notice:'',search:'',confirm:false}
+ let s:State={panel:'Equipment',data:null,tab:'Today',today:nzToday(),anchor:nzToday(),busy:false,error:'',notice:'',search:'',confirm:false}
  const listeners=new Set<()=>void>()
  function set(change:Partial<State>){s={...s,...change};listeners.forEach(fn=>fn())}
  async function refresh(){
@@ -142,9 +169,12 @@ export function businessModel(client:unknown,owner:string,newId:()=>string){
  function tab(tab:Tab,anchor=nzToday()){
   if(!s.busy&&!s.form)set({tab,anchor,today:nzToday(),search:'',notice:'',error:''})
  }
+ function operations(panel:Panel,anchor=nzToday()){
+  if(!s.busy&&!s.form)set({tab:'Operations',panel,anchor,today:nzToday(),search:'',notice:'',error:''})
+ }
  function edit(kind:Form,id='',customerId='',day?:string,connectionId=''){
   if(s.busy||!s.data)return
-  const record=kind==='settings'?s.data.settings:kind==='customer'?s.data.customers.find(c=>c.id===id):s.data.work.find(w=>w.id===id)
+  const record=kind==='equipment'||kind==='compliance'?s.data[kind]?.find(e=>e.id===id):kind==='settings'?s.data.settings:kind==='customer'?s.data.customers.find(c=>c.id===id):s.data.work.find(w=>w.id===id)
   const values:Values={}
   for(const f of fields[kind])values[f.key]=String((record as unknown as Values)?.[f.key]??'')
   if(kind==='work'){
@@ -154,9 +184,23 @@ export function businessModel(client:unknown,owner:string,newId:()=>string){
    values.start_time=values.start_time.slice(0,5)
    if(!record){values.day=day??s.today;values.customer_id=customerId;values.location=s.data.customers.find(c=>c.id===customerId)?.location||''}
   }
-  if(kind==='settings')values.daily_enabled||='false'
+  if(kind==='settings'){values.daily_enabled||='false';values.renewal_enabled||='false'}
   const parent=kind==='customer'&&s.form?.kind==='work'?s.form:undefined
   set({parent,form:{kind,id:id||newId(),values,revision:record?.revision||0,completed:!!(record&&'completed' in record&&record.completed)},confirm:false,error:'',notice:''})
+ }
+ function assign(kind:'work'|'compliance',equipmentId:string){
+  if(s.busy||s.form)return
+  edit(kind)
+  change('equipment_id',equipmentId)
+ }
+ function proposeDay(id:string,day:string){
+  if(s.busy||s.form||!s.data?.work.some(w=>w.id===id&&!w.day&&!w.completed))return
+  edit('work',id)
+  change('day',day)
+  set({notice:'Suggested date based on another visit in this area. Review and save to confirm.'})
+ }
+ function period(step:number){
+  operations(s.panel,s.panel==='Reports'?shiftMonth(s.anchor,step):addDays(s.anchor,step*7))
  }
  function followUp(customerId='',connectionId='',title='Follow up'){
   if(s.busy||!s.data)return
@@ -174,12 +218,12 @@ export function businessModel(client:unknown,owner:string,newId:()=>string){
   }
   set({form:{...s.form,values},confirm:false,error:''})
  }
- function cancel(){if(!s.busy)set({form:s.parent,parent:undefined,error:'',confirm:false})}
+ function cancel(){if(!s.busy)set({form:s.parent,parent:undefined,error:'',notice:'',confirm:false})}
  async function save(action:'save'|'toggle'|'delete'='save'){
   const f=s.form
   if(!f||s.busy)return
   const {kind,id,revision}=f
-  const table={settings:'business_settings',customer:'business_customers',work:'business_work'}[kind]
+  const table={equipment:'business_equipment',compliance:'business_compliance',settings:'business_settings',customer:'business_customers',work:'business_work'}[kind]
   const values=Object.fromEntries(Object.entries(f.values).map(([k,v])=>[k,v.trim()]))
   const error=checkForm(kind,values)
   if(action!=='delete'&&error){set({error});return}
@@ -188,7 +232,10 @@ export function businessModel(client:unknown,owner:string,newId:()=>string){
   if(kind==='work'&&values.invoice_ref&&s.data?.work.some(w=>w.id!==id&&w.invoice_ref?.trim().toLowerCase()===values.invoice_ref.toLowerCase())){
    set({error:'This invoice number is already in use.'});return
   }
-  const body={...values,...(kind==='settings'?{daily_enabled:values.daily_enabled==='true'}:{}),...(kind==='work'?{...billingBody(values),connection_id:values.connection_id||null,day:values.day||null,start_time:values.start_time||null,customer_id:values.customer_id||null,completed}:{}),revision:revision+1}
+  const body={...values,
+   ...(kind==='equipment'||kind==='compliance'?{due_date:values.due_date||null}:{}),
+   ...(kind==='work'||kind==='compliance'?{equipment_id:values.equipment_id||null}:{}),
+   ...(kind==='settings'?{renewal_enabled:values.renewal_enabled==='true',daily_enabled:values.daily_enabled==='true'}:{}),...(kind==='work'?{...billingBody(values),connection_id:values.connection_id||null,day:values.day||null,start_time:values.start_time||null,customer_id:values.customer_id||null,completed}:{}),revision:revision+1}
   set({busy:true,error:''})
   try{
    const target=db.from(table)
@@ -199,17 +246,18 @@ export function businessModel(client:unknown,owner:string,newId:()=>string){
     if(kind!=='settings')q=q.eq('id',id)
    }
    const result=await q.select('owner_id').maybeSingle()
-   if(result.error?.code==='23503'){set({error:'Check the linked customer. A customer with work records cannot be deleted.'});return}
+   if(result.error?.code==='23503'){set({error:kind==='equipment'?'This equipment is linked to work or a renewal. Remove those links before deleting it.':'Check the linked customer or equipment. Linked customers cannot be deleted.'});return}
    if(result.error?.code==='23505'&&values.invoice_ref){set({error:'This invoice number may already be in use. Check your invoices and refresh.'});return}
    if(result.error&&result.error.code!=='23505')throw Error()
    if(!result.data){set({error:'This record changed. Close the form and refresh before editing again.'});return}
    const parent=s.parent
    set({form:parent,parent:undefined,confirm:false,search:'',notice:action==='delete'?'Deleted.':'Saved privately.'})
    if(parent)changeAfterSave(parent,id,values.location)
-   if(kind==='work'&&action!=='delete'){
+   if(kind==='work'&&action!=='delete'&&s.tab!=='Operations'){
     const day=values.day||nzToday()
     set({tab:s.tab==='Billing'&&hasBilling(values)?'Billing':completed?'Completed':day===nzToday()?'Today':'Week',anchor:day})
    }
+   if(kind==='equipment'||kind==='compliance')set({tab:'Operations',panel:kind==='equipment'?'Equipment':'Compliance'})
    if(kind==='customer'&&!parent)set({tab:'My Customers'})
    await refresh()
    if(kind==='work'&&action==='toggle'&&completed){
@@ -223,6 +271,6 @@ export function businessModel(client:unknown,owner:string,newId:()=>string){
   set({form:{...parent,values:{...parent.values,customer_id:id,location:parent.values.location||location}}})
  }
  return {snapshot:()=>s,subscribe:(fn:()=>void)=>{listeners.add(fn);return ()=>{listeners.delete(fn)}},
-  load,tab,edit,followUp,change,save,cancel,search:(search:string)=>set({search}),keep:()=>set({confirm:false})}
+  load,tab,operations,period,proposeDay,assign,edit,followUp,change,save,cancel,search:(search:string)=>set({search}),keep:()=>set({confirm:false})}
 }
 export type BusinessModel=ReturnType<typeof businessModel>

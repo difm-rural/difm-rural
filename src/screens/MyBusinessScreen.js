@@ -3,7 +3,8 @@ import {Alert,Share,BackHandler,KeyboardAvoidingView,Platform,RefreshControl,Scr
 import {useFocusEffect} from '@react-navigation/native'
 import {useSafeAreaInsets} from 'react-native-safe-area-context'
 import DateTimePicker from '@react-native-community/datetimepicker'
-import {businessModel,choices,dayLabel,editorFields,editorHelp,shiftMonth,schedule,tabs,visitLabel} from '../../shared/business'
+import {panels,operationList,areaHint} from '../../shared/businessOperations'
+import {editorTitle,equipmentWarning,businessModel,choices,dayLabel,editorFields,editorHelp,shiftMonth,schedule,tabs,visitLabel} from '../../shared/business'
 import {billingFields,billingFilters,billingHint,initialSection,preview,sectionFor,sections} from '../../shared/businessBilling'
 import {addDays} from '../../shared/requestedDate'
 import {formatDate} from '../../shared/formatting'
@@ -50,12 +51,20 @@ function Editor({m}){
  const work=f.kind==='work',settings=f.kind==='settings'
  const [section,choose]=useState(()=>initialSection(f.values))
  const doc=section?preview(data,f.values,section):null
+ const warning=equipmentWarning(data,f)
  const customer=data.customers.find(c=>c.id===f.values.customer_id)
  const renderField=field=>{
    const value=f.values[field.key]
    return <View style={{gap:6}} key={field.key}>
     <Text style={css.bold}>{field.label}</Text>
-    {field.type==='choice'?<View style={css.line}>
+    {field.type==='equipment'?<>
+     {data.equipment?.length?<View style={css.line}>
+      <Button label="No equipment" primary={!value} onPress={()=>m.change(field.key,'')}/>
+      {data.equipment.map(e=><Button key={e.id} label={[e.name,e.reference].filter(Boolean).join(' · ')}
+       primary={value===e.id} selected={value===e.id} onPress={()=>m.change(field.key,e.id)}/>)}
+     </View>:<Text style={css.detail}>Add equipment under Operations.</Text>}
+     {!!warning&&<Text style={css.danger}>{warning}</Text>}
+    </>:field.type==='choice'?<View style={css.line}>
      {Object.entries(choices[field.key]).map(([key,label])=><Button key={key} selected={key===value} primary={key===value}
       label={label} disabled={busy} onPress={()=>m.change(field.key,key)}/>)}
     </View>:field.type==='customer'?<>
@@ -74,7 +83,7 @@ function Editor({m}){
    </View>
  }
  return <View style={css.card}>
-  <Text style={css.heading}>{settings?'Set up my business':(f.revision?'Edit ':'Add ')+(work?(f.values.entry_type==='followup'?'follow-up':'work'):'customer')}</Text>
+  <Text style={css.heading}>{editorTitle(f)}</Text>
   <Text style={css.detail}>{editorHelp(data,f)}</Text>
   {editorFields(f).map(renderField)}
   {work&&(f.values.entry_type==='work'||section)&&<>
@@ -115,7 +124,11 @@ function Business({owner,navigation}){
  useFocusEffect(useCallback(()=>{
   void m.load()
   const sub=BackHandler.addEventListener('hardwareBackPress',()=>{
-   if(!m.snapshot().form)return false
+   if(!m.snapshot().form){
+    if(m.snapshot().tab!=='Operations')return false
+    m.tab('Today')
+    return true
+   }
    m.cancel()
    return true
   })
@@ -133,26 +146,75 @@ function Business({owner,navigation}){
  }
  const rows=(list,dated=false)=>list.map(v=><Row key={v.kind+v.id} title={v.title} onPress={()=>open(v)}
   detail={(dated&&v.day?formatDate(v.day)+' · ':'')+visitLabel(v,s.today)}/>)
+ const register=operationList(agenda?.dueItems||[],s.panel)
+ const report=agenda?.report,plan=agenda?.plan
+ const checks=items=>items.map(e=><Row key={e.kind+e.id} title={e.name} detail={e.detail} onPress={()=>m.edit(e.kind,e.id)}/>)
  const q=s.search.trim().toLowerCase()
  const contacts=d?.customers.filter(c=>[c.name,c.phone,c.email,c.location].join(' ').toLowerCase().includes(q))||[]
  const members=d?.connections.filter(c=>c.name.toLowerCase().includes(q))||[]
  return <KeyboardAvoidingView style={[css.screen,{paddingTop:insets.top}]} behavior={Platform.OS==='ios'?'padding':undefined}>
-  <View style={css.bar}><Button label={form?'‹ Back':'‹ My Work'} onPress={form?m.cancel:()=>navigation.goBack()}/>
-   <Text accessibilityRole="header" style={css.heading}>My Business</Text></View>
+  <View style={css.bar}><Button label={form?'‹ Back':tab==='Operations'?'‹ Diary':'‹ My Work'} onPress={form?m.cancel:tab==='Operations'?()=>m.tab('Today'):()=>navigation.goBack()}/>
+   <Text accessibilityRole="header" style={css.heading}>{tab==='Operations'?'Operations':'My Business'}</Text></View>
   <ScrollView ref={scroll} contentContainerStyle={{padding:16,gap:14,paddingBottom:insets.bottom+100}} keyboardShouldPersistTaps="handled"
    refreshControl={form?undefined:<RefreshControl refreshing={s.busy} onRefresh={()=>m.load()}/>}>
    {!!s.error&&<Text accessibilityRole="alert" style={css.danger}>{s.error}</Text>}
    {!!s.notice&&<Text style={css.detail}>{s.notice}</Text>}
    {form?<Editor key={form.id} m={m}/>:!agenda?s.error?<Button label="Retry" onPress={()=>m.load()}/>:<Text>Loading schedule…</Text>:<>
-    {tab!=='Billing'&&<View style={[css.card,css.hero]}>
+    {tab!=='Billing'&&tab!=='Operations'&&<View style={[css.card,css.hero]}>
      <Text style={[css.title,css.white]}>{d.settings?.name||'My work schedule'}</Text>
      <Text style={css.white}>{[d.settings?.services,d.settings?.area].filter(Boolean).join(' · ')||'Plan your Rural Connections and private work together.'}</Text>
      <View style={css.line}><Button label={d.settings?'Edit business':'Set up my business'} onPress={()=>m.edit('settings')}/></View>
     </View>}
-    <View style={css.line}><Button wide primary label="+ Add work" onPress={()=>m.edit('work','','',tab==='Week'||tab==='Month'?s.anchor:s.today)}/><Button wide label="+ Add customer" onPress={()=>m.edit('customer')}/>
+    {tab!=='Operations'&&<>
+    <View style={css.line}><Button wide primary label="+ Add work"  onPress={()=>m.edit('work','','',tab==='Week'||tab==='Month'?s.anchor:s.today)}/><Button wide label="+ Add customer" onPress={()=>m.edit('customer')}/>
     </View>
     <View style={css.line}>{tabs.map(t=><Button compact key={t} primary={tab===t} selected={tab===t} label={t==='Follow-ups'&&agenda.due?t+' ('+agenda.due+')':t} onPress={()=>m.tab(t)}/>)}</View>
-    {tab==='Billing'?<View style={css.card}>
+    </>}
+    {tab==='Today'&&agenda.soon.some(e=>e.due_date!==s.today)&&<View style={css.card}>
+     <Text style={css.heading}>Services and renewals</Text><Text style={css.detail}>Overdue or due within 30 days</Text>
+     {checks(agenda.soon.filter(e=>e.due_date!==s.today))}
+    </View>}
+    {tab==='Operations'?<>
+     <View style={css.line}>{panels.map(p=><Button wide key={p} primary={s.panel===p} selected={s.panel===p} label={p} onPress={()=>m.operations(p)}/>)}</View>
+     {s.panel==='Reports'||s.panel==='By area'?<>
+      <Text style={css.heading}>{s.panel==='Reports'?report.label:plan.label}</Text>
+      <View style={css.line}><Button label="‹ Previous" onPress={()=>m.period(-1)}/>
+       <Button label={s.panel==='Reports'?'This month':'This week'} onPress={()=>m.operations(s.panel)}/>
+       <Button label="Next ›" onPress={()=>m.period(1)}/></View>
+      {s.panel==='Reports'?<View style={css.card}>
+       <Text style={css.heading}>Monthly report</Text>
+       {report.totals.map(t=><View key={t.label} style={[css.line,{justifyContent:'space-between'}]}><Text style={css.detail}>{t.label}</Text><Text style={css.heading}>{t.value}</Text></View>)}
+       <Text style={css.detail}>{report.note}</Text>
+       {!!report.warning&&<Text style={css.detail}>Excluded across your diary · {report.warning}</Text>}
+       {!!report.completed.length&&<><Text style={css.heading}>Completed work</Text>{rows(report.completed,true)}</>}
+       {!!report.invoices.length&&<><Text style={css.heading}>Invoices</Text>{rows(report.invoices)}</>}
+      </View>:<>
+       <Text style={css.detail}>{areaHint}</Text>
+       {!plan.groups.length&&<Text>No visits or work to arrange.</Text>}
+       {plan.groups.map(g=><View key={g.name} style={css.card}><Text style={css.heading}>{g.name} · {g.items.length}</Text>
+        {g.items.map(v=><View key={v.kind+v.id} style={{gap:6}}>{rows([v],true)}
+         {!v.day&&v.kind==='private'&&!!g.suggested&&<Button label={'Plan for '+dayLabel(g.suggested)} onPress={()=>m.proposeDay(v.id,g.suggested)}/>}
+        </View>)}</View>)}
+      </>}
+     </>:<View style={css.card}>
+      <Button primary label={register.label} onPress={()=>m.edit(register.form)}/>
+      <Button label={'Renewal reminders · '+(d.settings?.renewal_enabled?'On':'Off')} onPress={()=>m.edit('settings')}/>
+      <Text style={css.detail}>{register.hint}</Text>
+      {register.list.map(e=><View key={e.id} style={{gap:8}}>
+       {checks([e])}
+       {e.kind==='equipment'&&<>
+        <View style={css.line}><Button label="+ Add work" onPress={()=>m.assign('work',e.id)}/>
+         <Button label="+ Add renewal" onPress={()=>m.assign('compliance',e.id)}/>
+         <Button label={expanded===e.id?'Hide diary':'View diary'} onPress={()=>expand(expanded===e.id?'':e.id)}/></View>
+        {expanded===e.id&&<>
+         {!agenda.dueItems.some(c=>c.kind==='compliance'&&c.equipment_id===e.id)&&!agenda.all.some(v=>v.kind==='private'&&v.equipment_id===e.id)&&<Text>No linked work or renewals yet.</Text>}
+         {checks(agenda.dueItems.filter(c=>c.kind==='compliance'&&c.equipment_id===e.id))}
+         {rows(agenda.all.filter(v=>v.kind==='private'&&v.equipment_id===e.id),true)}
+        </>}
+       </>}
+      </View>)}
+     </View>}
+    </>:tab==='Billing'?<View style={css.card}>
      <Text style={css.heading}>Private billing</Text>
      <Text style={css.detail}>All private work · NZD. Outstanding includes overdue invoices.</Text>
      {agenda.billing.totals.map(t=><View key={t.label} style={[css.line,{justifyContent:'space-between'}]}><Text style={css.detail}>{t.label}</Text><Text style={css.heading}>{t.value}</Text></View>)}
@@ -208,13 +270,13 @@ function Business({owner,navigation}){
         <Text style={[css.detail,day===s.anchor&&css.white]}>{count||''}</Text>
        </TouchableOpacity>:<View key={day} style={css.cell}/>)}
       </View>
-      <Text style={css.detail}>Counts include open work and follow-ups.</Text>
+      <Text style={css.detail}>Counts include work, follow-ups, services and renewals.</Text>
       <Button label="Back to today" onPress={()=>m.tab('Month')}/>
      </View>}
-     {agenda.days.map(({day,items})=><View style={[css.card,day===s.today&&css.current]} key={day}>
+     {agenda.days.map(({day,items,checks:due})=><View style={[css.card,day===s.today&&css.current]} key={day}>
       <View style={[css.line,{justifyContent:'space-between'}]}><Text style={css.heading}>{dayLabel(day)} {day.slice(0,4)}</Text>
        <Button label="+ Add" accessibilityLabel={'Add work for '+dayLabel(day)} onPress={()=>m.edit('work','','',day)}/></View>
-      {rows(items)}{!items.length&&<Text style={css.detail}>Nothing scheduled</Text>}
+      {checks(due)}{rows(items)}{!items.length&&!due.length&&<Text style={css.detail}>Nothing scheduled</Text>}
      </View>)}
      <View style={css.card}><Text style={css.heading}>To arrange</Text>
       {rows(agenda.unscheduled)}{!agenda.unscheduled.length&&<Text style={css.detail}>No work waiting for a date.</Text>}</View>
