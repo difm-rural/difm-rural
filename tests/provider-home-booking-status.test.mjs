@@ -123,7 +123,7 @@ test('a slower old native Home response cannot resurrect a withdrawn request',as
  screen.setMoves([]);screen.refresh();await screen.settle()
  resolveOld([move('pending')]);await screen.settle()
  assert.match(screen.text(),/Nothing needs your action. 27 unread updates in Notifications./);assert.doesNotMatch(screen.text(),/Needs attention/)
- assert.ok(!screen.nodes().some(n=>n.type==='NavRow'&&n.props.icon!=='people-outline'))
+ assert.ok(!screen.nodes().some(n=>n.type==='NavRow'&&n.props.title!=='Manage my business'))
 })
 test('native Home shows a safe summary when lifecycle retrieval fails',async()=>{
  const screen=await home(null)
@@ -221,7 +221,7 @@ const goJob={id:'go-job',entityId:'j1',entityType:'job',viewerRole:'requester',t
  nextMove:{label:'Job confirmed',badge:'Booked',tone:'scheduled',needsAction:false},arrivalAt:'2026-12-07T21:00:00Z',needsAction:false}
 const goBooking={id:'go-booking',entityId:'b1',entityType:'booking',viewerRole:'requester',title:'Water delivery 10,000 L',item:{id:'b1',status:'confirmed',scheduled_date:'2026-12-09'},
  nextMove:{label:'Booking confirmed',badge:'Booked',tone:'scheduled',needsAction:false},needsAction:false}
-const goRows=screen=>screen.nodes().filter(n=>n.type==='NavRow'&&n.props.icon!=='people-outline'&&n.props.icon!=='home-outline')
+const goRows=screen=>screen.nodes().filter(n=>n.type==='NavRow'&&n.props.title!=='Manage my business'&&n.props.icon!=='home-outline')
 test('Property home links to the private calendar',async()=>{
  const screen=await home([],{mode:'property'})
  const row=screen.nodes().find(n=>n.type==='NavRow'&&n.props.title==='Manage my property')
@@ -261,7 +261,7 @@ const qItem=needJob('q1','Replace a strainer post and some long fence wire along
 const offerItem=needJob('o1','Paint the shed','Review and choose from 2 offers',{bidCount:2})
 const reviewItem={...needJob('r1','Clear the gutters','Leave a review for Pat'),review:true,item:{id:'r1',status:'completed'},
  nextMove:{label:'Waiting on you to review',badge:'Waiting on you to review',detail:'Leave a review for Pat',tone:'attention',needsAction:true,icon:'star-outline'}}
-const attentionRows=screen=>screen.nodes().filter(n=>n.type==='NavRow'&&n.props.icon!=='home-outline'&&n.props.icon!=='people-outline'&&n.props.icon!=='hammer-outline'&&n.props.icon!=='calendar-outline')
+const attentionRows=screen=>screen.nodes().filter(n=>n.type==='NavRow'&&n.props.icon!=='home-outline'&&n.props.title!=='Manage my business'&&n.props.icon!=='hammer-outline'&&n.props.icon!=='calendar-outline')
 test('My Property Needs attention: question, offer and review items are NavRows above On the go',async()=>{
  const screen=await home([qItem,offerItem,reviewItem,goJob],{mode:'property'})
  const rows=attentionRows(screen)
@@ -309,17 +309,17 @@ test('My Work Needs attention: NavRows with the action as subtitle; a review get
  const review={id:'rev',entityId:'rev-b',entityType:'booking',viewerRole:'provider',item:booking('completed'),review:true,title:'Fence the paddock',
   nextMove:{label:'Waiting on you to review',badge:'Waiting on you to review',detail:'Leave a review for Sam',tone:'attention',needsAction:true,icon:'star-outline'},needsAction:true}
  const screen=await home([move('pending'),review])
- const rows=screen.nodes().filter(n=>n.type==='NavRow'&&n.props.icon!=='people-outline')
+ const rows=screen.nodes().filter(n=>n.type==='NavRow'&&n.props.title!=='Manage my business')
  assert.deepEqual(rows.map(r=>[r.props.title,r.props.icon,r.props.subtitle]),[
   [booking('pending').service.title,'calendar-outline','Confirm or decline the booking'],['Fence the paddock','star-outline','Leave a review']])
  assert.match(screen.text(),/Needs attention/);assert.doesNotMatch(screen.text(),/Not reviewing|See all/)
  const many=Array.from({length:6},(_,i)=>({...move('pending'),id:'m'+i,entityId:'b'+i}))
  const full=await home(many)
- assert.equal(full.nodes().filter(n=>n.type==='NavRow'&&n.props.icon!=='people-outline').length,5)
+ assert.equal(full.nodes().filter(n=>n.type==='NavRow'&&n.props.title!=='Manage my business').length,5)
  assert.match(full.text(),/See all/)
 })
 
-// My Work Home mirrors My Property: Needs attention → On the go → My Customers.
+// My Work Home mirrors My Property: My Business → Needs attention → On the go.
 const openJob={id:'oj',status:'open',requester_id:'req',title:'Mend the water trough'}
 const workQuestion=(state,title=openJob.title,id='oj')=>({id:'next-question-'+id,kind:'question',focus:state==='answered'?'answer':'question',questionId:'q-'+id,otherName:'Sam Brown',
  entityType:'job',entityId:id,viewerRole:'provider',title,item:{...openJob,id,title},nextMove:questionNextMove(state,'Sam Brown'),updatedAt:['2026-12-01']})
@@ -332,9 +332,9 @@ test('My Work: question asked and offer sent are On the go rows; answered questi
  assert.deepEqual([by['Mend the water trough'].icon,by['Mend the water trough'].subtitle],['chatbubble-ellipses-outline','Question asked · waiting on Sam'])
  assert.deepEqual([by['Split firewood'].icon,by['Split firewood'].subtitle],['pricetag-outline','Offer sent · waiting on Sam'])
  assert.deepEqual([by['Fix the gate'].icon,by['Fix the gate'].subtitle],['chatbubble-ellipses-outline','Question answered · make or update your offer'])
- // Order: Needs attention, On the go, My Customers; no old pill or JOB label.
+ // Order: My Business, Needs attention, On the go; no old pill or JOB label.
  const titles=workRows(screen).map(r=>r.props.title)
- assert.ok(titles.indexOf('Fix the gate')<titles.indexOf('Split firewood')&&titles.indexOf('Split firewood')<titles.indexOf('My Customers · 4 people'))
+ assert.ok(titles.indexOf('Fix the gate')<titles.indexOf('Split firewood')&&titles.indexOf('Manage my business')===0)
  const text=screen.text()
  assert.ok(text.indexOf('Needs attention')<text.indexOf('On the go'))
  assert.doesNotMatch(text,/JOB|'s turn|previous customer/)
@@ -342,11 +342,11 @@ test('My Work: question asked and offer sent are On the go rows; answered questi
  by['Mend the water trough'].onPress();assert.deepEqual(screen.navigation.at(-1),['JobDetail',{job:workQuestion('asked').item,focus:'question',questionId:'q-oj'}])
  by['Fix the gate'].onPress();assert.deepEqual(screen.navigation.at(-1),['JobDetail',{job:workQuestion('answered','Fix the gate','oj3').item,focus:'answer',questionId:'q-oj3'}])
  by['Split firewood'].onPress();assert.deepEqual(screen.navigation.at(-1),['JobDetail',{job:workOffer.item}])
- by['My Customers · 4 people'].onPress();assert.deepEqual(screen.navigation.at(-1),['Connections',{side:'customers'}])
+ by['Manage my business'].onPress();assert.deepEqual(screen.navigation.at(-1),['MyBusiness'])
 })
-test('My Work: My Customers row without a count, and the My Work (N) badge and summary count answered questions',async()=>{
+test('My Work: business action, and the My Work (N) badge and summary count answered questions',async()=>{
  const screen=await home([workQuestion('answered')])
- assert.ok(workRows(screen).some(r=>r.props.title==='My Customers'&&r.props.icon==='people-outline'))
+ assert.ok(workRows(screen).some(r=>r.props.title==='Manage my business'&&r.props.icon==='calendar-outline'))
  assert.match(screen.text(),/1 item needs your attention/)
  assert.match(screen.text(),/My Work\s+\(1\)/)
  const property=await home([workQuestion('answered')],{mode:'property'})

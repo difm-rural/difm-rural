@@ -213,10 +213,14 @@ export default function ActivityTabScreen({ navigation,route }) {
   const historyRequest = useRef(0)
 
   useFocusEffect(useCallback(() => {
+    if(route.params?.showHistory){
+      navigation.setParams({showHistory:undefined})
+      if(activityView!=='history'){setActivityView('history');setLoading(true);return}
+    }
     if(focus)setActivityView('progress')
     load()
     return () => { historyRequest.current++ }
-  }, [focus, mode, activityView]))
+  }, [focus, mode, activityView, route.params?.showHistory]))
   useFocusEffect(useCallback(() => {
     let active = true
     const unsubscribe = onBadgeRefresh(async () => {

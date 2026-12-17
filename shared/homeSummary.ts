@@ -1,3 +1,5 @@
+import {nzToday} from './postingDates'
+import {addDays} from './requestedDate'
 export const HOME_WORK_INDICATORS=[
  {id:'invitations',label:'Invitations to review',href:'/connections/invitations'},
  {id:'offers',label:'Offers awaiting replies',href:'/activity?focus=offers'},
@@ -52,5 +54,20 @@ export async function homeCustomerCount(client:unknown,owner:string){
   const {count,error}=await db.from('connections').select('requester_id',{head:true,count:'exact'})
    .eq('provider_id',owner).neq('requester_id',owner)
   return error?null:count
+ }catch{return null}
+}
+
+export async function businessHome(client:unknown){
+ type Compact={settings:{name:string}|null;market:{day:string|null}[];work:{day:string|null}[]}
+ type Reader={rpc:(name:string,args:{p_compact:boolean})=>PromiseLike<{data:Compact|null;error:unknown}>}
+ try{
+  const {data,error}=await (client as Reader).rpc('business_diary',{p_compact:true})
+  if(error||!data)return null
+  const today=nzToday(),end=addDays(today,6)
+  const jobs=[...data.market,...data.work]
+  const next=jobs.filter(j=>j.day&&j.day>=today&&j.day<=end).length
+  const waiting=jobs.filter(j=>!j.day).length
+  return [data.settings?.name,next&&next+' scheduled in the next 7 days',waiting&&waiting+' to arrange',
+   !waiting&&!next&&'Schedule and customers'].filter(Boolean).join(' · ')
  }catch{return null}
 }

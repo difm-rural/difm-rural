@@ -6,7 +6,7 @@ import {createRequire} from 'node:module'
 import vm from 'node:vm'
 import {rankOnTheGo} from '../shared/onTheGo.ts'
 import {jobNextMove,bookingNextMove} from '../shared/nextMove.ts'
-import {homeCustomerCount,homeUpcoming,homeWorkSummary,homeAttentionSummary} from '../shared/homeSummary.ts'
+import {businessHome,homeUpcoming,homeWorkSummary,homeAttentionSummary} from '../shared/homeSummary.ts'
 import * as homeModes from '../shared/homeMode.ts'
 
 const require=createRequire(import.meta.url),ts=require('typescript')
@@ -59,7 +59,7 @@ async function dashboard({mode='work',tile=null,viewError=false,awardError=false
   '@shared/maintenance':{homeMaintenance:async()=>tile},
   '@shared/propertyNetwork':{loadPropertyNetwork:async()=>null,propertyNetworkHomeLines:()=>[],propertyNetworkHelpCount:()=>0,propertyNetworkPeopleCount:()=>0},'@shared/homeCompact':homeCompact,'@shared/propertyNetworkJobs':{loadPropertyJobs:async()=>null,propertyPostParams:()=>({}),propertyPostPath:()=>'/jobs/new'},
   './property-network/area-icon':{PropertyAreaIcon:()=>null},
-  '@shared/homeSummary':{homeCustomerCount,homeUpcoming,homeWorkSummary,homeAttentionSummary},'@shared/recommendationCounts':{uninvitedRecommendationCounts:async()=>new Map()},'@shared/homeMode':homeModes,
+  '@shared/homeSummary':{businessHome,homeUpcoming,homeWorkSummary,homeAttentionSummary},'@shared/recommendationCounts':{uninvitedRecommendationCounts:async()=>new Map()},'@shared/homeMode':homeModes,
   '@/components/home-modes':{HomeModes:panels=>panels[mode]},
   // Your patch this week: streamed in a Suspense boundary; stubbed (it reads its own RPC).
   'react':{Suspense:'Suspense'},'@/components/patch-summary':{PatchSummary:'PatchSummary',PatchSummarySkeleton:'PatchSummarySkeleton'},
@@ -113,6 +113,7 @@ test('dashboard keeps available activity and signals an actual lookup error',asy
 
 test('Work Home keeps two action cards and opens listing management rather than creation',async()=>{
  const {html}=await dashboard();const actions=html.match(/<div class="home-actions">([\s\S]*?)<\/div>/)?.[1]
+ assert.match(html,/href="\/my-business"[\s\S]*Manage my business/)
  assert.ok(actions);assert.equal((actions.match(/<a /g)||[]).length,2)
  assert.match(actions,/href="\/jobs"[^>]*>[\s\S]*Find local jobs/)
  assert.match(actions,/href="\/listings"[^>]*>[\s\S]*Manage my offerings[\s\S]*Edit or add services/)

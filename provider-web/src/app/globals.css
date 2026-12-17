@@ -1099,3 +1099,6 @@ a.row:hover { background: var(--sage); }
 /* Offer page: Withdraw is a secondary, destructive text link set apart below Edit. */
 .offer-withdraw { margin-top: 24px; border-top: 1px solid var(--line, #e4e7e2); padding-top: 12px; }
 .offer-withdraw > summary.text-danger { color: var(--danger, #a62b28); font-weight: 600; background: none; border: 0; padding: 0; text-decoration: underline; cursor: pointer; }
+
+.home-network-row.business-link span { white-space:normal; overflow-wrap:anywhere; }
+.business-link small { display:block; margin-top:3px; font-weight:400; font-size:13px; }

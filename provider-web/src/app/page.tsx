@@ -5,16 +5,16 @@ import {rankOnTheGo} from '@shared/onTheGo'
 import {loadReviewPrompts} from '@shared/reviewPrompts'
 import {DismissReview} from '@/components/dismiss-review'
 import {HomeModes} from '@/components/home-modes'
-import {homeCustomerCount,homeAttentionSummary} from '@shared/homeSummary'
+import {businessHome,homeAttentionSummary} from '@shared/homeSummary'
 import {uninvitedRecommendationCounts} from '@shared/recommendationCounts'
-import {attentionGroup,attentionLine,goLine,customersRow,rankAttention,rankRecent,unpostedNeeds} from '@shared/homeCompact'
+import {attentionGroup,attentionLine,goLine,rankAttention,rankRecent,unpostedNeeds} from '@shared/homeCompact'
 import {loadPropertyJobs,propertyPostPath} from '@shared/propertyNetworkJobs'
 import {HOME_MODES} from '@shared/homeMode'
 import {loadPropertyNetwork} from '@shared/propertyNetwork'
 import {SeasonalReminders} from '@/components/seasonal-reminders'
 import {loadSeasonalReminders} from '@/lib/seasonal-reminders'
 import Link from '@/components/navigation-link'
-import { ArrowRight, Plus, Search, ListChecks, UsersRound, Briefcase, Tag } from 'lucide-react'
+import { ArrowRight, Plus, Search, ListChecks, Briefcase, Tag } from 'lucide-react'
 import { requireProvider } from '@/lib/auth'
 import { AppShell } from '@/components/app-shell'
 import { LiveRefresh } from '@/components/live-refresh'
@@ -25,7 +25,7 @@ export const dynamic = 'force-dynamic'
 
 export default async function HomePage() {
   const { supabase, user, profile } = await requireProvider()
-  const [jobs, bookings, offers, notifications, listings, seasonal, network, invitations, customerCount, reviewPrompts, propertyJobs, unreadMessages, maintenance] = await Promise.all([
+  const [jobs, bookings, offers, notifications, listings, seasonal, network, invitations, businessLine, reviewPrompts, propertyJobs, unreadMessages, maintenance] = await Promise.all([
     supabase.from('jobs').select('id,title,status,created_at,accepted_at,scheduled_date,date_from').eq('requester_id', user.id).in('status', ACTIVE_JOBS),
     supabase.from('bookings').select('id,status,provider_id,requester_id,created_at,quote_sent_at,quote_accepted_at,scheduled_date,service:services_public(title,kind,pricing_type)').or('requester_id.eq.' + user.id + ',provider_id.eq.' + user.id).in('status', ACTIVE_BOOKINGS),
     supabase.from('bids').select('id,job_id,status,created_at,payment_method,payment_sorted_at,payment_details_sent_at').eq('provider_id', user.id).in('status', ['pending','accepted']),
@@ -35,7 +35,7 @@ export default async function HomePage() {
     loadPropertyNetwork(supabase,user.id).catch(()=>null),
     supabase.from('job_invites').select('id,job:jobs!inner(status)',{count:'exact',head:true})
       .eq('provider_id',user.id).in('status',['pending','seen']).eq('job.status','open'),
-    homeCustomerCount(supabase,user.id),
+    businessHome(supabase),
     loadReviewPrompts(supabase,user.id).catch(()=>[]),
     loadPropertyJobs(supabase,user.id).catch(()=>null),
     supabase.from('notifications').select('id',{count:'exact',head:true}).eq('user_id', user.id).eq('read',false).eq('type','new_message'),
@@ -171,12 +171,11 @@ export default async function HomePage() {
    </>} work={<>
     <header className="home-heading"><div><h1>{HOME_MODES[1].heading}</h1></div></header>
     {invitationCount>0&&<p><Link href="/connections/invitations" className="card-link">{invitationCount} {invitationCount===1?'invitation':'invitations'} to review ›</Link></p>}
-    {/* Top of the jobs group: your patch this week (or a prompt to say what work you do). */}
-    <Suspense fallback={<PatchSummarySkeleton/>}><PatchSummary supabase={supabase} userId={user.id}/></Suspense>
     {actions(true)}
-    {/* One full-width row, like the phone's My Customers row. */}
-    <Link href="/connections?view=customers" className="home-network-row"><UsersRound size={20} aria-hidden="true"/><span>{customersRow(customerCount)}</span><ArrowRight size={18} aria-hidden="true"/></Link>
+    <Link href="/my-business" className="home-network-row business-link"><CalendarDays size={20} aria-hidden="true"/>
+     <span>Manage my business<small>{businessLine||'Schedule and customers'}</small></span><ArrowRight size={18} aria-hidden="true"/></Link>
     {activity('provider')}
+    <Suspense fallback={<PatchSummarySkeleton/>}><PatchSummary supabase={supabase} userId={user.id}/></Suspense>
    </>}/>
    <SeasonalReminders campaigns={seasonal}/>
   </section></AppShell>

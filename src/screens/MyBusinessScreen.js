@@ -1,0 +1,188 @@
+import React,{useCallback,useEffect,useRef,useState,useSyncExternalStore} from 'react'
+import {BackHandler,KeyboardAvoidingView,Platform,RefreshControl,ScrollView,StyleSheet,Text,TextInput,TouchableOpacity,View} from 'react-native'
+import {useFocusEffect} from '@react-navigation/native'
+import {useSafeAreaInsets} from 'react-native-safe-area-context'
+import DateTimePicker from '@react-native-community/datetimepicker'
+import {businessModel,dayLabel,fields,schedule,tabs,visitLabel} from '../../shared/business'
+import {addDays} from '../../shared/requestedDate'
+import {formatDate} from '../../shared/formatting'
+import {MODE_THEMES} from '../../shared/modeThemes'
+import {supabase} from '../lib/supabase'
+import {newJobId} from '../lib/draftId'
+import Icon from '../components/Icon'
+
+const theme=MODE_THEMES.work
+function Button({label,onPress,primary,disabled,danger,selected,accessibilityLabel,wide}){
+ return <TouchableOpacity accessibilityRole="button" accessibilityLabel={accessibilityLabel||label} accessibilityState={{selected,disabled}}
+  disabled={disabled} style={[css.button,wide&&css.wide,primary&&css.primary,disabled&&{opacity:.5}]} onPress={onPress}>
+  <Text style={[css.bold,primary&&css.white,danger&&css.danger]}>{label}</Text>
+ </TouchableOpacity>
+}
+function Row({title,detail,onPress}){
+ return <TouchableOpacity accessibilityRole="button" onPress={onPress} style={css.row}>
+  <View style={{flex:1,gap:4}}><Text style={css.bold}>{title}</Text>{!!detail&&<Text style={css.detail}>{detail}</Text>}</View>
+  <Icon name="chevron-forward" color={theme.primary} size={18}/>
+ </TouchableOpacity>
+}
+function Picker({value,field,m}){
+ const [open,setOpen]=useState(false)
+ const date=field.type==='date'
+ const current=new Date((date&&value?value:m.snapshot().today)+'T'+(!date&&value?value:'12:00')+':00')
+ const pad=n=>String(n).padStart(2,'0')
+ return <>
+  <View style={css.line}>
+   <Button label={value?(date?formatDate(value):value):date?'Choose date':'Choose time'} onPress={()=>setOpen(true)}/>
+   {!!value&&<Button label="Clear" onPress={()=>{setOpen(false);m.change(field.key,'');if(date)m.change('start_time','')}}/>}
+  </View>
+  {open&&<DateTimePicker value={current} mode={field.type} display={Platform.OS==='ios'?'spinner':'default'} is24Hour
+   onChange={(event,picked)=>{
+    if(Platform.OS!=='ios')setOpen(false)
+    if(!picked||event.type==='dismissed')return
+    m.change(field.key,date?[picked.getFullYear(),pad(picked.getMonth()+1),pad(picked.getDate())].join('-'):pad(picked.getHours())+':'+pad(picked.getMinutes()))
+   }}/>}
+  {open&&Platform.OS==='ios'&&<Button label="Done" onPress={()=>{if(!value)m.change(field.key,date?m.snapshot().today:'12:00');setOpen(false)}}/>}
+ </>
+}
+function Editor({m}){
+ const {form:f,data,busy,confirm}=m.snapshot()
+ const [query,setQuery]=useState('')
+ const work=f.kind==='work',settings=f.kind==='settings'
+ const customer=data.customers.find(c=>c.id===f.values.customer_id)
+ return <View style={css.card}>
+  <Text style={css.heading}>{settings?'Set up my business':(f.revision?'Edit ':'Add ')+(work?'work':'customer')}</Text>
+  <Text style={css.detail}>{settings?'These details are private and won’t change your public profile.':work?'Only you can see this work. Leave the date blank to arrange it later.':'Private contact. No invitation or message will be sent.'}</Text>
+  {fields[f.kind].map(field=>{
+   const value=f.values[field.key]
+   return <View style={{gap:6}} key={field.key}>
+    <Text style={css.bold}>{field.label}</Text>
+    {field.type==='customer'?<>
+     {customer?<Button label={customer.name+' · Change'} onPress={()=>{m.change(field.key,'');setQuery('')}}/>:<>
+      {!!data.customers.length&&<TextInput style={css.input} accessibilityLabel="Search private customers" placeholder="Search private customers" value={query} onChangeText={setQuery}/>}
+      {data.customers.filter(c=>[c.name,c.location,c.phone].join(' ').toLowerCase().includes(query.toLowerCase())).slice(0,6).map(c=>
+       <Row key={c.id} title={c.name} detail={c.location||c.phone} onPress={()=>m.change(field.key,c.id)}/>)}
+      <Button label="+ Add customer" disabled={busy} onPress={()=>m.edit('customer')}/>
+     </>}
+    </>:field.type==='date'||field.type==='time'?<Picker m={m} value={value} field={field}/>:
+     <TextInput style={[css.input,field.type==='notes'&&{minHeight:100,textAlignVertical:'top'}]} value={value}
+      editable={!busy} maxLength={field.size} accessibilityLabel={field.label} multiline={field.type==='notes'}
+      autoCapitalize={field.type==='email'?'none':'sentences'}
+      keyboardType={field.type==='email'?'email-address':field.type==='tel'?'phone-pad':'default'}
+      onChangeText={t=>m.change(field.key,t)}/>}
+   </View>
+  })}
+  <View style={css.line}>
+   <Button primary label={busy?'Saving…':'Save'} disabled={busy} onPress={()=>m.save()}/>
+   {work&&!!f.revision&&<Button label={f.completed?'Reopen work':'Mark complete'} disabled={busy} onPress={()=>m.save('toggle')}/>}
+   <Button label="Cancel" disabled={busy} onPress={m.cancel}/>
+   {!settings&&!!f.revision&&!confirm&&<Button danger label="Delete" disabled={busy} onPress={()=>m.save('delete')}/>}
+  </View>
+  {confirm&&<><Text style={css.bold}>Delete this record permanently?</Text><View style={css.line}>
+   <Button danger label="Yes, delete" disabled={busy} onPress={()=>m.save('delete')}/><Button label="Keep" onPress={m.keep}/>
+  </View></>}
+ </View>
+}
+
+function Business({owner,navigation}){
+ const [m]=useState(()=>businessModel(supabase,owner,newJobId))
+ const s=useSyncExternalStore(m.subscribe,m.snapshot,m.snapshot)
+ const {data:d,tab,form}=s
+ const scroll=useRef(null)
+ const insets=useSafeAreaInsets()
+ useFocusEffect(useCallback(()=>{
+  void m.load()
+  const sub=BackHandler.addEventListener('hardwareBackPress',()=>{
+   if(!m.snapshot().form)return false
+   m.cancel()
+   return true
+  })
+  return ()=>sub.remove()
+ },[m]))
+ useEffect(()=>{scroll.current?.scrollTo({y:0,animated:false})},[form?.id,tab,s.error])
+ const agenda=d&&schedule(d,s.today,tab,s.anchor)
+ function open(v){
+  if(v.kind==='private')m.edit('work',v.id)
+  else if(v.kind==='job')navigation.navigate('JobDetail',{job:{id:v.id,title:v.title,_viewerRole:'provider'}})
+  else navigation.navigate('ServiceBookingDetail',{booking:{id:v.id},viewerRole:'provider'})
+ }
+ const rows=(list,dated=false)=>list.map(v=><Row key={v.kind+v.id} title={v.title} onPress={()=>open(v)}
+  detail={(dated&&v.day?formatDate(v.day)+' · ':'')+visitLabel(v)}/>)
+ const q=s.search.trim().toLowerCase()
+ const contacts=d?.customers.filter(c=>[c.name,c.phone,c.email,c.location].join(' ').toLowerCase().includes(q))||[]
+ const members=d?.connections.filter(c=>c.name.toLowerCase().includes(q))||[]
+ return <KeyboardAvoidingView style={[css.screen,{paddingTop:insets.top}]} behavior={Platform.OS==='ios'?'padding':undefined}>
+  <View style={css.bar}><Button label={form?'‹ Back':'‹ My Work'} onPress={form?m.cancel:()=>navigation.goBack()}/>
+   <Text accessibilityRole="header" style={css.heading}>My Business</Text></View>
+  <ScrollView ref={scroll} contentContainerStyle={{padding:16,gap:14,paddingBottom:insets.bottom+100}} keyboardShouldPersistTaps="handled"
+   refreshControl={form?undefined:<RefreshControl refreshing={s.busy} onRefresh={()=>m.load()}/>}>
+   {!!s.error&&<Text accessibilityRole="alert" style={css.danger}>{s.error}</Text>}
+   {!!s.notice&&<Text style={css.detail}>{s.notice}</Text>}
+   {form?<Editor key={form.id} m={m}/>:!agenda?s.error?<Button label="Retry" onPress={()=>m.load()}/>:<Text>Loading schedule…</Text>:<>
+    <View style={[css.card,css.hero]}>
+     <Text style={[css.title,css.white]}>{d.settings?.name||'My work schedule'}</Text>
+     <Text style={css.white}>{[d.settings?.services,d.settings?.area].filter(Boolean).join(' · ')||'Plan your Rural Connections and private work together.'}</Text>
+     <View style={css.line}><Button label={d.settings?'Edit business':'Set up my business'} onPress={()=>m.edit('settings')}/></View>
+    </View>
+    <View style={css.line}><Button wide primary label="+ Add work" onPress={()=>m.edit('work','','',tab==='Week'?s.anchor:s.today)}/><Button wide label="+ Add customer" onPress={()=>m.edit('customer')}/></View>
+    <View style={css.line}>{tabs.map(t=><Button wide key={t} primary={tab===t} selected={tab===t} label={t} onPress={()=>m.tab(t)}/>)}</View>
+    {tab==='My Customers'?<>
+     <TextInput accessibilityLabel="Search customers" placeholder="Search customers" style={css.input} value={s.search} onChangeText={m.search}/>
+     <View style={css.card}><Text style={css.heading}>Private customers</Text>
+      {!contacts.length&&<Text style={css.detail}>{q?'No matching customers.':'Add a customer from outside Rural Connections. They don’t need an account.'}</Text>}
+      {contacts.map(c=><View key={c.id} style={{gap:6}}><Row title={c.name} detail={[c.location,c.phone,c.email].filter(Boolean).join(' · ')} onPress={()=>m.edit('customer',c.id)}/>
+       <Button label="+ Add work" accessibilityLabel={'Add work for '+c.name} onPress={()=>m.edit('work','',c.id)}/></View>)}
+     </View>
+     <View style={css.card}><Text style={css.heading}>Rural Connections customers</Text>
+      {!members.length&&<Text style={css.detail}>{q?'No matching customers.':'Customers appear here after you complete work together.'}</Text>}
+      {members.map(c=><Row key={c.id} title={c.name} detail="Work history" onPress={()=>navigation.navigate('ConnectionDetail',{side:'customers',
+       connection:{...c,personId:c.id,person:{id:c.id,full_name:c.name},times_worked:c.times,provider_id:owner,requester_id:c.id}})}/>)}
+      <Button label="View all customer connections" onPress={()=>navigation.navigate('Connections',{side:'customers'})}/>
+     </View>
+    </>:tab==='Completed'?<View style={css.card}><Text style={css.heading}>Completed private work</Text>
+     {rows(agenda.completed,true)}{!agenda.completed.length&&<Text style={css.detail}>No completed private work yet.</Text>}
+     <Button label="Rural Connections history" onPress={()=>navigation.getParent()?.navigate('Activity',{screen:'ActivityMain',params:{showHistory:true,homeFocus:null}})}/>
+    </View>:<>
+     {tab==='Week'&&<View style={css.line}><Button label="‹ Previous" onPress={()=>m.tab('Week',addDays(s.anchor,-7))}/>
+      <Button label="This week" onPress={()=>m.tab('Week')}/><Button label="Next ›" onPress={()=>m.tab('Week',addDays(s.anchor,7))}/></View>}
+     {agenda.days.map(({day,items})=><View style={[css.card,day===s.today&&css.current]} key={day}>
+      <View style={[css.line,{justifyContent:'space-between'}]}><Text style={css.heading}>{dayLabel(day)} {day.slice(0,4)}</Text>
+       <Button label="+ Add" accessibilityLabel={'Add work for '+dayLabel(day)} onPress={()=>m.edit('work','','',day)}/></View>
+      {rows(items)}{!items.length&&<Text style={css.detail}>Nothing scheduled</Text>}
+     </View>)}
+     <View style={css.card}><Text style={css.heading}>To arrange</Text>
+      {rows(agenda.unscheduled)}{!agenda.unscheduled.length&&<Text style={css.detail}>No work waiting for a date.</Text>}</View>
+     {agenda.next&&<View style={css.card}><Text style={css.heading}>Coming up</Text>{rows([agenda.next],true)}</View>}
+     {!!agenda.earlier.length&&<View style={css.card}><Text style={css.heading}>Earlier work still open</Text>{rows(agenda.earlier,true)}</View>}
+     <Text style={css.detail}>New Zealand time · Requested dates stay under To arrange until confirmed.</Text>
+    </>}
+   </>}
+  </ScrollView>
+ </KeyboardAvoidingView>
+}
+
+export default function MyBusinessScreen({navigation}){
+ const [owner,setOwner]=useState(null)
+ useEffect(()=>{
+  const {data}=supabase.auth.onAuthStateChange((_,session)=>setOwner(session?.user.id||''))
+  return ()=>data.subscription.unsubscribe()
+ },[])
+ return owner?<Business key={owner} owner={owner} navigation={navigation}/>:<View style={[css.screen,{justifyContent:'center',padding:24}]}>
+  <Text>{owner===null?'Loading…':'Sign in to view My Business.'}</Text><Button label="Back" onPress={()=>navigation.goBack()}/></View>
+}
+const css=StyleSheet.create({
+ screen:{flex:1,backgroundColor:theme.page},
+ bar:{flexDirection:'row',alignItems:'center',gap:16,paddingHorizontal:16,paddingVertical:8},
+ hero:{backgroundColor:theme.dark,padding:20},
+ card:{backgroundColor:'white',padding:16,borderRadius:16,borderWidth:1,borderColor:theme.tintBorder,gap:12},
+ current:{borderTopWidth:4,borderTopColor:'#47778a'},
+ line:{flexDirection:'row',flexWrap:'wrap',gap:8,alignItems:'center'},
+ button:{borderRadius:12,paddingHorizontal:13,minHeight:44,paddingVertical:10,alignItems:'center',justifyContent:'center',borderWidth:1,borderColor:theme.tintBorder,backgroundColor:'white'},
+ wide:{flexBasis:'46%',flexGrow:1},
+ primary:{backgroundColor:theme.primary,borderColor:theme.primary},
+ title:{fontWeight:'800',fontSize:24},
+ heading:{fontWeight:'700',fontSize:18,color:theme.ink},
+ bold:{fontWeight:'700',fontSize:14,color:theme.ink},
+ detail:{fontSize:14,color:'#485c66',lineHeight:20},
+ row:{flexDirection:'row',alignItems:'center',gap:8,backgroundColor:theme.page,padding:12,borderRadius:10},
+ input:{padding:12,fontSize:16,minHeight:48,borderRadius:9,borderWidth:1,borderColor:theme.tintBorder,color:theme.ink,backgroundColor:'white'},
+ white:{color:'white'},danger:{color:'#a53223'}
+})

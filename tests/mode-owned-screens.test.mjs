@@ -106,8 +106,9 @@ test('web Home: no summary tiles repeating the main tiles; counts on the tiles, 
  assert.match(home,/\{title:'Manage my offerings',text:'Edit or add services'\+\(liveListings===null\?'':' · '\+liveListings\+' live'\),href:'\/listings',icon:ListChecks\}/)
  assert.doesNotMatch(home,/home-quick|home-work-links|live listings/)
  assert.doesNotMatch(css,/home-work-links/)
- // Work: My Customers is one full-width row straight after the two tiles.
- assert.match(home,/\{actions\(true\)\}\s*\{\/\*[^*]*\*\/\}\s*<Link href="\/connections\?view=customers" className="home-network-row"><UsersRound size=\{20\} aria-hidden="true"\/><span>\{customersRow\(customerCount\)\}<\/span><ArrowRight size=\{18\} aria-hidden="true"\/><\/Link>/)
+ // The schedule is the third action, with Customers inside My Business.
+ assert.match(home,/\{actions\(true\)\}\s*<Link href="\/my-business"[\s\S]*Manage my business/)
+ assert.doesNotMatch(home,/view=customers/)
  const {customersRow,propertyNetworkRow}=await import('../shared/homeCompact.ts')
  assert.equal(customersRow(3),'My Customers · 3 people')
  assert.equal(propertyNetworkRow(2),'Property areas · 2 people')

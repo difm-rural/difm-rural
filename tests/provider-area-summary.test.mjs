@@ -47,8 +47,8 @@ test('Home shows the patch card in My Work, with a prompt when inactive', () => 
   assert.match(home, /navigate\('Jobs',\{screen:'JobsBoard',params:\{patch:kind\}\}\)/)
   assert.match(home, /params:\{openSection:'notifications'\}/)
   assert.match(home, /params:\{openSection:'skills'\}/)
-  // Inside My Work, above Find work.
-  assert.ok(home.indexOf('<PatchSummaryCard') < home.indexOf('title="Find local jobs"'))
+  // Inside My Work, after active work.
+  assert.ok(home.indexOf('<PatchSummaryCard') > home.indexOf('title="Find local jobs"'))
   assert.ok(home.indexOf('<PatchSummaryCard') > home.indexOf('propertyMode ? <>'))
   const card = read('src/components/PatchSummaryCard.js')
   assert.match(card, /<Text style=\{styles\.kicker\}>Your patch this week<\/Text>/)
@@ -72,7 +72,7 @@ test('provider-web: patch card on Home (My Work), jobs filter, settings anchors'
   // Inside the work mode, above the Find work actions, streamed behind a skeleton.
   assert.match(home, /<Suspense fallback=\{<PatchSummarySkeleton\/>\}><PatchSummary supabase=\{supabase\} userId=\{user\.id\}\/><\/Suspense>/)
   assert.ok(home.indexOf('<PatchSummary ') > home.indexOf('work={<>'))
-  assert.ok(home.indexOf('<PatchSummary ') < home.indexOf('{actions(true)}'))
+  assert.ok(home.indexOf('<PatchSummary ') > home.indexOf("{activity('provider')}"))
   const card = read('provider-web/src/components/patch-summary.tsx')
   // One window for app and web (shared/patchSummary PATCH_DAYS).
   assert.match(card, /supabase\.rpc\('provider_area_summary', \{p_days: PATCH_DAYS\}\)/)

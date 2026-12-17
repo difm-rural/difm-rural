@@ -20,11 +20,11 @@ import Icon from '../../components/Icon'
 import {HOME_MODES,homeRole,workspaceHint,seasonalForMode} from '../../../shared/homeMode'
 import {useMode} from '../../context/ModeContext'
 import {MODE_ICONS,modeTheme,useModeTheme} from '../../theme/modeTheme'
-import {homeCustomerCount,homeAttentionSummary} from '../../../shared/homeSummary'
+import {businessHome,homeAttentionSummary} from '../../../shared/homeSummary'
 import {homeMaintenance} from '../../../shared/maintenance'
 import {loadPropertyNetwork} from '../../../shared/propertyNetwork'
 import {loadPropertyJobs} from '../../../shared/propertyNetworkJobs'
-import {attentionGroup,attentionLine,attentionRow,customersRow,goLine,goStatus,rankAttention,rankRecent,unpostedNeeds,workGoRow,NEED_ROW} from '../../../shared/homeCompact'
+import {attentionGroup,attentionLine,attentionRow,goLine,goStatus,rankAttention,rankRecent,unpostedNeeds,workGoRow,NEED_ROW} from '../../../shared/homeCompact'
 import { onBadgeRefresh } from '../../lib/badgeEvents'
 import { fetchInvitedJobsForProvider } from '../../lib/invites'
 import { fetchSeasonalReminders, recordSeasonalEvent } from '../../lib/seasonalReminders'
@@ -70,7 +70,7 @@ export default function HomeTabScreen({ navigation }) {
   const loadRevision=useRef(0)
   const [unreadCount, setUnreadCount] = useState(null)
   const [invitedJobs, setInvitedJobs]   = useState(null)
-  const [customerCount,setCustomerCount]=useState(null)
+  const [businessLine,setBusinessLine]=useState(null)
   const [campaigns, setSeasonalReminders] = useState([])
   const [seasonalExpanded, setSeasonalExpanded] = useState(false)
   // Everything in flight with a next move; "Needs attention" is the subset
@@ -99,13 +99,13 @@ export default function HomeTabScreen({ navigation }) {
     if (revision!==loadRevision.current)return
     if (!user){setActiveMoves(null);setUnreadCount(null);return}
 
-    const [notifs, invited, reminders, active, propertyNetwork, customers, ownJobs, maintenanceLine] = await Promise.all([
+    const [notifs, invited, reminders, active, propertyNetwork, business, ownJobs, maintenanceLine] = await Promise.all([
       fetchNotificationInbox({limit:0,countMessages:true}).catch(()=>null),
       fetchInvitedJobsForProvider(user.id,{strict:true}).catch(()=>null),
       fetchSeasonalReminders(),
       fetchActiveNextMoves(user.id,true,{strict:true}).catch(()=>null),
       loadPropertyNetwork(supabase,user.id).catch(()=>null),
-      homeCustomerCount(supabase,user.id),
+      businessHome(supabase),
       loadPropertyJobs(supabase,user.id).catch(()=>null),
       homeMaintenance(supabase).catch(()=>null),
     ])
@@ -118,7 +118,7 @@ export default function HomeTabScreen({ navigation }) {
     setMaintenance(maintenanceLine)
     setNetwork(propertyNetwork)
     setPropertyJobs(ownJobs)
-    setCustomerCount(customers)
+    setBusinessLine(business)
     }catch{if(revision===loadRevision.current)setLoadError(true)}
     finally{if(revision===loadRevision.current){setLoading(false);setRefreshing(false)}}
   }
@@ -263,20 +263,14 @@ export default function HomeTabScreen({ navigation }) {
             accessibilityLabel={`${invitationCount} ${invitationCount===1?'invitation':'invitations'} to review`} style={{marginBottom:12}}>
             <Text style={styles.sectionLink}>{invitationCount} {invitationCount===1?'invitation':'invitations'} to review ›</Text>
           </TouchableOpacity>}
-          {/* Top of the jobs group: your patch this week once we know what work you do
-              (or you've offered lately); until then, a prompt to say what you do. */}
-          {area.summary&&!area.summary.is_active
-            ?<PatchPromptCard onPress={()=>navigation.getParent()?.navigate('Account',{screen:'AccountMain',params:{openSection:'skills'}})}/>
-            :<PatchSummaryCard summary={area.summary} loading={area.loading} error={area.error} onRetry={area.reload}
-              hasLocation={area.hasLocation}
-              onOpenStat={kind=>navigation.getParent()?.navigate('Jobs',{screen:'JobsBoard',params:{patch:kind}})}
-              onOpenSettings={()=>navigation.getParent()?.navigate('Account',{screen:'AccountMain',params:{openSection:'notifications'}})}/>}
           <View style={styles.actionsGrid}>
             <PrimaryAction title="Find local jobs" subtitle="Browse available jobs."
               onPress={()=>navigation.getParent()?.navigate('Jobs',{screen:'JobsBoard'})}/>
             <PrimaryAction title="Manage my offerings" subtitle="Edit or add services" variant="secondary"
               onPress={()=>navigation.navigate('MyServices')}/>
           </View>
+          <NavRow theme={theme} style={{marginBottom:15}} icon="calendar-outline" title="Manage my business"
+            subtitle={businessLine||'Schedule and customers'} onPress={()=>navigation.navigate('MyBusiness')}/>
         </>}
 
         {propertyMode && <>
@@ -338,9 +332,14 @@ export default function HomeTabScreen({ navigation }) {
           </View>
         </View>}
 
-        {/* My Work: customers. */}
-        {!propertyMode && <NavRow theme={theme} style={styles.networkRow} icon="people-outline" title={customersRow(customerCount)}
-          onPress={()=>navigation.navigate('Connections',{side:'customers'})}/>}
+        {!propertyMode && <View style={styles.networkRow}>
+          {area.summary&&!area.summary.is_active
+            ?<PatchPromptCard onPress={()=>navigation.getParent()?.navigate('Account',{screen:'AccountMain',params:{openSection:'skills'}})}/>
+            :<PatchSummaryCard summary={area.summary} loading={area.loading} error={area.error} onRetry={area.reload}
+              hasLocation={area.hasLocation}
+              onOpenStat={kind=>navigation.getParent()?.navigate('Jobs',{screen:'JobsBoard',params:{patch:kind}})}
+              onOpenSettings={()=>navigation.getParent()?.navigate('Account',{screen:'AccountMain',params:{openSection:'notifications'}})}/>}
+        </View>}
 
         {seasonalReminders.length > 0 && (
           <View style={styles.seasonalSection}>
