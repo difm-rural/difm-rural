@@ -2,7 +2,7 @@ import type {SupabaseClient} from '@supabase/supabase-js'
 import {ArrowRight, MapPin, Wrench} from 'lucide-react'
 import Link from '@/components/navigation-link'
 import {
-  type AreaSummary, normaliseAreaSummary, PATCH_DAYS, PATCH_KINDS, PATCH_STAT_LABELS, patchAccessibilityLabel, patchFooter, patchVerdict,
+  type AreaSummary, normaliseAreaSummary, PATCH_DAYS, PATCH_KINDS, PATCH_STAT_LABELS, patchAccessibilityLabel, patchFooter, patchVerdict, quietPatch,
 } from '@shared/patchSummary'
 
 // "Your patch this week" (Home → My Work), the web twin of the app's
@@ -31,9 +31,11 @@ export async function PatchSummary({supabase, userId}: {supabase: SupabaseClient
   </Link>
 
   const values = {new: summary.new_nearby, offered: summary.offered, need_offer: summary.need_offer}
-  return <section className="card patch-card" aria-label={patchAccessibilityLabel(summary)}>
-    <p className="patch-kicker"><MapPin size={15} aria-hidden="true"/>Your patch this week</p>
-    <h2 className="patch-verdict">{hasLocation ? patchVerdict(summary) : 'Add your location to see jobs near you'}</h2>
+  const heading=<>
+    <span className="patch-kicker"><MapPin size={15} aria-hidden="true"/>Your patch this week</span>
+    <strong className="patch-verdict">{hasLocation ? patchVerdict(summary) : 'Add your location to see jobs near you'}</strong>
+  </>
+  const details=<>
     <div className="patch-stats">
       {PATCH_KINDS.map(kind => <Link key={kind} href={'/jobs?patch=' + kind} className="patch-stat"
         aria-label={`${PATCH_STAT_LABELS[kind]}: ${values[kind]}. Show these jobs`}>
@@ -43,7 +45,13 @@ export async function PatchSummary({supabase, userId}: {supabase: SupabaseClient
     <Link href="/account/notifications#travel-area" className="patch-footer" aria-label="Change your travel area and the work you do">
       <span>{patchFooter(summary)}</span><ArrowRight size={15} aria-hidden="true"/>
     </Link>
-  </section>
+  </>
+  return quietPatch(summary,hasLocation)
+    ? <details className="card patch-card patch-quiet">
+        <summary><span>{heading}</span><span className="patch-toggle">Details</span></summary>
+        {details}
+      </details>
+    : <section className="card patch-card" aria-label={patchAccessibilityLabel(summary)}>{heading}{details}</section>
 }
 
 export function PatchSummarySkeleton() {

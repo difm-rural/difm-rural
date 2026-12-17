@@ -101,9 +101,9 @@ test('web Home follows the mode like the phone: tiles, rows and workspace hint',
 
 test('web Home: no summary tiles repeating the main tiles; counts on the tiles, Customers row and primary My Property action',async()=>{
  const home=read('provider-web/src/app/page.tsx')
- // Work: the live count is on the My listings tile ("· 0 live" too); no home-quick/home-work-links summaries.
- assert.match(home,/const liveListings=listings\.error\?null:\(listings\.data\|\|\[\]\)\.filter\(listing=>listing\.is_active&&!listing\.closed_at\)\.length/)
- assert.match(home,/\{title:'Manage my offerings',text:'Edit or add services'\+\(liveListings===null\?'':' · '\+liveListings\+' live'\),href:'\/listings',icon:ListChecks\}/)
+ assert.match(home,/businessLine\?\.offerings/)
+ assert.match(home,/href:firstListing\?'\/listings\/new':'\/listings'/)
+ assert.match(read('shared/homeSummary.ts'),/data\.live\+' live'/)
  assert.doesNotMatch(home,/home-quick|home-work-links|live listings/)
  assert.doesNotMatch(css,/home-work-links/)
  // The schedule is the third action, with Customers inside My Business.

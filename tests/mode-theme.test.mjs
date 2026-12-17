@@ -49,7 +49,7 @@ test('Home toggle and primary action put onPrimary on primary, never a fixed whi
  assert.match(home,/<Icon name=\{MODE_ICONS\[item\.id\]\} size=\{18\}/)
  assert.match(home,/modeButton:\{flex:1,minHeight:48,/)
  assert.doesNotMatch(home,/modeLabelSelected|primaryActionText/)
- assert.deepEqual(HOME_MODES.map(mode=>mode.eyebrow),['YOUR PROPERTY · GETTING HELP','YOUR BUSINESS · OFFERING HELP'])
+ assert.deepEqual(HOME_MODES.map(mode=>mode.eyebrow),['YOUR PROPERTY · GETTING HELP','JOBS & OFFERINGS'])
 })
 
 test('the tab bar and every tab screen read the mode',()=>{

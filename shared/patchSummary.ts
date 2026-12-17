@@ -69,6 +69,10 @@ export function normaliseAreaSummary(data: unknown): AreaSummary | null {
 
 const jobs = (n: number) => `${n} ${n === 1 ? 'job' : 'jobs'}`
 
+export function quietPatch(s: AreaSummary,hasLocation:boolean){
+  return hasLocation && s.new_nearby===0 && s.need_offer===0
+}
+
 export function patchVerdict(s: AreaSummary): string {
   if (s.need_offer > 0) return `${jobs(s.need_offer)} near you ${s.need_offer === 1 ? 'needs' : 'need'} an offer`
   if (s.new_nearby > 0) return `${s.new_nearby} new ${s.new_nearby === 1 ? 'job' : 'jobs'} near you this week`

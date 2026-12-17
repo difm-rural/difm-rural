@@ -25,12 +25,11 @@ export const dynamic = 'force-dynamic'
 
 export default async function HomePage() {
   const { supabase, user, profile } = await requireProvider()
-  const [jobs, bookings, offers, notifications, listings, seasonal, network, invitations, businessLine, reviewPrompts, propertyJobs, unreadMessages, maintenance] = await Promise.all([
+  const [jobs, bookings, offers, notifications, seasonal, network, invitations, businessLine, reviewPrompts, propertyJobs, unreadMessages, maintenance] = await Promise.all([
     supabase.from('jobs').select('id,title,status,created_at,accepted_at,scheduled_date,date_from').eq('requester_id', user.id).in('status', ACTIVE_JOBS),
     supabase.from('bookings').select('id,status,provider_id,requester_id,created_at,quote_sent_at,quote_accepted_at,scheduled_date,service:services_public(title,kind,pricing_type)').or('requester_id.eq.' + user.id + ',provider_id.eq.' + user.id).in('status', ACTIVE_BOOKINGS),
     supabase.from('bids').select('id,job_id,status,created_at,payment_method,payment_sorted_at,payment_details_sent_at').eq('provider_id', user.id).in('status', ['pending','accepted']),
     supabase.from('notifications').select('id',{count:'exact',head:true}).eq('user_id', user.id).eq('read',false),
-    supabase.from('services').select('id,is_active,closed_at').eq('provider_id',user.id),
     loadSeasonalReminders(supabase),
     loadPropertyNetwork(supabase,user.id).catch(()=>null),
     supabase.from('job_invites').select('id,job:jobs!inner(status)',{count:'exact',head:true})
@@ -100,7 +99,7 @@ export default async function HomePage() {
   }
   // Completed work you haven't reviewed yet stays on Home until you do.
   for (const prompt of reviewPrompts) goItems.push({review:{kind:prompt.kind,id:prompt.id},viewerRole:prompt.viewerRole,key:prompt.key,side:prompt.kind==='job'?'job':'listing',own:prompt.viewerRole===(prompt.kind==='job'?'requester':'provider'),title:prompt.title,href:(prompt.kind==='job'?'/jobs/':'/bookings/')+prompt.id+'#reviews',next:prompt.next,needsAction:true,updatedAt:prompt.updatedAt})
-  const hasError = [jobs, bookings, offers, notifications, listings, offerJobs, ownBids, ownQuestions, awardTimes, schedules, invitations].some(r => r.error)
+  const hasError = [jobs, bookings, offers, notifications, offerJobs, ownBids, ownQuestions, awardTimes, schedules, invitations].some(r => r.error)
   // My Property, compact (shared/homeCompact): Needs attention = waiting on you,
   // then needs not posted yet, then reviews; On the go = the rest, newest first.
   const needs=unpostedNeeds(network,propertyJobs?.jobs,propertyJobs?.links)
@@ -126,12 +125,11 @@ export default async function HomePage() {
   // already lists that work by name, and the counts overlapped. Invitations
   // keep a single line, since Home has no other way to them.
   const invitationCount=invitations.error?0:invitations.count||0
-  // The live-listing count sits on the My listings tile (no separate summary tile).
-  const liveListings=listings.error?null:(listings.data||[]).filter(listing=>listing.is_active&&!listing.closed_at).length
+  const firstListing=businessLine?.firstListing===true
   function actions(work:boolean){
    const items=work?[
-    {title:'Find local jobs',text:'Browse available jobs.',href:'/jobs',icon:Search},
-    {title:'Manage my offerings',text:'Edit or add services'+(liveListings===null?'':' · '+liveListings+' live'),href:'/listings',icon:ListChecks},
+    {title:'Find local jobs',text:'Browse jobs nearby.',href:'/jobs',icon:Search},
+    {title:firstListing?'Create a listing':'Manage my offerings',text:businessLine?.offerings||'Advertise grazing, services and more',href:firstListing?'/listings/new':'/listings',icon:firstListing?Plus:ListChecks},
    ]:[
     {title:'Post a job',text:'Tell locals what you need',href:'/jobs/new',icon:Plus},
     {title:'Find local help',text:'Browse local services',href:'/browse',icon:Search},
@@ -144,10 +142,10 @@ export default async function HomePage() {
    const onTheGo=rankOnTheGo(goItems.filter(item=>item.viewerRole===role&&!item.review))
    const activityUnavailable=[jobs,bookings,offers,offerJobs,ownBids,ownQuestions,awardTimes,schedules].some(result=>result.error)
    const attentionSummary=homeAttentionSummary(activityUnavailable?null:goItems.filter(item=>item.viewerRole===role),role==='provider'?invitations.count??null:0,notifications.count,
-    role==='provider'?{label:'My Property',count:goItems.filter(item=>item.viewerRole==='requester'&&item.needsAction).length}:{label:'My Work',count:goItems.filter(item=>item.viewerRole==='provider'&&item.needsAction).length+(invitations.count||0)},unreadMessages.error?0:unreadMessages.count)
+    role==='provider'?{label:'My Property',count:goItems.filter(item=>item.viewerRole==='requester'&&item.needsAction).length}:{label:'My Work',count:goItems.filter(item=>item.viewerRole==='provider'&&item.needsAction).length+(invitations.count||0)},unreadMessages.error?0:unreadMessages.count,role==='provider'&&!!businessLine?.name)
    const attention=attentionSummary.items
    return <>
-      <p className="home-work-empty">{attentionSummary.text}</p>
+      {attentionSummary.text&&<p className="home-work-empty">{attentionSummary.text}</p>}
       {attention.length>0 && <section className="card home-attention"><div className="card-head"><h2>Needs attention ({attention.length})</h2><Link href="/activity" className="card-link">View activity <ArrowRight size={14}/></Link></div>
         <ul className="list">{attention.slice(0,5).map(item=><li key={item.key}><Link className="row" href={item.href}>
           <span className={'attention-icon '+item.side}>{item.side==='job'?<Briefcase size={18}/>:<Tag size={18}/>}</span>
@@ -172,8 +170,10 @@ export default async function HomePage() {
     <header className="home-heading"><div><h1>{HOME_MODES[1].heading}</h1></div></header>
     {invitationCount>0&&<p><Link href="/connections/invitations" className="card-link">{invitationCount} {invitationCount===1?'invitation':'invitations'} to review ›</Link></p>}
     {actions(true)}
-    <Link href="/my-business" className="home-network-row business-link"><CalendarDays size={20} aria-hidden="true"/>
-     <span>Manage my business<small>{businessLine||'Schedule and customers'}</small></span><ArrowRight size={18} aria-hidden="true"/></Link>
+    <Link href="/my-business" className={'home-network-row business-link'+(businessLine?.name?' configured':'')}><CalendarDays size={20} aria-hidden="true"/>
+     <span>Manage my business
+      {businessLine?.name&&<small className="business-name">{businessLine.name}</small>}
+      <small>{businessLine?.detail||'Schedule, customers and billing'}</small></span><ArrowRight size={18} aria-hidden="true"/></Link>
     {activity('provider')}
     <Suspense fallback={<PatchSummarySkeleton/>}><PatchSummary supabase={supabase} userId={user.id}/></Suspense>
    </>}/>

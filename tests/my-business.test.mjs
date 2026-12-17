@@ -103,11 +103,11 @@ test('schedule combines private and marketplace dates, with unconfirmed dates ke
  assert.match(checkForm('work',{title:'Test',start_time:'10:00'}),/date/)
 })
 test('Home requests a compact summary and degrades gracefully if unavailable',async()=>{
- const db={rpc:async(_,args)=>{
-  assert.equal(args.p_compact,true)
-  return {data:{settings:{name:'Farm Contractors'},market:[{day:nzToday()}],work:[{day:null}]}}
+ const db={rpc:async(name)=>{
+  assert.equal(name,'business_home')
+  return {data:{listings:2,live:1,name:'Farm Contractors',today:1,waiting:1,outstanding:2}}
  }}
- assert.equal(await businessHome(db),'Farm Contractors · 1 scheduled in the next 7 days · 1 to arrange')
+ assert.deepEqual(await businessHome(db),{firstListing:false,offerings:'Grazing, services and more · 1 live',name:'Farm Contractors',detail:'1 job today · 2 invoices outstanding · 1 to arrange'})
  assert.equal(await businessHome({}),null)
 })
 
@@ -157,8 +157,16 @@ test('Follow-ups stay private, carry the customer and can be rescheduled and com
  assert.equal(rows.business_settings[0].daily_enabled,true)
 })
 test('Due follow-ups are separate from scheduled work on My Work Home',async()=>{
- const db={rpc:async()=>({data:{market:[],work:[{day:nzToday(),entry_type:'followup'},{day:'2020-01-01',entry_type:'followup'},{day:nzToday()}]}})}
- assert.equal(await businessHome(db),'2 follow-ups due · 1 scheduled in the next 7 days')
+ const db={rpc:async()=>({data:{listings:0,live:0,name:'Farm',due:2,today:1}})}
+ assert.equal((await businessHome(db)).detail,'1 job today · 2 follow-ups due')
+})
+test('casual advertisers get a creation path only when they have no offerings',async()=>{
+ for(const listings of [0,1]){
+  const home=await businessHome({rpc:async()=>({data:{listings,live:0}})})
+  assert.equal(home.firstListing,!listings)
+  assert.match(home.detail,/Optional/)
+  assert.equal(home.name,null)
+ }
 })
 
 import {billingError,billingSummary,preview} from '../shared/businessBilling.ts'

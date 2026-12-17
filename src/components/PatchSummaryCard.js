@@ -1,10 +1,10 @@
-import React, { useEffect, useRef } from 'react'
+import React, { useEffect, useRef, useState } from 'react'
 import { Animated, StyleSheet, Text, TouchableOpacity, View } from 'react-native'
 import Icon from './Icon'
 import NavRow from './NavRow'
 import { colors, radius, spacing, touchTarget, typography } from '../theme/tokens'
 import {
-  PATCH_KINDS, PATCH_STAT_LABELS, patchAccessibilityLabel, patchFooter, patchVerdict,
+  PATCH_KINDS, PATCH_STAT_LABELS, patchAccessibilityLabel, patchFooter, patchVerdict, quietPatch,
 } from '../../shared/patchSummary'
 
 // "Your patch this week" (Home, My Work). A full-width Work card (white, card
@@ -14,9 +14,11 @@ import {
 // Props: summary (shared/patchSummary AreaSummary), hasLocation, onOpenStat(kind),
 // onOpenSettings(), plus loading / error / onRetry for the other states.
 export default function PatchSummaryCard({ summary, loading, error, onRetry, hasLocation = true, onOpenStat, onOpenSettings }) {
+  const [expanded,setExpanded] = useState(false)
   if (error && !summary) return <PatchSummaryError onRetry={onRetry} />
   if (loading || !summary) return <PatchSummarySkeleton />
 
+  const quiet=quietPatch(summary,hasLocation)
   const values = { new: summary.new_nearby, offered: summary.offered, need_offer: summary.need_offer }
   return (
     <View style={styles.card}>
@@ -28,6 +30,11 @@ export default function PatchSummaryCard({ summary, loading, error, onRetry, has
         {hasLocation ? patchVerdict(summary) : 'Add your location to see jobs near you'}
       </Text>
 
+      {quiet&&<TouchableOpacity style={styles.toggle} accessibilityRole="button" accessibilityState={{expanded}}
+        onPress={()=>setExpanded(!expanded)}>
+        <Text style={styles.toggleText}>{expanded?'Hide details':'Show details'}</Text>
+      </TouchableOpacity>}
+      {(!quiet||expanded)&&<>
       <View style={styles.stats}>
         {PATCH_KINDS.map(kind => (
           <TouchableOpacity key={kind} style={styles.stat} onPress={() => onOpenStat?.(kind)} activeOpacity={0.8}
@@ -43,6 +50,7 @@ export default function PatchSummaryCard({ summary, loading, error, onRetry, has
         <Text style={styles.footerText}>{patchFooter(summary)}</Text>
         <Icon name="chevron-forward" size={15} color={colors.jobInk} />
       </TouchableOpacity>
+      </>}
     </View>
   )
 }
@@ -108,6 +116,8 @@ const styles = StyleSheet.create({
   kicker: { fontSize: typography.sizeXs, fontWeight: '700', letterSpacing: 0.8, textTransform: 'uppercase', color: colors.jobInk },
   verdict: { fontSize: typography.sizeLg, fontWeight: '700', color: colors.textPrimary, marginTop: spacing.sm, lineHeight: 22 },
 
+  toggle:{minHeight:touchTarget.minHeight,justifyContent:'center'},
+  toggleText:{fontWeight:'600',color:colors.jobInk},
   stats: { flexDirection: 'row', gap: spacing.sm, marginTop: spacing.md },
   // Tappable, so filled (the jobs tint); display-only tiles would be white.
   stat: {

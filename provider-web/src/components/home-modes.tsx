@@ -9,7 +9,7 @@ import {MODE_THEMES} from '@shared/modeThemes'
 // Each mode is a tile with an icon and a one-line description, so the choice
 // reads as two options rather than a label beside a button. House = My
 // Property, wrench = My Work, as on the phone.
-const MODE_DETAIL={property:{Icon:House,hint:'Property care and local help'},work:{Icon:Wrench,hint:'Work you do for others'}} as const
+const MODE_DETAIL={property:{Icon:House,hint:'Property care and local help'},work:{Icon:Wrench,hint:'Jobs & offerings'}} as const
 
 // Each tile wears its own mode's palette (shared/modeThemes.js), as on the
 // phone: selected = primary + onPrimary, unselected = tint + ink. The variables

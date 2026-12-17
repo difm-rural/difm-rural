@@ -10,7 +10,7 @@ const card=readFileSync(new URL('../src/components/SeasonalReminderCard.js',impo
 test('Home keeps My Property / My Work and its destinations; intro is one short line',()=>{
  assert.deepEqual(HOME_MODES.map(mode=>mode.label),['My Property','My Work'])
  // Each tab leads with the task, not a tagline.
- assert.deepEqual(HOME_MODES.map(mode=>mode.heading),['What needs doing?','What’s happening with work?'])
+ assert.deepEqual(HOME_MODES.map(mode=>mode.heading),['What needs doing?','Find work or offer something locally'])
  assert.ok(HOME_MODES.every(mode=>!('subtitle' in mode)))
  // My People is reached from My Network now, not a separate Home link.
  assert.ok(!home.includes(">My People<"));assert.ok(!home.includes("All notifications"))

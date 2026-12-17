@@ -1,5 +1,3 @@
-import {nzToday} from './postingDates'
-import {addDays} from './requestedDate'
 export const HOME_WORK_INDICATORS=[
  {id:'invitations',label:'Invitations to review',href:'/connections/invitations'},
  {id:'offers',label:'Offers awaiting replies',href:'/activity?focus=offers'},
@@ -33,7 +31,7 @@ export function homeWorkSummary(counts:Record<Indicator['id'],number|null>){
 // mode doesn't claim "nothing needs your action" overall.
 // `messages` (unread 'new_message' notifications: job and booking chat) are named on their own: a message waiting
 // for a reply is never "nothing to do", even though it isn't a lifecycle step.
-export function homeAttentionSummary<T extends {needsAction:boolean}>(moves:readonly T[]|null, additional:number|null=0, unread:number|null=0, otherMode?:{label:string;count:number}|null, messages:number|null=0){
+export function homeAttentionSummary<T extends {needsAction:boolean}>(moves:readonly T[]|null, additional:number|null=0, unread:number|null=0, otherMode?:{label:string;count:number}|null, messages:number|null=0,hasBusiness=false){
  const items=(moves||[]).filter(item=>item.needsAction)
  const count=moves===null||additional===null?null:items.length+additional
  const updates=unread&&unread>0?unread:0
@@ -44,6 +42,7 @@ export function homeAttentionSummary<T extends {needsAction:boolean}>(moves:read
  return {items,count,text:count===null?'Activity summary unavailable. Refresh to try again.':
   count>0?join(`${count} ${count===1?'item needs':'items need'} your attention.`,messageLine):
   elsewhere||messageLine?join(elsewhere,messageLine):
+  hasBusiness?(updates?`${updates} unread ${updates===1?'update':'updates'} in Notifications.`:''):
   updates?`Nothing needs your action. ${updates} unread ${updates===1?'update':'updates'} in Notifications.`:"You're all caught up."}
 }
 
@@ -57,18 +56,25 @@ export async function homeCustomerCount(client:unknown,owner:string){
  }catch{return null}
 }
 
+type WorkCounts={listings:number;live:number;name?:string;today?:number;upcoming?:number;waiting?:number;due?:number;outstanding?:number}
 export async function businessHome(client:unknown){
- type Compact={settings:{name:string}|null;market:{day:string|null}[];work:{day:string|null;entry_type?:string}[]}
- type Reader={rpc:(name:string,args:{p_compact:boolean})=>PromiseLike<{data:Compact|null;error:unknown}>}
+ type Reader={rpc:(name:string)=>PromiseLike<{data:WorkCounts|null;error:unknown}>}
  try{
-  const {data,error}=await (client as Reader).rpc('business_diary',{p_compact:true})
-  if(error||!data)return null
-  const today=nzToday(),end=addDays(today,6)
-  const jobs=[...data.market,...data.work.filter(w=>w.entry_type!=='followup')]
-  const due=data.work.filter(w=>w.entry_type==='followup'&&w.day&&w.day<=today).length
-  const next=jobs.filter(j=>j.day&&j.day>=today&&j.day<=end).length
-  const waiting=jobs.filter(j=>!j.day).length
-  return [data.settings?.name,due&&due+(due===1?" follow-up due":" follow-ups due"),next&&next+' scheduled in the next 7 days',waiting&&waiting+' to arrange',
-   !due&&!waiting&&!next&&'Schedule and customers'].filter(Boolean).join(' · ')
+  const {data,error}=await (client as Reader).rpc('business_home')
+  if(error||!data||!Number.isInteger(data.listings)||!Number.isInteger(data.live))return null
+  const {name,today,upcoming,waiting,due,outstanding}=data
+  const summary=[
+   today&&today+(today===1?' job today':' jobs today'),
+   upcoming&&upcoming+' in the next 7 days',
+   due&&due+(due===1?' follow-up due':' follow-ups due'),
+   outstanding&&outstanding+(outstanding===1?' invoice outstanding':' invoices outstanding'),
+   waiting&&waiting+' to arrange',
+  ].filter(Boolean).join(' · ')
+  return {
+   firstListing:data.listings===0,
+   offerings:data.listings===0?'Advertise grazing, house sitting and more':'Grazing, services and more · '+data.live+' live',
+   name:name||null,
+   detail:name?summary||'Schedule, customers and billing':'Optional tools for regular providers · Schedule, customers, quotes and invoices',
+  }
  }catch{return null}
 }

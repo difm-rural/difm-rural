@@ -45,7 +45,7 @@ function PrimaryAction({ title, subtitle, onPress, variant = 'primary' }) {
       onPress={onPress}
       activeOpacity={0.85}
       accessibilityRole="button"
-      accessibilityLabel={title}>
+      accessibilityLabel={title} accessibilityHint={subtitle}>
       <Text style={[styles.actionTitle, isPrimary ? { color: theme.onPrimary } : styles.secondaryActionText]}>
         {title}
       </Text>
@@ -180,7 +180,7 @@ export default function HomeTabScreen({ navigation }) {
   }
   const actionSummary=homeAttentionSummary(loadError||activeMoves===null?null:modeItems.map(item=>({...item,needsAction:item.nextMove.needsAction})),
     propertyMode?0:invitedJobs?.filter(invite=>invite.status==='pending'||invite.status==='seen').length??null,unreadCount,
-    propertyMode?{label:'My Work',count:modeAttention.work}:{label:'My Property',count:modeAttention.property},unreadMessages)
+    propertyMode?{label:'My Work',count:modeAttention.work}:{label:'My Property',count:modeAttention.property},unreadMessages,!propertyMode&&!!businessLine?.name)
   const nextMoves=actionSummary.items
   // Review prompts live in Needs attention only; On the go is work still in flight.
   // My Work On the go: waiting on someone else or in progress (what needs you is
@@ -258,19 +258,20 @@ export default function HomeTabScreen({ navigation }) {
             subtitle={maintenance?.text||'Maintenance, people and map'}
             onPress={()=>maintenance?.setup?navigation.navigate('MyProperty',{seed:{openSetup:true}}):navigation.navigate('MyProperty')}/>
         </> : <>
-          <Text style={styles.workEmpty}>{actionSummary.text}</Text>
+          <View style={styles.actionsGrid}>
+            <PrimaryAction title="Find local jobs" subtitle="Browse jobs nearby."
+              onPress={()=>navigation.getParent()?.navigate('Jobs',{screen:'JobsBoard'})}/>
+            <PrimaryAction title={businessLine?.firstListing?'Create a listing':'Manage my offerings'}
+              subtitle={businessLine?.offerings||'Advertise grazing, services and more'} variant="secondary"
+              onPress={()=>businessLine?.firstListing?navigation.navigate('CreateService',{newListing:Date.now()}):navigation.navigate('MyServices')}/>
+          </View>
+          <NavRow theme={theme} style={[{marginBottom:15},!businessLine?.name&&{backgroundColor:'transparent'}]} icon="calendar-outline" title="Manage my business"
+            subtitle={[businessLine?.name,businessLine?.detail||'Schedule, customers and billing'].filter(Boolean).join('\n')} onPress={()=>navigation.navigate('MyBusiness')}/>
+          {!!actionSummary.text&&<Text style={styles.workEmpty}>{actionSummary.text}</Text>}
           {invitationCount>0&&<TouchableOpacity onPress={()=>navigation.navigate('InvitedJobs')} accessibilityRole="button"
-            accessibilityLabel={`${invitationCount} ${invitationCount===1?'invitation':'invitations'} to review`} style={{marginBottom:12}}>
+            accessibilityLabel={invitationCount+' invitations to review'} style={{marginBottom:12}}>
             <Text style={styles.sectionLink}>{invitationCount} {invitationCount===1?'invitation':'invitations'} to review ›</Text>
           </TouchableOpacity>}
-          <View style={styles.actionsGrid}>
-            <PrimaryAction title="Find local jobs" subtitle="Browse available jobs."
-              onPress={()=>navigation.getParent()?.navigate('Jobs',{screen:'JobsBoard'})}/>
-            <PrimaryAction title="Manage my offerings" subtitle="Edit or add services" variant="secondary"
-              onPress={()=>navigation.navigate('MyServices')}/>
-          </View>
-          <NavRow theme={theme} style={{marginBottom:15}} icon="calendar-outline" title="Manage my business"
-            subtitle={businessLine||'Schedule and customers'} onPress={()=>navigation.navigate('MyBusiness')}/>
         </>}
 
         {propertyMode && <>

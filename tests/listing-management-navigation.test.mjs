@@ -11,9 +11,9 @@ import * as availabilityDiscovery from '../shared/availabilityDiscovery.ts'
 const require=createRequire(import.meta.url),ts=require('typescript')
 const jsx=(type,props)=>({type,props})
 const nodes=n=>!n||typeof n!=='object'?[]:Array.isArray(n)?n.flatMap(nodes):[n,...nodes(n.props?.children)]
-function native(file,{viewer=true,rows=[]}={}){
+function native(file,{viewer=true,rows=[],business=null}={}){
  let index=0;const calls=[]
- const react={useState(value){const at=index++;const initial=typeof value==='function'?value():value;let v=initial===true?false:initial==='property'?'work':initial;if(file.includes('BrowseTab')&&at===0)v=viewer?'viewer':null;if(file.includes('MyServices')&&at===0)v=rows;return [v,()=>{}]},useEffect(){},useCallback:fn=>fn,useRef:v=>({current:v})}
+ const react={useState(value){const at=index++;const initial=typeof value==='function'?value():value;let v=initial===true?false:initial==='property'?'work':initial;if(file.includes('HomeTab')&&at===5)v=business;if(file.includes('BrowseTab')&&at===0)v=viewer?'viewer':null;if(file.includes('MyServices')&&at===0)v=rows;return [v,()=>{}]},useEffect(){},useCallback:fn=>fn,useRef:v=>({current:v})}
  const modules={react:{...react,default:react,__esModule:true},'react/jsx-runtime':{jsx,jsxs:jsx,Fragment:'Fragment'},'react-native':{...Object.fromEntries(['View','Text','TextInput','TouchableOpacity','ScrollView','FlatList','Image','RefreshControl'].map(v=>[v,v])),StyleSheet:{create:v=>v},Alert:{alert(){}},Keyboard:{dismiss(){}}},'@react-navigation/native':{useFocusEffect(){},useScrollToTop(){}},'react-native-safe-area-context':{useSafeAreaInsets:()=>({top:0,bottom:0})},'../../../shared/homeMode':homeMode,'../../../shared/homeSummary':summary,'../../../shared/onTheGo':{rankOnTheGo},'../../../shared/findLocalHelp':{HELP_FILTERS},'../../../shared/availabilityDiscovery':availabilityDiscovery,'../../../shared/propertyNetwork':{propertyNetworkHelpCount:()=>0,propertyNetworkPeopleCount:()=>0},'../../../shared/homeCompact':homeCompact,'../../../shared/propertyNetworkJobs':{loadPropertyJobs:async()=>null,propertyPostParams:()=>({}),propertyPostPath:()=>'/jobs/new'},'../../../shared/notificationBody':{},'../../../shared/marketSide':{}}
  const source=readFileSync(new URL('../src/screens/'+file,import.meta.url),'utf8'),code=require('@babel/core').transformSync(source,{configFile:false,babelrc:false,presets:[['@babel/preset-react',{runtime:'automatic'}]],plugins:['@babel/plugin-transform-modules-commonjs']}).code
  const exports={};new Function('exports','require',code)(exports,name=>{
@@ -37,7 +37,7 @@ function native(file,{viewer=true,rows=[]}={}){
 test('mobile Work keeps two Home cards and routes My listings to management',()=>{
  const s=native('tabs/HomeTabScreen.js'),cards=s.all.filter(n=>typeof n.type==='function'&&n.props.title)
  assert.deepEqual(cards.map(n=>n.props.title),['Find local jobs','Manage my offerings'])
- const manage=cards[1];assert.equal(manage.props.subtitle,'Edit or add services');manage.props.onPress();assert.deepEqual(s.calls.pop(),['MyServices'])
+ const manage=cards[1];assert.equal(manage.props.subtitle,'Advertise grazing, services and more');manage.props.onPress();assert.deepEqual(s.calls.pop(),['MyServices'])
  cards[0].props.onPress();assert.deepEqual(s.calls.pop(),['Jobs',{screen:'JobsBoard'}])
 })
 test('mobile discovery management row follows search and categories and remains member-only',()=>{
@@ -71,4 +71,17 @@ test('web discovery in My Property has no management row (My Work only; icon row
  const s=await web('browse/page.tsx')
  assert.ok(s.all.some(n=>n.type==='DiscoverySearch'))
  assert.ok(!s.all.some(n=>n.type==='Link'&&n.props.href==='/listings'))
+})
+
+test('first-time mobile advertiser can create a listing directly and business tools stay optional',async()=>{
+ const business=await summary.businessHome({rpc:async()=>({data:{listings:0,live:0}})})
+ const screen=native('tabs/HomeTabScreen.js',{business})
+ const create=screen.all.find(n=>n.props?.title==='Create a listing')
+ assert.match(create.props.subtitle,/grazing, house sitting/)
+ create.props.onPress()
+ assert.equal(screen.calls.pop()[0],'CreateService')
+ const link=screen.all.find(n=>n.props?.title==='Manage my business')
+ assert.match(link.props.subtitle,/Optional tools/)
+ link.props.onPress()
+ assert.deepEqual(screen.calls.pop(),['MyBusiness'])
 })

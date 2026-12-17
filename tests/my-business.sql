@@ -19,6 +19,9 @@ insert into public.services(id,provider_id,title,pricing_type,rate)
 insert into public.bookings(service_id,requester_id,provider_id,total_amount,status,scheduled_date)
  values('ace00000-0000-4000-8000-000000000007','ace00000-0000-4000-8000-000000000001','ace00000-0000-4000-8000-000000000002',75,'confirmed','2027-01-18');
 set local role authenticated;
+do $$ begin
+ assert public.business_home() = '{"listings":1,"live":1}'::jsonb;
+end $$;
 insert into public.business_settings(owner_id,name) values(auth.uid(),'Northland Services');
 insert into public.business_customers(owner_id,id,name,phone) values(auth.uid(),'11111111-2222-4333-8444-555555555555','Private customer','1234567');
 insert into public.business_work(owner_id,title,customer_id,day,start_time,notes)
@@ -41,6 +44,9 @@ do $$ declare source_id uuid; begin
  returning id into source_id;
  assert public.business_diary()->'work' @> '[{"invoice_ref":"Private-123","received_amount":50}]'::jsonb;
  assert public.business_diary(true)::text not like '%invoice%';
+ assert public.business_home() @> '{"outstanding":1,"name":"Northland Services"}'::jsonb;
+ assert public.business_home()::text not like '%Private%';
+ assert public.business_home()::text not like '%amount%';
  begin
   insert into public.business_work(owner_id,title,invoice_amount,invoice_ref) values(auth.uid(),'Another',300,'private-123');
   raise exception 'duplicate invoice number';
@@ -54,6 +60,9 @@ do $$ declare source_id uuid; begin
   raise exception 'billing allowed on follow-up';
  exception when check_violation then null; end;
  update public.business_work set completed=true where id=source_id;
+ assert public.business_home()->>'outstanding'='1';
+ update public.business_work set received_amount=invoice_amount where id=source_id;
+ assert public.business_home()->>'outstanding'='0';
  assert exists(select from public.business_work where previous_id=source_id and quote_amount is null
    and agreed_amount is null and invoice_amount is null and received_amount is null and invoice_ref is null);
 end $$;
@@ -125,6 +134,8 @@ do $$ begin
  assert not found;
  delete from public.business_customers;
  assert not found;
+ begin perform public.business_home(); raise exception 'assistant read home';
+ exception when insufficient_privilege then null; end;
  begin perform public.business_diary(); raise exception 'assistant read diary';
  exception when insufficient_privilege then null; end;
  begin insert into public.business_customers(owner_id,name) values(auth.uid(),'Blocked'); raise exception 'assistant saved';

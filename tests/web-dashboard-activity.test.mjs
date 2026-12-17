@@ -15,7 +15,7 @@ const jsx=webRequire('react/jsx-runtime'),{renderToStaticMarkup}=webRequire('rea
 const source=await readFile(new URL('../provider-web/src/app/page.tsx',import.meta.url),'utf8')
 const code=ts.transpileModule(source,{compilerOptions:{jsx:ts.JsxEmit.ReactJSX,module:ts.ModuleKind.CommonJS,target:ts.ScriptTarget.ES2022}}).outputText
 
-async function dashboard({mode='work',tile=null,viewError=false,awardError=false,awardHidden=false,onlyPending=false,bookingRows=[],notificationEvents=[]}={}){
+async function dashboard({mode='work',business=null,tile=null,viewError=false,awardError=false,awardHidden=false,onlyPending=false,bookingRows=[],notificationEvents=[]}={}){
  const calls=[]
  const jobs=[
   {id:'awarded',title:'Awarded fence',status:'accepted',requester_id:'owner',created_at:'2026-11-01'},
@@ -25,7 +25,7 @@ async function dashboard({mode='work',tile=null,viewError=false,awardError=false
   {id:'winning',job_id:'awarded',status:'accepted',created_at:'2026-11-02',payment_method:'agreed'},
   {id:'waiting',job_id:'pending',status:'pending',created_at:'2026-11-12'},
  ].slice(onlyPending?1:0)
- const client={from(table){
+ const client={rpc:async name=>({data:name==='business_home'?business:null}),from(table){
   const call={table,filters:[]};calls.push(call)
   const query={
    select(cols,options){call.cols=cols;call.options=options;return query},
@@ -116,8 +116,21 @@ test('Work Home keeps two action cards and opens listing management rather than 
  assert.match(html,/href="\/my-business"[\s\S]*Manage my business/)
  assert.ok(actions);assert.equal((actions.match(/<a /g)||[]).length,2)
  assert.match(actions,/href="\/jobs"[^>]*>[\s\S]*Find local jobs/)
- assert.match(actions,/href="\/listings"[^>]*>[\s\S]*Manage my offerings[\s\S]*Edit or add services/)
+ assert.match(actions,/href="\/listings"[^>]*>[\s\S]*Manage my offerings[\s\S]*Advertise grazing, services and more/)
  assert.doesNotMatch(actions,/\/listings\/new/)
+})
+
+test('Work Home distinguishes first listings, paused offerings and configured businesses',async()=>{
+ const casual=await dashboard({business:{listings:0,live:0}})
+ assert.match(casual.html,/href="\/listings\/new"[^>]*>[\s\S]*Create a listing/)
+ assert.match(casual.html,/Advertise grazing, house sitting/)
+ assert.match(casual.html,/Optional tools for regular providers/)
+ const regular=await dashboard({business:{name:'Farm Care',listings:1,live:0,today:2,due:1,outstanding:2,invoice_amount:250.55}})
+ assert.match(regular.html,/Manage my offerings[\s\S]*0 live/)
+ assert.match(regular.html,/Farm Care[\s\S]*2 jobs today · 1 follow-up due · 2 invoices outstanding/)
+ assert.doesNotMatch(regular.html,/250.55|Optional tools|caught up|Nothing needs your action/)
+ const property=await dashboard({mode:'property',business:{listings:1,live:1,name:'Farm Care'}})
+ assert.doesNotMatch(property.html,/Farm Care|Manage my business/)
 })
 
 const grazingBooking=status=>({id:'grazing-request',status,provider_id:'viewer',requester_id:'customer',created_at:'2026-11-01',

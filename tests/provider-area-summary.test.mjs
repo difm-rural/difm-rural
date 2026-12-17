@@ -111,3 +111,12 @@ test('You offered counts offers this week on any matching job; Home refreshes af
   // App: the card reloads on focus, so returning from the job shows the new count.
   assert.match(read('src/hooks/useAreaSummary.js'), /useFocusEffect\(useCallback\(\(\) => \{\s*if \(enabled\) reload\(\)/)
 })
+
+test('quiet Home summary keeps active jobs and location setup expanded',async()=>{
+ const {quietPatch}=await import('../shared/patchSummary.ts')
+ const quiet={new_nearby:0,offered:1,need_offer:0}
+ assert.equal(quietPatch(quiet,true),true)
+ assert.equal(quietPatch(quiet,false),false)
+ assert.equal(quietPatch({...quiet,new_nearby:2},true),false)
+ assert.equal(quietPatch({...quiet,need_offer:1},true),false)
+})

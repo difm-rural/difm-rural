@@ -100,7 +100,7 @@ test('web mode switch shows two clear tiles: icon, label and a one-line descript
  const css=readFileSync(new URL('../provider-web/src/app/globals.css',import.meta.url),'utf8')
  // House = My Property, wrench = My Work, as on the phone.
  assert.match(source,/property:\{Icon:House,hint:'Property care and local help'\}/)
- assert.match(source,/work:\{Icon:Wrench,hint:'Work you do for others'\}/)
+ assert.match(source,/work:\{Icon:Wrench,hint:'Jobs & offerings'\}/)
  // Each tile in its own mode palette: unselected = tint + ink, selected = primary + onPrimary.
  assert.match(css,/\.home-mode-toggle button \{[^}]*border: 1\.5px solid var\(--mode-tint-border\)[^}]*background: var\(--mode-tint\); color: var\(--mode-ink\)/)
  assert.match(css,/\.home-mode-toggle button\[aria-pressed=true\] \{ color: var\(--mode-on-primary\); background: var\(--mode-primary\)/)

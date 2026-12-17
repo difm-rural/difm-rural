@@ -1102,3 +1102,18 @@ a.row:hover { background: var(--sage); }
 
 .home-network-row.business-link span { white-space:normal; overflow-wrap:anywhere; }
 .business-link small { display:block; margin-top:3px; font-weight:400; font-size:13px; }
+
+.home-network-row.business-link:not(.configured) { background:transparent; }
+.business-link small.business-name { font-weight:650; font-size:14px; margin-top:6px; }
+.patch-card .patch-verdict { display:block; }
+.patch-quiet summary { display:flex; align-items:center; justify-content:space-between; gap:12px; cursor:pointer; min-height:44px; }
+.patch-quiet summary::-webkit-details-marker { display:none; }
+.patch-quiet .patch-verdict { font-size:15px; font-weight:550; margin-top:5px; }
+.patch-toggle { font-size:14px; color:var(--job-ink); white-space:nowrap; }
+.patch-toggle::after { content:' +'; }
+.patch-quiet[open] .patch-toggle::after { content:' −'; }
+@media (max-width: 580px) {
+ .home-v2 .home-actions:not(.compact) .home-action { display:flex; flex-direction:column; align-items:flex-start; padding:14px; gap:7px; }
+ .home-v2 .home-actions:not(.compact) .home-action strong { padding:0; }
+ .home-v2 .home-actions:not(.compact) .home-action span { line-height:1.4; }
+}
