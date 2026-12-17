@@ -31,3 +31,14 @@
 .biz .biz-month button { padding:4px 0; flex-direction:column; gap:0; min-height:50px; }
 .biz-month small { min-height:16px; font-weight:500; }
 .biz-month button[aria-current=date] { outline:2px solid #47778a; }
+.biz-totals { display:flex; flex-wrap:wrap; gap:10px; }
+.biz-totals div,.biz-preview { background:#eff5f6; border-radius:12px; padding:16px; flex:1 1 130px; }
+.biz-totals strong { display:block; margin-top:6px; font-size:21px; }
+.biz-preview pre { font:inherit; line-height:1.6; white-space:pre-wrap; }
+.biz-preview .biz-line { margin-top:12px; }
+.biz-print { display:none; }
+@media print {
+ body:has(> .biz-print)>:not(.biz-print) { display:none !important; }
+ body>.biz-print { display:block; color:black; background:white; font:12pt/1.6 sans-serif; white-space:pre-wrap; overflow-wrap:anywhere; }
+}
+.biz-row small.biz-late { color:#9d381b; font-weight:650; }

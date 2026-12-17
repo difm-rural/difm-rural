@@ -1,9 +1,10 @@
 import React,{useCallback,useEffect,useRef,useState,useSyncExternalStore} from 'react'
-import {BackHandler,KeyboardAvoidingView,Platform,RefreshControl,ScrollView,StyleSheet,Text,TextInput,TouchableOpacity,View} from 'react-native'
+import {Alert,Share,BackHandler,KeyboardAvoidingView,Platform,RefreshControl,ScrollView,StyleSheet,Text,TextInput,TouchableOpacity,View} from 'react-native'
 import {useFocusEffect} from '@react-navigation/native'
 import {useSafeAreaInsets} from 'react-native-safe-area-context'
 import DateTimePicker from '@react-native-community/datetimepicker'
 import {businessModel,choices,dayLabel,editorFields,editorHelp,shiftMonth,schedule,tabs,visitLabel} from '../../shared/business'
+import {billingFields,billingFilters,billingHint,initialSection,preview,sectionFor,sections} from '../../shared/businessBilling'
 import {addDays} from '../../shared/requestedDate'
 import {formatDate} from '../../shared/formatting'
 import {MODE_THEMES} from '../../shared/modeThemes'
@@ -32,7 +33,7 @@ function Picker({value,field,m}){
  return <>
   <View style={css.line}>
    <Button label={value?(date?formatDate(value):value):date?'Choose date':'Choose time'} onPress={()=>setOpen(true)}/>
-   {!!value&&<Button label="Clear" onPress={()=>{setOpen(false);m.change(field.key,'');if(date)m.change('start_time','')}}/>}
+   {!!value&&<Button label="Clear" onPress={()=>{setOpen(false);m.change(field.key,'');if(field.key==='day')m.change('start_time','')}}/>}
   </View>
   {open&&<DateTimePicker value={current} mode={field.type} display={Platform.OS==='ios'?'spinner':'default'} is24Hour
    onChange={(event,picked)=>{
@@ -47,11 +48,10 @@ function Editor({m}){
  const {form:f,data,busy,confirm}=m.snapshot()
  const [query,setQuery]=useState('')
  const work=f.kind==='work',settings=f.kind==='settings'
+ const [section,choose]=useState(()=>initialSection(f.values))
+ const doc=section?preview(data,f.values,section):null
  const customer=data.customers.find(c=>c.id===f.values.customer_id)
- return <View style={css.card}>
-  <Text style={css.heading}>{settings?'Set up my business':(f.revision?'Edit ':'Add ')+(work?(f.values.entry_type==='followup'?'follow-up':'work'):'customer')}</Text>
-  <Text style={css.detail}>{editorHelp(data,f)}</Text>
-  {editorFields(f).map(field=>{
+ const renderField=field=>{
    const value=f.values[field.key]
    return <View style={{gap:6}} key={field.key}>
     <Text style={css.bold}>{field.label}</Text>
@@ -69,10 +69,31 @@ function Editor({m}){
      <TextInput style={[css.input,field.type==='notes'&&{minHeight:100,textAlignVertical:'top'}]} value={value}
       editable={!busy} maxLength={field.size} accessibilityLabel={field.label} multiline={field.type==='notes'}
       autoCapitalize={field.type==='email'?'none':'sentences'}
-      keyboardType={field.type==='email'?'email-address':field.type==='tel'?'phone-pad':'default'}
+      keyboardType={field.type==='money'?'decimal-pad':field.type==='email'?'email-address':field.type==='tel'?'phone-pad':'default'}
       onChangeText={t=>m.change(field.key,t)}/>}
    </View>
-  })}
+ }
+ return <View style={css.card}>
+  <Text style={css.heading}>{settings?'Set up my business':(f.revision?'Edit ':'Add ')+(work?(f.values.entry_type==='followup'?'follow-up':'work'):'customer')}</Text>
+  <Text style={css.detail}>{editorHelp(data,f)}</Text>
+  {editorFields(f).map(renderField)}
+  {work&&(f.values.entry_type==='work'||section)&&<>
+   <Text style={css.heading}>Work record &amp; billing</Text>
+   <View style={css.line}>{sections.map(t=><Button key={t} label={t} primary={section===t} selected={section===t} onPress={()=>choose(section===t?undefined:t)}/>)}</View>
+   {section&&<>
+    <Text style={css.detail}>{billingHint}</Text>
+    {billingFields.filter(field=>sectionFor(field.key)===section).map(renderField)}
+    {section==='Quote'&&!!f.values.quote_amount&&<Button label="Use quote as agreed price" onPress={()=>m.change('agreed_amount',f.values.quote_amount)}/>}
+    {section==='Invoice'&&!!f.values.agreed_amount&&<Button label="Use agreed price" onPress={()=>m.change('invoice_amount',f.values.agreed_amount)}/>}
+    {section==='Invoice'&&!!f.values.invoice_amount&&<Button label="Paid in full" onPress={()=>m.change('received_amount',f.values.invoice_amount)}/>}
+    {doc?.text?<View style={[css.card,{backgroundColor:theme.page}]}>
+     <Text style={css.bold}>Customer preview</Text>
+     <Text selectable style={css.detail}>{doc.text}</Text>
+     <Text style={css.detail}>Review before sharing. Save your changes separately.</Text>
+     <Button label="Share text" onPress={async()=>{try{await Share.share({message:doc.text})}catch{Alert.alert('Unable to share','Select and copy the preview instead.')}}}/>
+    </View>:<Text style={css.detail}>{doc?.error}</Text>}
+   </>}
+  </>}
   <View style={css.line}>
    <Button primary label={busy?'Saving…':'Save'} disabled={busy} onPress={()=>m.save()}/>
    {work&&!!f.revision&&<Button label={f.completed?'Reopen work':'Mark complete'} disabled={busy} onPress={()=>m.save('toggle')}/>}
@@ -101,6 +122,8 @@ function Business({owner,navigation}){
   return ()=>sub.remove()
  },[m]))
  useEffect(()=>{scroll.current?.scrollTo({y:0,animated:false})},[form?.id,tab,s.error])
+ const [showFilters,toggleFilters]=useState(false)
+ const [filter,setFilter]=useState('All')
  const [expanded,expand]=useState('')
  const agenda=d&&schedule(d,s.today,tab,s.anchor)
  function open(v){
@@ -121,15 +144,25 @@ function Business({owner,navigation}){
    {!!s.error&&<Text accessibilityRole="alert" style={css.danger}>{s.error}</Text>}
    {!!s.notice&&<Text style={css.detail}>{s.notice}</Text>}
    {form?<Editor key={form.id} m={m}/>:!agenda?s.error?<Button label="Retry" onPress={()=>m.load()}/>:<Text>Loading schedule…</Text>:<>
-    <View style={[css.card,css.hero]}>
+    {tab!=='Billing'&&<View style={[css.card,css.hero]}>
      <Text style={[css.title,css.white]}>{d.settings?.name||'My work schedule'}</Text>
      <Text style={css.white}>{[d.settings?.services,d.settings?.area].filter(Boolean).join(' · ')||'Plan your Rural Connections and private work together.'}</Text>
      <View style={css.line}><Button label={d.settings?'Edit business':'Set up my business'} onPress={()=>m.edit('settings')}/></View>
-    </View>
+    </View>}
     <View style={css.line}><Button wide primary label="+ Add work" onPress={()=>m.edit('work','','',tab==='Week'||tab==='Month'?s.anchor:s.today)}/><Button wide label="+ Add customer" onPress={()=>m.edit('customer')}/>
-</View>
+    </View>
     <View style={css.line}>{tabs.map(t=><Button compact key={t} primary={tab===t} selected={tab===t} label={t==='Follow-ups'&&agenda.due?t+' ('+agenda.due+')':t} onPress={()=>m.tab(t)}/>)}</View>
-    {tab==='Follow-ups'?<View style={css.card}><Text style={css.heading}>Open follow-ups</Text>
+    {tab==='Billing'?<View style={css.card}>
+     <Text style={css.heading}>Private billing</Text>
+     <Text style={css.detail}>All private work · NZD. Outstanding includes overdue invoices.</Text>
+     {agenda.billing.totals.map(t=><View key={t.label} style={[css.line,{justifyContent:'space-between'}]}><Text style={css.detail}>{t.label}</Text><Text style={css.heading}>{t.value}</Text></View>)}
+     <TextInput accessibilityLabel="Search billing" placeholder="Search work, customer or invoice" style={css.input} value={s.search} onChangeText={m.search}/>
+     <Button label={showFilters?'Hide filters':'Filter · '+filter} onPress={()=>toggleFilters(!showFilters)}/>
+     {showFilters&&<View style={css.line}>{billingFilters.map(t=><Button key={t} label={t} primary={filter===t} selected={filter===t} onPress={()=>{setFilter(t);toggleFilters(false)}}/>)}</View>}
+     {agenda.billing.filter(filter,s.search).map(({visit,detail})=><Row key={visit.id} title={visit.title}
+      detail={[visit.customer,detail].filter(Boolean).join(' · ')} onPress={()=>open(visit)}/>)}
+     {!agenda.billing.filter(filter,s.search).length&&<Text style={css.detail}>{agenda.billing.records.length?'No matching records.':'Add work or open a job in your private diary to record a quote, agreed price or invoice.'}</Text>}
+    </View>:tab==='Follow-ups'?<View style={css.card}><Text style={css.heading}>Open follow-ups</Text>
      <Button primary label="+ Follow-up" onPress={()=>m.followUp()}/>
      <Text style={css.detail}>Open a private reminder to reschedule or mark complete.</Text>
      {rows(agenda.callbacks,true)}{!agenda.callbacks.length&&<Text>No follow-ups planned.</Text>}
@@ -147,6 +180,7 @@ function Business({owner,navigation}){
       {!members.length&&<Text style={css.detail}>{q?'No matching customers.':'Customers appear here after you complete work together.'}</Text>}
       {members.map(c=><View key={c.id} style={{gap:6}}><Row title={c.name} detail="Work history" onPress={()=>navigation.navigate('ConnectionDetail',{side:'customers',
        connection:{...c,personId:c.id,person:{id:c.id,full_name:c.name},times_worked:c.times,provider_id:owner,requester_id:c.id}})}/><View style={css.line}>
+        <Button label="+ Add work" onPress={()=>m.edit('work','','',s.today,c.id)}/>
         <Button label="+ Follow-up" onPress={()=>m.followUp('',c.id)}/>
         {agenda.history.has('member-'+c.id)&&<Button label={expanded==='member-'+c.id?'Hide diary':'View diary'} onPress={()=>expand(expanded==='member-'+c.id?'':'member-'+c.id)}/>}
        </View>{expanded==='member-'+c.id&&rows(agenda.history.get('member-'+c.id)||[],true)}</View>)}

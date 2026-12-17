@@ -35,6 +35,28 @@ do $$ declare d jsonb; begin
  assert public.business_diary(true)->'work'='[]'::jsonb;
  assert public.business_diary()->'work'->0->>'completed'='true';
 end $$;
+do $$ declare source_id uuid; begin
+ insert into public.business_work(owner_id,title,day,repeat_rule,quote_amount,agreed_amount,invoice_amount,invoice_due,invoice_ref,received_amount)
+ values(auth.uid(),'Trim hedges','2027-02-01','weekly',195,180,180,'2027-02-15','Private-123',50)
+ returning id into source_id;
+ assert public.business_diary()->'work' @> '[{"invoice_ref":"Private-123","received_amount":50}]'::jsonb;
+ assert public.business_diary(true)::text not like '%invoice%';
+ begin
+  insert into public.business_work(owner_id,title,invoice_amount,invoice_ref) values(auth.uid(),'Another',300,'private-123');
+  raise exception 'duplicate invoice number';
+ exception when unique_violation then null; end;
+ begin
+  update public.business_work set received_amount=181 where id=source_id;
+  raise exception 'overpayment allowed';
+ exception when check_violation then null; end;
+ begin
+  update public.business_work set entry_type='followup' where id=source_id;
+  raise exception 'billing allowed on follow-up';
+ exception when check_violation then null; end;
+ update public.business_work set completed=true where id=source_id;
+ assert exists(select from public.business_work where previous_id=source_id and quote_amount is null
+   and agreed_amount is null and invoice_amount is null and received_amount is null and invoice_ref is null);
+end $$;
 do $$ declare parent uuid; begin
  insert into public.business_work(owner_id,title,day,repeat_rule,entry_type,notes)
  values(auth.uid(),'Ring customer','2028-01-31','monthly','followup','Private') returning id into parent;
@@ -83,7 +105,10 @@ insert into public.bookings(service_id,requester_id,provider_id,total_amount,sta
 set local role authenticated;
 insert into public.business_work(owner_id,title,day,entry_type,connection_id)
  values(auth.uid(),'Call back','2027-03-01','followup','ace00000-0000-4000-8000-000000000001');
+insert into public.business_work(owner_id,title,connection_id,quote_amount)
+ values(auth.uid(),'Private quote','ace00000-0000-4000-8000-000000000001',75);
 do $$ begin
+ assert public.business_diary()->'work' @> '[{"title":"Private quote","quote_amount":75}]'::jsonb;
  assert public.business_diary()->'work' @> '[{"title":"Call back","entry_type":"followup"}]'::jsonb;
 end $$;
 set local request.jwt.claim.sub='ace00000-0000-4000-8000-000000000001';

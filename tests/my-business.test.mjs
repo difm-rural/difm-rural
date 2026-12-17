@@ -160,3 +160,64 @@ test('Due follow-ups are separate from scheduled work on My Work Home',async()=>
  const db={rpc:async()=>({data:{market:[],work:[{day:nzToday(),entry_type:'followup'},{day:'2020-01-01',entry_type:'followup'},{day:nzToday()}]}})}
  assert.equal(await businessHome(db),'2 follow-ups due · 1 scheduled in the next 7 days')
 })
+
+import {billingError,billingSummary,preview} from '../shared/businessBilling.ts'
+
+test('quote, work record and invoice share only customer-facing fields',()=>{
+ const d={settings:{name:'Hills'},customers:[{id:'c',name:'Lee',location:'Secret',phone:'Secret'}]}
+ const v={title:'Fence',customer_id:'c',work_date:'2027-02-01',work_done:'New gates',
+  quote_amount:'95',quote_details:'Two hinges',quote_date:'2027-01-01',quote_ref:'Q101',
+  invoice_date:'2027-02-01',invoice_due:'2027-02-14',invoice_ref:'I201',invoice_amount:'96.20',
+  invoice_terms:'Transfer',received_amount:'60.10',notes:'Secret',location:'Secret'}
+ const quote=preview(d,v,'Quote').text,work=preview(d,v,'Work record').text,invoice=preview(d,v,'Invoice').text
+ assert.match(preview({...d,connections:[{id:'m',name:'Alex'}]},{...v,customer_id:'',connection_id:'m'},'Quote').text,/For Alex/)
+ assert.match(quote,/Q101/)
+ assert.match(quote,/Two hinges/)
+ assert.doesNotMatch(quote,/New gates|Transfer|I201/)
+ assert.match(work,/New gates/)
+ assert.doesNotMatch(work,/Transfer|I201|Q101|95/)
+ assert.match(invoice,/36\.10/)
+ assert.match(invoice,/Transfer/)
+ assert.doesNotMatch(invoice,/Q101|Two hinges/)
+ assert.doesNotMatch(quote+work+invoice,/Secret/)
+ assert.match(preview(d,{...v,received_amount:'96.20'},'Invoice').text,/Paid in full/)
+ assert.ok(preview(d,{...v,invoice_ref:''},'Invoice').error)
+})
+test('billing separates quotes, completed work, partial receipts and overdue balances',()=>{
+ const base={kind:'private',title:'Hedges',customer:'Pat'}
+ const records=[{...base,quote_amount:44},{...base,agreed_amount:55},{...base,completed:true,agreed_amount:17},
+  {...base,invoice_amount:100.20,received_amount:60.10,invoice_ref:'ABC',invoice_due:'2027-02-14'},
+  {...base,invoice_amount:5.20,invoice_due:'2027-02-15'},
+  {...base,invoice_amount:40,received_amount:40},{...base,kind:'job',invoice_amount:900}]
+ const b=billingSummary(records,'2027-02-15')
+ assert.deepEqual(b.totals.map(t=>t.value),['$45.30','$40.10','$100.10'])
+ assert.equal(b.filter('Outstanding','pat').length,2)
+ for(const filter of ['Paid','Agreed','Quoted','Overdue','To invoice'])assert.equal(b.filter(filter,'').length,1)
+ assert.equal(b.filter('All','abc')[0].balance,4010)
+ for(const v of [{invoice_amount:'1e2'},{quote_amount:'-1'},{invoice_due:'2027-02-29',invoice_amount:'100'},
+  {received_amount:'9'},{invoice_amount:'10',received_amount:'10.01'},{quote_amount:'9.123'},
+  {entry_type:'followup',quote_amount:'10'},{invoice_amount:'1',invoice_date:'2027-02-14',invoice_due:'2027-02-13'}])assert.ok(billingError(v))
+})
+test('saved private work retains its quote and payment across edits, duplicate references rejected',async()=>{
+ const {m,rows}=fixture()
+ await m.load()
+ m.tab('Billing')
+ m.edit('work')
+ for(const [k,v] of Object.entries({title:'Rake',quote_amount:'50',invoice_amount:'45',invoice_ref:'R1',received_amount:'10'}))m.change(k,v)
+ await m.save()
+ assert.equal(m.snapshot().tab,'Billing')
+ const w=rows.business_work[0]
+ m.edit('work',w.id)
+ assert.equal(m.snapshot().form.values.quote_amount,'50')
+ m.change('received_amount','45')
+ await m.save('toggle')
+ assert.equal(w.received_amount,45)
+ assert.equal(w.completed,true)
+ m.edit('work')
+ m.change('title','Another job')
+ m.change('invoice_amount','12')
+ m.change('invoice_ref',' r1 ')
+ await m.save()
+ assert.match(m.snapshot().error,/already in use/)
+ assert.equal(rows.business_work.length,1)
+})
