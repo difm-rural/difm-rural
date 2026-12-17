@@ -58,16 +58,17 @@ export async function homeCustomerCount(client:unknown,owner:string){
 }
 
 export async function businessHome(client:unknown){
- type Compact={settings:{name:string}|null;market:{day:string|null}[];work:{day:string|null}[]}
+ type Compact={settings:{name:string}|null;market:{day:string|null}[];work:{day:string|null;entry_type?:string}[]}
  type Reader={rpc:(name:string,args:{p_compact:boolean})=>PromiseLike<{data:Compact|null;error:unknown}>}
  try{
   const {data,error}=await (client as Reader).rpc('business_diary',{p_compact:true})
   if(error||!data)return null
   const today=nzToday(),end=addDays(today,6)
-  const jobs=[...data.market,...data.work]
+  const jobs=[...data.market,...data.work.filter(w=>w.entry_type!=='followup')]
+  const due=data.work.filter(w=>w.entry_type==='followup'&&w.day&&w.day<=today).length
   const next=jobs.filter(j=>j.day&&j.day>=today&&j.day<=end).length
   const waiting=jobs.filter(j=>!j.day).length
-  return [data.settings?.name,next&&next+' scheduled in the next 7 days',waiting&&waiting+' to arrange',
-   !waiting&&!next&&'Schedule and customers'].filter(Boolean).join(' · ')
+  return [data.settings?.name,due&&due+(due===1?" follow-up due":" follow-ups due"),next&&next+' scheduled in the next 7 days',waiting&&waiting+' to arrange',
+   !due&&!waiting&&!next&&'Schedule and customers'].filter(Boolean).join(' · ')
  }catch{return null}
 }

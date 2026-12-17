@@ -1,6 +1,6 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import {businessModel,checkForm,monday,schedule,visitLabel} from '../shared/business.ts'
+import {businessModel,checkForm,shiftMonth,monday,schedule,visitLabel} from '../shared/business.ts'
 import {businessHome} from '../shared/homeSummary.ts'
 import {nzToday} from '../shared/postingDates.ts'
 
@@ -109,4 +109,54 @@ test('Home requests a compact summary and degrades gracefully if unavailable',as
  }}
  assert.equal(await businessHome(db),'Farm Contractors · 1 scheduled in the next 7 days · 1 to arrange')
  assert.equal(await businessHome({}),null)
+})
+
+test('Month starts on Monday, handles leap days and excludes closed work from counts',()=>{
+ const day='2028-02-29'
+ const d={market:[{title:'Delivery',day}],customers:[],work:[
+  {title:'Done',customer_id:'c',day,completed:true},{title:'Call',customer_id:'c',day,entry_type:'followup'}]}
+ const a=schedule(d,'2028-02-01','Month',day)
+ assert.equal(a.month.cells[0].number,0)
+ assert.equal(a.month.cells[1].number,1)
+ assert.equal(a.month.cells.at(-1).count,2)
+ assert.equal(a.days[0].day,day)
+ assert.equal(a.history.get('c').length,2)
+ assert.equal(a.callbacks.length,1)
+ assert.equal(a.due,0)
+ assert.match(visitLabel(a.callbacks[0],day),/Due today/)
+ assert.match(visitLabel(a.callbacks[0],'2028-03-01'),/Overdue/)
+ assert.equal(shiftMonth('2028-12-31',1),'2029-01-01')
+})
+test('Follow-ups stay private, carry the customer and can be rescheduled and completed',async()=>{
+ const {m,rows}=fixture()
+ await m.load()
+ m.followUp('','member')
+ m.change('day','')
+ await m.save()
+ assert.match(m.snapshot().error,/date/)
+ m.change('day',nzToday())
+ m.change('repeat_rule','fortnightly')
+ await m.save()
+ const w=rows.business_work[0]
+ assert.equal(w.connection_id,'member')
+ assert.equal(w.customer_id,null)
+ assert.equal(w.entry_type,'followup')
+ assert.equal(w.repeat_rule,'fortnightly')
+ m.edit('work',w.id)
+ m.change('day','2029-01-01')
+ await m.save()
+ assert.equal(w.day,'2029-01-01')
+ m.edit('work',w.id)
+ await m.save('toggle')
+ assert.equal(schedule(m.snapshot().data,nzToday(),'Today').callbacks.length,0)
+ assert.match(checkForm('work',{title:'Fence',repeat_rule:'weekly'}),/date/)
+ m.edit('settings')
+ m.change('name','Rural')
+ m.change('daily_enabled','true')
+ await m.save()
+ assert.equal(rows.business_settings[0].daily_enabled,true)
+})
+test('Due follow-ups are separate from scheduled work on My Work Home',async()=>{
+ const db={rpc:async()=>({data:{market:[],work:[{day:nzToday(),entry_type:'followup'},{day:'2020-01-01',entry_type:'followup'},{day:nzToday()}]}})}
+ assert.equal(await businessHome(db),'2 follow-ups due · 1 scheduled in the next 7 days')
 })

@@ -3,7 +3,7 @@ import {BackHandler,KeyboardAvoidingView,Platform,RefreshControl,ScrollView,Styl
 import {useFocusEffect} from '@react-navigation/native'
 import {useSafeAreaInsets} from 'react-native-safe-area-context'
 import DateTimePicker from '@react-native-community/datetimepicker'
-import {businessModel,dayLabel,fields,schedule,tabs,visitLabel} from '../../shared/business'
+import {businessModel,choices,dayLabel,editorFields,editorHelp,shiftMonth,schedule,tabs,visitLabel} from '../../shared/business'
 import {addDays} from '../../shared/requestedDate'
 import {formatDate} from '../../shared/formatting'
 import {MODE_THEMES} from '../../shared/modeThemes'
@@ -12,9 +12,9 @@ import {newJobId} from '../lib/draftId'
 import Icon from '../components/Icon'
 
 const theme=MODE_THEMES.work
-function Button({label,onPress,primary,disabled,danger,selected,accessibilityLabel,wide}){
+function Button({label,onPress,primary,disabled,danger,selected,accessibilityLabel,wide,compact}){
  return <TouchableOpacity accessibilityRole="button" accessibilityLabel={accessibilityLabel||label} accessibilityState={{selected,disabled}}
-  disabled={disabled} style={[css.button,wide&&css.wide,primary&&css.primary,disabled&&{opacity:.5}]} onPress={onPress}>
+  disabled={disabled} style={[css.button,wide&&css.wide,compact&&css.compact,primary&&css.primary,disabled&&{opacity:.5}]} onPress={onPress}>
   <Text style={[css.bold,primary&&css.white,danger&&css.danger]}>{label}</Text>
  </TouchableOpacity>
 }
@@ -49,13 +49,16 @@ function Editor({m}){
  const work=f.kind==='work',settings=f.kind==='settings'
  const customer=data.customers.find(c=>c.id===f.values.customer_id)
  return <View style={css.card}>
-  <Text style={css.heading}>{settings?'Set up my business':(f.revision?'Edit ':'Add ')+(work?'work':'customer')}</Text>
-  <Text style={css.detail}>{settings?'These details are private and won’t change your public profile.':work?'Only you can see this work. Leave the date blank to arrange it later.':'Private contact. No invitation or message will be sent.'}</Text>
-  {fields[f.kind].map(field=>{
+  <Text style={css.heading}>{settings?'Set up my business':(f.revision?'Edit ':'Add ')+(work?(f.values.entry_type==='followup'?'follow-up':'work'):'customer')}</Text>
+  <Text style={css.detail}>{editorHelp(data,f)}</Text>
+  {editorFields(f).map(field=>{
    const value=f.values[field.key]
    return <View style={{gap:6}} key={field.key}>
     <Text style={css.bold}>{field.label}</Text>
-    {field.type==='customer'?<>
+    {field.type==='choice'?<View style={css.line}>
+     {Object.entries(choices[field.key]).map(([key,label])=><Button key={key} selected={key===value} primary={key===value}
+      label={label} disabled={busy} onPress={()=>m.change(field.key,key)}/>)}
+    </View>:field.type==='customer'?<>
      {customer?<Button label={customer.name+' · Change'} onPress={()=>{m.change(field.key,'');setQuery('')}}/>:<>
       {!!data.customers.length&&<TextInput style={css.input} accessibilityLabel="Search private customers" placeholder="Search private customers" value={query} onChangeText={setQuery}/>}
       {data.customers.filter(c=>[c.name,c.location,c.phone].join(' ').toLowerCase().includes(query.toLowerCase())).slice(0,6).map(c=>
@@ -98,6 +101,7 @@ function Business({owner,navigation}){
   return ()=>sub.remove()
  },[m]))
  useEffect(()=>{scroll.current?.scrollTo({y:0,animated:false})},[form?.id,tab,s.error])
+ const [expanded,expand]=useState('')
  const agenda=d&&schedule(d,s.today,tab,s.anchor)
  function open(v){
   if(v.kind==='private')m.edit('work',v.id)
@@ -105,7 +109,7 @@ function Business({owner,navigation}){
   else navigation.navigate('ServiceBookingDetail',{booking:{id:v.id},viewerRole:'provider'})
  }
  const rows=(list,dated=false)=>list.map(v=><Row key={v.kind+v.id} title={v.title} onPress={()=>open(v)}
-  detail={(dated&&v.day?formatDate(v.day)+' · ':'')+visitLabel(v)}/>)
+  detail={(dated&&v.day?formatDate(v.day)+' · ':'')+visitLabel(v,s.today)}/>)
  const q=s.search.trim().toLowerCase()
  const contacts=d?.customers.filter(c=>[c.name,c.phone,c.email,c.location].join(' ').toLowerCase().includes(q))||[]
  const members=d?.connections.filter(c=>c.name.toLowerCase().includes(q))||[]
@@ -122,27 +126,57 @@ function Business({owner,navigation}){
      <Text style={css.white}>{[d.settings?.services,d.settings?.area].filter(Boolean).join(' · ')||'Plan your Rural Connections and private work together.'}</Text>
      <View style={css.line}><Button label={d.settings?'Edit business':'Set up my business'} onPress={()=>m.edit('settings')}/></View>
     </View>
-    <View style={css.line}><Button wide primary label="+ Add work" onPress={()=>m.edit('work','','',tab==='Week'?s.anchor:s.today)}/><Button wide label="+ Add customer" onPress={()=>m.edit('customer')}/></View>
-    <View style={css.line}>{tabs.map(t=><Button wide key={t} primary={tab===t} selected={tab===t} label={t} onPress={()=>m.tab(t)}/>)}</View>
-    {tab==='My Customers'?<>
+    <View style={css.line}><Button wide primary label="+ Add work" onPress={()=>m.edit('work','','',tab==='Week'||tab==='Month'?s.anchor:s.today)}/><Button wide label="+ Add customer" onPress={()=>m.edit('customer')}/>
+</View>
+    <View style={css.line}>{tabs.map(t=><Button compact key={t} primary={tab===t} selected={tab===t} label={t==='Follow-ups'&&agenda.due?t+' ('+agenda.due+')':t} onPress={()=>m.tab(t)}/>)}</View>
+    {tab==='Follow-ups'?<View style={css.card}><Text style={css.heading}>Open follow-ups</Text>
+     <Button primary label="+ Follow-up" onPress={()=>m.followUp()}/>
+     <Text style={css.detail}>Open a private reminder to reschedule or mark complete.</Text>
+     {rows(agenda.callbacks,true)}{!agenda.callbacks.length&&<Text>No follow-ups planned.</Text>}
+    </View>:tab==='My Customers'?<>
      <TextInput accessibilityLabel="Search customers" placeholder="Search customers" style={css.input} value={s.search} onChangeText={m.search}/>
      <View style={css.card}><Text style={css.heading}>Private customers</Text>
       {!contacts.length&&<Text style={css.detail}>{q?'No matching customers.':'Add a customer from outside Rural Connections. They don’t need an account.'}</Text>}
       {contacts.map(c=><View key={c.id} style={{gap:6}}><Row title={c.name} detail={[c.location,c.phone,c.email].filter(Boolean).join(' · ')} onPress={()=>m.edit('customer',c.id)}/>
-       <Button label="+ Add work" accessibilityLabel={'Add work for '+c.name} onPress={()=>m.edit('work','',c.id)}/></View>)}
+       <View style={css.line}><Button label="+ Add work" accessibilityLabel={'Add work for '+c.name} onPress={()=>m.edit('work','',c.id)}/>
+        <Button label="+ Follow-up" onPress={()=>m.followUp(c.id)}/>
+        {agenda.history.has(c.id)&&<Button label={(expanded===c.id?'Hide':'View')+' diary ('+agenda.history.get(c.id).length+')'} onPress={()=>expand(expanded===c.id?'':c.id)}/>}
+       </View>{expanded===c.id&&rows(agenda.history.get(c.id)||[],true)}</View>)}
      </View>
      <View style={css.card}><Text style={css.heading}>Rural Connections customers</Text>
       {!members.length&&<Text style={css.detail}>{q?'No matching customers.':'Customers appear here after you complete work together.'}</Text>}
-      {members.map(c=><Row key={c.id} title={c.name} detail="Work history" onPress={()=>navigation.navigate('ConnectionDetail',{side:'customers',
-       connection:{...c,personId:c.id,person:{id:c.id,full_name:c.name},times_worked:c.times,provider_id:owner,requester_id:c.id}})}/>)}
+      {members.map(c=><View key={c.id} style={{gap:6}}><Row title={c.name} detail="Work history" onPress={()=>navigation.navigate('ConnectionDetail',{side:'customers',
+       connection:{...c,personId:c.id,person:{id:c.id,full_name:c.name},times_worked:c.times,provider_id:owner,requester_id:c.id}})}/><View style={css.line}>
+        <Button label="+ Follow-up" onPress={()=>m.followUp('',c.id)}/>
+        {agenda.history.has('member-'+c.id)&&<Button label={expanded==='member-'+c.id?'Hide diary':'View diary'} onPress={()=>expand(expanded==='member-'+c.id?'':'member-'+c.id)}/>}
+       </View>{expanded==='member-'+c.id&&rows(agenda.history.get('member-'+c.id)||[],true)}</View>)}
       <Button label="View all customer connections" onPress={()=>navigation.navigate('Connections',{side:'customers'})}/>
      </View>
     </>:tab==='Completed'?<View style={css.card}><Text style={css.heading}>Completed private work</Text>
-     {rows(agenda.completed,true)}{!agenda.completed.length&&<Text style={css.detail}>No completed private work yet.</Text>}
+     {agenda.completed.map(v=><View key={v.id} style={{gap:6}}>{rows([v],true)}
+      <Button label="+ Follow-up" onPress={()=>m.followUp(v.customer_id||'',v.connection_id||'','Follow up · '+v.title)}/></View>)}{!agenda.completed.length&&<Text style={css.detail}>No completed private work yet.</Text>}
      <Button label="Rural Connections history" onPress={()=>navigation.getParent()?.navigate('Activity',{screen:'ActivityMain',params:{showHistory:true,homeFocus:null}})}/>
     </View>:<>
      {tab==='Week'&&<View style={css.line}><Button label="‹ Previous" onPress={()=>m.tab('Week',addDays(s.anchor,-7))}/>
       <Button label="This week" onPress={()=>m.tab('Week')}/><Button label="Next ›" onPress={()=>m.tab('Week',addDays(s.anchor,7))}/></View>}
+     {tab==='Month'&&<View style={css.card}>
+      <View style={[css.line,{justifyContent:'space-between'}]}>
+       <Button label="‹" accessibilityLabel="Previous month" onPress={()=>m.tab('Month',shiftMonth(s.anchor,-1))}/>
+       <Text style={css.heading}>{agenda.month.label}</Text>
+       <Button label="›" accessibilityLabel="Next month" onPress={()=>m.tab('Month',shiftMonth(s.anchor,1))}/>
+      </View>
+      <View style={{flexDirection:'row',flexWrap:'wrap'}}>
+       {['Mo','Tu','We','Th','Fr','Sa','Su'].map(x=><Text key={x} style={[css.bold,{width:'14.28%',textAlign:'center'}]}>{x}</Text>)}
+       {agenda.month.cells.map(({day,number,count})=>number?<TouchableOpacity key={day} accessibilityRole="button"
+        accessibilityLabel={dayLabel(day)+' · '+count+' open'} accessibilityState={{selected:day===s.anchor}}
+        style={[css.cell,day===s.today&&{borderColor:theme.primary},day===s.anchor&&css.primary]} onPress={()=>m.tab('Month',day)}>
+        <Text style={[css.bold,day===s.anchor&&css.white]}>{number}</Text>
+        <Text style={[css.detail,day===s.anchor&&css.white]}>{count||''}</Text>
+       </TouchableOpacity>:<View key={day} style={css.cell}/>)}
+      </View>
+      <Text style={css.detail}>Counts include open work and follow-ups.</Text>
+      <Button label="Back to today" onPress={()=>m.tab('Month')}/>
+     </View>}
      {agenda.days.map(({day,items})=><View style={[css.card,day===s.today&&css.current]} key={day}>
       <View style={[css.line,{justifyContent:'space-between'}]}><Text style={css.heading}>{dayLabel(day)} {day.slice(0,4)}</Text>
        <Button label="+ Add" accessibilityLabel={'Add work for '+dayLabel(day)} onPress={()=>m.edit('work','','',day)}/></View>
@@ -173,9 +207,11 @@ const css=StyleSheet.create({
  bar:{flexDirection:'row',alignItems:'center',gap:16,paddingHorizontal:16,paddingVertical:8},
  hero:{backgroundColor:theme.dark,padding:20},
  card:{backgroundColor:'white',padding:16,borderRadius:16,borderWidth:1,borderColor:theme.tintBorder,gap:12},
+ cell:{width:'14.28%',minHeight:46,alignItems:'center',justifyContent:'center',borderWidth:1,borderRadius:10,borderColor:'transparent'},
  current:{borderTopWidth:4,borderTopColor:'#47778a'},
  line:{flexDirection:'row',flexWrap:'wrap',gap:8,alignItems:'center'},
  button:{borderRadius:12,paddingHorizontal:13,minHeight:44,paddingVertical:10,alignItems:'center',justifyContent:'center',borderWidth:1,borderColor:theme.tintBorder,backgroundColor:'white'},
+ compact:{flexBasis:'30%',flexGrow:1,paddingHorizontal:3,paddingVertical:6},
  wide:{flexBasis:'46%',flexGrow:1},
  primary:{backgroundColor:theme.primary,borderColor:theme.primary},
  title:{fontWeight:'800',fontSize:24},

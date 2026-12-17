@@ -3,7 +3,7 @@ import {useEffect,useState,useSyncExternalStore} from 'react'
 import {CalendarDays,ChevronRight,Plus,RefreshCw,UserPlus} from 'lucide-react'
 import Link from '@/components/navigation-link'
 import {createClient} from '@/lib/supabase/client'
-import {businessModel,dayLabel,fields,schedule,tabs,visitLabel,type BusinessModel,type Visit} from '@shared/business'
+import {businessModel,choices,dayLabel,editorFields,editorHelp,shiftMonth,schedule,tabs,visitLabel,type BusinessModel,type Visit} from '@shared/business'
 import {addDays} from '@shared/requestedDate'
 import {formatDate} from '@shared/formatting'
 
@@ -11,16 +11,17 @@ function Editor({m}:{m:BusinessModel}){
  const {form:f,data,busy,confirm}=m.snapshot()
  if(!f||!data)return null
  const work=f.kind==='work',settings=f.kind==='settings'
- const title=settings?'Set up my business':(f.revision?'Edit ':'Add ')+(work?'work':'customer')
+ const title=settings?'Set up my business':(f.revision?'Edit ':'Add ')+(work?(f.values.entry_type==='followup'?'follow-up':'work'):'customer')
  return <form className="biz-editor card" onSubmit={event=>{event.preventDefault();void m.save()}}>
   <h2>{title}</h2>
-  <p className="muted">{settings?'These details are private and won’t change your public profile.':work?'Only you can see this work. Leave the date blank to arrange it later.':'Private contact. No invitation or message will be sent.'}</p>
+  <p className="muted">{editorHelp(data,f)}</p>
   <fieldset disabled={busy}>
-   {fields[f.kind].map(field=>{
+   {editorFields(f).map(field=>{
     const input={id:'biz-'+field.key,value:f.values[field.key],onChange:(e:{target:{value:string}})=>m.change(field.key,e.target.value)}
     return <div key={field.key}>
      <label htmlFor={input.id}>{field.label}</label>
-     {field.type==='customer'?<div className="biz-line">
+     {field.type==='choice'?<select {...input}>{Object.entries(choices[field.key]).map(([key,label])=><option key={key} value={key}>{label}</option>)}</select>
+      :field.type==='customer'?<div className="biz-line">
       <select {...input}><option value="">No customer</option>{data.customers.map(c=><option key={c.id} value={c.id}>{[c.name,c.location||c.phone].filter(Boolean).join(' · ')}</option>)}</select>
       <button type="button" onClick={()=>m.edit('customer')}>+ Add customer</button></div>
       :field.type==='notes'?<textarea {...input} rows={4} maxLength={field.size}/>
@@ -50,10 +51,11 @@ export function Business({owner}:{owner:string}){
   window.addEventListener('focus',reload)
   return ()=>window.removeEventListener('focus',reload)
  },[m])
+ const [expanded,expand]=useState('')
  const agenda=d&&schedule(d,s.today,tab,s.anchor)
  function rows(list:Visit[],dated=false){
   return list.map(v=>{
-   const content=<><div><strong>{v.title}</strong><small>{dated&&v.day?formatDate(v.day)+' · ':''}{visitLabel(v)}</small></div><ChevronRight size={18}/></>
+   const content=<><div><strong>{v.title}</strong><small>{dated&&v.day?formatDate(v.day)+' · ':''}{visitLabel(v,s.today)}</small></div><ChevronRight size={18}/></>
    return v.kind==='private'?<button className="biz-row" key={v.id} onClick={()=>m.edit('work',v.id)}>{content}</button>:
     <Link className="biz-row" key={v.kind+v.id} href={(v.kind==='job'?'/jobs/':'/bookings/')+v.id}>{content}</Link>
   })
@@ -73,28 +75,54 @@ export function Business({owner}:{owner:string}){
   {s.notice&&<p role="status">{s.notice}</p>}
   {form?<Editor m={m}/>:!d||!agenda?(!s.error&&<p role="status">Loading schedule…</p>):<>
    <div className="biz-line">
-    <button className="biz-main" onClick={()=>m.edit('work','','',tab==='Week'?s.anchor:s.today)}><Plus size={17}/> Add work</button>
+    <button className="biz-main" onClick={()=>m.edit('work','','',tab==='Week'||tab==='Month'?s.anchor:s.today)}><Plus size={17}/> Add work</button>
     <button onClick={()=>m.edit('customer')}><UserPlus size={17}/> Add customer</button>
+    <button onClick={()=>m.followUp()}>+ Follow-up</button>
    </div>
-   <nav className="biz-line biz-tabs" aria-label="My Business">{tabs.map(t=><button key={t} aria-pressed={tab===t} onClick={()=>m.tab(t)}>{t}</button>)}</nav>
-   {tab==='My Customers'?<>
+   <nav className="biz-line biz-tabs" aria-label="My Business">{tabs.map(t=><button key={t} aria-pressed={tab===t} onClick={()=>m.tab(t)}>{t}{t==='Follow-ups'&&agenda.due?' ('+agenda.due+')':''}</button>)}</nav>
+   {tab==='Follow-ups'?<section className="card"><h2>Open follow-ups</h2>
+    <p className="muted">These reminders are private. Open one to reschedule it or mark it complete.</p>
+    {rows(agenda.callbacks,true)}{!agenda.callbacks.length&&<p>No follow-ups planned.</p>}
+   </section>:tab==='My Customers'?<>
     <input type="search" aria-label="Search customers" placeholder="Search customers" value={s.search} onChange={e=>m.search(e.target.value)}/>
     <section className="card"><h2>Private customers</h2>
      {!contacts.length&&<p>{query?'No matching customers.':'Add a customer from outside Rural Connections. They don’t need an account.'}</p>}
      {contacts.map(c=><div className="biz-line" key={c.id}><button className="biz-row" onClick={()=>m.edit('customer',c.id)}><div><strong>{c.name}</strong><small>{[c.location,c.phone,c.email].filter(Boolean).join(' · ')}</small></div><ChevronRight size={18}/></button>
-      <button onClick={()=>m.edit('work','',c.id)}>+ Add work</button></div>)}
+      <button onClick={()=>m.edit('work','',c.id)}>+ Add work</button>
+      <button onClick={()=>m.followUp(c.id)}>+ Follow-up</button>
+      {agenda.history.has(c.id)&&<button aria-expanded={expanded===c.id} onClick={()=>expand(expanded===c.id?'':c.id)}>{expanded===c.id?'Hide':'View'} diary ({agenda.history.get(c.id)?.length})</button>}
+      {expanded===c.id&&<div className="biz-history">{rows(agenda.history.get(c.id)||[],true)}</div>}</div>)}
     </section>
     <section className="card"><h2>Rural Connections customers</h2>
-     {members.map(c=><Link key={c.id} href={'/connections/'+c.id+'?view=customers'} className="biz-row"><strong>{c.name}</strong>Work history ›</Link>)}
+     {members.map(c=><div key={c.id} className="biz-line"><Link href={'/connections/'+c.id+'?view=customers'} className="biz-row"><strong>{c.name}</strong>Work history ›</Link><button onClick={()=>m.followUp('',c.id)}>+ Follow-up</button>
+      {agenda.history.has('member-'+c.id)&&<button aria-expanded={expanded==='member-'+c.id} onClick={()=>expand(expanded==='member-'+c.id?'':'member-'+c.id)}>{expanded==='member-'+c.id?'Hide':'View'} diary</button>}
+      {expanded==='member-'+c.id&&<div className="biz-history">{rows(agenda.history.get('member-'+c.id)||[],true)}</div>}</div>)}
      {!members.length&&<p>{query?'No matching customers.':'Customers appear here after you complete work together.'}</p>}
      <Link className="card-link" href="/connections?view=customers">View all customer connections →</Link>
     </section>
    </>:tab==='Completed'?<section className="card"><h2>Completed private work</h2>
-    {rows(agenda.completed,true)}{!agenda.completed.length&&<p>No completed private work yet.</p>}
+    {agenda.completed.map(v=>v.kind==='private'&&<div key={v.id} className="biz-line">{rows([v],true)}
+     <button onClick={()=>m.followUp(v.customer_id||'',v.connection_id||'','Follow up · '+v.title)}>+ Follow-up</button></div>)}{!agenda.completed.length&&<p>No completed private work yet.</p>}
     <Link className="card-link" href="/activity?view=history&filter=completed">Rural Connections history →</Link></section>:<>
     {tab==='Week'&&<div className="biz-line"><button onClick={()=>m.tab('Week',addDays(s.anchor,-7))}>‹ Previous</button>
      <button onClick={()=>m.tab('Week')}>This week</button><button onClick={()=>m.tab('Week',addDays(s.anchor,7))}>Next ›</button></div>}
-    <div className="biz-board"><div>{agenda.days.map(({day,items})=><section className={'card biz-day'+(day===s.today?' current':'')} key={day}>
+    <div className="biz-board"><div>
+     {tab==='Month'&&<section className="card">
+      <div className="biz-line">
+       <button aria-label="Previous month" onClick={()=>m.tab('Month',shiftMonth(s.anchor,-1))}>‹</button>
+       <h2>{agenda.month.label}</h2>
+       <button aria-label="Next month" onClick={()=>m.tab('Month',shiftMonth(s.anchor,1))}>›</button>
+       <button onClick={()=>m.tab('Month')}>Today</button>
+      </div>
+      <div className="biz-month">
+       {['Mo','Tu','We','Th','Fr','Sa','Su'].map(x=><strong key={x}>{x}</strong>)}
+       {agenda.month.cells.map(({day,number,count})=>number?<button key={day}
+        aria-label={dayLabel(day)+' · '+count+' open'} aria-pressed={day===s.anchor}
+        aria-current={day===s.today?'date':undefined} onClick={()=>m.tab('Month',day)}>
+        {number}<small>{count||''}</small></button>:<span key={day}/>)}
+      </div><p className="muted">Counts include open work and follow-ups.</p>
+     </section>}
+     {agenda.days.map(({day,items})=><section className={'card biz-day'+(day===s.today?' current':'')} key={day}>
      <div className="biz-line"><h2><CalendarDays size={18}/>{dayLabel(day)} {day.slice(0,4)}</h2>
      <button aria-label={'Add work for '+dayLabel(day)} onClick={()=>m.edit('work','','',day)}>+ Add</button></div>
      {rows(items)}{!items.length&&<p className="muted">Nothing scheduled</p>}

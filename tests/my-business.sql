@@ -35,6 +35,33 @@ do $$ declare d jsonb; begin
  assert public.business_diary(true)->'work'='[]'::jsonb;
  assert public.business_diary()->'work'->0->>'completed'='true';
 end $$;
+do $$ declare parent uuid; begin
+ insert into public.business_work(owner_id,title,day,repeat_rule,entry_type,notes)
+ values(auth.uid(),'Ring customer','2028-01-31','monthly','followup','Private') returning id into parent;
+ update public.business_work set completed=true where id=parent;
+ assert exists(select from public.business_work where previous_id=parent and day='2028-02-29'
+   and entry_type='followup' and notes='' and not completed);
+ update public.business_work set day='2028-03-01' where previous_id=parent;
+ update public.business_work set completed=false where id=parent;
+ update public.business_work set completed=true where id=parent;
+ assert (select count(*)=1 and min(day)='2028-03-01' from public.business_work where previous_id=parent);
+ assert public.business_diary(true)::text not like '%Ring customer%';
+ begin
+  insert into public.business_work(owner_id,title,day,entry_type,connection_id)
+  values(auth.uid(),'Invalid','2027-03-01','followup','ace00000-0000-4000-8000-000000000003');
+  raise exception 'unconnected customer';
+ exception when insufficient_privilege then null; end;
+end $$;
+reset role;
+do $$ begin
+ assert public.queue_business_day('2028-02-29 19:10+00')=0;
+ update public.business_settings set daily_enabled=true;
+ assert public.queue_business_day('2028-02-29 18:10+00')=0;
+ assert public.queue_business_day('2028-02-29 19:10+00')=1;
+ assert public.queue_business_day('2028-02-29 20:10+00')=0;
+ assert exists(select from public.notifications where type='business_daily' and body not like '%Ring customer%');
+end $$;
+set local role authenticated;
 select public.withdraw_from_accepted_job('ace00000-0000-4000-8000-000000000004','Unavailable');
 do $$ begin
  assert jsonb_array_length(public.business_diary()->'market')=1;
@@ -48,6 +75,20 @@ do $$ begin
   insert into public.business_work(owner_id,title,customer_id) values(auth.uid(),'Wrong','11111111-2222-4333-8444-555555555555');
   raise exception 'cross-owner link';
  exception when foreign_key_violation then null; end;
+end $$;
+set local request.jwt.claim.sub='ace00000-0000-4000-8000-000000000002';
+reset role;
+insert into public.bookings(service_id,requester_id,provider_id,total_amount,status,scheduled_date)
+ values('ace00000-0000-4000-8000-000000000007','ace00000-0000-4000-8000-000000000001','ace00000-0000-4000-8000-000000000002',75,'completed','2027-01-19');
+set local role authenticated;
+insert into public.business_work(owner_id,title,day,entry_type,connection_id)
+ values(auth.uid(),'Call back','2027-03-01','followup','ace00000-0000-4000-8000-000000000001');
+do $$ begin
+ assert public.business_diary()->'work' @> '[{"title":"Call back","entry_type":"followup"}]'::jsonb;
+end $$;
+set local request.jwt.claim.sub='ace00000-0000-4000-8000-000000000001';
+do $$ begin
+ assert not exists(select from public.business_work);
 end $$;
 set local request.jwt.claim.sub='ace00000-0000-4000-8000-000000000002';
 set local request.jwt.claims='{"sub":"ace00000-0000-4000-8000-000000000002","role":"authenticated","client_id":"assistant-test"}';

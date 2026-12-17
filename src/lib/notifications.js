@@ -132,6 +132,13 @@ export async function openNotificationTarget(navigation, userId, notification) {
   }
 
   try {
+    if (notification.type === 'business_daily') {
+      const tabs = navigation.getParent?.()
+      if (!tabs) return false
+      tabs.navigate('Home', { screen: 'MyBusiness' })
+      markRead()
+      return true
+    }
     if (notification.type === 'property_weekly') {
       const tabs = navigation.getParent?.()
       if (!tabs) return false
