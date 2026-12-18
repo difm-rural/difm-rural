@@ -2,6 +2,12 @@
 
 Providers open **My Work → Manage my business**. Private diary entries belong to the signed-in provider. A customer link identifies who the work is for and does not give that customer access to the diary.
 
+## Today
+
+**Today** prioritises the next timed visit in New Zealand time, then flexible work. Earlier visits stay available until closed. Expand private notes as needed. For today's private visits, **Finish visit** records the work date and optional work note. **Rain delay** moves the visit to a later date. Confirm changes directly with the customer. Neither shortcut messages anyone. Rural Connections jobs and bookings open their existing agreement screens.
+
+**Needs attention** lists due follow-ups, billing counts, services and renewals due now and earlier open work. Expand **To arrange** for unscheduled work. Use **Schedule** for week, month and completed work, **Customers** for customer records and follow-ups, **Billing** for financial details and **More** for operations and business settings.
+
 ## Roadmap
 
 | Phase | Scope |
@@ -24,7 +30,7 @@ Billing uses one quote and invoice per entry. There is no automatic dispatch, pa
 
 ## Phase 4 walkthrough
 
-Open **My Work → Manage my business → Operations**. Use **Diary** to return to Today.
+Open **My Work → Manage my business → More**. Use **Today** to return to Today.
 
 - **Equipment** records a vehicle, machine or tool, its reference, next service date and private notes. Select **Add work** from the equipment row to preselect it on a private job. One machine can be linked per entry. A same-day warning allows back-to-back visits. Repeat visits keep the area and equipment. The equipment diary lists linked visits and renewals. Remove those links before deleting the machine.
 - **Compliance** records provider-entered renewal dates for licences, inspections or insurance. A renewal can optionally be linked to equipment. After servicing or renewing, update the date and notes. These records do not verify compliance.

@@ -4,7 +4,7 @@ import {useFocusEffect} from '@react-navigation/native'
 import {useSafeAreaInsets} from 'react-native-safe-area-context'
 import DateTimePicker from '@react-native-community/datetimepicker'
 import {panels,operationList,areaHint} from '../../shared/businessOperations'
-import {editorTitle,equipmentWarning,businessModel,choices,dayLabel,editorFields,editorHelp,shiftMonth,schedule,tabs,visitLabel} from '../../shared/business'
+import {editorTitle,equipmentWarning,businessModel,choices,dayLabel,editorFields,editorHelp,shiftMonth,schedule,mainNav,navigation as diaryNavigation,todayView,visitSummary,visitLabel} from '../../shared/business'
 import {billingFields,billingFilters,billingHint,initialSection,preview,sectionFor,sections} from '../../shared/businessBilling'
 import {addDays} from '../../shared/requestedDate'
 import {formatDate} from '../../shared/formatting'
@@ -19,6 +19,15 @@ function Button({label,onPress,primary,disabled,danger,selected,accessibilityLab
   disabled={disabled} style={[css.button,wide&&css.wide,compact&&css.compact,primary&&css.primary,disabled&&{opacity:.5}]} onPress={onPress}>
   <Text style={[css.bold,primary&&css.white,danger&&css.danger]}>{label}</Text>
  </TouchableOpacity>
+}
+function Fold({label,children}){
+ const [open,setOpen]=useState(false)
+ return <>
+  <TouchableOpacity accessibilityRole="button" accessibilityState={{expanded:open}} style={css.fold} onPress={()=>setOpen(!open)}>
+   <Text style={[css.bold,{flex:1}]}>{label}</Text><Text style={css.heading}>{open?'−':'+'}</Text>
+  </TouchableOpacity>
+  {open&&children}
+ </>
 }
 function Row({title,detail,onPress}){
  return <TouchableOpacity accessibilityRole="button" onPress={onPress} style={css.row}>
@@ -62,7 +71,7 @@ function Editor({m}){
       <Button label="No equipment" primary={!value} onPress={()=>m.change(field.key,'')}/>
       {data.equipment.map(e=><Button key={e.id} label={[e.name,e.reference].filter(Boolean).join(' · ')}
        primary={value===e.id} selected={value===e.id} onPress={()=>m.change(field.key,e.id)}/>)}
-     </View>:<Text style={css.detail}>Add equipment under Operations.</Text>}
+     </View>:<Text style={css.detail}>Add equipment under More.</Text>}
      {!!warning&&<Text style={css.danger}>{warning}</Text>}
     </>:field.type==='choice'?<View style={css.line}>
      {Object.entries(choices[field.key]).map(([key,label])=><Button key={key} selected={key===value} primary={key===value}
@@ -86,7 +95,8 @@ function Editor({m}){
   <Text style={css.heading}>{editorTitle(f)}</Text>
   <Text style={css.detail}>{editorHelp(data,f)}</Text>
   {editorFields(f).map(renderField)}
-  {work&&(f.values.entry_type==='work'||section)&&<>
+  {!!f.quick&&!!warning&&<Text style={css.danger}>{warning}</Text>}
+  {work&&!f.quick&&(f.values.entry_type==='work'||section)&&<>
    <Text style={css.heading}>Work record &amp; billing</Text>
    <View style={css.line}>{sections.map(t=><Button key={t} label={t} primary={section===t} selected={section===t} onPress={()=>choose(section===t?undefined:t)}/>)}</View>
    {section&&<>
@@ -104,10 +114,10 @@ function Editor({m}){
    </>}
   </>}
   <View style={css.line}>
-   <Button primary label={busy?'Saving…':'Save'} disabled={busy} onPress={()=>m.save()}/>
-   {work&&!!f.revision&&<Button label={f.completed?'Reopen work':'Mark complete'} disabled={busy} onPress={()=>m.save('toggle')}/>}
+   <Button primary label={busy?'Saving…':f.quick==='Finish visit'?'Finish visit':f.quick?'Move visit':'Save'} disabled={busy} onPress={()=>m.save()}/>
+   {!f.quick&&work&&!!f.revision&&<Button label={f.completed?'Reopen work':'Mark complete'} disabled={busy} onPress={()=>m.save('toggle')}/>}
    <Button label="Cancel" disabled={busy} onPress={m.cancel}/>
-   {!settings&&!!f.revision&&!confirm&&<Button danger label="Delete" disabled={busy} onPress={()=>m.save('delete')}/>}
+   {!f.quick&&!settings&&!!f.revision&&!confirm&&<Button danger label="Delete" disabled={busy} onPress={()=>m.save('delete')}/>}
   </View>
   {confirm&&<><Text style={css.bold}>Delete this record permanently?</Text><View style={css.line}>
    <Button danger label="Yes, delete" disabled={busy} onPress={()=>m.save('delete')}/><Button label="Keep" onPress={m.keep}/>
@@ -132,7 +142,8 @@ function Business({owner,navigation}){
    m.cancel()
    return true
   })
-  return ()=>sub.remove()
+  const timer=setInterval(m.tick,60000)
+  return ()=>{sub.remove();clearInterval(timer)}
  },[m]))
  useEffect(()=>{scroll.current?.scrollTo({y:0,animated:false})},[form?.id,tab,s.error])
  const [showFilters,toggleFilters]=useState(false)
@@ -146,6 +157,25 @@ function Business({owner,navigation}){
  }
  const rows=(list,dated=false)=>list.map(v=><Row key={v.kind+v.id} title={v.title} onPress={()=>open(v)}
   detail={(dated&&v.day?formatDate(v.day)+' · ':'')+visitLabel(v,s.today)}/>)
+ const {secondary,active}=diaryNavigation(tab)
+ const home=agenda&&tab==='Today'?todayView(agenda,s.today):null
+ function visit(v,heading){
+  const key=v.kind+v.id
+  return <View key={key} style={[css.card,!!heading&&css.featured]}>
+   <View style={css.between}><Text style={css.bold}>{v.start_time?.slice(0,5)||'Flexible'}</Text>
+    <Text style={css.kicker}>{heading||home.secondaryLabel(v)}</Text></View>
+   <Text style={css.visitTitle}>{v.title}</Text>
+   {!!visitSummary(v)&&<Text style={css.detail}>{visitSummary(v)}</Text>}
+   {v.kind==='private'?<>
+    {!!v.notes&&<Fold label="Private notes"><Text style={css.detail}>{v.notes}</Text></Fold>}
+    <View style={css.line}>
+     <Button primary label="Finish visit" onPress={()=>m.quick(v.id,'Finish visit')}/>
+     <Button label="Rain delay" onPress={()=>m.quick(v.id,'Rain delay')}/>
+     <Button label="Edit" onPress={()=>open(v)}/>
+    </View>
+   </>:<Button label={'Open '+v.kind} onPress={()=>open(v)}/>}
+  </View>
+ }
  const register=operationList(agenda?.dueItems||[],s.panel)
  const report=agenda?.report,plan=agenda?.plan
  const checks=items=>items.map(e=><Row key={e.kind+e.id} title={e.name} detail={e.detail} onPress={()=>m.edit(e.kind,e.id)}/>)
@@ -154,27 +184,46 @@ function Business({owner,navigation}){
  const members=d?.connections.filter(c=>c.name.toLowerCase().includes(q))||[]
  return <KeyboardAvoidingView style={[css.screen,{paddingTop:insets.top}]} behavior={Platform.OS==='ios'?'padding':undefined}>
   <View style={css.bar}><Button label={form?'‹ Back':tab==='Operations'?'‹ Diary':'‹ My Work'} onPress={form?m.cancel:tab==='Operations'?()=>m.tab('Today'):()=>navigation.goBack()}/>
-   <Text accessibilityRole="header" style={css.heading}>{tab==='Operations'?'Operations':'My Business'}</Text></View>
+   <View style={{flex:1}}><Text accessibilityRole="header" style={css.heading}>My Business</Text>
+    {!!d?.settings?.name&&<Text style={css.detail} numberOfLines={1}>{d.settings.name}</Text>}</View></View>
   <ScrollView ref={scroll} contentContainerStyle={{padding:16,gap:14,paddingBottom:insets.bottom+100}} keyboardShouldPersistTaps="handled"
    refreshControl={form?undefined:<RefreshControl refreshing={s.busy} onRefresh={()=>m.load()}/>}>
    {!!s.error&&<Text accessibilityRole="alert" style={css.danger}>{s.error}</Text>}
    {!!s.notice&&<Text style={css.detail}>{s.notice}</Text>}
    {form?<Editor key={form.id} m={m}/>:!agenda?s.error?<Button label="Retry" onPress={()=>m.load()}/>:<Text>Loading schedule…</Text>:<>
-    {tab!=='Billing'&&tab!=='Operations'&&<View style={[css.card,css.hero]}>
-     <Text style={[css.title,css.white]}>{d.settings?.name||'My work schedule'}</Text>
-     <Text style={css.white}>{[d.settings?.services,d.settings?.area].filter(Boolean).join(' · ')||'Plan your Rural Connections and private work together.'}</Text>
-     <View style={css.line}><Button label={d.settings?'Edit business':'Set up my business'} onPress={()=>m.edit('settings')}/></View>
-    </View>}
-    {tab!=='Operations'&&<>
-    <View style={css.line}><Button wide primary label="+ Add work"  onPress={()=>m.edit('work','','',tab==='Week'||tab==='Month'?s.anchor:s.today)}/><Button wide label="+ Add customer" onPress={()=>m.edit('customer')}/>
+    <View style={css.nav}>
+     {mainNav.map(t=><TouchableOpacity accessibilityRole="button" accessibilityState={{selected:active===t.target}} key={t.target}
+      style={[css.navItem,active===t.target&&css.primary]} onPress={()=>{if(t.target==='Billing'){setFilter('All');toggleFilters(false)}m.tab(t.target)}}>
+      <Text style={[css.navLabel,active===t.target&&css.white]}>{t.label}</Text>
+     </TouchableOpacity>)}
     </View>
-    <View style={css.line}>{tabs.map(t=><Button compact key={t} primary={tab===t} selected={tab===t} label={t==='Follow-ups'&&agenda.due?t+' ('+agenda.due+')':t} onPress={()=>m.tab(t)}/>)}</View>
+    {!!secondary.length&&<View style={css.line}>{secondary.map(t=><Button key={t} label={t==='Follow-ups'&&agenda.due?t+' ('+agenda.due+')':t} primary={tab===t} onPress={()=>m.tab(t)}/>)}</View>}
+    {home?<View style={css.between}>
+     <View style={{flex:1}}><Text style={css.title}>Today</Text><Text style={css.detail}>{dayLabel(s.today)}</Text><Text style={css.detail}>{home.count}</Text></View>
+     <Button primary label="+ Add work" onPress={()=>m.edit('work')}/>
+    </View>:tab==='Operations'?<Button label={d.settings?'Edit business':'Set up my business'} onPress={()=>m.edit('settings')}/>:<>
+     <View style={css.line}><Button wide primary label="+ Add work" onPress={()=>m.edit('work','','',tab==='Week'||tab==='Month'?s.anchor:s.today)}/>
+      <Button wide label="+ Add customer" onPress={()=>m.edit('customer')}/></View>
     </>}
-    {tab==='Today'&&agenda.soon.some(e=>e.due_date!==s.today)&&<View style={css.card}>
-     <Text style={css.heading}>Services and renewals</Text><Text style={css.detail}>Overdue or due within 30 days</Text>
-     {checks(agenda.soon.filter(e=>e.due_date!==s.today))}
-    </View>}
-    {tab==='Operations'?<>
+    {home?<>
+     {home.lead?visit(home.lead,home.label):<View style={css.card}>
+      <Text style={css.heading}>No visits scheduled today</Text>
+      {home.next?<><Text style={css.detail}>Coming up</Text>{rows([home.next],true)}</>:<Text style={css.detail}>Use Add work to plan a visit.</Text>}
+     </View>}
+     {home.rest.map(v=>visit(v,''))}
+     <View style={css.card}>
+      <Text style={css.heading}>Needs attention</Text>
+      {rows(home.due,true)}
+      {home.billing.map(b=><Button key={b.stage} label={b.label+' · '+b.count} onPress={()=>{setFilter(b.stage);toggleFilters(false);m.tab('Billing')}}/>)}
+      {checks(home.urgent)}
+      {!!home.earlier.length&&<Fold label={'Earlier work still open · '+home.earlier.length}>{rows(home.earlier,true)}</Fold>}
+      {!home.due.length&&!home.billing.length&&!home.urgent.length&&!home.earlier.length&&<Text style={css.detail}>No outstanding actions.</Text>}
+      <View style={css.line}><Button label="All follow-ups" onPress={()=>m.tab('Follow-ups')}/><Button label="+ Follow-up" onPress={()=>m.followUp()}/></View>
+     </View>
+     {!!agenda.unscheduled.length&&<Fold label={'To arrange · '+agenda.unscheduled.length}>{rows(agenda.unscheduled)}</Fold>}
+     {!!home.later.length&&<Fold label={'Upcoming services & renewals · '+home.later.length}>{checks(home.later)}</Fold>}
+     {!d.settings&&<Button label="Set up my business" onPress={()=>m.edit('settings')}/>}
+    </>:tab==='Operations'?<>
      <View style={css.line}>{panels.map(p=><Button wide key={p} primary={s.panel===p} selected={s.panel===p} label={p} onPress={()=>m.operations(p)}/>)}</View>
      {s.panel==='Reports'||s.panel==='By area'?<>
       <Text style={css.heading}>{s.panel==='Reports'?report.label:plan.label}</Text>
@@ -301,7 +350,14 @@ export default function MyBusinessScreen({navigation}){
 const css=StyleSheet.create({
  screen:{flex:1,backgroundColor:theme.page},
  bar:{flexDirection:'row',alignItems:'center',gap:16,paddingHorizontal:16,paddingVertical:8},
- hero:{backgroundColor:theme.dark,padding:20},
+ nav:{flexDirection:'row',alignItems:'stretch',backgroundColor:'white',borderRadius:12},
+ navItem:{minHeight:44,borderRadius:10,alignItems:'center',justifyContent:'center',paddingHorizontal:3,flexGrow:1,flexShrink:1},
+ navLabel:{fontSize:13,fontWeight:'700',color:theme.ink,textAlign:'center'},
+ between:{flexDirection:'row',alignItems:'center',justifyContent:'space-between',gap:8},
+ featured:{borderTopColor:'#2b7766',borderTopWidth:5},
+ kicker:{fontWeight:'700',color:'#276252',fontSize:13},
+ visitTitle:{fontSize:21,fontWeight:'700',color:theme.ink},
+ fold:{flexDirection:'row',alignItems:'center',minHeight:44,padding:10,borderRadius:10,backgroundColor:'white',borderColor:theme.tintBorder,borderWidth:1},
  card:{backgroundColor:'white',padding:16,borderRadius:16,borderWidth:1,borderColor:theme.tintBorder,gap:12},
  cell:{width:'14.28%',minHeight:46,alignItems:'center',justifyContent:'center',borderWidth:1,borderRadius:10,borderColor:'transparent'},
  current:{borderTopWidth:4,borderTopColor:'#47778a'},

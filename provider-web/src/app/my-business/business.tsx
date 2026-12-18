@@ -5,7 +5,7 @@ import {CalendarDays,ChevronRight,Plus,RefreshCw,UserPlus} from 'lucide-react'
 import Link from '@/components/navigation-link'
 import {createClient} from '@/lib/supabase/client'
 import {panels,operationList,areaHint} from '@shared/businessOperations'
-import {editorTitle,equipmentWarning,businessModel,choices,dayLabel,editorFields,editorHelp,shiftMonth,schedule,tabs,visitLabel,type BusinessModel,type Visit} from '@shared/business'
+import {editorTitle,equipmentWarning,businessModel,choices,dayLabel,editorFields,editorHelp,shiftMonth,schedule,mainNav,navigation,todayView,visitSummary,visitLabel,type BusinessModel,type Visit} from '@shared/business'
 import {billingFields,billingFilters,billingHint,initialSection,preview,sectionFor,sections,type BillingFilter,type Section} from '@shared/businessBilling'
 import type {Field} from '@shared/business'
 import {addDays} from '@shared/requestedDate'
@@ -25,7 +25,7 @@ function Editor({m}:{m:BusinessModel}){
      <label htmlFor={input.id}>{field.label}</label>
      {field.type==='equipment'?<>
        <select {...input}><option value="">No equipment</option>{data.equipment?.map(e=><option key={e.id} value={e.id}>{[e.name,e.reference].filter(Boolean).join(' · ')}</option>)}</select>
-       {!data.equipment?.length&&<small>Add equipment under Operations.</small>}
+       {!data.equipment?.length&&<small>Add equipment under More.</small>}
        {warning&&<p role="status">{warning}</p>}
       </>:field.type==='choice'?<select {...input}>{Object.entries(choices[field.key]).map(([key,label])=><option key={key} value={key}>{label}</option>)}</select>
       :field.type==='customer'?<div className="biz-line">
@@ -41,7 +41,8 @@ function Editor({m}:{m:BusinessModel}){
   <p className="muted">{editorHelp(data,f)}</p>
   <fieldset disabled={busy}>
    {editorFields(f).map(renderField)}
-   {work&&(f.values.entry_type==='work'||section)&&<>
+   {f.quick&&warning&&<p role="status">{warning}</p>}
+   {work&&!f.quick&&(f.values.entry_type==='work'||section)&&<>
     <h2>Work record &amp; billing</h2>
     <div className="biz-line">{sections.map(t=><button key={t} type="button" aria-pressed={t===section} onClick={()=>{choose(t===section?undefined:t);setMessage('')}}>{t}</button>)}</div>
     {section&&<>
@@ -64,10 +65,10 @@ function Editor({m}:{m:BusinessModel}){
     </>}
    </>}
    <div className="biz-line">
-    <button className="biz-main" type="submit">{busy?'Saving…':'Save'}</button>
-    {work&&!!f.revision&&<button type="button" onClick={()=>m.save('toggle')}>{f.completed?'Reopen work':'Mark complete'}</button>}
+    <button className="biz-main" type="submit">{busy?'Saving…':f.quick==='Finish visit'?'Finish visit':f.quick?'Move visit':'Save'}</button>
+    {!f.quick&&work&&!!f.revision&&<button type="button" onClick={()=>m.save('toggle')}>{f.completed?'Reopen work':'Mark complete'}</button>}
     <button type="button" onClick={m.cancel}>Cancel</button>
-    {!settings&&!!f.revision&&!confirm&&<button className="biz-danger" type="button" onClick={()=>m.save('delete')}>Delete</button>}
+    {!f.quick&&!settings&&!!f.revision&&!confirm&&<button className="biz-danger" type="button" onClick={()=>m.save('delete')}>Delete</button>}
    </div>
    {confirm&&<div className="biz-line"><strong>Delete this record permanently?</strong>
     <button type="button" className="biz-danger" onClick={()=>m.save('delete')}>Yes, delete</button>
@@ -84,7 +85,8 @@ export function Business({owner}:{owner:string}){
   const reload=()=>{void m.load()}
   reload()
   window.addEventListener('focus',reload)
-  return ()=>window.removeEventListener('focus',reload)
+  const timer=setInterval(m.tick,60000)
+  return ()=>{clearInterval(timer);window.removeEventListener('focus',reload)}
  },[m])
  const [filter,setFilter]=useState<BillingFilter>('All')
  const [expanded,expand]=useState('')
@@ -95,6 +97,24 @@ export function Business({owner}:{owner:string}){
    return v.kind==='private'?<button className="biz-row" key={v.id} onClick={()=>m.edit('work',v.id)}>{content}</button>:
     <Link className="biz-row" key={v.kind+v.id} href={(v.kind==='job'?'/jobs/':'/bookings/')+v.id}>{content}</Link>
   })
+ }
+ const {secondary,active}=navigation(tab)
+ const home=agenda&&tab==='Today'?todayView(agenda,s.today):null
+ function visit(v:Visit,heading:string){
+  const privateJob=v.kind==='private'
+  return <article className={'card visit'+(heading?' featured':'')} key={v.kind+v.id}>
+   <div className="biz-line"><strong>{v.start_time?.slice(0,5)||'Flexible'}</strong><span>{heading||home?.secondaryLabel(v)}</span></div>
+   <h2>{v.title}</h2>
+   {visitSummary(v)&&<p>{visitSummary(v)}</p>}
+   {privateJob?<>
+    {v.notes&&<details><summary>Private notes</summary><p>{v.notes}</p></details>}
+    <div className="biz-line">
+     <button className="biz-main" onClick={()=>m.quick(v.id,'Finish visit')}>Finish visit</button>
+     <button onClick={()=>m.quick(v.id,'Rain delay')}>Rain delay</button>
+     <button onClick={()=>m.edit('work',v.id)}>Edit</button>
+    </div>
+   </>:<Link className="card-link" href={(v.kind==='job'?'/jobs/':'/bookings/')+v.id}>Open {v.kind} →</Link>}
+  </article>
  }
  const register=operationList(agenda?.dueItems||[],s.panel)
  const report=agenda?.report,plan=agenda?.plan
@@ -107,28 +127,45 @@ export function Business({owner}:{owner:string}){
  const contacts=d?.customers.filter(c=>[c.name,c.phone,c.email,c.location].join(' ').toLowerCase().includes(query))||[]
  const members=d?.connections.filter(c=>c.name.toLowerCase().includes(query))||[]
  return <section className="page biz">
-  <div className="biz-line"><Link href="/" className="card-link">‹ My Work</Link>
-   {!form&&<button disabled={s.busy} onClick={()=>m.load()}><RefreshCw size={15}/> Refresh</button>}</div>
-  {!form&&tab!=='Operations'&&<header className="biz-hero">
-   <div><p className="eyebrow">My Business</p><h1>{d?.settings?.name||'My work schedule'}</h1>
-   <p>{[d?.settings?.services,d?.settings?.area].filter(Boolean).join(' · ')||'Plan your Rural Connections and private work together.'}</p></div>
-   {d&&<button onClick={()=>m.edit('settings')}>{d.settings?'Edit business':'Set up my business'}</button>}
-  </header>}
+  <header className="biz-bar">
+   <Link href="/">‹ My Work</Link>
+   <strong>My Business</strong>
+   {!form&&<><span>{d?.settings?.name}</span>
+    <button disabled={s.busy} aria-label="Refresh diary" onClick={()=>m.load()}><RefreshCw size={16}/></button></>}
+  </header>
   {s.error&&<p role="alert" className="home-load-error">{s.error}</p>}
   {s.notice&&<p role="status">{s.notice}</p>}
   {form?<Editor key={form.id} m={m}/>:!d||!agenda?(!s.error&&<p role="status">Loading schedule…</p>):<>
-   {tab==='Operations'?<div className="biz-line"><button onClick={()=>m.tab('Today')}>‹ Diary</button><h1>Operations</h1></div>:<>
-   <div className="biz-line">
-    <button className="biz-main" onClick={()=>m.edit('work','','',tab==='Week'||tab==='Month'?s.anchor:s.today)}><Plus size={17}/> Add work</button>
-    <button onClick={()=>m.edit('customer')}><UserPlus size={17}/> Add customer</button>
-    <button onClick={()=>m.followUp()}>+ Follow-up</button>
-   </div>
-   <nav className="biz-line biz-tabs" aria-label="My Business">{tabs.map(t=><button key={t} aria-pressed={tab===t} onClick={()=>m.tab(t)}>{t}{t==='Follow-ups'&&agenda.due?' ('+agenda.due+')':''}</button>)}</nav></>}
-   {tab==='Today'&&agenda.soon.some(e=>e.due_date!==s.today)&&<section className="card">
-    <h2>Services and renewals · overdue or due within 30 days</h2>
-    {checks(agenda.soon.filter(e=>e.due_date!==s.today))}
-   </section>}
-   {tab==='Operations'?<>
+   <nav className="biz-line biz-tabs" aria-label="My Business">{mainNav.map(t=><button key={t.target} aria-pressed={active===t.target} onClick={()=>{if(t.target==='Billing'){setFilter('All')}m.tab(t.target)}}>{t.label}</button>)}</nav>
+   {!!secondary.length&&<div className="biz-line">{secondary.map(t=><button key={t} aria-pressed={tab===t} onClick={()=>m.tab(t)}>{t}{t==='Follow-ups'&&agenda.due?' ('+agenda.due+')':''}</button>)}</div>}
+   {home?<div className="biz-line biz-day-head"><div><h1>Today</h1><p className="muted">{dayLabel(s.today)} · {home.count}</p></div>
+    <button className="biz-main" onClick={()=>m.edit('work')}><Plus size={17}/> Add work</button></div>:
+    tab==='Operations'?<div className="biz-line"><h1>More</h1><button onClick={()=>m.edit('settings')}>{d.settings?'Edit business':'Set up my business'}</button></div>:
+    <div className="biz-line">
+     <button className="biz-main" onClick={()=>m.edit('work','','',tab==='Week'||tab==='Month'?s.anchor:s.today)}><Plus size={17}/> Add work</button>
+     <button onClick={()=>m.edit('customer')}><UserPlus size={17}/> Add customer</button>
+     <button onClick={()=>m.followUp()}>+ Follow-up</button>
+    </div>}
+   {home?<div className="biz-board">
+    <div>
+     {home.lead?visit(home.lead,home.label):<section className="card"><h2>No visits scheduled today</h2>
+      {home.next?<><p>Coming up</p>{rows([home.next],true)}</>:<p>Use Add work to plan a visit.</p>}</section>}
+     {home.rest.map(v=>visit(v,''))}
+     {!!agenda.unscheduled.length&&<details className="card"><summary>To arrange · {agenda.unscheduled.length}</summary>{rows(agenda.unscheduled)}</details>}
+    </div>
+    <aside>
+     <section className="card"><h2>Needs attention</h2>
+      {rows(home.due,true)}
+      {home.billing.map(b=><button key={b.stage} onClick={()=>{setFilter(b.stage);m.tab('Billing')}}>{b.label} · {b.count}</button>)}
+      {checks(home.urgent)}
+      {!!home.earlier.length&&<details><summary>Earlier work still open · {home.earlier.length}</summary>{rows(home.earlier,true)}</details>}
+      {!home.due.length&&!home.billing.length&&!home.urgent.length&&!home.earlier.length&&<p className="muted">No outstanding actions.</p>}
+      <div className="biz-line"><button onClick={()=>m.tab('Follow-ups')}>All follow-ups</button><button onClick={()=>m.followUp()}>+ Follow-up</button></div>
+     </section>
+     {!!home.later.length&&<details className="card"><summary>Upcoming services &amp; renewals · {home.later.length}</summary>{checks(home.later)}</details>}
+     {!d.settings&&<button onClick={()=>m.edit('settings')}>Set up my business</button>}
+    </aside>
+   </div>:tab==='Operations'?<>
     <nav className="biz-line" aria-label="Operations">{panels.map(p=><button key={p} aria-pressed={p===s.panel} onClick={()=>m.operations(p)}>{p}</button>)}</nav>
     {s.panel==='Reports'||s.panel==='By area'?<>
      <div className="biz-line"><button onClick={()=>m.period(-1)}>‹ Previous</button>

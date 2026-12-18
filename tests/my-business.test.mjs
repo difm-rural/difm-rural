@@ -1,6 +1,6 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import {businessModel,equipmentWarning,checkForm,shiftMonth,monday,schedule,visitLabel} from '../shared/business.ts'
+import {mainNav,navigation,todayView,editorFields,businessModel,equipmentWarning,checkForm,shiftMonth,monday,schedule,visitLabel} from '../shared/business.ts'
 import {businessHome} from '../shared/homeSummary.ts'
 import {nzToday} from '../shared/postingDates.ts'
 
@@ -306,4 +306,69 @@ test('same-area date proposal needs an explicit save',async()=>{
  m.proposeDay(w.id,nzToday())
  await m.save()
  assert.equal(w.day,nzToday())
+})
+
+
+test('Today keeps visits separate from reminders and prioritises the next NZ appointment',()=>{
+ const day='2026-12-18'
+ const work=[
+  {id:'a',entry_type:'work',day,start_time:'08:30:00'},
+  {id:'b',entry_type:'work',day,start_time:null},
+  {id:'c',entry_type:'followup',day,start_time:'10:15'},
+  {id:'d',entry_type:'followup',day:'2026-12-19'},
+  {id:'e',entry_type:'work',day,completed:true,agreed_amount:200,start_time:'10:30'},
+ ]
+ const market=[{id:'j',kind:'job',day,start_time:'11:00:00'}]
+ const agenda=schedule({work,market,customers:[],equipment:[{name:'Tractor',due_date:day}],compliance:[{name:'Registration',due_date:'2026-12-24'}]},day,'Today',day)
+ const home=todayView(agenda,day,new Date('2026-12-17T21:00:00Z'))
+ assert.equal(home.lead.id,'j')
+ assert.equal(home.secondaryLabel(home.rest[0]),'Earlier today')
+ assert.deepEqual(home.rest.map(v=>v.id),['a','b'])
+ assert.deepEqual(home.due.map(v=>v.id),['c'])
+ assert.equal(home.billing[0].stage,'To invoice')
+ assert.equal(home.urgent.length,1)
+ assert.equal(home.later.length,1)
+ assert.equal(todayView(agenda,day,new Date('2026-12-18T12:00:00+13:00')).lead.id,'b')
+ assert.equal(home.next,undefined)
+ assert.deepEqual(mainNav.map(t=>t.label),['Today','Schedule','Customers','Billing','More'])
+ assert.equal(navigation('Completed').active,'Week')
+ assert.equal(navigation('Follow-ups').active,'My Customers')
+})
+
+test('private visit shortcuts only update relevant fields and keep providers on Today',async()=>{
+ const {m,rows}=fixture()
+ await m.load()
+ m.edit('work')
+ m.change('title','Mow')
+ m.change('notes','Gate code')
+ await m.save()
+ const w=rows.business_work[0]
+ m.quick('unknown','Finish visit')
+ assert.ok(!m.snapshot().form)
+ m.quick(w.id,'Rain delay')
+ assert.deepEqual(editorFields(m.snapshot().form).map(f=>f.key),['day','start_time'])
+ const tomorrow=m.snapshot().form.values.day
+ m.change('day',nzToday())
+ await m.save()
+ assert.match(m.snapshot().error,/after today/)
+ m.cancel()
+ m.quick(w.id,'Finish visit')
+ m.change('work_done','Top paddock')
+ await m.save()
+ assert.equal(w.completed,true)
+ assert.equal(w.work_done,'Top paddock')
+ assert.equal(w.work_date,nzToday())
+ assert.equal(w.notes,'Gate code')
+ assert.equal(m.snapshot().tab,'Today')
+ m.quick(w.id,'Rain delay')
+ assert.ok(!m.snapshot().form)
+ m.edit('work')
+ m.change('title','Fence')
+ await m.save()
+ const other=rows.business_work[1]
+ const before={...other}
+ m.quick(other.id,'Rain delay')
+ await m.save()
+ assert.deepEqual(other,{...before,day:tomorrow,revision:before.revision+1})
+ assert.equal(m.snapshot().tab,'Today')
 })
