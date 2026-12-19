@@ -58,3 +58,9 @@
  .biz-bar { gap:10px; font-size:13px; flex-wrap:wrap; }
  .biz-bar span { flex-basis:65px; }
 }
+
+.biz-contact { display:inline-flex; min-height:44px; align-items:center; justify-content:center; padding:8px 14px; border-radius:10px; background:#e6f3ee; color:#184c3b; font-weight:700; }
+.biz-started { color:#16654b; }
+.biz-photos { display:grid; gap:10px; grid-template-columns:repeat(auto-fit,minmax(min(100%,210px),1fr)); }
+.biz-photos input { margin-top:6px; }
+.biz-editor details>summary { cursor:pointer; min-height:44px; padding-block:10px; font-weight:700; }

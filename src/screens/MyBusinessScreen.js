@@ -1,10 +1,13 @@
 import React,{useCallback,useEffect,useRef,useState,useSyncExternalStore} from 'react'
-import {Alert,Share,BackHandler,KeyboardAvoidingView,Platform,RefreshControl,ScrollView,StyleSheet,Text,TextInput,TouchableOpacity,View} from 'react-native'
+import * as ImagePicker from 'expo-image-picker'
+import {shrinkPhoto} from '../lib/shrinkPhoto'
+import {workFiles} from '../../shared/workFiles'
+import {Alert,Linking,Share,BackHandler,KeyboardAvoidingView,Platform,RefreshControl,ScrollView,StyleSheet,Text,TextInput,TouchableOpacity,View} from 'react-native'
 import {useFocusEffect} from '@react-navigation/native'
 import {useSafeAreaInsets} from 'react-native-safe-area-context'
 import DateTimePicker from '@react-native-community/datetimepicker'
 import {panels,operationList,areaHint} from '../../shared/businessOperations'
-import {editorTitle,equipmentWarning,businessModel,choices,dayLabel,editorFields,editorHelp,shiftMonth,schedule,mainNav,navigation as diaryNavigation,todayView,visitSummary,visitLabel} from '../../shared/business'
+import {saveLabel,fieldDetails,startedLabel,fieldLinks,editorTitle,equipmentWarning,businessModel,choices,dayLabel,editorFields,editorHelp,shiftMonth,schedule,mainNav,navigation as diaryNavigation,todayView,visitSummary,visitLabel} from '../../shared/business'
 import {billingFields,billingFilters,billingHint,initialSection,preview,sectionFor,sections} from '../../shared/businessBilling'
 import {addDays} from '../../shared/requestedDate'
 import {formatDate} from '../../shared/formatting'
@@ -54,11 +57,51 @@ function Picker({value,field,m}){
   {open&&Platform.OS==='ios'&&<Button label="Done" onPress={()=>{if(!value)m.change(field.key,date?m.snapshot().today:'12:00');setOpen(false)}}/>}
  </>
 }
+function FieldPhotos({m,id,busy,setUploading}){
+ const [files]=useState(()=>workFiles(supabase,m.owner,id,newJobId,'business-work'))
+ const [rows,setRows]=useState([]),[error,setError]=useState('')
+ useEffect(()=>{
+  let active=true
+  files.list().then(data=>{if(active)setRows(data)}).catch(()=>{if(active)setError('Could not load photos.')})
+  return ()=>{active=false}
+ },[files])
+ async function run(action){
+  if(busy)return
+  setUploading(true);setError('')
+  try{await action();setRows(await files.list())}
+  catch(e){setError(e.message||'Could not update photos.')}
+  finally{setUploading(false)}
+ }
+ async function add(kind,camera){
+  if(camera&&!(await ImagePicker.requestCameraPermissionsAsync()).granted)throw Error('Allow camera access or choose an existing photo.')
+  const options={mediaTypes:['images'],quality:0.9}
+  const picked=camera?await ImagePicker.launchCameraAsync(options):await ImagePicker.launchImageLibraryAsync(options)
+  if(picked.canceled)return
+  const original=picked.assets[0]
+  const image=await shrinkPhoto(original,2048,{jpeg:true})
+  if(image===original)throw Error('Could not prepare the photo. Try another image.')
+  await files.add(kind,await (await fetch(image.uri)).arrayBuffer(),'image/jpeg')
+ }
+ return <>
+  <Text style={css.detail}>Private photos save immediately, even if you cancel the form.</Text>
+  {rows.map(({name,label},i)=><View style={css.line} key={name}>
+   <Button label={label+' · '+(i+1)} onPress={()=>files.open(name).then(url=>Linking.openURL(url)).catch(()=>setError('Could not open photo.'))}/>
+   <Button label="Remove" disabled={busy} onPress={()=>Alert.alert('Remove this photo permanently?',label,[{text:'Cancel',style:'cancel'},{text:'Remove',style:'destructive',onPress:()=>run(()=>files.remove(name))}])}/>
+  </View>)}
+  <View style={css.line}>{['before','after'].map(kind=><Button key={kind} label={'+ '+kind+' photo'} disabled={busy}
+   onPress={()=>Alert.alert('Add '+kind+' photo','Choose a source',[
+    {text:'Camera',onPress:()=>run(()=>add(kind,true))},
+    {text:'Photo library',onPress:()=>run(()=>add(kind,false))},{text:'Cancel',style:'cancel'}])}/>)}</View>
+  {!!error&&<><Text accessibilityRole="alert">{error}</Text><Button label="Refresh photos" onPress={()=>run(async()=>{})}/></>}
+ </>
+}
 function Editor({m}){
- const {form:f,data,busy,confirm}=m.snapshot()
+ const {form:f,data,confirm}=m.snapshot()
+ const [uploading,setUploading]=useState(false)
+ const busy=m.snapshot().busy||uploading
  const [query,setQuery]=useState('')
  const work=f.kind==='work',settings=f.kind==='settings'
- const [section,choose]=useState(()=>initialSection(f.values))
+ const [section,choose]=useState(()=>f.invoice?'Invoice':initialSection(f.values))
  const doc=section?preview(data,f.values,section):null
  const warning=equipmentWarning(data,f)
  const customer=data.customers.find(c=>c.id===f.values.customer_id)
@@ -84,7 +127,7 @@ function Editor({m}){
       <Button label="+ Add customer" disabled={busy} onPress={()=>m.edit('customer')}/>
      </>}
     </>:field.type==='date'||field.type==='time'?<Picker m={m} value={value} field={field}/>:
-     <TextInput style={[css.input,field.type==='notes'&&{minHeight:100,textAlignVertical:'top'}]} value={value}
+     <TextInput style={[css.input,field.type==='notes'&&{minHeight:f.quick?66:100,textAlignVertical:'top'}]} value={value}
       editable={!busy} maxLength={field.size} accessibilityLabel={field.label} multiline={field.type==='notes'}
       autoCapitalize={field.type==='email'?'none':'sentences'}
       keyboardType={field.type==='money'?'decimal-pad':field.type==='email'?'email-address':field.type==='tel'?'phone-pad':'default'}
@@ -95,11 +138,16 @@ function Editor({m}){
   <Text style={css.heading}>{editorTitle(f)}</Text>
   <Text style={css.detail}>{editorHelp(data,f)}</Text>
   {editorFields(f).map(renderField)}
+  {work&&!!f.revision&&!f.invoice&&f.values.entry_type==='work'&&(!f.quick||f.quick==='Finish visit'||f.quick==='Field notes')&&
+   (f.quick==='Field notes'?<FieldPhotos m={m} id={f.id} busy={busy} setUploading={setUploading}/>:
+    <Fold label="Before & after photos"><FieldPhotos m={m} id={f.id} busy={busy} setUploading={setUploading}/></Fold>)}
+  {uploading&&<Text>Updating photos…</Text>}
   {!!f.quick&&!!warning&&<Text style={css.danger}>{warning}</Text>}
-  {work&&!f.quick&&(f.values.entry_type==='work'||section)&&<>
-   <Text style={css.heading}>Work record &amp; billing</Text>
-   <View style={css.line}>{sections.map(t=><Button key={t} label={t} primary={section===t} selected={section===t} onPress={()=>choose(section===t?undefined:t)}/>)}</View>
+  {work&&!f.quick&&!f.previous&&(f.values.entry_type==='work'||section)&&<>
+   {!f.invoice&&<><Text style={css.heading}>Work record &amp; billing</Text>
+   <View style={css.line}>{sections.map(t=><Button key={t} label={t} primary={section===t} selected={section===t} onPress={()=>choose(section===t?undefined:t)}/>)}</View></>}
    {section&&<>
+    {section==='Work record'&&fieldDetails.map(renderField)}
     <Text style={css.detail}>{billingHint}</Text>
     {billingFields.filter(field=>sectionFor(field.key)===section).map(renderField)}
     {section==='Quote'&&!!f.values.quote_amount&&<Button label="Use quote as agreed price" onPress={()=>m.change('agreed_amount',f.values.quote_amount)}/>}
@@ -114,10 +162,14 @@ function Editor({m}){
    </>}
   </>}
   <View style={css.line}>
-   <Button primary label={busy?'Saving…':f.quick==='Finish visit'?'Finish visit':f.quick?'Move visit':'Save'} disabled={busy} onPress={()=>m.save()}/>
-   {!f.quick&&work&&!!f.revision&&<Button label={f.completed?'Reopen work':'Mark complete'} disabled={busy} onPress={()=>m.save('toggle')}/>}
+   <Button primary label={busy?'Saving…':saveLabel(f)} disabled={busy} onPress={()=>m.save()}/>
+   {f.quick==='Finish visit'&&<>
+    <Button label="Prepare invoice" disabled={busy} onPress={()=>m.save('save','invoice')}/>
+    <Button label="Schedule next visit" disabled={busy} onPress={()=>m.save('save','next')}/>
+   </>}
+   {!f.invoice&&!f.quick&&work&&!!f.revision&&<Button label={f.completed?'Reopen work':'Mark complete'} disabled={busy} onPress={()=>m.save('toggle')}/>}
    <Button label="Cancel" disabled={busy} onPress={m.cancel}/>
-   {!f.quick&&!settings&&!!f.revision&&!confirm&&<Button danger label="Delete" disabled={busy} onPress={()=>m.save('delete')}/>}
+   {!f.invoice&&!f.quick&&!settings&&!!f.revision&&!confirm&&<Button danger label="Delete" disabled={busy} onPress={()=>m.save('delete')}/>}
   </View>
   {confirm&&<><Text style={css.bold}>Delete this record permanently?</Text><View style={css.line}>
    <Button danger label="Yes, delete" disabled={busy} onPress={()=>m.save('delete')}/><Button label="Keep" onPress={m.keep}/>
@@ -145,7 +197,7 @@ function Business({owner,navigation}){
   const timer=setInterval(m.tick,60000)
   return ()=>{sub.remove();clearInterval(timer)}
  },[m]))
- useEffect(()=>{scroll.current?.scrollTo({y:0,animated:false})},[form?.id,tab,s.error])
+ useEffect(()=>{scroll.current?.scrollTo({y:0,animated:false})},[form?.id,form?.invoice,tab,s.error])
  const [showFilters,toggleFilters]=useState(false)
  const [filter,setFilter]=useState('All')
  const [expanded,expand]=useState('')
@@ -167,10 +219,16 @@ function Business({owner,navigation}){
    <Text style={css.visitTitle}>{v.title}</Text>
    {!!visitSummary(v)&&<Text style={css.detail}>{visitSummary(v)}</Text>}
    {v.kind==='private'?<>
+    {!!v.started_at&&<Text style={css.kicker}>Work in progress · {startedLabel(v.started_at)}</Text>}
+    <View style={css.line}>{fieldLinks(v,d).map(link=><Button key={link.label} label={link.label}
+     onPress={()=>Linking.openURL(link.url).catch(()=>Alert.alert('Could not open '+link.label.toLowerCase()+' on this device.'))}/>)}</View>
     {!!v.notes&&<Fold label="Private notes"><Text style={css.detail}>{v.notes}</Text></Fold>}
     <View style={css.line}>
-     <Button primary label="Finish visit" onPress={()=>m.quick(v.id,'Finish visit')}/>
-     <Button label="Rain delay" onPress={()=>m.quick(v.id,'Rain delay')}/>
+     {!v.started_at&&<Button primary label="Start work" disabled={s.busy} onPress={()=>m.start(v.id)}/>}
+     <Button primary={!!v.started_at} label="Finish work" onPress={()=>m.quick(v.id,'Finish visit')}/>
+     <Button label="Photos, notes & hours" onPress={()=>m.quick(v.id,'Field notes')}/>
+     {!v.started_at&&<><Button label="Reschedule" onPress={()=>m.quick(v.id,'Reschedule')}/>
+     <Button label="Rain delay" onPress={()=>m.quick(v.id,'Rain delay')}/></>}
      <Button label="Edit" onPress={()=>open(v)}/>
     </View>
    </>:<Button label={'Open '+v.kind} onPress={()=>open(v)}/>}
@@ -190,7 +248,7 @@ function Business({owner,navigation}){
    refreshControl={form?undefined:<RefreshControl refreshing={s.busy} onRefresh={()=>m.load()}/>}>
    {!!s.error&&<Text accessibilityRole="alert" style={css.danger}>{s.error}</Text>}
    {!!s.notice&&<Text style={css.detail}>{s.notice}</Text>}
-   {form?<Editor key={form.id} m={m}/>:!agenda?s.error?<Button label="Retry" onPress={()=>m.load()}/>:<Text>Loading schedule…</Text>:<>
+   {form?<Editor key={form.id+(form.invoice?'invoice':'')} m={m}/>:!agenda?s.error?<Button label="Retry" onPress={()=>m.load()}/>:<Text>Loading schedule…</Text>:<>
     <View style={css.nav}>
      {mainNav.map(t=><TouchableOpacity accessibilityRole="button" accessibilityState={{selected:active===t.target}} key={t.target}
       style={[css.navItem,active===t.target&&css.primary]} onPress={()=>{if(t.target==='Billing'){setFilter('All');toggleFilters(false)}m.tab(t.target)}}>

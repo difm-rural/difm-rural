@@ -146,8 +146,19 @@ do $$ begin
  assert public.business_diary()->'work' @> '[{"title":"Private quote","quote_amount":75}]'::jsonb;
  assert public.business_diary()->'work' @> '[{"title":"Call back","entry_type":"followup"}]'::jsonb;
 end $$;
+insert into public.business_work(owner_id,id,title,started_at,actual_hours,materials)
+ values(auth.uid(),'ace00000-0000-4000-8000-000000000088','Field check',now(),1.25,'Wire');
+insert into storage.objects(bucket_id,name) values('business-work','ace00000-0000-4000-8000-000000000002/ace00000-0000-4000-8000-000000000088/before-ace00000-0000-4000-8000-000000000099.jpg');
+do $$ begin
+ assert exists(select from storage.objects where bucket_id='business-work');
+ assert public.business_diary()->'work' @> '[{"title":"Field check","actual_hours":1.25,"materials":"Wire"}]'::jsonb;
+ assert public.business_diary(true)::text not like '%Wire%';
+ begin delete from public.business_work where title='Field check';
+ raise exception 'orphaned photos'; exception when sqlstate 'P0701' then null; end;
+end $$;
 set local request.jwt.claim.sub='ace00000-0000-4000-8000-000000000001';
 do $$ begin
+ assert not exists(select from storage.objects where bucket_id='business-work');
  assert not exists(select from public.business_work);
 end $$;
 set local request.jwt.claim.sub='ace00000-0000-4000-8000-000000000002';
@@ -158,6 +169,10 @@ do $$ begin
  assert not exists(select from public.business_compliance);
  assert not exists(select from public.business_customers);
  assert not exists(select from public.business_work);
+ begin assert not exists(select from storage.objects where bucket_id='business-work');
+ exception when insufficient_privilege then null; end;
+ begin insert into storage.objects(bucket_id,name) values('business-work','ace00000-0000-4000-8000-000000000002/ace00000-0000-4000-8000-000000000088/after-ace00000-0000-4000-8000-000000000099.jpg');
+ raise exception 'assistant photo'; exception when insufficient_privilege then null; end;
  update public.business_work set title='Changed';
  assert not found;
  delete from public.business_customers;

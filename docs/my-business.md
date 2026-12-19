@@ -4,9 +4,18 @@ Providers open **My Work → Manage my business**. Private diary entries belong 
 
 ## Today
 
-**Today** prioritises the next timed visit in New Zealand time, then flexible work. Earlier visits stay available until closed. Expand private notes as needed. For today's private visits, **Finish visit** records the work date and optional work note. **Rain delay** moves the visit to a later date. Confirm changes directly with the customer. Neither shortcut messages anyone. Rural Connections jobs and bookings open their existing agreement screens.
+**Today** prioritises the next timed visit in New Zealand time, then flexible work. Earlier visits stay available until closed. Expand private notes as needed. For today's private visits, use **Reschedule** to change the time or **Rain delay** to move to another day. Confirm changes directly with the customer. Rural Connections jobs and bookings open their existing agreement screens.
 
 **Needs attention** lists due follow-ups, billing counts, services and renewals due now and earlier open work. Expand **To arrange** for unscheduled work. Use **Schedule** for week, month and completed work, **Customers** for customer records and follow-ups, **Billing** for financial details and **More** for operations and business settings.
+
+## Fieldwork
+
+1. Open a private visit on **Today**. **Directions** opens Google Maps with the work location or the saved customer address. **Call** and **Message** open the phone or SMS app when a suitable private number is available. These links require a compatible device.
+2. **Start work** saves the start time. In-progress work stays on Today across midnight. Use **Photos, notes & hours** to record private notes, actual hours in decimal form (e.g. 1.5 for 90 minutes) and materials. Enter actual hours yourself to account for breaks.
+3. **Finish work** also works without starting the visit first. Check the work date. Optionally add a customer-facing work description, hours, materials, before and after photos and a final agreed charge. **Save and finish** completes the visit. **Prepare invoice** completes it and opens a separate draft using the agreed price unless an invoice already exists. **Schedule next visit** completes it and opens the existing repeat or a new date and time draft. Cancelling the second form leaves the original visit completed. Nothing is automatically sent or charged.
+4. Revisit saved work in **Schedule → Completed**. Hours, materials, private notes and photos stay out of customer document previews. Photo uploads and removals take effect immediately, even if the form is cancelled. Remove photos before deleting the work entry.
+
+Apply the business fieldwork migration before releasing clients. It adds three columns to the protected diary and a private business-work bucket for JPEG, PNG and WebP photos up to 10 MB each. The app supports camera and library photos. A connection is required.
 
 ## Roadmap
 

@@ -9,8 +9,8 @@ type Bucket={
  createSignedUrl(path:string,seconds:number):Result<{signedUrl:string}>
  remove(paths:string[]):Result<unknown[]>
 }
-export function workFiles(client:unknown,owner:string,id:string,newId:()=>string){
- const bucket=(client as {storage:{from(name:string):Bucket}}).storage.from('property-work')
+export function workFiles(client:unknown,owner:string,id:string,newId:()=>string,bucketName:'property-work'|'business-work'='property-work'){
+ const bucket=(client as {storage:{from(name:string):Bucket}}).storage.from(bucketName)
  const folder=owner+'/'+id
  const path=(name:string)=>{
   if(!/^(before|after|invoice|receipt)-[a-f0-9-]{36}\.(jpg|png|webp|pdf)$/.test(name))throw Error('Invalid work file')
@@ -30,6 +30,7 @@ export function workFiles(client:unknown,owner:string,id:string,newId:()=>string
    }
   },
   async add(kind:WorkFileKind,bytes:ArrayBuffer,type:string){
+   if(bucketName==='business-work'&&kind!=='before'&&kind!=='after')throw Error('Choose a before or after photo.')
    if(!bytes.byteLength||bytes.byteLength>10485760)throw Error('Choose a file up to 10 MB.')
    if(!Object.hasOwn(ext,type)||(type==='application/pdf'&&kind!=='invoice'&&kind!=='receipt'))throw Error('Use a JPEG, PNG or WebP photo, or a PDF for paperwork.')
    const name=kind+'-'+newId()+'.'+ext[type]

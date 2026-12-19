@@ -5,15 +5,18 @@ import {CalendarDays,ChevronRight,Plus,RefreshCw,UserPlus} from 'lucide-react'
 import Link from '@/components/navigation-link'
 import {createClient} from '@/lib/supabase/client'
 import {panels,operationList,areaHint} from '@shared/businessOperations'
-import {editorTitle,equipmentWarning,businessModel,choices,dayLabel,editorFields,editorHelp,shiftMonth,schedule,mainNav,navigation,todayView,visitSummary,visitLabel,type BusinessModel,type Visit} from '@shared/business'
+import {WorkFiles} from '../my-property/work-files'
+import {saveLabel,fieldLinks,startedLabel,fieldDetails,editorTitle,equipmentWarning,businessModel,choices,dayLabel,editorFields,editorHelp,shiftMonth,schedule,mainNav,navigation,todayView,visitSummary,visitLabel,type BusinessModel,type Visit} from '@shared/business'
 import {billingFields,billingFilters,billingHint,initialSection,preview,sectionFor,sections,type BillingFilter,type Section} from '@shared/businessBilling'
 import type {Field} from '@shared/business'
 import {addDays} from '@shared/requestedDate'
 import {formatDate} from '@shared/formatting'
 
 function Editor({m}:{m:BusinessModel}){
- const {form:f,data,busy,confirm}=m.snapshot()
- const [section,choose]=useState<Section|undefined>(()=>f&&initialSection(f.values))
+ const {form:f,data,confirm}=m.snapshot()
+ const [uploading,setUploading]=useState(false)
+ const busy=m.snapshot().busy||uploading
+ const [section,choose]=useState<Section|undefined>(()=>f?.invoice?'Invoice':f&&initialSection(f.values))
  const [message,setMessage]=useState('')
  if(!f||!data)return null
  const work=f.kind==='work',settings=f.kind==='settings'
@@ -31,7 +34,7 @@ function Editor({m}:{m:BusinessModel}){
       :field.type==='customer'?<div className="biz-line">
       <select {...input}><option value="">No customer</option>{data.customers.map(c=><option key={c.id} value={c.id}>{[c.name,c.location||c.phone].filter(Boolean).join(' · ')}</option>)}</select>
       <button type="button" onClick={()=>m.edit('customer')}>+ Add customer</button></div>
-      :field.type==='notes'?<textarea {...input} rows={4} maxLength={field.size}/>
+      :field.type==='notes'?<textarea {...input} rows={f.quick?2:4} maxLength={field.size}/>
       :<input {...input} type={field.type==='money'?'text':field.type||'text'} inputMode={field.type==='money'?'decimal':undefined} maxLength={field.size} required={field.label.endsWith('*')}/>}
     </div>
  }
@@ -41,11 +44,16 @@ function Editor({m}:{m:BusinessModel}){
   <p className="muted">{editorHelp(data,f)}</p>
   <fieldset disabled={busy}>
    {editorFields(f).map(renderField)}
+   {work&&!!f.revision&&!f.invoice&&f.values.entry_type==='work'&&(!f.quick||f.quick==='Finish visit'||f.quick==='Field notes')&&
+    <details open={f.quick==='Field notes'}><summary>Before &amp; after photos</summary>
+     <WorkFiles business owner={m.owner} id={f.id} onBusy={setUploading}/>
+    </details>}
    {f.quick&&warning&&<p role="status">{warning}</p>}
-   {work&&!f.quick&&(f.values.entry_type==='work'||section)&&<>
-    <h2>Work record &amp; billing</h2>
-    <div className="biz-line">{sections.map(t=><button key={t} type="button" aria-pressed={t===section} onClick={()=>{choose(t===section?undefined:t);setMessage('')}}>{t}</button>)}</div>
+   {work&&!f.quick&&!f.previous&&(f.values.entry_type==='work'||section)&&<>
+    {!f.invoice&&<><h2>Work record &amp; billing</h2>
+    <div className="biz-line">{sections.map(t=><button key={t} type="button" aria-pressed={t===section} onClick={()=>{choose(t===section?undefined:t);setMessage('')}}>{t}</button>)}</div></>}
     {section&&<>
+     {section==='Work record'&&fieldDetails.map(renderField)}
      <p className="muted">{billingHint}</p>
      {billingFields.filter(field=>sectionFor(field.key)===section).map(renderField)}
      <div className="biz-line">
@@ -65,10 +73,14 @@ function Editor({m}:{m:BusinessModel}){
     </>}
    </>}
    <div className="biz-line">
-    <button className="biz-main" type="submit">{busy?'Saving…':f.quick==='Finish visit'?'Finish visit':f.quick?'Move visit':'Save'}</button>
-    {!f.quick&&work&&!!f.revision&&<button type="button" onClick={()=>m.save('toggle')}>{f.completed?'Reopen work':'Mark complete'}</button>}
+    <button className="biz-main" type="submit">{busy?'Saving…':saveLabel(f)}</button>
+    {f.quick==='Finish visit'&&<>
+     <button type="button" onClick={()=>m.save('save','invoice')}>Prepare invoice</button>
+     <button type="button" onClick={()=>m.save('save','next')}>Schedule next visit</button>
+    </>}
+    {!f.invoice&&!f.quick&&work&&!!f.revision&&<button type="button" onClick={()=>m.save('toggle')}>{f.completed?'Reopen work':'Mark complete'}</button>}
     <button type="button" onClick={m.cancel}>Cancel</button>
-    {!f.quick&&!settings&&!!f.revision&&!confirm&&<button className="biz-danger" type="button" onClick={()=>m.save('delete')}>Delete</button>}
+    {!f.invoice&&!f.quick&&!settings&&!!f.revision&&!confirm&&<button className="biz-danger" type="button" onClick={()=>m.save('delete')}>Delete</button>}
    </div>
    {confirm&&<div className="biz-line"><strong>Delete this record permanently?</strong>
     <button type="button" className="biz-danger" onClick={()=>m.save('delete')}>Yes, delete</button>
@@ -101,16 +113,22 @@ export function Business({owner}:{owner:string}){
  const {secondary,active}=navigation(tab)
  const home=agenda&&tab==='Today'?todayView(agenda,s.today):null
  function visit(v:Visit,heading:string){
+  const links=d?fieldLinks(v,d):[]
   const privateJob=v.kind==='private'
   return <article className={'card visit'+(heading?' featured':'')} key={v.kind+v.id}>
    <div className="biz-line"><strong>{v.start_time?.slice(0,5)||'Flexible'}</strong><span>{heading||home?.secondaryLabel(v)}</span></div>
    <h2>{v.title}</h2>
    {visitSummary(v)&&<p>{visitSummary(v)}</p>}
    {privateJob?<>
+    {v.started_at&&<strong className="biz-started">Work in progress · {startedLabel(v.started_at)}</strong>}
+    {!!links.length&&<div className="biz-line">{links.map(link=><a className="biz-contact" key={link.label} href={link.url} target={link.label==='Directions'?'_blank':undefined} rel="noreferrer">{link.label}</a>)}</div>}
     {v.notes&&<details><summary>Private notes</summary><p>{v.notes}</p></details>}
     <div className="biz-line">
-     <button className="biz-main" onClick={()=>m.quick(v.id,'Finish visit')}>Finish visit</button>
-     <button onClick={()=>m.quick(v.id,'Rain delay')}>Rain delay</button>
+     {!v.started_at&&<button disabled={s.busy} className="biz-main" onClick={()=>m.start(v.id)}>Start work</button>}
+     <button className={v.started_at?'biz-main':''} onClick={()=>m.quick(v.id,'Finish visit')}>Finish work</button>
+     <button onClick={()=>m.quick(v.id,'Field notes')}>Photos, notes &amp; hours</button>
+     {!v.started_at&&<><button onClick={()=>m.quick(v.id,'Reschedule')}>Reschedule</button>
+     <button onClick={()=>m.quick(v.id,'Rain delay')}>Rain delay</button></>}
      <button onClick={()=>m.edit('work',v.id)}>Edit</button>
     </div>
    </>:<Link className="card-link" href={(v.kind==='job'?'/jobs/':'/bookings/')+v.id}>Open {v.kind} →</Link>}
@@ -135,7 +153,7 @@ export function Business({owner}:{owner:string}){
   </header>
   {s.error&&<p role="alert" className="home-load-error">{s.error}</p>}
   {s.notice&&<p role="status">{s.notice}</p>}
-  {form?<Editor key={form.id} m={m}/>:!d||!agenda?(!s.error&&<p role="status">Loading schedule…</p>):<>
+  {form?<Editor key={form.id+(form.invoice?'invoice':'')} m={m}/>:!d||!agenda?(!s.error&&<p role="status">Loading schedule…</p>):<>
    <nav className="biz-line biz-tabs" aria-label="My Business">{mainNav.map(t=><button key={t.target} aria-pressed={active===t.target} onClick={()=>{if(t.target==='Billing'){setFilter('All')}m.tab(t.target)}}>{t.label}</button>)}</nav>
    {!!secondary.length&&<div className="biz-line">{secondary.map(t=><button key={t} aria-pressed={tab===t} onClick={()=>m.tab(t)}>{t}{t==='Follow-ups'&&agenda.due?' ('+agenda.due+')':''}</button>)}</div>}
    {home?<div className="biz-line biz-day-head"><div><h1>Today</h1><p className="muted">{dayLabel(s.today)} · {home.count}</p></div>

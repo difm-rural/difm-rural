@@ -1,6 +1,6 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import {mainNav,navigation,todayView,editorFields,businessModel,equipmentWarning,checkForm,shiftMonth,monday,schedule,visitLabel} from '../shared/business.ts'
+import {fieldLinks,mainNav,navigation,todayView,editorFields,businessModel,equipmentWarning,checkForm,shiftMonth,monday,schedule,visitLabel} from '../shared/business.ts'
 import {businessHome} from '../shared/homeSummary.ts'
 import {nzToday} from '../shared/postingDates.ts'
 
@@ -371,4 +371,97 @@ test('private visit shortcuts only update relevant fields and keep providers on 
  await m.save()
  assert.deepEqual(other,{...before,day:tomorrow,revision:before.revision+1})
  assert.equal(m.snapshot().tab,'Today')
+})
+
+test('fieldwork actions use saved contact details and keep started visits visible overnight',async()=>{
+ const {rows,m}=fixture()
+ await m.load()
+ m.edit('work')
+ m.change('title','Mow')
+ await m.save()
+ const w=rows.business_work[0]
+ await m.start(w.id)
+ const started=w.started_at
+ assert.ok(Date.parse(started))
+ await m.start(w.id)
+ assert.equal(w.revision,2)
+ const day='2026-12-19'
+ const d={work:[{...w,customer_id:'pat',day:'2026-12-18'}],market:[],customers:[{id:'pat',phone:'+64 21-111 222',location:'12 Road & Track'}]}
+ const home=todayView(schedule(d,day,'Today',day),day)
+ assert.equal(home.lead.id,w.id)
+ assert.deepEqual(home.earlier,[])
+ assert.deepEqual(fieldLinks(home.lead,d).map(l=>l.url),[
+  'https://www.google.com/maps/dir/?api=1&destination=12%20Road%20%26%20Track','tel:+6421111222','sms:+6421111222'])
+ assert.deepEqual(fieldLinks({kind:'job'},d),[])
+ d.customers[0].phone='111;1234'
+ assert.equal(fieldLinks(home.lead,d).length,1)
+ m.quick(w.id,'Field notes')
+ m.change('notes','Private gate')
+ m.change('materials','Wire')
+ m.change('actual_hours','-1')
+ await m.save()
+ assert.match(m.snapshot().error,/hours/)
+ m.change('actual_hours','2.25')
+ await m.save()
+ assert.equal(w.started_at,started)
+ assert.equal(w.materials,'Wire')
+ assert.equal(w.actual_hours,2.25)
+ assert.equal(w.completed,false)
+ m.quick(w.id,'Finish visit')
+ m.change('agreed_amount','125.50')
+ m.change('work_done','Completed fence')
+ await m.save('save','invoice')
+ assert.ok(w.completed)
+ assert.equal(w.agreed_amount,125.5)
+ assert.equal(w.invoice_amount,null)
+ assert.ok(m.snapshot().form.invoice)
+ assert.equal(m.snapshot().form.values.invoice_amount,'125.5')
+ assert.equal(m.snapshot().form.values.invoice_date,nzToday())
+ m.cancel()
+ assert.equal(w.invoice_amount,null)
+ assert.equal(w.notes,'Private gate')
+})
+
+test('next visit is a separate confirmed draft without private notes, hours or money',async()=>{
+ const {rows,m}=fixture()
+ await m.load()
+ m.edit('work')
+ m.change('title','Top paddock')
+ m.change('notes','Key location')
+ m.change('location','Kamo')
+ m.change('agreed_amount','20')
+ await m.save()
+ const w=rows.business_work[0]
+ m.quick(w.id,'Finish visit')
+ m.change('actual_hours','1')
+ await m.save('save','next')
+ assert.ok(w.completed)
+ assert.equal(rows.business_work.length,1)
+ const draft=m.snapshot().form
+ assert.deepEqual(editorFields(draft).map(f=>f.key),['day','start_time'])
+ assert.equal(draft.values.title,w.title)
+ assert.equal(draft.values.location,'Kamo')
+ assert.equal(draft.values.notes,'')
+ assert.equal(draft.values.actual_hours,'')
+ assert.equal(draft.values.agreed_amount,'')
+ await m.save()
+ assert.match(m.snapshot().error,/future date/)
+ m.change('day','2099-01-15')
+ await m.save()
+ assert.equal(rows.business_work[1].previous_id,w.id)
+ assert.equal(rows.business_work[1].completed,false)
+})
+
+test('finish opens the existing repeat instead of creating another visit',async()=>{
+ const {rows,m}=fixture()
+ await m.load()
+ m.edit('work')
+ m.change('title','Top paddock')
+ await m.save()
+ const w=rows.business_work[0]
+ rows.business_work.push({...w,id:'repeat',previous_id:w.id,day:'2099-02-12'})
+ m.quick(w.id,'Finish visit')
+ await m.save('save','next')
+ assert.equal(m.snapshot().form.id,'repeat')
+ assert.equal(rows.business_work.length,2)
 })
