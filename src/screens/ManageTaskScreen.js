@@ -1093,10 +1093,12 @@ Accepting also shares your exact address with ${provName.split(' ')[0]}.` : ''}`
         {needsAnswerJSX || <NextMoveBanner nextMove={nextMove} style={{ marginBottom: 12 }} />}
 
         {/* Offers received — inline on open jobs */}
+        {/* One card per offer under a shared header, so offers from different
+            providers can't run together. */}
         {job.status === 'open' && (loadingBids || bids.length > 0) && (
-          <View style={styles.card} onLayout={onOffersLayout}>
-            <View style={styles.cardHeaderRow}>
-              <Text style={styles.cardTitle}>Offers received</Text>
+          <View style={styles.offersSection} onLayout={onOffersLayout}>
+            <View style={styles.offersHeader}>
+              <Text style={[styles.cardTitle, styles.offersTitle]}>Offers received</Text>
               {bids.length > 0 && (
                 <View style={[styles.statusBadge, { backgroundColor: '#fef3c7' }]}>
                   <Text style={[styles.statusBadgeText, { color: '#92400e' }]}>
@@ -1106,17 +1108,15 @@ Accepting also shares your exact address with ${provName.split(' ')[0]}.` : ''}`
               )}
             </View>
             {loadingBids ? (
-              <Text style={styles.loadingText}>Loading offers…</Text>
-            ) : bids.length === 0 ? (
-              <Text style={styles.waitBody}>No offers yet. Offers from providers will appear here.</Text>
+              <View style={styles.offerCard}><Text style={[styles.loadingText, { paddingTop: 16 }]}>Loading offers…</Text></View>
             ) : (
-              bids.map((bid, idx) => {
+              bids.map(bid => {
                 const provName = bid.provider?.full_name || 'Provider'
                 const initials = getInitials(provName)
                 return (
-                  <View key={bid.id} style={[styles.bidCard, idx < bids.length - 1 && styles.bidCardBorder]}>
+                  <View key={bid.id} style={styles.offerCard}>
                     <TouchableOpacity
-                      style={styles.bidHeader}
+                      style={styles.offerCardHeader}
                       onPress={() => navigation.navigate('ProviderProfile', { providerId: bid.provider_id })}
                       accessibilityRole="button"
                       accessibilityLabel={`View ${provName}'s profile`}>
@@ -1128,17 +1128,21 @@ Accepting also shares your exact address with ${provName.split(' ')[0]}.` : ''}`
                         </View>
                       )}
                       <View style={styles.bidProviderInfo}>
-                        <Text style={styles.bidProviderName}>{provName}</Text>
+                        <Text style={styles.bidProviderName} numberOfLines={1}>{provName}</Text>
                         <Text style={styles.bidProviderMeta} numberOfLines={1}>
                           {bid.stats?.ratingCount > 0
                             ? `★ ${bid.stats.ratingAvg.toFixed(1)} (${bid.stats.ratingCount})`
                             : 'New provider'}
                           {bid.stats?.jobsDone > 0 ? ` · ${bid.stats.jobsDone} done` : ''}
                         </Text>
-                        <Text style={styles.bidAmount}>{formatOfferAmount(bid.amount, bid.pricing_type)}{bid.edited_at ? <Text style={styles.bidProviderMeta}>  · Edited</Text> : null}</Text>
-                        {isSeparateQuote(bid.pricing_type) && <Text style={styles.bidProviderMeta}>{offerQuoteLine(bid)}</Text>}
+                      </View>
+                      <View style={styles.offerPrice}>
+                        <Text style={styles.bidAmount}>{formatOfferAmount(bid.amount, bid.pricing_type)}</Text>
+                        {!!bid.edited_at && <Text style={styles.bidProviderMeta}>Edited</Text>}
                       </View>
                     </TouchableOpacity>
+                    <View style={styles.offerCardBody}>
+                    {isSeparateQuote(bid.pricing_type) && <Text style={[styles.bidProviderMeta, styles.offerQuoteNote]}>{offerQuoteLine(bid)}</Text>}
                     {(() => {
                       // Non-blocking: Accept stays available.
                       const asked = isTaskOwner && unansweredQuestions.find(question => question.asker_id === bid.provider_id)
@@ -1151,7 +1155,7 @@ Accepting also shares your exact address with ${provName.split(' ')[0]}.` : ''}`
                       ) : null
                     })()}
                     {bid.line_items?.length > 1 && (
-                      <View style={styles.lineItemsBreakdown}>
+                      <View style={[styles.lineItemsBreakdown, styles.offerBreakdown]}>
                         {bid.line_items.map((li, i) => (
                           <View key={i} style={styles.breakdownRow}>
                             <Text style={styles.breakdownLabel}>{li.label}</Text>
@@ -1190,6 +1194,7 @@ Accepting also shares your exact address with ${provName.split(' ')[0]}.` : ''}`
                       accessibilityLabel={`Accept offer from ${provName}`}>
                       <Text style={styles.acceptBidBtnText}>{acceptingBidId === bid.id ? 'Saving…' : 'Accept offer'}</Text>
                     </TouchableOpacity>
+                    </View>
                   </View>
                 )
               })
@@ -1550,6 +1555,18 @@ const styles = StyleSheet.create({
   bidCard: { paddingHorizontal: 16, paddingVertical: 14 },
   bidCardBorder: { borderBottomWidth: 1, borderBottomColor: '#f2f2f2' },
   bidHeader: { flexDirection: 'row', alignItems: 'center', gap: 12, marginBottom: 8 },
+  // Offers received: a header, then one bordered card per offer with the
+  // provider and price in a muted top band, so each offer reads as its own.
+  offersSection: { marginBottom: 4 },
+  offersHeader: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginBottom: 8, paddingHorizontal: 4 },
+  offersTitle: { paddingHorizontal: 0 },
+  offerCard: { backgroundColor: colors.white, borderRadius: 12, borderWidth: 1, borderColor: colors.border, overflow: 'hidden', marginBottom: 12 },
+  offerCardHeader: { flexDirection: 'row', alignItems: 'center', gap: 12, paddingHorizontal: 16, paddingVertical: 12, backgroundColor: colors.surfaceMuted, borderBottomWidth: 1, borderBottomColor: colors.border },
+  offerPrice: { alignItems: 'flex-end', flexShrink: 0, maxWidth: '45%' },
+  offerCardBody: { paddingHorizontal: 16, paddingTop: 12, paddingBottom: 14 },
+  offerQuoteNote: { marginBottom: 8 },
+  // The header band already draws a line above, so the breakdown keeps only its lower one.
+  offerBreakdown: { marginTop: 0, paddingTop: 0, borderTopWidth: 0 },
   bidAvatar: { width: 44, height: 44, borderRadius: 22, borderWidth: 1.5, borderColor: colors.primary },
   bidAvatarFallback: {
     width: 44,
