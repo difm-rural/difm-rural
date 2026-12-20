@@ -1,17 +1,18 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import {fieldLinks,mainNav,navigation,todayView,editorFields,businessModel,equipmentWarning,checkForm,shiftMonth,monday,schedule,visitLabel} from '../shared/business.ts'
+import {directory,customerProfile} from '../shared/businessCustomers.ts'
 import {businessHome} from '../shared/homeSummary.ts'
 import {nzToday} from '../shared/postingDates.ts'
 
 function fixture(){
- const rows={business_equipment:[],business_compliance:[],business_customers:[],business_settings:[],business_work:[]}
+ const rows={market:[],past:[],business_sites:[],business_equipment:[],business_compliance:[],business_customers:[],business_settings:[],business_work:[]}
  let n=0
  const client={
   rpc:async(name,args)=>{
    assert.equal(name,'business_diary')
    assert.equal(args.p_compact,false)
-   return {data:structuredClone({equipment:rows.business_equipment,compliance:rows.business_compliance,customers:rows.business_customers,settings:rows.business_settings[0],market:[],work:rows.business_work,connections:[]})}
+   return {data:structuredClone({equipment:rows.business_equipment,compliance:rows.business_compliance,customers:rows.business_customers,settings:rows.business_settings[0],market:rows.market,past:rows.past,sites:rows.business_sites,work:rows.business_work,connections:[]})}
   },
   from(table){
    const store=rows[table]
@@ -668,4 +669,103 @@ test('a session switch during a request cannot populate the previous account cac
  assert.equal(m.snapshot().data.work[0].title,'Mow')
  f.signal(false)
  assert.equal((await f.open()).snapshot().data.work[0].title,'Mow')
+})
+
+
+test('customer directory separates same names, searches properties and summarises only the selected customer',()=>{
+ const day='2026-11-01'
+ const d={customers:[{id:'a',name:'Pat',phone:'021 123 4567',email:'p@example.com'}],
+  connections:[{id:'a',name:'Pat'}],equipment:[{id:'m',name:'Mower'}],compliance:[],
+  sites:[{id:'site1',name:'Camden',customer_id:'a',location:'Kamo',hazards:'Private gate'},{id:'site2',name:'Grove',customer_id:'a'}],
+  market:[],past:[{kind:'job',title:'Past',id:'j',requester_id:'a',customer:'Pat',day:'2026-10-11'}],photoVisits:['w'],
+  work:[
+   {id:'w',title:'Mow',customer_id:'a',entry_type:'work',equipment_id:'m',work_date:'2026-10-15',completed:true,notes:'Gate',invoice_amount:350,received_amount:100},
+   {id:'x',title:'Mow again',customer_id:'a',entry_type:'work',day:'2026-11-10'},
+   {id:'f',title:'Call',customer_id:'a',entry_type:'followup',day:'2026-11-04'},
+   {id:'y',title:'Other',connection_id:'a',entry_type:'work',day:'2026-11-06',invoice_amount:700}
+  ]}
+ const people=directory(d)
+ assert.equal(people.length,2)
+ for(const query of ['camden','0211234567','kamo','Grove','p@example'])assert.equal(directory(d,query)[0].key,'a')
+ const all=schedule(d,day,'Today',day).all
+ const profile=customerProfile(d,all,people.find(c=>c.key==='a'),day)
+ assert.equal(profile.outstanding,'$250')
+ assert.match(profile.next,/10 Nov/)
+ assert.match(profile.last,/15 Oct/)
+ assert.deepEqual(profile.equipment,['Mower'])
+ assert.equal(profile.photos[0].id,'w')
+ assert.equal(profile.followups.length,1)
+ const member=customerProfile(d,all,people.find(c=>c.key==='member-a'),day)
+ assert.equal(member.outstanding,'$700')
+ assert.equal(member.completed[0].id,'j')
+ assert.equal(member.notes.length,0)
+ assert.equal(member.links.length,0)
+})
+
+test('customer property, work and quote are linked offline and replay without leaking access notes',async()=>{
+ const f=offlineFixture()
+ f.rows.business_customers.push({id:'p',name:'Pat',location:'Town'})
+ const m=await f.open()
+ f.signal(false)
+ await m.load()
+ m.tab('My Customers')
+ m.profile('p')
+ m.property(directory(m.snapshot().data)[0])
+ m.change('name','Camden')
+ m.change('location','Kamo')
+ m.change('hazards','Electric fence')
+ await m.save()
+ const person=directory(m.snapshot().data)[0]
+ assert.equal(person.sites.length,1)
+ m.customerAction(person,'work',person.sites[0])
+ assert.equal(m.snapshot().form.values.location,'Kamo')
+ m.change('title','Firewood')
+ await m.save()
+ m.customerAction(person,'quote')
+ m.change('site_id',person.sites[0].id)
+ m.change('title','Fence')
+ m.change('quote_amount','290')
+ await m.save()
+ assert.equal(m.snapshot().sync.pending,3)
+ f.signal(true)
+ await m.reconnect()
+ assert.equal(f.rows.business_sites[0].hazards,'Electric fence')
+ const [work,quote]=f.rows.business_work.slice(1)
+ assert.equal(work.site_id,f.rows.business_sites[0].id)
+ assert.equal(quote.site_id,work.site_id)
+ assert.equal(quote.quote_amount,290)
+ assert.equal(quote.day,null)
+ assert.ok(!JSON.stringify(quote).includes('Electric fence'))
+})
+
+test('accepted and completed job drafts prefill the authorised fields and reopen the same private record',async()=>{
+ for(const completed of [false,true]){
+  const {rows,m}=fixture()
+  const job={kind:'job',id:'job1',requester_id:'pat',customer:'Pat',title:'Top paddock',work_area:'Kamo',
+   status:completed?'completed':'accepted',day:nzToday(),start_time:completed?null:'10:30',agreed:completed?null:150}
+  rows[completed?'past':'market'].push(job)
+  await m.load()
+  m.jobRecord('not-mine')
+  assert.ok(!m.snapshot().form)
+  m.jobRecord(job.id)
+  assert.equal(rows.business_work.length,0)
+  assert.equal(m.snapshot().form.values.connection_id,'pat')
+  assert.equal(m.snapshot().form.values.location,'')
+  assert.equal(m.snapshot().form.values.work_area,'Kamo')
+  await m.save()
+  const [work]=rows.business_work
+  assert.equal(work.completed,completed)
+  assert.equal(work.work_date,completed?nzToday():null)
+  assert.equal(work.source_job_id,job.id)
+  assert.equal(work.agreed_amount,job.agreed)
+  const d=m.snapshot().data
+  const agenda=schedule(d,nzToday(),'Today',nzToday())
+  assert.equal(agenda.days[0].items.length,completed?0:1)
+  const profile=customerProfile(d,agenda.all,directory(d)[0],nzToday())
+  assert.equal(profile.completed.length,completed?1:0)
+  m.jobRecord(job.id)
+  assert.equal(m.snapshot().form.id,work.id)
+  await m.save()
+  assert.equal(rows.business_work.length,1)
+ }
 })

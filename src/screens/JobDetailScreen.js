@@ -1192,6 +1192,8 @@ Accepting also shares your exact address with ${(bid.profiles?.full_name || 'the
             ? <View style={styles.section}><Text style={styles.sectionTitle}>Payment</Text>
                 <Text style={styles.locationNote}>You&apos;ll choose how you&apos;d like to be paid when you confirm the job.</Text></View>
             : providerPaymentJSX}
+          <Button title="Create business record" variant="secondary"
+            onPress={()=>navigation.getParent()?.navigate('Home',{screen:'MyBusiness',params:{sourceJob:job.id}})}/>
           <View style={styles.section}>
             <TouchableOpacity style={styles.detailsToggle} accessibilityRole="button" accessibilityLabel="Job details"
               accessibilityState={{ expanded: detailsExpanded }} onPress={() => setDetailsExpanded(value => !value)}>
@@ -1331,6 +1333,9 @@ Accepting also shares your exact address with ${(bid.profiles?.full_name || 'the
           </View>
 
           {providerPaymentJSX}
+          {['accepted','in_progress','awaiting_completion','completed'].includes(job.status)&&
+           <Button title="Create business record" variant="secondary"
+            onPress={()=>navigation.getParent()?.navigate('Home',{screen:'MyBusiness',params:{sourceJob:job.id}})}/>}
 
           <View style={styles.section}>
             <Text style={styles.sectionTitle}>Actions</Text>

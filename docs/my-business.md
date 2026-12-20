@@ -8,6 +8,20 @@ Providers open **My Work → Manage my business**. Private diary entries belong 
 
 **Needs attention** lists due follow-ups, billing counts, services and renewals due now and earlier open work. Expand **To arrange** for unscheduled work. Use **Schedule** for week, month and completed work, **Customers** for customer records and follow-ups, **Billing** for financial details and **More** for operations and business settings.
 
+## Customers
+
+Open **My Business → Customers → My Customers**. Search by name, property name, address, phone or email. Private customers and Rural Connections members share one directory. Their identities stay separate even when names match. Accepted jobs and confirmed bookings can bring a member into the directory before the first completed job.
+
+Open a customer to see their next and last visits, outstanding invoice balance after payments, upcoming and completed work, follow-ups, billing, photos, equipment and private notes. **New quote** creates an unscheduled private work record for that customer. Calling and SMS use private contact details when available. Member messaging opens a job or booking conversation.
+
+Use **Add property** for each site. Store a name, address, entrance, access instructions, hazards, preferred contact and requirements. **Add work here** links the site and fills in the work location. The visit card highlights hazards and keeps other access notes collapsed. Property instructions stay private and out of customer documents. Future repeats retain the site.
+
+### From a Rural Connections job
+
+An accepted provider can select **Create business record** on an accepted, in-progress or completed job. Review the draft and save it. The record uses the authorised title, customer, general area, confirmed appointment or completion date when known, and a fixed agreed amount when available. It does not infer totals from hourly rates, copy restricted coordinates or update the marketplace job. The original job remains linked. Reopening it finds the existing record. A database uniqueness constraint prevents simultaneous imports creating two records. Repeats do not inherit the job link.
+
+Apply the customer management migration before releasing clients. The full owner-only diary includes customer properties, photo record IDs and completed work. Compact Home omits these details. The existing encrypted offline queue handles customer properties and work changes.
+
 ## Fieldwork
 
 1. Open a private visit on **Today**. **Directions** opens Google Maps with the work location or the saved customer address. **Call** and **Message** open the phone or SMS app when a suitable private number is available. These links require a compatible device.

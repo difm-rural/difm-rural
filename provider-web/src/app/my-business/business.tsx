@@ -1,7 +1,8 @@
 'use client'
 import {syncLabel} from '@shared/businessOffline'
 import {browserDiary} from '@/lib/business-storage'
-import {useEffect,useState,useSyncExternalStore} from 'react'
+import {directory,customerProfile,sitesFor,siteDetails,mapsLink} from '@shared/businessCustomers'
+import {useEffect,useRef,useState,useSyncExternalStore} from 'react'
 import {createPortal} from 'react-dom'
 import {CalendarDays,ChevronRight,Plus,RefreshCw,UserPlus} from 'lucide-react'
 import Link from '@/components/navigation-link'
@@ -18,24 +19,29 @@ function Editor({m}:{m:BusinessModel}){
  const {form:f,data,confirm}=m.snapshot()
  const [uploading,setUploading]=useState(false)
  const busy=m.snapshot().busy||uploading
- const [section,choose]=useState<Section|undefined>(()=>f?.invoice?'Invoice':f&&initialSection(f.values))
+ const [section,choose]=useState<Section|undefined>(()=>f?.quote?'Quote':f?.invoice?'Invoice':f&&initialSection(f.values))
  const [message,setMessage]=useState('')
  if(!f||!data)return null
  const work=f.kind==='work',settings=f.kind==='settings'
  const title=editorTitle(f)
  const warning=equipmentWarning(data,f)
+ const sites=sitesFor(data,f.values.customer_id,f.values.connection_id)
  const renderField=(field:Field)=>{
+    if(field.type==='site'&&!sites.length)return null
     const input={id:'biz-'+field.key,value:f.values[field.key],onChange:(e:{target:{value:string}})=>m.change(field.key,e.target.value)}
     return <div key={field.key}>
      <label htmlFor={input.id}>{field.label}</label>
-     {field.type==='equipment'?<>
+     {field.type==='site'?<select {...input}><option value="">No property selected</option>
+      {sites.map(site=><option key={site.id} value={site.id}>{site.name} · {site.location}</option>)}</select>:
+      field.type==='equipment'?<>
        <select {...input}><option value="">No equipment</option>{data.equipment?.map(e=><option key={e.id} value={e.id}>{[e.name,e.reference].filter(Boolean).join(' · ')}</option>)}</select>
        {!data.equipment?.length&&<small>Add equipment under More.</small>}
        {warning&&<p role="status">{warning}</p>}
       </>:field.type==='choice'?<select {...input}>{Object.entries(choices[field.key]).map(([key,label])=><option key={key} value={key}>{label}</option>)}</select>
       :field.type==='customer'?<div className="biz-line">
-      <select {...input}><option value="">No customer</option>{data.customers.map(c=><option key={c.id} value={c.id}>{[c.name,c.location||c.phone].filter(Boolean).join(' · ')}</option>)}</select>
-      <button type="button" onClick={()=>m.edit('customer')}>+ Add customer</button></div>
+      <select {...input} value={f.values.connection_id?'member-'+f.values.connection_id:input.value}><option value="">No customer</option>
+       {directory(data).map(c=><option key={c.key} value={c.key}>{c.name} · {c.detail}</option>)}</select>
+      {!f.values.connection_id&&!f.values.customer_id&&<button type="button" onClick={()=>m.edit('customer')}>+ Add customer</button>}</div>
       :field.type==='notes'?<textarea {...input} rows={f.quick?2:4} maxLength={field.size}/>
       :<input {...input} type={field.type==='money'?'text':field.type||'text'} inputMode={field.type==='money'?'decimal':undefined} maxLength={field.size} required={field.label.endsWith('*')}/>}
     </div>
@@ -44,15 +50,16 @@ function Editor({m}:{m:BusinessModel}){
  return <form className="biz-editor card" onSubmit={event=>{event.preventDefault();void m.save()}}>
   <h2>{title}</h2>
   <p className="muted">{editorHelp(data,f)}</p>
+  {f.source&&<Link className="card-link" href={'/jobs/'+f.source}>Original job →</Link>}
   <fieldset disabled={busy}>
    {editorFields(f).map(renderField)}
    {work&&!!f.revision&&!f.invoice&&f.values.entry_type==='work'&&(!f.quick||f.quick==='Finish visit'||f.quick==='Field notes')&&
-    <details open={f.quick==='Field notes'}><summary>Before &amp; after photos</summary>
+    <details open={f.photos||f.quick==='Field notes'}><summary>Before &amp; after photos</summary>
      <WorkFiles business owner={m.owner} id={f.id} onBusy={setUploading} queue={m.uploads} pending={m.snapshot().sync?.pending}/>
     </details>}
    {f.quick&&warning&&<p role="status">{warning}</p>}
    {work&&!f.quick&&!f.previous&&(f.values.entry_type==='work'||section)&&<>
-    {!f.invoice&&<><h2>Work record &amp; billing</h2>
+    {!f.invoice&&!f.quote&&<><h2>Work record &amp; billing</h2>
     <div className="biz-line">{sections.map(t=><button key={t} type="button" aria-pressed={t===section} onClick={()=>{choose(t===section?undefined:t);setMessage('')}}>{t}</button>)}</div></>}
     {section&&<>
      {section==='Work record'&&fieldDetails.map(renderField)}
@@ -91,7 +98,7 @@ function Editor({m}:{m:BusinessModel}){
  </form>
 }
 
-export function Business({owner}:{owner:string}){
+export function Business({owner,job}:{owner:string;job?:string}){
  const [session]=useState(()=>({valid:true}))
  const [locked,lock]=useState(false)
  const [shellError,showShellError]=useState(false)
@@ -155,6 +162,11 @@ export function Business({owner}:{owner:string}){
    window.removeEventListener('beforeunload',warn)
   }
  },[m,owner,session])
+ const handled=useRef('')
+ useEffect(()=>{
+  if(!job||!d||s.busy||form||locked||handled.current===job)return
+  if(m.jobRecord(job))handled.current=job
+ },[m,job,d,s.busy,form,locked])
  const [filter,setFilter]=useState<BillingFilter>('All')
  const [expanded,expand]=useState('')
  const agenda=d&&schedule(d,s.today,tab,s.anchor)
@@ -169,6 +181,7 @@ export function Business({owner}:{owner:string}){
  const home=agenda&&tab==='Today'?todayView(agenda,s.today):null
  function visit(v:Visit,heading:string){
   const links=d?fieldLinks(v,d):[]
+  const site=v.kind==='private'?d?.sites?.find(x=>x.id===v.site_id):undefined
   const privateJob=v.kind==='private'
   return <article className={'card visit'+(heading?' featured':'')} key={v.kind+v.id}>
    <div className="biz-line"><strong>{v.start_time?.slice(0,5)||'Flexible'}</strong><span>{heading||home?.secondaryLabel(v)}</span></div>
@@ -177,6 +190,9 @@ export function Business({owner}:{owner:string}){
    {privateJob?<>
     {v.started_at&&<strong className="biz-started">Work in progress · {startedLabel(v.started_at)}</strong>}
     {!!links.length&&<div className="biz-line">{links.map(link=><a className="biz-contact" key={link.label} href={link.url} target={link.label==='Directions'?'_blank':undefined} rel="noreferrer">{link.label}</a>)}</div>}
+    {v.source_job_id&&<Link className="card-link" href={'/jobs/'+v.source_job_id}>Original job →</Link>}
+    {site&&<><strong>{site.name}</strong>{site.hazards&&<strong className="biz-late">Hazards · {site.hazards}</strong>}
+      <details><summary>Private access details</summary>{siteDetails(site).filter(([k])=>k!=='Hazards').map(([k,t])=><p key={k}>{k} · {t}</p>)}</details></>}
     {v.notes&&<details><summary>Private notes</summary><p>{v.notes}</p></details>}
     <div className="biz-line">
      {!v.started_at&&<button disabled={s.busy||!!s.sync?.conflict} className="biz-main" onClick={()=>m.start(v.id)}>Start work</button>}
@@ -197,8 +213,9 @@ export function Business({owner}:{owner:string}){
   </button>)
  }
  const query=s.search.trim().toLowerCase()
- const contacts=d?.customers.filter(c=>[c.name,c.phone,c.email,c.location].join(' ').toLowerCase().includes(query))||[]
- const members=d?.connections.filter(c=>c.name.toLowerCase().includes(query))||[]
+ const contacts=d&&tab==='My Customers'?directory(d,s.person?'':query):[]
+ const person=contacts.find(c=>c.key===s.person)
+ const profile=d&&person&&agenda?customerProfile(d,agenda.all,person,s.today):null
  if(locked)return <p className="page">Account changed. Reopen My Business to continue.</p>
  return <section className="page biz">
   <header className="biz-bar">
@@ -229,6 +246,8 @@ export function Business({owner}:{owner:string}){
    {!!secondary.length&&<div className="biz-line">{secondary.map(t=><button key={t} aria-pressed={tab===t} onClick={()=>m.tab(t)}>{t}{t==='Follow-ups'&&agenda.due?' ('+agenda.due+')':''}</button>)}</div>}
    {home?<div className="biz-line biz-day-head"><div><h1>Today</h1><p className="muted">{dayLabel(s.today)} · {home.count}</p></div>
     <button className="biz-main" onClick={()=>m.edit('work')}><Plus size={17}/> Add work</button></div>:
+    tab==='My Customers'?<div className="biz-line">{person?<button onClick={()=>m.profile('')}>‹ All customers</button>:<>
+     <h1>My Customers</h1><button className="biz-main" onClick={()=>m.edit('customer')}><UserPlus size={17}/> Add customer</button></>}</div>:
     tab==='Operations'?<div className="biz-line"><h1>More</h1><button onClick={()=>m.edit('settings')}>{d.settings?'Edit business':'Set up my business'}</button></div>:
     <div className="biz-line">
      <button className="biz-main" onClick={()=>m.edit('work','','',tab==='Week'||tab==='Month'?s.anchor:s.today)}><Plus size={17}/> Add work</button>
@@ -308,24 +327,56 @@ export function Business({owner}:{owner:string}){
     <p className="muted">These reminders are private. Open one to reschedule it or mark it complete.</p>
     {rows(agenda.callbacks,true)}{!agenda.callbacks.length&&<p>No follow-ups planned.</p>}
    </section>:tab==='My Customers'?<>
-    <input type="search" aria-label="Search customers" placeholder="Search customers" value={s.search} onChange={e=>m.search(e.target.value)}/>
-    <section className="card"><h2>Private customers</h2>
-     {!contacts.length&&<p>{query?'No matching customers.':'Add a customer from outside Rural Connections. They don’t need an account.'}</p>}
-     {contacts.map(c=><div className="biz-line" key={c.id}><button className="biz-row" onClick={()=>m.edit('customer',c.id)}><div><strong>{c.name}</strong><small>{[c.location,c.phone,c.email].filter(Boolean).join(' · ')}</small></div><ChevronRight size={18}/></button>
-      <button onClick={()=>m.edit('work','',c.id)}>+ Add work</button>
-      <button onClick={()=>m.followUp(c.id)}>+ Follow-up</button>
-      {agenda.history.has(c.id)&&<button aria-expanded={expanded===c.id} onClick={()=>expand(expanded===c.id?'':c.id)}>{expanded===c.id?'Hide':'View'} diary ({agenda.history.get(c.id)?.length})</button>}
-      {expanded===c.id&&<div className="biz-history">{rows(agenda.history.get(c.id)||[],true)}</div>}</div>)}
-    </section>
-    <section className="card"><h2>Rural Connections customers</h2>
-     {members.map(c=><div key={c.id} className="biz-line"><Link href={'/connections/'+c.id+'?view=customers'} className="biz-row"><strong>{c.name}</strong>Work history ›</Link>
-      <button onClick={()=>m.edit('work','','',s.today,c.id)}>+ Add work</button>
-      <button onClick={()=>m.followUp('',c.id)}>+ Follow-up</button>
-      {agenda.history.has('member-'+c.id)&&<button aria-expanded={expanded==='member-'+c.id} onClick={()=>expand(expanded==='member-'+c.id?'':'member-'+c.id)}>{expanded==='member-'+c.id?'Hide':'View'} diary</button>}
-      {expanded==='member-'+c.id&&<div className="biz-history">{rows(agenda.history.get('member-'+c.id)||[],true)}</div>}</div>)}
-     {!members.length&&<p>{query?'No matching customers.':'Customers appear here after you complete work together.'}</p>}
+    {person&&profile?<div className="biz-profile">
+     <section className="card biz-person">
+      <small>{person.origin} customer</small><h1>{person.name}</h1>
+      {person.contact&&<p>{[person.contact.location,person.contact.phone,person.contact.email].filter(Boolean).join(' · ')}</p>}
+      <div className="biz-line">
+       {profile.links.map(a=><a key={a.label} className="biz-contact" href={a.url} rel="noreferrer">{a.label}</a>)}
+       {profile.message&&<Link className="biz-contact" href={(profile.message.kind==='job'?'/jobs/':'/bookings/')+profile.message.id+'#conversation'}>Message</Link>}
+       {profile.connection&&<Link className="card-link" href={'/connections/'+person.memberId+'?view=customers'}>Connection history →</Link>}
+       {person.contact&&<button onClick={()=>m.edit('customer',person.customerId)}>Edit customer</button>}
+      </div>
+      <div className="biz-metrics">{[['Next visit',profile.next],['Last visit',profile.last],['Outstanding',profile.outstanding]].map(([label,value])=>
+       <div key={label}><small>{label}</small><strong>{value}</strong></div>)}</div>
+      <div className="biz-line">
+       <button className="biz-main" onClick={()=>m.customerAction(person,'work')}>+ Add work</button>
+       <button onClick={()=>m.customerAction(person,'quote')}>New quote</button>
+       <button onClick={()=>m.customerAction(person,'followup')}>Follow up</button>
+      </div>
+     </section>
+     <section className="card">
+      <div className="biz-line"><h2>Properties</h2><button onClick={()=>m.property(person)}>+ Add property</button></div>
+      {!person.sites.length&&<p className="muted">Save private directions, access instructions and hazards for each property.</p>}
+      {person.sites.map(site=><div className="biz-site" key={site.id}>
+       <h2>{site.name}</h2>{site.location&&<p>{site.location}</p>}
+       {siteDetails(site).map(([label,text])=><p key={label} className={label==='Hazards'?'biz-late':''}><strong>{label}</strong> · {text}</p>)}
+       <div className="biz-line">
+        <button onClick={()=>m.customerAction(person,'work',site)}>Add work here</button>
+        {site.location&&<a className="biz-contact" href={mapsLink(site.location)} rel="noreferrer">Directions</a>}
+        <button onClick={()=>m.property(person,site.id)}>Edit property</button>
+       </div>
+      </div>)}
+      <h2>Private notes</h2>
+      <p>{person.contact?.notes||(!profile.notes.length?'No notes yet.':'')}</p>
+      {profile.notes.map(v=><details key={v.id}><summary>{v.title}</summary><p>{v.notes}</p></details>)}
+      {!!profile.equipment.length&&<><h2>Equipment used</h2><p>{profile.equipment.join(' · ')}</p></>}
+     </section>
+     <section className="card"><h2>Upcoming work</h2>{rows(profile.upcoming,true)}
+      {!profile.upcoming.length&&<p>No upcoming work.</p>}
+      <h2>Follow-ups</h2>{rows(profile.followups,true)}{!profile.followups.length&&<p>No follow-ups.</p>}
+      <h2>Quotes and invoices</h2>{rows(profile.bills.map(b=>b.visit),true)}{!profile.bills.length&&<p>No billing records.</p>}
+      <h2>Completed work</h2>{rows(profile.completed,true)}{!profile.completed.length&&<p>No completed work.</p>}
+      <h2>Photographs</h2>{profile.photos.map(v=><button key={v.id} onClick={()=>m.showPhotos(v.id)}>{v.title} · View photos</button>)}
+      {!profile.photos.length&&<p>No uploaded photos.</p>}
+     </section>
+    </div>:<section className="card">
+     <input type="search" aria-label="Search customers" placeholder="Search name, property, address, phone or email" value={s.search} onChange={e=>m.search(e.target.value)}/>
+     {contacts.map(c=><button className="biz-row" key={c.key} onClick={()=>m.profile(c.key)}>
+      <div><strong>{c.name}</strong><small>{c.detail}</small></div><ChevronRight size={18}/></button>)}
+     {!contacts.length&&<p>{query?'No matching customers.':'Add a customer to get started.'}</p>}
      <Link className="card-link" href="/connections?view=customers">View all customer connections →</Link>
-    </section>
+    </section>}
    </>:tab==='Completed'?<section className="card"><h2>Completed private work</h2>
     {agenda.completed.map(v=>v.kind==='private'&&<div key={v.id} className="biz-line">{rows([v],true)}
      <button onClick={()=>m.followUp(v.customer_id||'',v.connection_id||'','Follow up · '+v.title)}>+ Follow-up</button></div>)}{!agenda.completed.length&&<p>No completed private work yet.</p>}

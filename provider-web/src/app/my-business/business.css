@@ -68,3 +68,11 @@
 .biz-sync { display:grid; gap:8px; font-size:14px; color:#20614c; }
 .biz-sync .biz-wait { color:#8b4a0c; }
 .biz-sync .card { background:#fffbef; color:#403726; }
+
+.biz-profile { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:16px; align-items:start; }
+.biz-person { grid-column:1/-1; border-top:5px solid #2b7766; }
+.biz-metrics { display:flex; flex-wrap:wrap; gap:10px; }
+.biz-metrics div { display:grid; flex:1 1 130px; padding:12px; background:#eef5f3; gap:5px; border-radius:10px; }
+.biz-site { display:grid; gap:10px; padding:15px 0; border-top:1px solid #dbe5e1; }
+.biz-profile p { white-space:pre-wrap; }
+@media(max-width:740px){.biz-profile{grid-template-columns:minmax(0,1fr)}}

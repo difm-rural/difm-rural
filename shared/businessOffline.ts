@@ -20,8 +20,8 @@ type Photo={id:string;name:string;type:string}
 type Resume={form:Draft;parent?:Draft}
 type Journal={owner:string;data:Diary|null;changes:Change[];photos:Photo[];draft?:Resume;lastSync?:number}
 type Storage={storage:{from:(bucket:string)=>{upload:(path:string,bytes:ArrayBuffer,options:object)=>PromiseLike<{error:null|{statusCode?:string|number;error?:string}}>}}}
-const collections:Record<string,keyof Diary>={
- business_work:'work',business_customers:'customers',business_equipment:'equipment',business_compliance:'compliance',business_settings:'settings'
+const collections:Record<string,'work'|'customers'|'equipment'|'compliance'|'settings'|'sites'>={
+ business_sites:'sites',business_work:'work',business_customers:'customers',business_equipment:'equipment',business_compliance:'compliance',business_settings:'settings'
 }
 const isSame=(a:Change,b:Change)=>a.table===b.table&&(a.table==='business_settings'||a.id===b.id)
 function find(data:Diary,c:Change):Row|undefined{
@@ -225,7 +225,7 @@ export function offlineDiary(db:DB,owner:string,local:LocalStore){
       if(!result.data){
        if(result.error&&!result.error.code)throw Error('Offline')
        data=await fetchDiary()
-       const reason=result.error?.code==='23505'?'A matching entry or invoice already exists.':result.error?'The server rejected this change. Check linked records and required details.':'This entry changed during sync.'
+       const reason=result.error?.code==='23505'&&c.body.source_job_id?'This job already has a record. Discard the duplicate and reopen the job.':result.error?.code==='23505'?'A matching entry or invoice already exists.':result.error?'The server rejected this change. Check linked records and required details.':'This entry changed during sync.'
        review(data,c,reason,!result.error&&!!find(data,c)&&!!c.revision)
        break
       }

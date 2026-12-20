@@ -337,6 +337,8 @@ export default async function JobPage({params,searchParams}:{params:Promise<{id:
   </section>}
   {notSelected&&<section className="work-not-selected-banner" role="status"><div><h2>{NOT_SELECTED.title}</h2><p>{NOT_SELECTED.body}</p></div></section>}
   {offered==='1'&&!own&&myOffer?.status==='pending'&&<p className="status-banner job-success" role="status">Offer sent.</p>}
+  {isAcceptedProvider&&!own&&['accepted','in_progress','awaiting_completion','completed'].includes(job.status)&&
+   <Link className="card-link" href={'/my-business?job='+id}>Create business record →</Link>}
   {twoCol?<div className="work-workspace"><div className="work-main">{mainColumn}</div><aside className="work-conversation" id="conversation"><Conversation compact context={conversation!} heading={chatHeading}/></aside></div>:mainColumn}
  </section></AppShell>
 }

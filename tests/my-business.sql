@@ -112,9 +112,50 @@ do $$ begin
  assert exists(select from public.notifications where type='business_daily' and body not like '%Ring customer%');
 end $$;
 set local role authenticated;
+do $$ declare
+ customer uuid:='ace00000-0000-4000-8000-000000000001';
+ job uuid:='ace00000-0000-4000-8000-000000000004';
+ site uuid;
+ linked uuid;
+begin
+ insert into public.business_sites(owner_id,name,connection_id,hazards) values(auth.uid(),'Camden',customer,'Electric gate') returning id into site;
+ insert into public.business_sites(owner_id,name,connection_id) values(auth.uid(),'Other block',customer);
+ assert jsonb_array_length(public.business_diary()->'sites')=2;
+ assert public.business_diary(true)::text not like '%Electric gate%';
+
+ insert into public.business_work(owner_id,title,day,connection_id,site_id,source_job_id,repeat_rule)
+ values(auth.uid(),'Linked','2027-03-01',customer,site,job,'weekly') returning id into linked;
+ begin
+  insert into public.business_work(owner_id,title,connection_id,source_job_id) values(auth.uid(),'Duplicate',customer,job);
+  raise exception 'duplicate link allowed';
+ exception when unique_violation then null; end;
+ begin
+  insert into public.business_work(owner_id,title,connection_id,source_job_id) values(auth.uid(),'Wrong',customer,gen_random_uuid());
+  raise exception 'unassigned job allowed';
+ exception when insufficient_privilege then null; end;
+ begin
+  insert into public.business_work(owner_id,title,customer_id,site_id) values(auth.uid(),'Wrong','11111111-2222-4333-8444-555555555555',site);
+  raise exception 'cross customer property allowed';
+ exception when insufficient_privilege then null; end;
+ update public.business_work set completed=true where id=linked;
+ assert exists(select from public.business_work where previous_id=linked and site_id=site and source_job_id is null);
+end $$;
+savepoint completed_import;
+reset role;
+update public.jobs set status='completed' where id='ace00000-0000-4000-8000-000000000004';
+set local role authenticated;
+do $$ begin
+ assert public.business_diary()->'past' @> '[{"kind":"job","title":"Fence"}]'::jsonb;
+end $$;
+rollback to completed_import;
 select public.withdraw_from_accepted_job('ace00000-0000-4000-8000-000000000004','Unavailable');
 do $$ begin
  assert jsonb_array_length(public.business_diary()->'market')=1;
+ begin
+  insert into public.business_work(owner_id,title,connection_id,source_job_id)
+    values(auth.uid(),'After withdrawal','ace00000-0000-4000-8000-000000000001','ace00000-0000-4000-8000-000000000004');
+  raise exception 'withdrawn job linked';
+ exception when insufficient_privilege then null; end;
  assert public.business_diary()#>>'{market,0,kind}'='booking';
 end $$;
 set local request.jwt.claim.sub='ace00000-0000-4000-8000-000000000003';
@@ -143,6 +184,7 @@ insert into public.business_work(owner_id,title,day,entry_type,connection_id)
 insert into public.business_work(owner_id,title,connection_id,quote_amount)
  values(auth.uid(),'Private quote','ace00000-0000-4000-8000-000000000001',75);
 do $$ begin
+ assert public.business_diary()->'past' @> '[{"kind":"booking","status":"completed"}]'::jsonb;
  assert public.business_diary()->'work' @> '[{"title":"Private quote","quote_amount":75}]'::jsonb;
  assert public.business_diary()->'work' @> '[{"title":"Call back","entry_type":"followup"}]'::jsonb;
 end $$;
@@ -153,12 +195,14 @@ do $$ begin
  assert exists(select from storage.objects where bucket_id='business-work');
  assert public.business_diary()->'work' @> '[{"title":"Field check","actual_hours":1.25,"materials":"Wire"}]'::jsonb;
  assert public.business_diary(true)::text not like '%Wire%';
+ assert public.business_diary()->'photoVisits' @> '["ace00000-0000-4000-8000-000000000088"]'::jsonb;
  begin delete from public.business_work where title='Field check';
  raise exception 'orphaned photos'; exception when sqlstate 'P0701' then null; end;
 end $$;
 set local request.jwt.claim.sub='ace00000-0000-4000-8000-000000000001';
 do $$ begin
  assert not exists(select from storage.objects where bucket_id='business-work');
+ assert not exists(select from public.business_sites);
  assert not exists(select from public.business_work);
 end $$;
 set local request.jwt.claim.sub='ace00000-0000-4000-8000-000000000002';
@@ -168,6 +212,7 @@ do $$ begin
  assert not exists(select from public.business_equipment);
  assert not exists(select from public.business_compliance);
  assert not exists(select from public.business_customers);
+ assert not exists(select from public.business_sites);
  assert not exists(select from public.business_work);
  begin assert not exists(select from storage.objects where bucket_id='business-work');
  exception when insufficient_privilege then null; end;
@@ -181,6 +226,10 @@ do $$ begin
  exception when insufficient_privilege then null; end;
  begin insert into public.business_compliance(owner_id,name,due_date) values(auth.uid(),'Blocked',current_date); raise exception 'assistant compliance';
  exception when insufficient_privilege then null; end;
+ begin perform public.business_completion_dates(); raise exception 'assistant read job dates';
+ exception when insufficient_privilege then null; end;
+ begin insert into public.business_sites(owner_id,name,customer_id) values(auth.uid(),'Blocked','11111111-2222-4333-8444-555555555555');
+ raise exception 'assistant saved property'; exception when insufficient_privilege then null; end;
  begin perform public.business_home(); raise exception 'assistant read home';
  exception when insufficient_privilege then null; end;
  begin perform public.business_diary(); raise exception 'assistant read diary';

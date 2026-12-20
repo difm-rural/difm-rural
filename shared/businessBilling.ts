@@ -73,7 +73,7 @@ export function initialSection(v:Values):Section|undefined{
 }
 export function preview(d:Diary,v:Values,section:Section){
  const name=d.settings?.name
- const customer=v.connection_id?d.connections.find(c=>c.id===v.connection_id)?.name:d.customers.find(c=>c.id===v.customer_id)?.name
+ const customer=v.connection_id?(d.connections.find(c=>c.id===v.connection_id)?.name||[...(d.market||[]),...(d.past||[])].find(job=>job.requester_id===v.connection_id)?.customer):d.customers.find(c=>c.id===v.customer_id)?.name
  if(!name||!customer||!v.title?.trim())return {error:'Add a business name in settings, select a customer and enter a work description before sharing.'}
  const error=billingError(v)
  if(error)return {error}
