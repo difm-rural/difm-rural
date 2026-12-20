@@ -213,6 +213,9 @@ export default function HomeTabScreen({ navigation }) {
         <View style={[styles.startup, { paddingTop: insets.top, backgroundColor: theme.page }]}>
           <Text style={styles.kicker}>Rural Connections</Text>
           <Loading label={restarting ? 'Restarting…' : 'Loading…'} style={{ flex: 0, paddingTop: 12 }} />
+          {!restarting&&mode==='work'&&<TouchableOpacity accessibilityRole="button" style={{padding:16}} onPress={()=>navigation.navigate('MyBusiness')}>
+            <Text style={styles.sectionLink}>Open My Business</Text>
+          </TouchableOpacity>}
         </View>
       </View>
     )

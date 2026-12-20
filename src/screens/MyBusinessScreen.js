@@ -2,7 +2,9 @@ import React,{useCallback,useEffect,useRef,useState,useSyncExternalStore} from '
 import * as ImagePicker from 'expo-image-picker'
 import {shrinkPhoto} from '../lib/shrinkPhoto'
 import {workFiles} from '../../shared/workFiles'
-import {Alert,Linking,Share,BackHandler,KeyboardAvoidingView,Platform,RefreshControl,ScrollView,StyleSheet,Text,TextInput,TouchableOpacity,View} from 'react-native'
+import {syncLabel} from '../../shared/businessOffline'
+import {phoneDiary} from '../lib/businessStorage'
+import {Alert,AppState,Linking,Share,BackHandler,KeyboardAvoidingView,Platform,RefreshControl,ScrollView,StyleSheet,Text,TextInput,TouchableOpacity,View} from 'react-native'
 import {useFocusEffect} from '@react-navigation/native'
 import {useSafeAreaInsets} from 'react-native-safe-area-context'
 import DateTimePicker from '@react-native-community/datetimepicker'
@@ -58,13 +60,14 @@ function Picker({value,field,m}){
  </>
 }
 function FieldPhotos({m,id,busy,setUploading}){
- const [files]=useState(()=>workFiles(supabase,m.owner,id,newJobId,'business-work'))
+ const pending=m.snapshot().sync?.pending
+ const [files]=useState(()=>workFiles(supabase,m.owner,id,newJobId,'business-work',m.uploads))
  const [rows,setRows]=useState([]),[error,setError]=useState('')
  useEffect(()=>{
   let active=true
   files.list().then(data=>{if(active)setRows(data)}).catch(()=>{if(active)setError('Could not load photos.')})
   return ()=>{active=false}
- },[files])
+ },[files,pending])
  async function run(action){
   if(busy)return
   setUploading(true);setError('')
@@ -83,7 +86,7 @@ function FieldPhotos({m,id,busy,setUploading}){
   await files.add(kind,await (await fetch(image.uri)).arrayBuffer(),'image/jpeg')
  }
  return <>
-  <Text style={css.detail}>Private photos save immediately, even if you cancel the form.</Text>
+  <Text style={css.detail}>Photos save separately, even if you cancel. Pending photos upload when connected.</Text>
   {rows.map(({name,label},i)=><View style={css.line} key={name}>
    <Button label={label+' · '+(i+1)} onPress={()=>files.open(name).then(url=>Linking.openURL(url)).catch(()=>setError('Could not open photo.'))}/>
    <Button label="Remove" disabled={busy} onPress={()=>Alert.alert('Remove this photo permanently?',label,[{text:'Cancel',style:'cancel'},{text:'Remove',style:'destructive',onPress:()=>run(()=>files.remove(name))}])}/>
@@ -94,6 +97,11 @@ function FieldPhotos({m,id,busy,setUploading}){
     {text:'Photo library',onPress:()=>run(()=>add(kind,false))},{text:'Cancel',style:'cancel'}])}/>)}</View>
   {!!error&&<><Text accessibilityRole="alert">{error}</Text><Button label="Refresh photos" onPress={()=>run(async()=>{})}/></>}
  </>
+}
+function cancelEdit(m){
+ if(!m.snapshot().dirty){m.cancel();return}
+ Alert.alert('Discard unsaved changes?','Your saved photos will stay with the visit.',[
+  {text:'Keep editing',style:'cancel'},{text:'Discard draft',style:'destructive',onPress:m.cancel}])
 }
 function Editor({m}){
  const {form:f,data,confirm}=m.snapshot()
@@ -168,7 +176,7 @@ function Editor({m}){
     <Button label="Schedule next visit" disabled={busy} onPress={()=>m.save('save','next')}/>
    </>}
    {!f.invoice&&!f.quick&&work&&!!f.revision&&<Button label={f.completed?'Reopen work':'Mark complete'} disabled={busy} onPress={()=>m.save('toggle')}/>}
-   <Button label="Cancel" disabled={busy} onPress={m.cancel}/>
+   <Button label="Cancel" disabled={busy} onPress={()=>cancelEdit(m)}/>
    {!f.invoice&&!f.quick&&!settings&&!!f.revision&&!confirm&&<Button danger label="Delete" disabled={busy} onPress={()=>m.save('delete')}/>}
   </View>
   {confirm&&<><Text style={css.bold}>Delete this record permanently?</Text><View style={css.line}>
@@ -177,8 +185,8 @@ function Editor({m}){
  </View>
 }
 
-function Business({owner,navigation}){
- const [m]=useState(()=>businessModel(supabase,owner,newJobId))
+function Business({owner,navigation,account}){
+ const [m]=useState(()=>businessModel(supabase,owner,newJobId,phoneDiary(owner,()=>account.current===owner)))
  const s=useSyncExternalStore(m.subscribe,m.snapshot,m.snapshot)
  const {data:d,tab,form}=s
  const scroll=useRef(null)
@@ -191,12 +199,29 @@ function Business({owner,navigation}){
     m.tab('Today')
     return true
    }
-   m.cancel()
+   cancelEdit(m)
    return true
   })
   const timer=setInterval(m.tick,60000)
-  return ()=>{sub.remove();clearInterval(timer)}
- },[m]))
+  const state=AppState.addEventListener('change',value=>{
+   if(value==='active')void m.load()
+   else void m.flushDraft()
+  })
+  const retry=setInterval(()=>{
+   const sync=m.snapshot().sync
+   if(AppState.currentState==='active'&&sync&&!sync.conflict&&(sync.offline||sync.pending))void m.reconnect()
+  },20000)
+  const stop=navigation.addListener?.('beforeRemove',event=>{
+   if(!m.snapshot().dirty||account.current!==owner)return
+   event.preventDefault()
+   Alert.alert('Leave this draft?','Your draft stays on this device. Reopen My Business to continue.',[
+    {text:'Keep editing',style:'cancel'},{text:'Save draft and leave',onPress:async()=>{
+     await m.flushDraft()
+     if(m.snapshot().draftSaved){stop?.();navigation.dispatch(event.data.action)}
+    }}])
+  })
+  return ()=>{void m.flushDraft();stop?.();state.remove();clearInterval(retry);sub.remove();clearInterval(timer)}
+ },[m,navigation,account,owner]))
  useEffect(()=>{scroll.current?.scrollTo({y:0,animated:false})},[form?.id,form?.invoice,tab,s.error])
  const [showFilters,toggleFilters]=useState(false)
  const [filter,setFilter]=useState('All')
@@ -224,7 +249,7 @@ function Business({owner,navigation}){
      onPress={()=>Linking.openURL(link.url).catch(()=>Alert.alert('Could not open '+link.label.toLowerCase()+' on this device.'))}/>)}</View>
     {!!v.notes&&<Fold label="Private notes"><Text style={css.detail}>{v.notes}</Text></Fold>}
     <View style={css.line}>
-     {!v.started_at&&<Button primary label="Start work" disabled={s.busy} onPress={()=>m.start(v.id)}/>}
+     {!v.started_at&&<Button primary label="Start work" disabled={s.busy||!!s.sync?.conflict} onPress={()=>m.start(v.id)}/>}
      <Button primary={!!v.started_at} label="Finish work" onPress={()=>m.quick(v.id,'Finish visit')}/>
      <Button label="Photos, notes & hours" onPress={()=>m.quick(v.id,'Field notes')}/>
      {!v.started_at&&<><Button label="Reschedule" onPress={()=>m.quick(v.id,'Reschedule')}/>
@@ -241,12 +266,22 @@ function Business({owner,navigation}){
  const contacts=d?.customers.filter(c=>[c.name,c.phone,c.email,c.location].join(' ').toLowerCase().includes(q))||[]
  const members=d?.connections.filter(c=>c.name.toLowerCase().includes(q))||[]
  return <KeyboardAvoidingView style={[css.screen,{paddingTop:insets.top}]} behavior={Platform.OS==='ios'?'padding':undefined}>
-  <View style={css.bar}><Button label={form?'‹ Back':tab==='Operations'?'‹ Diary':'‹ My Work'} onPress={form?m.cancel:tab==='Operations'?()=>m.tab('Today'):()=>navigation.goBack()}/>
+  <View style={css.bar}><Button label={form?'‹ Back':tab==='Operations'?'‹ Diary':'‹ My Work'} onPress={form?()=>cancelEdit(m):tab==='Operations'?()=>m.tab('Today'):()=>navigation.goBack()}/>
    <View style={{flex:1}}><Text accessibilityRole="header" style={css.heading}>My Business</Text>
     {!!d?.settings?.name&&<Text style={css.detail} numberOfLines={1}>{d.settings.name}</Text>}</View></View>
   <ScrollView ref={scroll} contentContainerStyle={{padding:16,gap:14,paddingBottom:insets.bottom+100}} keyboardShouldPersistTaps="handled"
    refreshControl={form?undefined:<RefreshControl refreshing={s.busy} onRefresh={()=>m.load()}/>}>
-   {!!s.error&&<Text accessibilityRole="alert" style={css.danger}>{s.error}</Text>}
+   {s.sync&&<View style={css.sync}>
+    <View style={css.between}><Text accessibilityLiveRegion="polite" style={[css.bold,{flex:1},(s.sync.offline||s.sync.pending>0)&&css.warn]}>{syncLabel(s.sync,s.busy)}</Text>
+     {(s.sync.offline||s.sync.pending>0)&&<Button label="Sync now" disabled={s.busy} onPress={()=>m.load()}/>}</View>
+    {!!s.dirty&&<Text style={css.detail}>{s.draftSaved?'Draft saved on this device':'Saving draft…'}</Text>}
+    {!!s.sync.conflict&&<>
+     <Text style={css.bold}>{s.sync.conflict.title}</Text><Text style={css.detail}>{s.sync.conflict.details}</Text>
+     <View style={css.line}>{s.sync.conflict.replace&&<Button disabled={s.busy} label="Use device changes" onPress={()=>m.retry(true)}/>}
+      <Button disabled={s.busy} label="Discard local changes" onPress={()=>Alert.alert('Discard local changes for this entry?',s.sync.conflict.title,[{text:'Cancel'},{text:'Discard',style:'destructive',onPress:()=>m.retry(false)}])}/></View>
+    </>}
+   </View>}
+   {!!s.error&&<Text accessibilityRole="alert"  style={css.danger}>{s.error}</Text>}
    {!!s.notice&&<Text style={css.detail}>{s.notice}</Text>}
    {form?<Editor key={form.id+(form.invoice?'invoice':'')} m={m}/>:!agenda?s.error?<Button label="Retry" onPress={()=>m.load()}/>:<Text>Loading schedule…</Text>:<>
     <View style={css.nav}>
@@ -398,14 +433,16 @@ function Business({owner,navigation}){
 
 export default function MyBusinessScreen({navigation}){
  const [owner,setOwner]=useState(null)
+ const account=useRef(null)
  useEffect(()=>{
-  const {data}=supabase.auth.onAuthStateChange((_,session)=>setOwner(session?.user.id||''))
+  const {data}=supabase.auth.onAuthStateChange((_,session)=>{account.current=session?.user.id||'';setOwner(account.current)})
   return ()=>data.subscription.unsubscribe()
  },[])
- return owner?<Business key={owner} owner={owner} navigation={navigation}/>:<View style={[css.screen,{justifyContent:'center',padding:24}]}>
+ return owner?<Business key={owner} account={account} owner={owner} navigation={navigation}/>:<View style={[css.screen,{justifyContent:'center',padding:24}]}>
   <Text>{owner===null?'Loading…':'Sign in to view My Business.'}</Text><Button label="Back" onPress={()=>navigation.goBack()}/></View>
 }
 const css=StyleSheet.create({
+ sync:{gap:6,paddingHorizontal:4},warn:{color:'#884400'},
  screen:{flex:1,backgroundColor:theme.page},
  bar:{flexDirection:'row',alignItems:'center',gap:16,paddingHorizontal:16,paddingVertical:8},
  nav:{flexDirection:'row',alignItems:'stretch',backgroundColor:'white',borderRadius:12},

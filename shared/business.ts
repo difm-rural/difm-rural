@@ -1,3 +1,4 @@
+import {offlineDiary,type LocalStore,type SyncInfo,type Change} from './businessOffline'
 import {areaPlan,monthlyReport,reminders,type Panel,type Register} from './businessOperations'
 import {bill,billingBody,billingError,billingFields,billingSummary,hasBilling,type Billing} from './businessBilling'
 import {nzCalendarDay, nzToday} from './postingDates'
@@ -46,8 +47,8 @@ export function fieldLinks(v:Visit,d:Diary){
 }
 type Form='equipment'|'compliance'|'settings'|'work'|'customer'
 type Values=Record<string,string>
-type Draft={invoice?:boolean;previous?:string;quick?:Quick;kind:Form;id:string;revision:number;values:Values;completed:boolean}
-type State={panel:Panel;data:Diary|null;today:string;tab:Tab;anchor:string;busy:boolean;error:string;notice:string;search:string;form?:Draft;parent?:Draft;confirm:boolean}
+export type Draft={invoice?:boolean;previous?:string;quick?:Quick;kind:Form;id:string;revision:number;values:Values;completed:boolean}
+type State={dirty?:boolean;draftSaved?:boolean;sync?:SyncInfo;panel:Panel;data:Diary|null;today:string;tab:Tab;anchor:string;busy:boolean;error:string;notice:string;search:string;form?:Draft;parent?:Draft;confirm:boolean}
 export type Field={key:string;label:string;size:number;type?:'equipment'|'money'|'text'|'choice'|'date'|'time'|'customer'|'notes'|'email'|'tel'}
 export const choices:Record<string,Record<string,string>>={
  renewal_enabled:{false:'Off',true:'On'},
@@ -222,22 +223,109 @@ export function checkForm(kind:Form,v:Values){
 
 type Result={error:{code?:string}|null;data:{owner_id:string}|null}
 type Write={eq:(k:string,v:unknown)=>Write;select:(s:string)=>{maybeSingle:()=>PromiseLike<Result>}}
-type DB={
+export type DB={
+ auth?:{getSession?:()=>PromiseLike<{data:{session:{user:{id:string}}|null}}>}
  rpc:(name:string,args:{p_compact:boolean})=>PromiseLike<{data:Diary|null;error:unknown}>
  from:(table:string)=>{insert:(row:object)=>Write;update:(row:object)=>Write;delete:()=>Write}
 }
-export function businessModel(client:unknown,owner:string,newId:()=>string){
+export function businessModel(client:unknown,owner:string,newId:()=>string,local?:LocalStore){
  const db=client as DB
+ const disk=local&&offlineDiary(db,owner,local)
+ let draftWrite:Promise<void>|undefined
+ let initialized=false,draftTimer:ReturnType<typeof setTimeout>|undefined
  let s:State={panel:'Equipment',data:null,tab:'Today',today:nzToday(),anchor:nzToday(),busy:false,error:'',notice:'',search:'',confirm:false}
  const listeners=new Set<()=>void>()
- function set(change:Partial<State>){s={...s,...change};listeners.forEach(fn=>fn())}
+ function set(change:Partial<State>){
+  s={...s,...change}
+  listeners.forEach(fn=>fn())
+ }
+ function fromDisk(){
+  if(!disk)return
+  set({sync:disk.info(),data:disk.current().data,today:nzToday()})
+ }
+ function localFailure(){
+  set({sync:disk?.info(),error:'Could not save on this device. Check available storage and close other diary tabs. Keep unsaved work open.'})
+ }
+ function persistDraft(){
+  clearTimeout(draftTimer)
+  draftTimer=undefined
+  if(!disk||!initialized)return
+  const {form,parent}=s
+  return draftWrite=disk.draft(form?{form,parent}:undefined).then(()=>{
+   if(s.form===form)set({draftSaved:!!form,sync:disk.info()})
+  }).catch(localFailure)
+ }
+ function edited(){
+  set({dirty:true,draftSaved:false})
+  if(!disk)return
+  clearTimeout(draftTimer)
+  draftTimer=setTimeout(persistDraft,180)
+ }
+ function flushDraft(){return draftTimer?persistDraft():draftWrite}
+ async function reconnect(){
+  if(!disk||s.busy||!initialized||disk.info().conflict)return
+  if(disk.info().offline&&!await disk.reachable())return
+  await retry()
+ }
+ async function store(change:Change){
+  if(!disk)return
+  clearTimeout(draftTimer)
+  draftTimer=undefined
+  const parent=s.parent
+  const resumed=parent?{...parent,values:{...parent.values,customer_id:change.id,location:parent.values.location||String(change.body.location||'')}}:undefined
+  await disk.queue(change,resumed?{form:resumed}:undefined)
+  fromDisk()
+  set({dirty:!!parent,draftSaved:!!parent})
+  if(!disk.info().offline&&!disk.info().conflict)await disk.sync()
+  fromDisk()
+ }
+ async function retry(useDevice?:boolean){
+  if(!disk||s.busy||!initialized)return
+  set({busy:true})
+  try{
+   if(useDevice!==undefined)await disk.resolve(useDevice)
+   await disk.sync()
+   fromDisk()
+   if(s.data&&!disk.info().offline)set({error:''})
+  }catch{localFailure()}finally{set({busy:false})}
+ }
+ const uploads=disk?{
+  list:disk.photos,
+  async add(id:string,name:string,type:string,bytes:ArrayBuffer){
+   await disk.addPhoto({id,name,type},bytes)
+   fromDisk()
+   if(!disk.info().offline&&!disk.info().conflict)await retry()
+  },
+  async remove(name:string){
+   const removed=await disk.removePhoto(name)
+   fromDisk()
+   return removed
+  },
+  offline:()=>disk.info().offline
+ }:undefined
  async function refresh(){
   const {data,error}=await db.rpc('business_diary',{p_compact:false})
   if(error||!data)throw Error()
   set({data,today:nzToday()})
  }
  async function load(){
-  if(s.busy||s.form)return
+  if(s.busy)return
+  if(disk){
+   if(initialized)return retry()
+   set({busy:true,error:''})
+   try{
+    await disk.restore()
+    initialized=true
+    fromDisk()
+    const saved=disk.current().draft
+    if(saved)set({...saved,dirty:true,draftSaved:true,notice:'Restored a draft saved on this device.'})
+    await disk.sync()
+    fromDisk()
+    if(!s.data)set({error:'Connect once to download your private diary on this device.'})
+   }catch{localFailure()}finally{set({busy:false})}
+   return
+  }
+  if(s.form)return
   set({busy:true,error:''})
   try{await refresh()}catch{set({error:'Could not refresh My Business. Check your connection and try again.'})}
   finally{set({busy:false})}
@@ -268,19 +356,24 @@ export function businessModel(client:unknown,owner:string,newId:()=>string){
   }
   const parent=kind==='customer'&&s.form?.kind==='work'?s.form:undefined
   set({parent,form:{kind,id:id||newId(),values,revision:record?.revision||0,completed:!!(record&&'completed' in record&&record.completed)},confirm:false,error:'',notice:''})
+  if(parent)edited()
   return s.form
  }
  async function start(id:string){
   const w=s.data?.work.find(w=>w.id===id)
-  if(!w||s.busy||s.form||w.started_at||w.completed||w.day!==s.today||w.entry_type!=='work')return
+  if(!w||s.busy||s.form||s.sync?.conflict||w.started_at||w.completed||w.day!==s.today||w.entry_type!=='work')return
   set({busy:true,error:'',notice:''})
   try{
    const started_at=new Date().toISOString()
+   if(disk){
+    await store({table:'business_work',id,revision:w.revision,body:{started_at,revision:w.revision+1}})
+    return
+   }
    const result=await db.from('business_work').update({started_at,revision:w.revision+1})
     .eq('owner_id',owner).eq('revision',w.revision).eq('id',id).select('owner_id').maybeSingle()
    if(result.error||!result.data)throw Error()
    await refresh()
-  }catch{set({error:'Could not confirm the start. Refresh the diary before trying again.'})}
+  }catch{if(disk?.info().storageError)localFailure();else set({error:'Could not confirm the start. Refresh the diary before trying again.'})}
   finally{set({busy:false})}
  }
  function quick(id:string,action:Quick){
@@ -322,8 +415,13 @@ export function businessModel(client:unknown,owner:string,newId:()=>string){
    if(!values.location||values.location===old?.location)values.location=s.data?.customers.find(c=>c.id===value)?.location||''
   }
   set({form:{...s.form,values},confirm:false,error:''})
+  edited()
  }
- function cancel(){if(!s.busy)set({form:s.parent,parent:undefined,error:'',notice:'',confirm:false})}
+ function cancel(){
+  if(s.busy)return
+  set({form:s.parent,parent:undefined,dirty:!!s.parent,draftSaved:false,error:'',notice:'',confirm:false})
+  void persistDraft()
+ }
  async function save(action:'save'|'toggle'|'delete'='save',after?:FinishAction){
   const f=s.form
   if(!f||s.busy)return
@@ -361,22 +459,34 @@ export function businessModel(client:unknown,owner:string,newId:()=>string){
    ...(kind==='settings'?{renewal_enabled:values.renewal_enabled==='true',daily_enabled:values.daily_enabled==='true'}:{}),...(kind==='work'?{...billingBody(values),connection_id:values.connection_id||null,day:values.day||null,start_time:values.start_time||null,customer_id:values.customer_id||null,completed}:{}),revision:revision+1}
   set({busy:true,error:''})
   try{
-   const target=db.from(table)
-   let q:Write
-   if(!revision)q=target.insert({...body,owner_id:owner,...(kind==='settings'?{}:{id})})
-   else{
-    q=(action==='delete'?target.delete():target.update(body)).eq('owner_id',owner).eq('revision',revision)
-    if(kind!=='settings')q=q.eq('id',id)
+   if(disk?.info().conflict){
+    set({error:'Resolve the sync conflict above before saving more changes.'})
+    return
    }
-   const result=await q.select('owner_id').maybeSingle()
-   if(result.error?.code==='P0701'){set({error:'Remove the visit photos first.'});return}
-   if(result.error?.code==='23503'){set({error:kind==='equipment'?'This equipment is linked to work or a renewal. Remove those links before deleting it.':'Check the linked customer or equipment. Linked customers cannot be deleted.'});return}
-   if(result.error?.code==='23505'&&f.previous){set({error:'A next visit already exists. Cancel and refresh the schedule.'});return}
-   if(result.error?.code==='23505'&&values.invoice_ref){set({error:'This invoice number may already be in use. Check your invoices and refresh.'});return}
-   if(result.error&&result.error.code!=='23505')throw Error()
-   if(!result.data){set({error:'This record changed. Close the form and refresh before editing again.'});return}
+   if(disk&&action!=='delete'){
+    await store({table,id,revision,body})
+   }else{
+    if(disk&&(disk.info().offline||disk.info().pending)){
+     set({error:'Connect and sync your changes before deleting a record.'});return
+    }
+    const target=db.from(table)
+    let q:Write
+    if(!revision)q=target.insert({...body,owner_id:owner,...(kind==='settings'?{}:{id})})
+    else{
+     q=(action==='delete'?target.delete():target.update(body)).eq('owner_id',owner).eq('revision',revision)
+     if(kind!=='settings')q=q.eq('id',id)
+    }
+    const result=await q.select('owner_id').maybeSingle()
+    if(result.error?.code==='P0701'){set({error:'Remove the visit photos first.'});return}
+    if(result.error?.code==='23503'){set({error:kind==='equipment'?'This equipment is linked to work or a renewal. Remove those links before deleting it.':'Check the linked customer or equipment. Linked customers cannot be deleted.'});return}
+    if(result.error?.code==='23505'&&f.previous){set({error:'A next visit already exists. Cancel and refresh the schedule.'});return}
+    if(result.error?.code==='23505'&&values.invoice_ref){set({error:'This invoice number may already be in use. Check your invoices and refresh.'});return}
+    if(result.error&&result.error.code!=='23505')throw Error()
+    if(!result.data){set({error:'This record changed. Close the form and refresh before editing again.'});return}
+    if(disk){clearTimeout(draftTimer);draftTimer=undefined;await disk.deleted(table,id)}
+   }
    const parent=s.parent
-   set({form:parent,parent:undefined,confirm:false,search:'',notice:action==='delete'?'Deleted.':'Saved privately.'})
+   set({dirty:!!parent,draftSaved:false,form:parent,parent:undefined,confirm:false,search:'',notice:action==='delete'?'Deleted.':'Saved privately.'})
    if(parent)changeAfterSave(parent,id,values.location)
    if(f.quick)set({notice:f.quick==='Field notes'?'Field notes saved.':moving?'Visit moved to '+dayLabel(values.day)+'. Customer not notified.':'Visit completed.'})
    if(!f.quick&&kind==='work'&&action!=='delete'&&s.tab!=='Operations'){
@@ -385,7 +495,11 @@ export function businessModel(client:unknown,owner:string,newId:()=>string){
    }
    if(kind==='equipment'||kind==='compliance')set({tab:'Operations',panel:kind==='equipment'?'Equipment':'Compliance'})
    if(kind==='customer'&&!parent)set({tab:'My Customers'})
-   await refresh()
+   if(disk){
+    if(action==='delete'){await disk.sync();fromDisk()}
+    if(disk.info().pending)set({notice:''})
+    if(disk.info().conflict)return
+   }else await refresh()
    if(kind==='work'&&action==='toggle'&&completed){
     const next=s.data?.work.find(w=>w.previous_id===id)
     if(f.quick==='Finish visit'&&after){
@@ -400,6 +514,8 @@ export function businessModel(client:unknown,owner:string,newId:()=>string){
        draft.invoice_date||=s.today
        set({form:{...invoice,invoice:true,values:draft},notice:'Work completed. Review the invoice before saving.'})
       }
+     }else if(disk?.info().pending&&values.repeat_rule!=='once'){
+      set({notice:'Completion saved on this device. The repeating visit will appear after sync.'})
      }else if(next){
       if(next.completed){set({notice:'Visit completed. Its linked next visit is already complete.'});return}
       const existing=edit('work',next.id)
@@ -412,17 +528,19 @@ export function businessModel(client:unknown,owner:string,newId:()=>string){
        set({form:{...draft,values:nextValues,previous:id},notice:'Visit completed. Choose a date and save the next visit.'})
       }
      }
+     if(s.form)edited()
      return
     }
     if(next?.day&&!next.completed)set({notice:'Completed. Next entry · '+dayLabel(next.day)+' '+next.day.slice(0,4)})
    }
-  }catch{set({error:s.form===f?'Save failed. Check your connection and try again.':'Saved. Refresh to see the latest changes.'})}
+  }catch{if(disk?.info().storageError)localFailure();else set({error:s.form===f?'Save failed. Check your connection and try again.':'Saved. Refresh to see the latest changes.'})}
   finally{set({busy:false})}
  }
  function changeAfterSave(parent:Draft,id:string,location:string){
   set({form:{...parent,values:{...parent.values,customer_id:id,location:parent.values.location||location}}})
+  edited()
  }
  return {snapshot:()=>s,subscribe:(fn:()=>void)=>{listeners.add(fn);return ()=>{listeners.delete(fn)}},
-  owner,start,load,tab,quick,tick,operations,period,proposeDay,assign,edit,followUp,change,save,cancel,search:(search:string)=>set({search}),keep:()=>set({confirm:false})}
+  owner,retry,reconnect,flushDraft,uploads,start,load,tab,quick,tick,operations,period,proposeDay,assign,edit,followUp,change,save,cancel,search:(search:string)=>set({search}),keep:()=>set({confirm:false})}
 }
 export type BusinessModel=ReturnType<typeof businessModel>

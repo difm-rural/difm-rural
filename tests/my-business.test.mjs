@@ -36,7 +36,7 @@ function fixture(){
    return {insert:r=>query('insert',r),update:r=>query('update',r),delete:()=>query('delete')}
   }
  }
- return {m:businessModel(client,'owner',()=>String(++n)),rows}
+ return {m:businessModel(client,'owner',()=>String(++n)),rows,client}
 }
 
 test('private setup, nested customer, scheduling, completion and reopening use only business tables',async()=>{
@@ -464,4 +464,208 @@ test('finish opens the existing repeat instead of creating another visit',async(
  await m.save('save','next')
  assert.equal(m.snapshot().form.id,'repeat')
  assert.equal(rows.business_work.length,2)
+})
+
+
+function offlineFixture(){
+ const {client,rows}=fixture()
+ const cache=new Map()
+ let signal=true,n=0,account='owner'
+ const local={
+  read:async key=>cache.get(key),write:async(k,v)=>{cache.set(k,v.slice())},remove:async k=>cache.delete(k),
+  active:()=>account==='owner',online:()=>signal,
+ }
+ const open=async(owner='owner')=>{
+  const model=businessModel(client,owner,()=>String(++n),local)
+  await model.load()
+  return model
+ }
+ rows.business_work.push({owner_id:'owner',id:'visit',revision:1,entry_type:'work',day:nzToday(),title:'Mow',completed:false,notes:'Private'})
+ return {cache,local,open,rows,client,signal:v=>{signal=v},switchAccount:v=>{account=v}}
+}
+
+test('offline diary restores a draft, start, completion and invoice through restarts',async()=>{
+ const f=offlineFixture()
+ let m=await f.open()
+ f.signal(false)
+ await m.start('visit')
+ assert.equal(m.snapshot().sync.pending,1)
+ m.quick('visit','Finish visit')
+ m.change('work_done','All done')
+ m.change('actual_hours','2.5')
+ m.change('agreed_amount','250')
+ await m.flushDraft()
+ m=await f.open()
+ assert.ok(m.snapshot().sync.offline)
+ assert.equal(m.snapshot().form.values.actual_hours,'2.5')
+ await m.save('save','invoice')
+ assert.equal(m.snapshot().form.values.invoice_amount,'250')
+ await m.flushDraft()
+ m=await f.open()
+ assert.equal(m.snapshot().form.invoice,true)
+ await m.save()
+ assert.equal(f.rows.business_work[0].completed,false)
+ assert.equal(m.snapshot().data.work[0].completed,true)
+ assert.equal(m.snapshot().sync.pending,3)
+ f.signal(true)
+ await m.retry()
+ assert.equal(m.snapshot().sync.pending,0)
+ const [saved]=f.rows.business_work
+ assert.equal(saved.completed,true)
+ assert.equal(saved.work_done,'All done')
+ assert.equal(saved.actual_hours,2.5)
+ assert.equal(saved.invoice_amount,250)
+ assert.equal(saved.revision,4)
+})
+
+test('device and online changes need explicit resolution and revision checks',async()=>{
+ for(const useDevice of [true,false]){
+  const f=offlineFixture(),m=await f.open()
+  f.signal(false)
+  m.quick('visit','Field notes')
+  m.change('notes','Local')
+  await m.save()
+  const remote=f.rows.business_work[0]
+  Object.assign(remote,{notes:'Elsewhere',title:'Different',revision:2})
+  f.signal(true)
+  await m.retry()
+  assert.equal(remote.notes,'Elsewhere')
+  assert.match(m.snapshot().sync.conflict.details,/Local.*Elsewhere/)
+  await m.retry(useDevice)
+  assert.equal(m.snapshot().sync.pending,0)
+  assert.equal(remote.notes,useDevice?'Local':'Elsewhere')
+  assert.equal(remote.title,'Different')
+ }
+})
+
+test('offline work and photo queue survive account changes without crossing accounts',async()=>{
+ const f=offlineFixture(),m=await f.open(),sent=[]
+ f.client.storage={from:name=>({upload:async(path,bytes)=>{sent.push([name,path,bytes.byteLength]);return {error:null}}})}
+ f.signal(false)
+ await m.load()
+ await m.uploads.add('visit','before-test.jpg','image/jpeg',new ArrayBuffer(12))
+ m.edit('work')
+ m.change('title','Fence')
+ await m.save()
+ assert.equal(m.snapshot().sync.pending,2)
+ f.switchAccount('other')
+ const other=await f.open('other')
+ assert.equal(other.snapshot().data,null)
+ f.signal(true)
+ await m.retry()
+ assert.deepEqual(sent,[])
+ assert.equal(f.rows.business_work.length,1)
+ f.switchAccount('owner')
+ const restored=await f.open()
+ assert.deepEqual(sent,[['business-work','owner/visit/before-test.jpg',12]])
+ assert.equal(restored.snapshot().sync.pending,0)
+ assert.equal(f.rows.business_work.length,2)
+ assert.equal(f.cache.has('before-test.jpg'),false)
+})
+
+test('lost write responses are reconciled without duplicate visits or false conflicts',async()=>{
+ const f=offlineFixture(),m=await f.open()
+ const from=f.client.from
+ f.client.from=table=>({insert:row=>({select:()=>({maybeSingle:async()=>{
+  await from(table).insert(row).select().maybeSingle()
+  throw Error('Disconnected')
+ }})})})
+ m.edit('work')
+ m.change('title','Top paddock')
+ await m.save()
+ assert.equal(m.snapshot().sync.pending,1)
+ f.client.from=from
+ await m.retry()
+ assert.equal(f.rows.business_work.length,2)
+ assert.equal(m.snapshot().sync.pending,0)
+ assert.equal(m.snapshot().sync.conflict,undefined)
+})
+
+test('a storage failure never closes an unsaved draft or reports it queued',async()=>{
+ const f=offlineFixture(),m=await f.open()
+ f.local.write=async()=>{throw Error('Quota')}
+ m.quick('visit','Finish visit')
+ m.change('work_done','Keep this')
+ await m.save()
+ assert.equal(m.snapshot().form.values.work_done,'Keep this')
+ assert.ok(m.snapshot().sync.storageError)
+ assert.equal(m.snapshot().sync.pending,0)
+ assert.equal(f.rows.business_work[0].completed,false)
+})
+
+
+test('a nested offline customer save restores the parent with its new link',async()=>{
+ const f=offlineFixture()
+ let m=await f.open()
+ f.signal(false)
+ await m.load()
+ m.edit('work')
+ m.change('title','Hedge trimming')
+ m.edit('customer')
+ m.change('name','Pat')
+ m.change('location','Kamo')
+ await m.save()
+ await m.flushDraft()
+ m=await f.open()
+ const {form,data}=m.snapshot()
+ assert.equal(form.kind,'work')
+ assert.equal(form.values.customer_id,data.customers[0].id)
+ assert.equal(form.values.location,'Kamo')
+ await m.save()
+ f.signal(true)
+ await m.reconnect()
+ assert.equal(f.rows.business_work[1].customer_id,f.rows.business_customers[0].id)
+ assert.equal(m.snapshot().sync.pending,0)
+})
+
+test('retrying a photo after the upload response was lost uses the original name',async()=>{
+ const f=offlineFixture(),m=await f.open(),paths=[]
+ f.client.storage={from:()=>({upload:async(path,bytes,opts)=>{
+  assert.equal(opts.upsert,false)
+  paths.push(path)
+  if(paths.length===1)throw Error('No signal')
+  return {error:{statusCode:409,error:'Duplicate'}}
+ }})}
+ await m.uploads.add('visit','after-a.jpg','image/jpeg',new ArrayBuffer(8))
+ assert.equal(m.snapshot().sync.pending,1)
+ await m.reconnect()
+ assert.deepEqual(paths,['owner/visit/after-a.jpg','owner/visit/after-a.jpg'])
+ assert.equal(m.snapshot().sync.pending,0)
+ assert.equal(f.cache.has('after-a.jpg'),false)
+})
+
+test('no offline deletion and no stale cached visit after a confirmed deletion',async()=>{
+ const f=offlineFixture(),m=await f.open()
+ f.signal(false)
+ await m.load()
+ m.edit('work','visit')
+ await m.save('delete')
+ await m.save('delete')
+ assert.match(m.snapshot().error,/Connect/)
+ assert.equal(f.rows.business_work.length,1)
+ f.signal(true)
+ await m.retry()
+ await m.save('delete')
+ assert.equal(f.rows.business_work.length,0)
+ f.signal(false)
+ const again=await f.open()
+ assert.equal(again.snapshot().data.work.length,0)
+})
+
+test('a session switch during a request cannot populate the previous account cache',async()=>{
+ const f=offlineFixture()
+ let user='owner'
+ f.client.auth={getSession:async()=>({data:{session:{user:{id:user}}}})}
+ const m=await f.open()
+ const rpc=f.client.rpc
+ f.client.rpc=async(...args)=>{
+  const result=await rpc(...args)
+  user='other'
+  result.data.work[0].title='Another account'
+  return result
+ }
+ await m.load()
+ assert.equal(m.snapshot().data.work[0].title,'Mow')
+ f.signal(false)
+ assert.equal((await f.open()).snapshot().data.work[0].title,'Mow')
 })

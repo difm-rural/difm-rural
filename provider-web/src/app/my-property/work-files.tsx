@@ -1,10 +1,10 @@
 'use client'
 import {useEffect,useState} from 'react'
-import {fileKinds,fileLabels,workFiles,type WorkFileKind} from '@shared/workFiles'
+import {fileKinds,fileLabels,workFiles,type WorkFileKind,type PhotoQueue} from '@shared/workFiles'
 import {createClient} from '@/lib/supabase/client'
 
-export function WorkFiles({owner,id,business=false,onBusy}:{owner:string;id:string;business?:boolean;onBusy?:(value:boolean)=>void}){
- const [files]=useState(()=>workFiles(createClient(),owner,id,()=>crypto.randomUUID(),business?'business-work':'property-work'))
+export function WorkFiles({owner,id,business=false,onBusy,queue,pending}:{pending?:number;queue?:PhotoQueue;owner:string;id:string;business?:boolean;onBusy?:(value:boolean)=>void}){
+ const [files]=useState(()=>workFiles(createClient(),owner,id,()=>crypto.randomUUID(),business?'business-work':'property-work',queue))
  const [rows,setRows]=useState<{name:string;label:string}[]>([])
  const [busy,setBusy]=useState(false)
  const [error,setError]=useState('')
@@ -12,7 +12,7 @@ export function WorkFiles({owner,id,business=false,onBusy}:{owner:string;id:stri
   let active=true
   files.list().then(data=>{if(active)setRows(data)}).catch(()=>{if(active)setError('Could not load files.')})
   return ()=>{active=false}
- },[files])
+ },[files,pending])
  async function run(action:()=>Promise<void>){
   onBusy?.(true);setBusy(true);setError('')
   try{await action();setRows(await files.list())}
@@ -25,7 +25,7 @@ export function WorkFiles({owner,id,business=false,onBusy}:{owner:string;id:stri
  }
  return <fieldset disabled={busy} className="mt-stack">
   <legend>Private attachments</legend>
-  <small>Photos up to 10 MB each. {business?'Uploads save immediately and stay private.':'Invoices and receipts can also be PDFs.'}</small>
+  <small>Photos up to 10 MB each. {business?'Photos save separately, even if you cancel. Pending photos upload when connected.':'Invoices and receipts can also be PDFs.'}</small>
   {rows.map(({name,label},i)=><div className="mt-line" key={name}>
    <button type="button" onClick={()=>{
     const tab=window.open('about:blank','_blank')

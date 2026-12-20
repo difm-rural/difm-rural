@@ -64,3 +64,7 @@
 .biz-photos { display:grid; gap:10px; grid-template-columns:repeat(auto-fit,minmax(min(100%,210px),1fr)); }
 .biz-photos input { margin-top:6px; }
 .biz-editor details>summary { cursor:pointer; min-height:44px; padding-block:10px; font-weight:700; }
+
+.biz-sync { display:grid; gap:8px; font-size:14px; color:#20614c; }
+.biz-sync .biz-wait { color:#8b4a0c; }
+.biz-sync .card { background:#fffbef; color:#403726; }

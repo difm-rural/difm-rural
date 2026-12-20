@@ -1,4 +1,6 @@
 'use client'
+import {syncLabel} from '@shared/businessOffline'
+import {browserDiary} from '@/lib/business-storage'
 import {useEffect,useState,useSyncExternalStore} from 'react'
 import {createPortal} from 'react-dom'
 import {CalendarDays,ChevronRight,Plus,RefreshCw,UserPlus} from 'lucide-react'
@@ -46,7 +48,7 @@ function Editor({m}:{m:BusinessModel}){
    {editorFields(f).map(renderField)}
    {work&&!!f.revision&&!f.invoice&&f.values.entry_type==='work'&&(!f.quick||f.quick==='Finish visit'||f.quick==='Field notes')&&
     <details open={f.quick==='Field notes'}><summary>Before &amp; after photos</summary>
-     <WorkFiles business owner={m.owner} id={f.id} onBusy={setUploading}/>
+     <WorkFiles business owner={m.owner} id={f.id} onBusy={setUploading} queue={m.uploads} pending={m.snapshot().sync?.pending}/>
     </details>}
    {f.quick&&warning&&<p role="status">{warning}</p>}
    {work&&!f.quick&&!f.previous&&(f.values.entry_type==='work'||section)&&<>
@@ -79,7 +81,7 @@ function Editor({m}:{m:BusinessModel}){
      <button type="button" onClick={()=>m.save('save','next')}>Schedule next visit</button>
     </>}
     {!f.invoice&&!f.quick&&work&&!!f.revision&&<button type="button" onClick={()=>m.save('toggle')}>{f.completed?'Reopen work':'Mark complete'}</button>}
-    <button type="button" onClick={m.cancel}>Cancel</button>
+    <button type="button" onClick={()=>{if(!m.snapshot().dirty||window.confirm('Discard unsaved changes? Saved photos stay with this visit.'))m.cancel()}}>Cancel</button>
     {!f.invoice&&!f.quick&&!settings&&!!f.revision&&!confirm&&<button className="biz-danger" type="button" onClick={()=>m.save('delete')}>Delete</button>}
    </div>
    {confirm&&<div className="biz-line"><strong>Delete this record permanently?</strong>
@@ -90,16 +92,69 @@ function Editor({m}:{m:BusinessModel}){
 }
 
 export function Business({owner}:{owner:string}){
- const [m]=useState(()=>businessModel(createClient(),owner,()=>crypto.randomUUID()))
+ const [session]=useState(()=>({valid:true}))
+ const [locked,lock]=useState(false)
+ const [shellError,showShellError]=useState(false)
+ const [m]=useState(()=>businessModel(createClient(),owner,()=>crypto.randomUUID(),browserDiary(owner,()=>session.valid)))
  const s=useSyncExternalStore(m.subscribe,m.snapshot,m.snapshot)
  const {data:d,tab,form}=s
  useEffect(()=>{
-  const reload=()=>{void m.load()}
+  const client=createClient()
+  const {data}=client.auth.onAuthStateChange((event,current)=>{
+   if(event==='SIGNED_OUT'||(event==='INITIAL_SESSION'&&!current)||(current&&current.user.id!==owner)){
+    session.valid=false
+    lock(true)
+   }
+  })
+  const reload=()=>{if(session.valid)void m.load()}
+  const visible=()=>{
+   if(document.visibilityState!=='visible'){void m.flushDraft();return}
+   void client.auth.getSession().then(({data,error})=>{
+    if(error)return
+    if(data.session?.user.id!==owner){session.valid=false;lock(true)}
+    else reload()
+   })
+  }
+  const flush=()=>{void m.flushDraft()}
+  const warn=(event:BeforeUnloadEvent)=>{
+   if(m.snapshot().dirty&&!m.snapshot().draftSaved){flush();event.preventDefault();event.returnValue=true}
+  }
   reload()
+  if('serviceWorker' in navigator&&process.env.NODE_ENV==='production'){
+   const install=async()=>{
+    // A build-specific URL refreshes the anonymous shell with each release.
+    const chunks=Array.from(document.scripts).map(s=>s.src).filter(src=>src.includes('/_next/static/'))
+    const hash=await crypto.subtle.digest('SHA-256',new TextEncoder().encode(chunks.join(',')))
+    const build=Array.from(new Uint8Array(hash),n=>n.toString(16).padStart(2,'0')).join('')
+    const registration=await navigator.serviceWorker.register('/business-worker.js?build='+build,{scope:'/my-business'})
+    const worker=registration.installing
+    worker?.addEventListener('statechange',()=>{if(worker.state==='redundant')showShellError(true)})
+   }
+   if(navigator.onLine)void install().catch(()=>showShellError(true))
+  }else if(!('serviceWorker' in navigator))queueMicrotask(()=>showShellError(true))
+  document.addEventListener('visibilitychange',visible)
   window.addEventListener('focus',reload)
+  window.addEventListener('online',reload)
+  window.addEventListener('offline',reload)
+  window.addEventListener('pagehide',flush)
+  window.addEventListener('beforeunload',warn)
   const timer=setInterval(m.tick,60000)
-  return ()=>{clearInterval(timer);window.removeEventListener('focus',reload)}
- },[m])
+  const retry=setInterval(()=>{
+   const sync=m.snapshot().sync
+   if(session.valid&&navigator.onLine&&sync&&!sync.conflict&&(sync.pending||sync.offline))void m.reconnect()
+  },20000)
+  return ()=>{
+   data.subscription.unsubscribe()
+   flush()
+   clearInterval(timer);clearInterval(retry)
+   document.removeEventListener('visibilitychange',visible)
+   window.removeEventListener('focus',reload)
+   window.removeEventListener('online',reload)
+   window.removeEventListener('offline',reload)
+   window.removeEventListener('pagehide',flush)
+   window.removeEventListener('beforeunload',warn)
+  }
+ },[m,owner,session])
  const [filter,setFilter]=useState<BillingFilter>('All')
  const [expanded,expand]=useState('')
  const agenda=d&&schedule(d,s.today,tab,s.anchor)
@@ -124,7 +179,7 @@ export function Business({owner}:{owner:string}){
     {!!links.length&&<div className="biz-line">{links.map(link=><a className="biz-contact" key={link.label} href={link.url} target={link.label==='Directions'?'_blank':undefined} rel="noreferrer">{link.label}</a>)}</div>}
     {v.notes&&<details><summary>Private notes</summary><p>{v.notes}</p></details>}
     <div className="biz-line">
-     {!v.started_at&&<button disabled={s.busy} className="biz-main" onClick={()=>m.start(v.id)}>Start work</button>}
+     {!v.started_at&&<button disabled={s.busy||!!s.sync?.conflict} className="biz-main" onClick={()=>m.start(v.id)}>Start work</button>}
      <button className={v.started_at?'biz-main':''} onClick={()=>m.quick(v.id,'Finish visit')}>Finish work</button>
      <button onClick={()=>m.quick(v.id,'Field notes')}>Photos, notes &amp; hours</button>
      {!v.started_at&&<><button onClick={()=>m.quick(v.id,'Reschedule')}>Reschedule</button>
@@ -144,6 +199,7 @@ export function Business({owner}:{owner:string}){
  const query=s.search.trim().toLowerCase()
  const contacts=d?.customers.filter(c=>[c.name,c.phone,c.email,c.location].join(' ').toLowerCase().includes(query))||[]
  const members=d?.connections.filter(c=>c.name.toLowerCase().includes(query))||[]
+ if(locked)return <p className="page">Account changed. Reopen My Business to continue.</p>
  return <section className="page biz">
   <header className="biz-bar">
    <Link href="/">‹ My Work</Link>
@@ -151,6 +207,21 @@ export function Business({owner}:{owner:string}){
    {!form&&<><span>{d?.settings?.name}</span>
     <button disabled={s.busy} aria-label="Refresh diary" onClick={()=>m.load()}><RefreshCw size={16}/></button></>}
   </header>
+  {s.sync&&<div className="biz-sync">
+   <div className="biz-line">
+    <strong role="status" className={s.sync.offline||s.sync.pending?'biz-wait':''}>{syncLabel(s.sync,s.busy)}</strong>
+    {s.dirty&&<small>{s.draftSaved?'Draft saved on this device':'Saving draft…'}</small>}
+    {(s.sync.offline||s.sync.pending>0)&&<button disabled={s.busy} onClick={()=>m.load()}>Sync now</button>}
+   </div>
+   {shellError&&<small>Keep this tab open. Offline reopening is unavailable in this browser.</small>}
+   {s.sync.conflict&&<div className="card">
+    <h2>{s.sync.conflict.title}</h2><p style={{whiteSpace:'pre-wrap'}}>{s.sync.conflict.details}</p>
+    <div className="biz-line">
+     {s.sync.conflict.replace&&<button disabled={s.busy} onClick={()=>m.retry(true)}>Use device changes</button>}
+     <button disabled={s.busy} onClick={()=>{if(confirm('Discard local changes for this entry?'))void m.retry(false)}}>Discard local changes</button>
+    </div>
+   </div>}
+  </div>}
   {s.error&&<p role="alert" className="home-load-error">{s.error}</p>}
   {s.notice&&<p role="status">{s.notice}</p>}
   {form?<Editor key={form.id+(form.invoice?'invoice':'')} m={m}/>:!d||!agenda?(!s.error&&<p role="status">Loading schedule…</p>):<>

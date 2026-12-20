@@ -13,9 +13,20 @@ Providers open **My Work → Manage my business**. Private diary entries belong 
 1. Open a private visit on **Today**. **Directions** opens Google Maps with the work location or the saved customer address. **Call** and **Message** open the phone or SMS app when a suitable private number is available. These links require a compatible device.
 2. **Start work** saves the start time. In-progress work stays on Today across midnight. Use **Photos, notes & hours** to record private notes, actual hours in decimal form (e.g. 1.5 for 90 minutes) and materials. Enter actual hours yourself to account for breaks.
 3. **Finish work** also works without starting the visit first. Check the work date. Optionally add a customer-facing work description, hours, materials, before and after photos and a final agreed charge. **Save and finish** completes the visit. **Prepare invoice** completes it and opens a separate draft using the agreed price unless an invoice already exists. **Schedule next visit** completes it and opens the existing repeat or a new date and time draft. Cancelling the second form leaves the original visit completed. Nothing is automatically sent or charged.
-4. Revisit saved work in **Schedule → Completed**. Hours, materials, private notes and photos stay out of customer document previews. Photo uploads and removals take effect immediately, even if the form is cancelled. Remove photos before deleting the work entry.
+4. Revisit saved work in **Schedule → Completed**. Hours, materials, private notes and photos stay out of customer document previews. Photos save separately, even if the form is cancelled. Remove photos before deleting the work entry.
 
-Apply the business fieldwork migration before releasing clients. It adds three columns to the protected diary and a private business-work bucket for JPEG, PNG and WebP photos up to 10 MB each. The app supports camera and library photos. A connection is required.
+Apply the business fieldwork migration before releasing clients. It adds three columns to the protected diary and a private business-work bucket for JPEG, PNG and WebP photos up to 10 MB each. The app supports camera and library photos.
+
+## Working without coverage
+
+Before leaving coverage, sign in and open My Business on each device. Wait for **Up to date**. On the web, bookmark **/my-business** in the same browser. Offline reopening needs a secure browser with service workers, IndexedDB and a restorable signed-in session. On a shared device, sign out before switching users. Reconnect to sign back in if the session expires.
+
+- The last synchronised diary, including scheduled marketplace appointments, is available locally. Opening a live job or booking, deleting server records, viewing uploaded photos and sending messages still need a connection.
+- The current form saves as a private device draft as you type. Wait for **Draft saved on this device** before leaving. Reopening restores that draft. Cancelling asks before discarding edits. Drafts never sync until you save.
+- Start work, record hours, finish a private visit, save an invoice or add a customer offline. Photos are queued separately. The pending count includes every saved change and queued photo. Server-generated repeats appear after sync.
+- Keep My Business open or reopen it when connected. It retries on return, with periodic checks while in use. **Sync now** retries immediately. Keep the device and its site data until **Up to date** appears. Clearing storage or uninstalling can erase unsynced work.
+- **Review needed** compares the device and online versions. Replacing online values requires an explicit choice and a fresh revision check. Discarding drops pending edits for that entry. If the server deleted an entry, record any details you need before discarding.
+- Local snapshots, the active draft and pending photo bytes are encrypted per account. The app keeps keys in SecureStore and the browser uses a non-exportable Web Crypto key in IndexedDB. The service worker caches only a credential-free shell and its static assets. Data stays local across sign-out for the same account to recover. This does not protect against someone already using an unlocked, signed-in session.
 
 ## Roadmap
 
