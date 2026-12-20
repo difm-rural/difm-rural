@@ -1,9 +1,11 @@
+import {quoteState,type Documents} from './businessDocuments'
 import {formatDate,formatMoney} from './formatting.js'
 import {moneyInputError} from './postingMoney'
 import {nzCalendarDay} from './postingDates'
 import type {Diary,Visit} from './business'
 
 export type Billing={
+ documents?:Documents
  work_done:string|null
  work_date:string|null
  quote_date:string|null
@@ -97,18 +99,20 @@ export function preview(d:Diary,v:Values,section:Section){
  }
  return {text:lines.join('\n')}
 }
-export const billingFilters=['All','Quoted','Agreed','To invoice','Outstanding','Overdue','Paid'] as const
+export const billingFilters=['All','Draft','Ready','Sent','Accepted','Declined','Expired','Issued','Partially paid','Quoted','Agreed','To invoice','Outstanding','Overdue','Paid'] as const
 export type BillingFilter=typeof billingFilters[number]
 const cents=(n:number|null)=>Math.round((n||0)*100)
 export function bill(v:Visit,today:string){
  if(v.kind!=='private'||v.entry_type==='followup')return null
- const total=cents(v.invoice_amount),received=cents(v.received_amount),balance=total-received
- const price=total||cents(v.agreed_amount)||cents(v.quote_amount)
+ const draft=v.documents?.invoice?.status==='Draft'
+ const total=draft?0:cents(v.invoice_amount),received=draft?0:cents(v.received_amount),balance=total-received
+ const quote=quoteState(v,today)
+ const price=cents(v.invoice_amount)||cents(v.agreed_amount)||cents(v.quote_amount)
  if(!price)return null
  const overdue=balance>0&&!!v.invoice_due&&v.invoice_due<today
- const stage=total?(balance===0?'Paid':overdue?'Overdue':'Outstanding'):
-  v.agreed_amount?(v.completed?'To invoice':'Agreed'):'Quoted'
- const detail=[stage,formatMoney((balance||price)/100),total?v.invoice_ref:v.quote_ref,
+ const stage=draft?'Draft':total?(balance===0?'Paid':overdue?'Overdue':received?'Partially paid':'Issued'):
+  v.agreed_amount&&v.completed?'To invoice':quote||(v.agreed_amount?'Agreed':'Quoted')
+ const detail=[stage==='Draft'?(draft?'Invoice draft':'Quote draft'):stage,formatMoney((balance||price)/100),v.invoice_amount?v.invoice_ref:v.quote_ref,
   balance>0&&received>0&&formatMoney(received/100)+' received',
   balance>0&&v.invoice_due&&'Due '+formatDate(v.invoice_due)].filter(Boolean).join(' · ')
  return {stage,detail,balance,received,overdue,due:v.invoice_due||'z',visit:v}
@@ -125,8 +129,14 @@ export function billingSummary(visits:Visit[],today:string){
  ]
  function filter(stage:BillingFilter,search:string){
   const query=search.trim().toLowerCase()
-  return records.filter(b=>(stage==='All'||stage===b.stage||(stage==='Outstanding'&&b.balance>0))
+  return records.filter(b=>(stage==='All'||quoteState(b.visit,today)===stage||stage===b.stage||(stage==='Partially paid'&&b.received>0&&b.balance>0)||(stage==='Quoted'&&!!b.visit.quote_amount)||(stage==='Agreed'&&!!b.visit.agreed_amount&&!b.visit.completed&&!b.visit.invoice_amount)||(stage==='Outstanding'&&b.balance>0))
    &&[b.visit.title,b.visit.customer,b.visit.invoice_ref,b.visit.quote_ref].join(' ').toLowerCase().includes(query))
  }
  return {records,totals,filter}
+}
+
+export function billingTarget(v:Extract<Visit,{kind:'private'}>,filter:BillingFilter){
+ if(v.quote_amount&&['Quoted','Accepted','Sent','Ready','Declined','Expired'].includes(filter))return 'quote'
+ if(v.invoice_amount||v.completed)return 'invoice'
+ return v.quote_amount?'quote':'work'
 }

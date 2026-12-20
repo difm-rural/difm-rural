@@ -36,6 +36,11 @@ function apply(data:Diary,c:Change):Diary{
  return {...data,[key]:list.some(v=>v.id===c.id)?list.map(v=>v.id===c.id?row:v):[...list,row]}
 }
 function equal(k:string,a:unknown,b:unknown){
+ if(k==='documents'){
+  // PostgreSQL JSONB may return object keys in a different order.
+  const ordered=(v:unknown)=>JSON.stringify(v,(_,x)=>x&&typeof x==='object'&&!Array.isArray(x)?Object.fromEntries(Object.keys(x).sort().map(key=>[key,x[key]])):x)
+  return ordered(a)===ordered(b)
+ }
  if(k==='start_time'&&a&&b)return String(a).slice(0,5)===String(b).slice(0,5)
  if(k==='started_at'&&a&&b)return Date.parse(String(a))===Date.parse(String(b))
  return a===b||(a==null&&b==null)
@@ -155,7 +160,8 @@ export function offlineDiary(db:DB,owner:string,local:LocalStore){
   const changes=journal.changes.filter(v=>isSame(v,c))
   const keys=new Set(changes.flatMap(v=>Object.keys(v.body)))
   const diffs=[...keys].filter(k=>k!=='revision'&&!equal(k,mine?.[k],row?.[k]))
-  const details=diffs.map(k=>k.replaceAll('_',' ')+ ' · Device '+String(mine?.[k]??'—')+' / Online '+String(row?.[k]??'—'))
+  if(diffs.includes('documents'))replace=false
+  const details=diffs.map(k=>k==='documents'?'Billing history changed. Check the online version before re-entering this change.':k.replaceAll('_',' ')+ ' · Device '+String(mine?.[k]??'—')+' / Online '+String(row?.[k]??'—'))
   if(!row&&c.table==='business_work'&&journal.photos.some(p=>p.id===c.id))details.push('Discarding this entry also removes its pending photos.')
   conflict={title:String(mine?.title||mine?.name||'Diary entry'),details:[reason,...details].join('\n'),replace}
  }

@@ -1,17 +1,19 @@
 import React,{useCallback,useEffect,useRef,useState,useSyncExternalStore} from 'react'
 import * as ImagePicker from 'expo-image-picker'
 import {shrinkPhoto} from '../lib/shrinkPhoto'
+import {documentEditor} from '../../shared/businessDocumentEditor'
+import {shareBusinessPdf} from '../lib/shareBusinessPdf'
 import {workFiles} from '../../shared/workFiles'
 import {directory,customerProfile,sitesFor,siteDetails,mapsLink} from '../../shared/businessCustomers'
 import {syncLabel} from '../../shared/businessOffline'
 import {phoneDiary} from '../lib/businessStorage'
-import {Alert,AppState,Linking,Share,BackHandler,KeyboardAvoidingView,Platform,RefreshControl,ScrollView,StyleSheet,Text,TextInput,TouchableOpacity,View} from 'react-native'
+import {Alert,AppState,Linking,Share,Image,BackHandler,KeyboardAvoidingView,Platform,RefreshControl,ScrollView,StyleSheet,Text,TextInput,TouchableOpacity,View} from 'react-native'
 import {useFocusEffect} from '@react-navigation/native'
 import {useSafeAreaInsets} from 'react-native-safe-area-context'
 import DateTimePicker from '@react-native-community/datetimepicker'
 import {panels,operationList,areaHint} from '../../shared/businessOperations'
-import {saveLabel,fieldDetails,startedLabel,fieldLinks,editorTitle,equipmentWarning,businessModel,choices,dayLabel,editorFields,editorHelp,shiftMonth,schedule,mainNav,navigation as diaryNavigation,todayView,visitSummary,visitLabel} from '../../shared/business'
-import {billingFields,billingFilters,billingHint,initialSection,preview,sectionFor,sections} from '../../shared/businessBilling'
+import {saveLabel,fieldDetails,startedLabel,fieldLinks,editorTitle,equipmentWarning,businessModel,choices,dayLabel,editorHelp,shiftMonth,schedule,mainNav,navigation as diaryNavigation,todayView,visitSummary,visitLabel} from '../../shared/business'
+import {billingTarget,billingFields,billingFilters,billingHint,preview,sectionFor} from '../../shared/businessBilling'
 import {addDays} from '../../shared/requestedDate'
 import {formatDate} from '../../shared/formatting'
 import {MODE_THEMES} from '../../shared/modeThemes'
@@ -104,14 +106,52 @@ function cancelEdit(m){
  Alert.alert('Discard unsaved changes?','Your saved photos will stay with the visit.',[
   {text:'Keep editing',style:'cancel'},{text:'Discard draft',style:'destructive',onPress:m.cancel}])
 }
+function DocumentForm({m,renderField}){
+ const [revise,setRevise]=useState(false)
+ const [loading,setLoading]=useState(false)
+ const {form:f,busy,error}=m.snapshot()
+ const {controls,locked}=documentEditor(m,revise)
+ async function pick(change){
+  setLoading(true)
+  try{
+   const result=await ImagePicker.launchImageLibraryAsync({mediaTypes:['images']})
+   if(result.canceled)return
+   const image=await shrinkPhoto(result.assets[0],200,{jpeg:true})
+   if(!image.base64||image.base64.length>31970)throw Error()
+   change('data:image/jpeg;base64,'+image.base64)
+  }catch{Alert.alert('Choose a smaller logo')}finally{setLoading(false)}
+ }
+ return <View style={css.card} pointerEvents={loading||busy?'none':'auto'}>
+  <Text style={css.heading}>{f.invoice?'Invoice':'Quote'}</Text>
+  {!locked&&m.documentFields(f).map(renderField)}
+  {controls.map((c,i)=>{
+   if(c.type==='field')return renderField(c.field)
+   if(c.type==='title'||c.type==='note')return <Text key={i} style={c.type==='title'?css.bold:css.detail}>{c.text}</Text>
+   if(c.type==='options')return <View key={i} style={css.line}>{c.items.map(a=><Button key={a.label} primary={a.primary||a.selected} selected={a.selected} label={a.label} onPress={a.run}/>)}</View>
+   if(c.type==='input')return <View key={i} style={{gap:6}}><Text style={css.bold}>{c.label}</Text>
+    {c.format==='date'?<Picker value={c.value} field={{type:'date',key:'custom'}} m={{snapshot:m.snapshot,change:(_,value)=>c.change(value)}}/>:
+     <TextInput accessibilityLabel={c.label} style={css.input} value={c.value} maxLength={c.size} keyboardType={c.format==='money'?'decimal-pad':'default'} multiline={c.format==='notes'} onChangeText={c.change}/>}</View>
+   if(c.type==='logo')return c.value?<View key={i} style={css.line}><Image source={{uri:c.value}} style={{width:110,height:60}} resizeMode="contain"/><Button label="Remove logo" onPress={()=>c.change('')}/></View>:<Button key={i} label="Add logo (optional)" onPress={()=>pick(c.change)}/>
+   if(c.type==='preview')return <View key={i} style={[css.card,{backgroundColor:theme.page}]}><Text style={css.detail}>{c.text}</Text></View>
+   if(c.type==='copy')return <View key={i} style={css.line}><Text style={css.bold}>{c.label}</Text>
+    <Button label="Share PDF" primary onPress={async()=>{try{const message=await shareBusinessPdf(c.copy);if(message)Alert.alert(message)}catch{Alert.alert('Unable to share PDF','Try sharing the saved text.')}}}/>
+    <Button label="Share text" onPress={async()=>{try{await Share.share({message:c.copy.text})}catch{Alert.alert('Unable to share')}}}/></View>
+  })}
+  {!!error&&<Text style={css.danger}>{error}</Text>}
+  <View style={css.line}>
+   {locked&&<Button label={'Revise '+f.doc.kind} onPress={()=>setRevise(true)}/>}
+   <Button label={locked?'Close':'Cancel'} onPress={()=>cancelEdit(m)}/>
+  </View>
+ </View>
+}
 function Editor({m,navigation}){
  const {form:f,data,confirm}=m.snapshot()
  const [uploading,setUploading]=useState(false)
  const busy=m.snapshot().busy||uploading
  const [query,setQuery]=useState('')
  const work=f.kind==='work',settings=f.kind==='settings'
- const [section,choose]=useState(()=>f.quote?'Quote':f.invoice?'Invoice':initialSection(f.values))
- const doc=section?preview(data,f.values,section):null
+ const [showRecord,choose]=useState(!!f.values.work_done)
+ const doc=showRecord?preview(data,f.values,'Work record'):null
  const warning=equipmentWarning(data,f)
  const people=directory(data)
  const customer=people.find(c=>c.key===(f.values.connection_id?'member-'+f.values.connection_id:f.values.customer_id))
@@ -149,32 +189,33 @@ function Editor({m,navigation}){
       onChangeText={t=>m.change(field.key,t)}/>}
    </View>
  }
+ if(f.doc)return <DocumentForm key={f.revision} m={m} renderField={renderField}/>
  return <View style={css.card}>
   <Text style={css.heading}>{editorTitle(f)}</Text>
   <Text style={css.detail}>{editorHelp(data,f)}</Text>
   {!!f.source&&<Button label="Original job" onPress={()=>navigation.navigate('JobDetail',{job:{id:f.source,title:f.values.title,_viewerRole:'provider'}})}/>}
-  {editorFields(f).map(renderField)}
+  {m.documentFields(f).map(renderField)}
   {work&&!!f.revision&&!f.invoice&&f.values.entry_type==='work'&&(!f.quick||f.quick==='Finish visit'||f.quick==='Field notes')&&
    (f.photos||f.quick==='Field notes'?<FieldPhotos m={m} id={f.id} busy={busy} setUploading={setUploading}/>:
     <Fold label="Before & after photos"><FieldPhotos m={m} id={f.id} busy={busy} setUploading={setUploading}/></Fold>)}
   {uploading&&<Text>Updating photos…</Text>}
   {!!f.quick&&!!warning&&<Text style={css.danger}>{warning}</Text>}
-  {work&&!f.quick&&!f.previous&&(f.values.entry_type==='work'||section)&&<>
-   {!f.quote&&!f.invoice&&<><Text style={css.heading}>Work record &amp; billing</Text>
-   <View style={css.line}>{sections.map(t=><Button key={t} label={t} primary={section===t} selected={section===t} onPress={()=>choose(section===t?undefined:t)}/>)}</View></>}
-   {section&&<>
-    {section==='Work record'&&fieldDetails.map(renderField)}
+  {work&&!f.quick&&!f.previous&&f.values.entry_type==='work'&&<>
+   <Text style={css.heading}>Work record &amp; billing</Text>
+   <View style={css.line}>
+    <Button label="Work record" primary={showRecord} onPress={()=>choose(!showRecord)}/>
+    <Button label="Quote" onPress={()=>m.openDocument('quote')}/>
+    <Button label="Invoice" onPress={()=>m.openDocument('invoice')}/>
+   </View>
+   {showRecord&&<>
+    {fieldDetails.map(renderField)}
     <Text style={css.detail}>{billingHint}</Text>
-    {billingFields.filter(field=>sectionFor(field.key)===section).map(renderField)}
-    {section==='Quote'&&!!f.values.quote_amount&&<Button label="Use quote as agreed price" onPress={()=>m.change('agreed_amount',f.values.quote_amount)}/>}
-    {section==='Invoice'&&!!f.values.agreed_amount&&<Button label="Use agreed price" onPress={()=>m.change('invoice_amount',f.values.agreed_amount)}/>}
-    {section==='Invoice'&&!!f.values.invoice_amount&&<Button label="Paid in full" onPress={()=>m.change('received_amount',f.values.invoice_amount)}/>}
-    {doc?.text?<View style={[css.card,{backgroundColor:theme.page}]}>
-     <Text style={css.bold}>Customer preview</Text>
+    {billingFields.filter(field=>sectionFor(field.key)==='Work record'||field.key==='agreed_amount').map(renderField)}
+    {doc?.text&&!m.snapshot().dirty&&!!f.revision?<View style={[css.card,{backgroundColor:theme.page}]}>
+     <Text style={css.bold}>Saved work record</Text>
      <Text selectable style={css.detail}>{doc.text}</Text>
-     <Text style={css.detail}>Review before sharing. Save your changes separately.</Text>
      <Button label="Share text" onPress={async()=>{try{await Share.share({message:doc.text})}catch{Alert.alert('Unable to share','Select and copy the preview instead.')}}}/>
-    </View>:<Text style={css.detail}>{doc?.error}</Text>}
+    </View>:<Text style={css.detail}>{doc?.error||'Save your work record before sharing.'}</Text>}
    </>}
   </>}
   <View style={css.line}>
@@ -383,14 +424,15 @@ function Business({owner,navigation,account,sourceJob}){
       </View>)}
      </View>}
     </>:tab==='Billing'?<View style={css.card}>
-     <Text style={css.heading}>Private billing</Text>
+     <Text style={css.heading}>Quotes &amp; invoices</Text>
+     <View style={css.line}><Button primary label="New quote" onPress={()=>m.openDocument('quote')}/><Button label="New invoice" onPress={()=>m.openDocument('invoice')}/></View>
      <Text style={css.detail}>All private work · NZD. Outstanding includes overdue invoices.</Text>
      {agenda.billing.totals.map(t=><View key={t.label} style={[css.line,{justifyContent:'space-between'}]}><Text style={css.detail}>{t.label}</Text><Text style={css.heading}>{t.value}</Text></View>)}
      <TextInput accessibilityLabel="Search billing" placeholder="Search work, customer or invoice" style={css.input} value={s.search} onChangeText={m.search}/>
      <Button label={showFilters?'Hide filters':'Filter · '+filter} onPress={()=>toggleFilters(!showFilters)}/>
      {showFilters&&<View style={css.line}>{billingFilters.map(t=><Button key={t} label={t} primary={filter===t} selected={filter===t} onPress={()=>{setFilter(t);toggleFilters(false)}}/>)}</View>}
      {agenda.billing.filter(filter,s.search).map(({visit,detail})=><Row key={visit.id} title={visit.title}
-      detail={[visit.customer,detail].filter(Boolean).join(' · ')} onPress={()=>open(visit)}/>)}
+      detail={[visit.customer,detail].filter(Boolean).join(' · ')} onPress={()=>{const target=billingTarget(visit,filter);if(target==='work')m.edit('work',visit.id);else m.openDocument(target,visit.id)}}/>)}
      {!agenda.billing.filter(filter,s.search).length&&<Text style={css.detail}>{agenda.billing.records.length?'No matching records.':'Add work or open a job in your private diary to record a quote, agreed price or invoice.'}</Text>}
     </View>:tab==='Follow-ups'?<View style={css.card}><Text style={css.heading}>Open follow-ups</Text>
      <Button primary label="+ Follow-up" onPress={()=>m.followUp()}/>

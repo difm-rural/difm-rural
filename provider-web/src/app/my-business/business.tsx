@@ -3,14 +3,15 @@ import {syncLabel} from '@shared/businessOffline'
 import {browserDiary} from '@/lib/business-storage'
 import {directory,customerProfile,sitesFor,siteDetails,mapsLink} from '@shared/businessCustomers'
 import {useEffect,useRef,useState,useSyncExternalStore} from 'react'
+import {DocumentForm} from './document'
 import {createPortal} from 'react-dom'
 import {CalendarDays,ChevronRight,Plus,RefreshCw,UserPlus} from 'lucide-react'
 import Link from '@/components/navigation-link'
 import {createClient} from '@/lib/supabase/client'
 import {panels,operationList,areaHint} from '@shared/businessOperations'
 import {WorkFiles} from '../my-property/work-files'
-import {saveLabel,fieldLinks,startedLabel,fieldDetails,editorTitle,equipmentWarning,businessModel,choices,dayLabel,editorFields,editorHelp,shiftMonth,schedule,mainNav,navigation,todayView,visitSummary,visitLabel,type BusinessModel,type Visit} from '@shared/business'
-import {billingFields,billingFilters,billingHint,initialSection,preview,sectionFor,sections,type BillingFilter,type Section} from '@shared/businessBilling'
+import {saveLabel,fieldLinks,startedLabel,fieldDetails,editorTitle,equipmentWarning,businessModel,choices,dayLabel,editorHelp,shiftMonth,schedule,mainNav,navigation,todayView,visitSummary,visitLabel,type BusinessModel,type Visit} from '@shared/business'
+import {billingTarget,billingFields,billingFilters,billingHint,preview,sectionFor,type BillingFilter} from '@shared/businessBilling'
 import type {Field} from '@shared/business'
 import {addDays} from '@shared/requestedDate'
 import {formatDate} from '@shared/formatting'
@@ -19,7 +20,7 @@ function Editor({m}:{m:BusinessModel}){
  const {form:f,data,confirm}=m.snapshot()
  const [uploading,setUploading]=useState(false)
  const busy=m.snapshot().busy||uploading
- const [section,choose]=useState<Section|undefined>(()=>f?.quote?'Quote':f?.invoice?'Invoice':f&&initialSection(f.values))
+ const [showRecord,choose]=useState(!!f?.values.work_done)
  const [message,setMessage]=useState('')
  if(!f||!data)return null
  const work=f.kind==='work',settings=f.kind==='settings'
@@ -46,39 +47,38 @@ function Editor({m}:{m:BusinessModel}){
       :<input {...input} type={field.type==='money'?'text':field.type||'text'} inputMode={field.type==='money'?'decimal':undefined} maxLength={field.size} required={field.label.endsWith('*')}/>}
     </div>
  }
- const doc=section?preview(data,f.values,section):null
+ if(f.doc)return <DocumentForm key={f.revision} m={m} renderField={renderField}/>
+ const doc=showRecord?preview(data,f.values,'Work record'):null
  return <form className="biz-editor card" onSubmit={event=>{event.preventDefault();void m.save()}}>
   <h2>{title}</h2>
   <p className="muted">{editorHelp(data,f)}</p>
   {f.source&&<Link className="card-link" href={'/jobs/'+f.source}>Original job →</Link>}
   <fieldset disabled={busy}>
-   {editorFields(f).map(renderField)}
+   {m.documentFields(f).map(renderField)}
    {work&&!!f.revision&&!f.invoice&&f.values.entry_type==='work'&&(!f.quick||f.quick==='Finish visit'||f.quick==='Field notes')&&
     <details open={f.photos||f.quick==='Field notes'}><summary>Before &amp; after photos</summary>
      <WorkFiles business owner={m.owner} id={f.id} onBusy={setUploading} queue={m.uploads} pending={m.snapshot().sync?.pending}/>
     </details>}
    {f.quick&&warning&&<p role="status">{warning}</p>}
-   {work&&!f.quick&&!f.previous&&(f.values.entry_type==='work'||section)&&<>
-    {!f.invoice&&!f.quote&&<><h2>Work record &amp; billing</h2>
-    <div className="biz-line">{sections.map(t=><button key={t} type="button" aria-pressed={t===section} onClick={()=>{choose(t===section?undefined:t);setMessage('')}}>{t}</button>)}</div></>}
-    {section&&<>
-     {section==='Work record'&&fieldDetails.map(renderField)}
+   {work&&!f.quick&&!f.previous&&f.values.entry_type==='work'&&<>
+    <h2>Work record &amp; billing</h2>
+    <div className="biz-line">
+     <button type="button" aria-pressed={showRecord} onClick={()=>choose(!showRecord)}>Work record</button>
+     <button type="button" onClick={()=>m.openDocument('quote')}>Quote</button>
+     <button type="button" onClick={()=>m.openDocument('invoice')}>Invoice</button>
+    </div>
+    {showRecord&&<>
+     {fieldDetails.map(renderField)}
      <p className="muted">{billingHint}</p>
-     {billingFields.filter(field=>sectionFor(field.key)===section).map(renderField)}
-     <div className="biz-line">
-      {section==='Quote'&&f.values.quote_amount&&<button type="button" onClick={()=>m.change('agreed_amount',f.values.quote_amount)}>Use quote as agreed price</button>}
-      {section==='Invoice'&&f.values.agreed_amount&&<button type="button" onClick={()=>m.change('invoice_amount',f.values.agreed_amount)}>Use agreed price</button>}
-      {section==='Invoice'&&f.values.invoice_amount&&<button type="button" onClick={()=>m.change('received_amount',f.values.invoice_amount)}>Paid in full</button>}
-     </div>
-     {doc?.text?<div className="biz-preview">
-      <strong>Customer preview</strong><pre>{doc.text}</pre>
+     {billingFields.filter(field=>sectionFor(field.key)==='Work record'||field.key==='agreed_amount').map(renderField)}
+     {doc?.text&&!m.snapshot().dirty&&!!f.revision?<div className="biz-preview">
+      <strong>Saved work record</strong><pre>{doc.text}</pre>
       {createPortal(<pre className="biz-print">{doc.text}</pre>,document.body)}
-      <p>Review before sharing. Save your changes separately.</p>
       <div className="biz-line">
        <button type="button" onClick={()=>window.print()}>Print / Save PDF</button>
        <button type="button" onClick={async()=>{try{await navigator.clipboard.writeText(doc.text);setMessage('Copied.')}catch{setMessage('Select the preview and copy it manually.')}}}>Copy text</button>
        <span role="status">{message}</span>
-      </div></div>:<p className="muted">{doc?.error}</p>}
+      </div></div>:<p className="muted">{doc?.error||'Save your work record before sharing.'}</p>}
     </>}
    </>}
    <div className="biz-line">
@@ -313,12 +313,13 @@ export function Business({owner,job}:{owner:string;job?:string}){
      </div>)}
     </section>}
    </>:tab==='Billing'?<section className="card">
-    <h2>Private billing</h2><p className="muted">All private work · NZD. Outstanding includes overdue invoices.</p>
+    <h2>Quotes &amp; invoices</h2>
+    <div className="biz-line"><button className="biz-main" onClick={()=>m.openDocument('quote')}>New quote</button><button onClick={()=>m.openDocument('invoice')}>New invoice</button></div><p className="muted">All private work · NZD. Outstanding includes overdue invoices.</p>
     <div className="biz-totals">{agenda.billing.totals.map(t=><div key={t.label}>{t.label}<strong>{t.value}</strong></div>)}</div>
     <input type="search" placeholder="Search work, customer or invoice" aria-label="Search billing" value={s.search} onChange={e=>m.search(e.target.value)}/>
     <div className="biz-line">{billingFilters.map(t=><button key={t} aria-pressed={filter===t} onClick={()=>setFilter(t)}>{t}</button>)}</div>
     {agenda.billing.filter(filter,s.search).map(({visit,detail,overdue})=>
-     <button className="biz-row" key={visit.id} onClick={()=>m.edit('work',visit.id)}>
+     <button className="biz-row" key={visit.id} onClick={()=>{const target=billingTarget(visit,filter);if(target==='work')m.edit('work',visit.id);else m.openDocument(target,visit.id)}}>
       <div><strong>{[visit.title,visit.customer].filter(Boolean).join(' · ')}</strong>
        <small className={overdue?'biz-late':''}>{detail}</small></div><ChevronRight size={18}/>
      </button>)}

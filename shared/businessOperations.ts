@@ -43,10 +43,10 @@ export function monthlyReport(all:Visit[],anchor:string){
  const month=anchor.slice(0,7)
  const work=all.filter((w):w is Extract<Visit,{kind:'private'}>=>w.kind==='private'&&w.entry_type!=='followup')
  const completed=work.filter(w=>w.completed&&(w.work_date||w.day)?.startsWith(month))
- const invoices=work.filter(w=>w.invoice_amount&&w.invoice_date?.startsWith(month))
+ const invoices=work.filter(w=>w.documents?.invoice?.status!=='Draft'&&w.invoice_amount&&w.invoice_date?.startsWith(month))
  const total=invoices.reduce((sum,w)=>sum+Math.round(Number(w.invoice_amount)*100),0)
  const paid=invoices.reduce((sum,w)=>sum+Math.round(Number(w.received_amount||0)*100),0)
- const missing=work.filter(w=>w.invoice_amount&&!w.invoice_date).length
+ const missing=work.filter(w=>w.documents?.invoice?.status!=='Draft'&&w.invoice_amount&&!w.invoice_date).length
  const undated=work.filter(w=>w.completed&&!w.work_date&&!w.day).length
  const totals=[
   {label:'Jobs completed',value:String(completed.length)},

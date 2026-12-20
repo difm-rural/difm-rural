@@ -66,7 +66,7 @@ export function customerProfile(d:Diary,all:Visit[],person:Person,today:string){
  const linked=new Set(history.filter(v=>v.completed).map(v=>v.source_job_id).filter(Boolean))
  const past=(d.past||[]).filter(v=>person.memberId&&v.requester_id===person.memberId&&!(v.kind==='job'&&linked.has(v.id)))
  const work=mine.filter(v=>v.kind!=='private'||v.entry_type==='work')
- const upcoming=work.filter(v=>v.kind!=='private'||(!v.completed&&(!v.quote_amount||v.day||v.agreed_amount||v.started_at||v.source_job_id)))
+ const upcoming=work.filter(v=>v.kind!=='private'||(!v.completed&&(!v.documents?.standalone||v.day||v.started_at)&&(!v.quote_amount||v.day||v.agreed_amount||v.started_at||v.source_job_id)))
  const completed=[...work.filter(v=>v.kind==='private'&&v.completed),...past].sort((a,b)=>date(b).localeCompare(date(a)))
  const next=upcoming.find(v=>v.day&&v.day>=today)
  const last=completed.find(v=>date(v))

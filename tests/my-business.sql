@@ -188,6 +188,21 @@ do $$ begin
  assert public.business_diary()->'work' @> '[{"title":"Private quote","quote_amount":75}]'::jsonb;
  assert public.business_diary()->'work' @> '[{"title":"Call back","entry_type":"followup"}]'::jsonb;
 end $$;
+update public.business_work set documents='{"quote":{"status":"Ready"},"copies":{"quote":[{"text":"Version one"}]}}',quote_ref='Q-0001',revision=revision+1 where title='Private quote';
+do $$ begin
+ assert public.business_diary(true)::text not like '%Version one%';
+ assert public.business_diary()::text like '%Version one%';
+ begin
+  update public.business_work set documents=null,revision=revision+1 where title='Private quote';
+  raise exception 'lost issue history';
+ exception when insufficient_privilege then null; end;
+ begin
+  update public.business_work set documents=jsonb_set(documents,'{copies,quote,0,text}','"changed"'),revision=revision+1 where title='Private quote';
+  raise exception 'overwritten issue history';
+ exception when insufficient_privilege then null; end;
+ update public.business_work set documents=jsonb_insert(documents,'{copies,quote,1}','{"text":"Version two"}'),revision=revision+1 where title='Private quote';
+ assert public.business_diary()::text like '%Version two%';
+end $$;
 insert into public.business_work(owner_id,id,title,started_at,actual_hours,materials)
  values(auth.uid(),'ace00000-0000-4000-8000-000000000088','Field check',now(),1.25,'Wire');
 insert into storage.objects(bucket_id,name) values('business-work','ace00000-0000-4000-8000-000000000002/ace00000-0000-4000-8000-000000000088/before-ace00000-0000-4000-8000-000000000099.jpg');
