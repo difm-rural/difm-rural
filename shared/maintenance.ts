@@ -423,7 +423,7 @@ export function maintenanceModel(client:unknown,owner:string,newId:()=>string){
    if(error)throw error
   }catch(e){
    const code=(e as {code?:string})?.code
-   set({busy:false,error:code==='23503'?'An asset with maintenance or history cannot be removed.':
+   set({busy:false,error:code==='23503'?'Check the My Business link. Assets with maintenance or history must be kept.':
     code==='P0002'||code==='23505'?'This asset changed or was already saved. Close and refresh.':'Could not confirm the save. Refresh before trying again.'})
    return
   }

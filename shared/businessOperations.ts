@@ -4,7 +4,7 @@ import type {Diary,Visit} from './business'
 
 export const panels=['Equipment','Compliance','By area','Reports'] as const
 export type Panel=typeof panels[number]
-export type Equipment={id:string;name:string;reference:string;due_date:string|null;notes:string;revision:number}
+export type Equipment={asset_id?:string|null;unavailable_until?:string|null;id:string;name:string;reference:string;due_date:string|null;notes:string;revision:number}
 type Check=Equipment & {equipment_id:string|null}
 export type Register={equipment:Equipment[];compliance:Check[]}
 
@@ -19,7 +19,7 @@ export function reminders(d:Diary,today:string){
   const day=e.due_date
   const label=e.kind==='equipment'?'Service':'Renewal'
   const due=!day?'No service date':day<today?label+' overdue':day===today?label+' due today':label+' due'
-  return {...e,soon:!!day&&day<=soon,detail:[due,day&&formatDate(day),e.linked,e.reference].filter(Boolean).join(' · ')}
+  return {...e,soon:!!day&&day<=soon,detail:[e.asset_id&&'Linked to My Property',e.unavailable_until&&e.unavailable_until>=today&&'Unavailable through '+formatDate(e.unavailable_until),day||!e.asset_id?due:'',day&&formatDate(day),e.linked,e.reference].filter(Boolean).join(' · ')}
  })
 }
 

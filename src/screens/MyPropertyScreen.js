@@ -1,3 +1,4 @@
+import {ConnectedEquipment} from '../components/ConnectedEquipment'
 import React,{useCallback,useEffect,useRef,useState,useSyncExternalStore} from 'react'
 import * as ImagePicker from 'expo-image-picker'
 import {jobPrimaryPhotoRequest} from '../lib/jobPrimaryPhoto'
@@ -100,6 +101,7 @@ function Assets({m}){
   <Action label="All assets" icon="chevron-back" onPress={()=>m.openAsset()}/>
   <Text style={css.heading}>{asset.label}</Text><Text>{asset.subtitle}</Text>
   {asset.saved&&<>
+   <ConnectedEquipment key={asset.saved.id} owner={m.owner} asset={asset.saved.id} label="My Business equipment" reload={()=>m.load()}/>
    {!!asset.saved.notes&&<Text style={css.note}>{asset.saved.notes}</Text>}
    <View style={css.inline}><Action label="Edit asset" onPress={()=>m.assetForm('editAsset')}/>
     {!active.length&&!history.length&&<Action label="Remove asset" onPress={()=>m.assetForm('removeAsset')}/>}</View>

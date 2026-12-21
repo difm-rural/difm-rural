@@ -1,3 +1,4 @@
+import {readingError} from './connectedEquipment'
 import {delayReview,pin,windows,visitTime,type RainPlan,type LivePoint} from './businessSchedule'
 import {startDocument,totals,updateDocuments,type Action,type Kind,type Editing} from './businessDocuments'
 import {memberNames,customerLinks,sitesFor,type Site,type Person} from './businessCustomers'
@@ -11,10 +12,10 @@ type Settings={renewal_enabled:boolean;daily_enabled:boolean;name:string;service
 export type Customer={id:string;name:string;email:string;phone:string;location:string;notes:string;revision:number}
 export type Connection={id:string;name:string;times:number;jobs_count:number;bookings_count:number;categories:string[];first_engaged_at:string;last_engaged_at:string}
 type Appointment={work_area?:string;id:string;title:string;day:string|null;start_time:string|null}
-type Manual=Appointment & Billing & {timing?:string;week_of?:string|null;map_pin?:string;site_id?:string|null;source_job_id?:string|null;started_at?:string|null;actual_hours?:number|null;materials?:string|null;equipment_id:string|null;entry_type:string;connection_id:string|null;repeat_rule:string;previous_id:string|null;customer_id:string|null;location:string;notes:string;completed:boolean;revision:number}
+type Manual=Appointment & Billing & {machine_use?:{hours:number|null;meter:number|null;asset:string|null}|null;timing?:string;week_of?:string|null;map_pin?:string;site_id?:string|null;source_job_id?:string|null;started_at?:string|null;actual_hours?:number|null;materials?:string|null;equipment_id:string|null;entry_type:string;connection_id:string|null;repeat_rule:string;previous_id:string|null;customer_id:string|null;location:string;notes:string;completed:boolean;revision:number}
 type Market=Appointment & {requester_id?:string;agreed?:number|null;kind:'job'|'booking';customer:string;requested:string|null;status:string}
 export type Diary=Register & {sites?:Site[];past?:Market[];photoVisits?:string[];settings:Settings|null;customers:Customer[];connections:Connection[];work:Manual[];market:Market[]}
-export type Visit=Market | (Manual & {kind:'private';customer:string;machine?:string})
+export type Visit=Market | (Manual & {kind:'private';customer:string;machine?:string;unavailable?:string|null})
 export const tabs=['Today','Week','Month','Map','Rain delay','Follow-ups','My Customers','Completed','Billing','Operations'] as const
 type Tab=typeof tabs[number]
 export const mainNav=[
@@ -45,7 +46,7 @@ export function fieldLinks(v:Visit,d:Diary){
 }
 type Form='site'|'equipment'|'compliance'|'settings'|'work'|'customer'
 type Values=Record<string,string>
-export type Draft={doc?:Editing;quote?:boolean;photos?:boolean;source?:string;invoice?:boolean;previous?:string;quick?:Quick;kind:Form;id:string;revision:number;values:Values;completed:boolean}
+export type Draft={machine?:{name:string;asset:string|null};doc?:Editing;quote?:boolean;photos?:boolean;source?:string;invoice?:boolean;previous?:string;quick?:Quick;kind:Form;id:string;revision:number;values:Values;completed:boolean}
 type State={rainId?:string;person?:string;dirty?:boolean;draftSaved?:boolean;sync?:SyncInfo;panel:Panel;data:Diary|null;today:string;tab:Tab;anchor:string;busy:boolean;error:string;notice:string;search:string;form?:Draft;parent?:Draft;confirm:boolean}
 export type Field={key:string;label:string;size:number;type?:'site'|'equipment'|'money'|'text'|'choice'|'date'|'time'|'customer'|'notes'|'email'|'tel'}
 export const choices:Record<string,Record<string,string>>={
@@ -61,7 +62,7 @@ export const fields:Record<Form,Field[]>={
   {key:'hazards',label:'Hazards',size:600,type:'notes'},{key:'preferred_contact',label:'Preferred contact',size:100},
   {key:'requirements',label:'Specific requirements',size:600,type:'notes'}],
  equipment:[{key:'name',label:'Equipment name *',size:100},{key:'reference',label:'Model, plate or serial number',size:100},
-  {key:'due_date',label:'Next service',type:'date',size:10},{key:'notes',label:'Private service notes',type:'notes',size:1200}],
+  {key:'unavailable_until',label:'Unavailable through (optional)',type:'date',size:10},{key:'due_date',label:'Next service',type:'date',size:10},{key:'notes',label:'Private service notes',type:'notes',size:1200}],
  compliance:[{key:'name',label:'Licence, insurance or inspection *',size:100},{key:'reference',label:'Reference',size:100},
   {key:'equipment_id',label:'Related equipment',type:'equipment',size:36},{key:'due_date',label:'Renewal date *',type:'date',size:10},
   {key:'notes',label:'Private notes',type:'notes',size:1200}],
@@ -74,7 +75,10 @@ export function editorFields(f:Draft){
  if(f.doc)return fields.work.filter(field=>field.key==='title'||(!f.source&&field.key==='customer_id')||field.key==='site_id')
  if(f.invoice)return []
  if(f.quote)return fields.work.filter(field=>['title','site_id'].includes(field.key))
- if(f.quick==='Finish visit')return [...billingFields.filter(field=>['work_date','work_done'].includes(field.key)),...fieldDetails,{key:'agreed_amount',label:'Final agreed charge (NZD)',size:11,type:'money' as const}]
+ if(f.quick==='Finish visit')return [...billingFields.filter(field=>['work_date','work_done'].includes(field.key)),...fieldDetails,...(f.machine?[
+  {key:'machine_hours',label:f.machine.name+' · Machine hours used (optional)',type:'money' as const,size:9},
+  {key:'meter_end',label:'End meter in hours'+(f.machine.asset?' · Updates My Property after sync':'')+' (optional)',type:'money' as const,size:11}
+ ]:[]),{key:'agreed_amount',label:'Final agreed charge (NZD)',size:11,type:'money' as const}]
  if(f.quick==='Field notes')return [...fields.work.filter(field=>field.key==='notes'),...fieldDetails]
  if(f.previous||f.quick==='Reschedule'||f.quick==='Rain delay')return fields.work.filter(field=>['day','start_time'].includes(field.key))
  const visible=fields[f.kind].filter(field=>!billingFields.some(b=>b.key===field.key))
@@ -113,7 +117,8 @@ export function equipmentWarning(d:Diary,f:Draft){
  const {equipment_id,day}=f.values
  if(f.kind!=='work'||!equipment_id||!day||f.completed)return ''
  const other=d.work.find(w=>w.id!==f.id&&w.equipment_id===equipment_id&&w.day===day&&!w.completed)
- return other?'Also assigned that day · '+other.title:''
+ const until=d.equipment?.find(e=>e.id===equipment_id)?.unavailable_until
+ return [until&&until>=day&&'Equipment unavailable through '+dayLabel(until),other&&'Also assigned that day · '+other.title].filter(Boolean).join(' · ')
 }
 export function editorHelp(d:Diary,f:Draft){
  if(f.previous)return 'Same customer, location and equipment. Choose a date and optional time. Confirm directly with the customer.'
@@ -169,9 +174,9 @@ export function visitLabel(v:Visit,today?:string){
 export function visits(d:Diary){
  const people=new Map(d.customers.map(c=>[c.id,c.name]))
  const members=memberNames(d)
- const machines=new Map(d.equipment?.map(e=>[e.id,e.name]))
+ const machines=new Map(d.equipment?.map(e=>[e.id,e]))
  const linked=new Map(d.work.filter(w=>!w.completed&&w.source_job_id).map(w=>[w.source_job_id,w]))
- const rows:Visit[]=[...d.market.filter(v=>v.kind!=='job'||!linked.has(v.id)||!!v.day&&linked.get(v.id)?.day!==v.day),...d.work.map(w=>({...w,kind:'private' as const,machine:machines.get(w.equipment_id||''),customer:w.connection_id?members.get(w.connection_id)||'Former customer':people.get(w.customer_id||'')||''}))]
+ const rows:Visit[]=[...d.market.filter(v=>v.kind!=='job'||!linked.has(v.id)||!!v.day&&linked.get(v.id)?.day!==v.day),...d.work.map(w=>({...w,kind:'private' as const,machine:machines.get(w.equipment_id||'')?.name,unavailable:machines.get(w.equipment_id||'')?.unavailable_until,customer:w.connection_id?members.get(w.connection_id)||'Former customer':people.get(w.customer_id||'')||''}))]
  const order=(v:Visit)=>v.start_time||(v.kind==='private'&&v.timing==='morning'?'08:00':v.kind==='private'&&v.timing==='afternoon'?'13:00':'z')
  return rows.sort((a,b)=>(a.day||'z').localeCompare(b.day||'z')||order(a).localeCompare(order(b))||a.title.localeCompare(b.title))
 }
@@ -240,6 +245,7 @@ export function checkForm(kind:Form,v:Values){
   if(v.start_time&&!v.day)return 'Choose a date or clear the start time.'
   if(v.start_time&&!/^([01]\d|2[0-3]):[0-5]\d$/.test(v.start_time))return 'Use a 24-hour time such as 09:30.'
  }else if(!v.name?.trim())return 'Enter a name.'
+ if(v.unavailable_until&&(!nzCalendarDay(v.unavailable_until)||v.unavailable_until<'1900-01-01'||v.unavailable_until>'9900-12-31'))return 'Choose a valid availability date.'
  if(kind==='compliance'&&!v.due_date)return 'Choose a renewal date.'
  if(v.due_date&&(!/^\d{4}-\d\d-\d\d$/.test(v.due_date)||!nzCalendarDay(v.due_date)||v.due_date<'1900-01-01'||v.due_date>'9900-12-31'))return 'Choose a valid service or renewal date.'
  if(v.email&&!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(v.email.trim()))return 'Check the email address.'
@@ -304,7 +310,7 @@ export function businessModel(client:unknown,owner:string,newId:()=>string,local
   if(!disk.info().offline&&!disk.info().conflict)await disk.sync()
   fromDisk()
  }
- async function retry(useDevice?:boolean){
+ async function retry(useDevice?:boolean|'skipUsage'){
   if(!disk||s.busy||!initialized)return
   set({busy:true})
   try{
@@ -441,8 +447,9 @@ export function businessModel(client:unknown,owner:string,newId:()=>string,local
   set({form:{...f,values}})
  }
  function documentFields(f:Draft){
-  const locked=s.data?.work.find(w=>w.id===f.id)?.documents?.copies
-  return editorFields(f).filter(field=>!locked||field.key!=='customer_id')
+  const work=s.data?.work.find(w=>w.id===f.id)
+  const locked=work?.documents?.copies
+  return editorFields(f).filter(field=>(!locked||field.key!=='customer_id')&&(!work?.machine_use||field.key!=='equipment_id'))
  }
  function openDocument(kind:Kind,id?:string){
   if(s.busy||!s.data)return
@@ -507,7 +514,9 @@ export function businessModel(client:unknown,owner:string,newId:()=>string,local
   const values={...draft.values}
   if(action==='Finish visit')values.work_date||=s.today
   else if(action==='Rain delay')values.day=addDays(s.today,1)
-  set({form:{...draft,quick:action,values}})
+  const equipment=action==='Finish visit'&&!s.data.work.find(w=>w.id===id)?.machine_use&&s.data.equipment?.find(e=>e.id===values.equipment_id)
+  if(equipment){values.machine_hours='';values.meter_end=''}
+  set({form:{...draft,quick:action,values,machine:equipment?{name:equipment.name,asset:equipment.asset_id||null}:undefined}})
  }
  function tick(){if(!s.busy&&!s.form&&s.tab==='Today')set({today:nzToday()})}
  function assign(kind:'work'|'compliance',equipmentId:string){
@@ -585,7 +594,12 @@ export function businessModel(client:unknown,owner:string,newId:()=>string,local
   }
   if(f.quick==='Reschedule'&&values.day<s.today){set({error:'Choose today or a later date.'});return}
   if(f.quick==='Rain delay'&&values.day<=s.today){set({error:'Choose a date after today.'});return}
+  const usage=f.quick==='Finish visit'&&f.machine&&(values.machine_hours||values.meter_end)?{
+   machine_use:{asset:f.machine.asset,hours:values.machine_hours?Number(values.machine_hours):null,meter:values.meter_end?Number(values.meter_end):null}
+  }:{}
   if(f.quick==='Finish visit'){
+   const invalid=readingError({hours:values.machine_hours,meter:values.meter_end})
+   if(invalid){set({error:invalid});return}
    if(!values.work_date||values.work_date>s.today){set({error:'Choose today or an earlier work date.'});return}
    action='toggle'
   }
@@ -601,9 +615,10 @@ export function businessModel(client:unknown,owner:string,newId:()=>string,local
   }
   const body=f.quick==='Field notes'?{...details,notes:values.notes,revision:revision+1}:
    moving?{day:values.day,timing:values.timing,week_of:null,start_time:values.start_time||null,revision:revision+1}:
-   f.quick==='Finish visit'?{...details,agreed_amount:values.agreed_amount?Number(values.agreed_amount):null,work_date:values.work_date,work_done:values.work_done||null,completed:true,revision:revision+1}:
+   f.quick==='Finish visit'?{...details,...usage,agreed_amount:values.agreed_amount?Number(values.agreed_amount):null,work_date:values.work_date,work_done:values.work_done||null,completed:true,revision:revision+1}:
    {...values,...(document?.documents?{documents:document.documents}:{}),...(kind==='site'?{customer_id:values.customer_id||null,connection_id:values.connection_id||null}:{}),
    ...(kind==='work'?{...details,site_id:values.site_id||null,...(f.source?{source_job_id:f.source}:{}),...(f.previous?{previous_id:f.previous}:{})}:{}),
+   ...(kind==='equipment'?{unavailable_until:values.unavailable_until||null}:{}),
    ...(kind==='equipment'||kind==='compliance'?{due_date:values.due_date||null}:{}),
    ...(kind==='work'||kind==='compliance'?{equipment_id:values.equipment_id||null}:{}),
    ...(kind==='settings'?{renewal_enabled:values.renewal_enabled==='true',daily_enabled:values.daily_enabled==='true'}:{}),...(kind==='work'?{...billingBody(values),connection_id:values.connection_id||null,timing:values.timing||'date',week_of:values.timing==='week'?monday(values.day):null,day:values.timing==='week'?null:values.day||null,start_time:values.start_time||null,customer_id:values.customer_id||null,completed}:{}),revision:revision+1}
@@ -627,8 +642,9 @@ export function businessModel(client:unknown,owner:string,newId:()=>string,local
      if(kind!=='settings')q=q.eq('id',id)
     }
     const result=await q.select('owner_id').maybeSingle()
+    if(result.error?.code==='P0801'){set({error:'The equipment link changed. Refresh before recording the meter.'});return}
     if(result.error?.code==='P0701'){set({error:'Remove the visit photos first.'});return}
-    if(result.error?.code==='23503'){set({error:kind==='site'?'This property is linked to work. Remove those links first.':kind==='equipment'?'This equipment is linked to work or a renewal. Remove those links before deleting it.':'Check the linked customer or equipment. Check linked properties and work before deleting a customer.'});return}
+    if(result.error?.code==='23503'){set({error:kind==='site'?'This property is linked to work. Remove those links first.':kind==='equipment'?'Equipment with usage history must be kept. Check linked work and renewals.':'Check the linked customer or equipment. Check linked properties and work before deleting a customer.'});return}
     if(result.error?.code==='23505'&&f.previous){set({error:'A next visit already exists. Cancel and refresh the schedule.'});return}
     if(result.error?.code==='23505'&&values.invoice_ref){set({error:'This invoice number may already be in use. Check your invoices and refresh.'});return}
     if(result.error&&result.error.code!=='23505')throw Error()

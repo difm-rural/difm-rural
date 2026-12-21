@@ -87,3 +87,17 @@ Open **My Work → Manage my business → More**. Use **Today** to return to Tod
 Services and renewals appear on their dates in the schedule and calendar. Today also surfaces overdue items and the next 30 days. Enable **Renewal reminders** in business settings to receive a generic morning notification in New Zealand time 30 days before, seven days before and on the due date. The existing daily dispatch combines reminders into at most one notification per day. Phone notifications require device permission.
 
 Apply the operations migration before updating clients. The new private tables exclude assistant tokens, and equipment links require matching owners. Customer documents, compact Home summaries and lock-screen notifications omit equipment references and compliance details.
+
+## Connected equipment
+
+Apply the connected equipment migration before releasing either client. Linking is optional. Machines can stay business-only.
+
+1. Open **My Business → More → Equipment → Link My Property asset** or **My Property → Assets → a saved asset → My Business equipment**. Map-only items need a saved asset first. Select an existing machine or create one using the asset name and model. Confirm the one-to-one link. Names stay independently editable.
+2. Set the service target and meter check interval on the saved asset in My Property. In **Usage & servicing**, check the meter, remaining hours, service dates and business renewals. Existing business dates stay independent. Clear any duplicate service date manually.
+3. Assign the machine to a visit. **Finish visit** accepts optional machine hours and an end reading separately from labour. A 286 h reading against a 500 h target leaves 214 h. Hours used alone never change the meter. Only new readings advance active linked meter tasks, and older or lower readings stay in history. Check readings carefully. Entries are permanent and equipment with history cannot be deleted.
+4. **Record use or cost** logs private or business use, fuel, repairs and service expenses. Monthly totals count only logged costs. Property maintenance costs appear separately in history. Record each expense once. An expense does not complete a maintenance task.
+5. **Unavailable through** warns when scheduling or rain-delaying work through that date. It does not cancel work.
+
+Link changes, shared history and manual entries require a connection. Visit readings queue offline with the visit. If the link changes before sync, review the conflict, save the visit without the reading and record it against the correct machine.
+
+Unlinking preserves the records and stops future meter updates. The owner-only overview excludes job titles, private notes and customer details. Assistant tokens cannot use the equipment functions or access the log.

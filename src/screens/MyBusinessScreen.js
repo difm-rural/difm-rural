@@ -1,3 +1,4 @@
+import {ConnectedEquipment} from '../components/ConnectedEquipment'
 import {PinEditor,RainDelay,ScheduleMap} from './BusinessSchedule'
 import {visitTime} from '../../shared/businessSchedule'
 import {monday} from '../../shared/business'
@@ -346,6 +347,7 @@ function Business({owner,navigation,account,sourceJob}){
     {!!s.dirty&&<Text style={css.detail}>{s.draftSaved?'Draft saved on this device':'Saving draft…'}</Text>}
     {!!s.sync.conflict&&<>
      <Text style={css.bold}>{s.sync.conflict.title}</Text><Text style={css.detail}>{s.sync.conflict.details}</Text>
+     {s.sync.conflict.skipUsage&&<Button disabled={s.busy} label="Save visit without machine reading" onPress={()=>m.retry('skipUsage')}/>}
      <View style={css.line}>{s.sync.conflict.replace&&<Button disabled={s.busy} label="Use device changes" onPress={()=>m.retry(true)}/>}
       <Button disabled={s.busy} label="Discard local changes" onPress={()=>Alert.alert('Discard local changes for this entry?',s.sync.conflict.title,[{text:'Cancel'},{text:'Discard',style:'destructive',onPress:()=>m.retry(false)}])}/></View>
     </>}
@@ -415,9 +417,11 @@ function Business({owner,navigation,account,sourceJob}){
       <Button primary label={register.label} onPress={()=>m.edit(register.form)}/>
       <Button label={'Renewal reminders · '+(d.settings?.renewal_enabled?'On':'Off')} onPress={()=>m.edit('settings')}/>
       <Text style={css.detail}>{register.hint}</Text>
+      {s.panel==='Equipment'&&<ConnectedEquipment label="Link My Property asset" owner={m.owner} reload={()=>m.load()} disabled={!!s.sync?.pending||!!s.sync?.conflict||s.busy}/>}
       {register.list.map(e=><View key={e.id} style={{gap:8}}>
        {checks([e])}
        {e.kind==='equipment'&&<>
+        <ConnectedEquipment label={e.asset_id?'Usage & servicing':'Usage & linking'} owner={m.owner} machine={e.id} reload={()=>m.load()} disabled={!!s.sync?.pending||!!s.sync?.conflict||s.busy}/>
         <View style={css.line}><Button label="+ Add work" onPress={()=>m.assign('work',e.id)}/>
          <Button label="+ Add renewal" onPress={()=>m.assign('compliance',e.id)}/>
          <Button label={expanded===e.id?'Hide diary':'View diary'} onPress={()=>expand(expanded===e.id?'':e.id)}/></View>

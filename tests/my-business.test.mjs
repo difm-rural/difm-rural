@@ -908,7 +908,7 @@ test('offline invoice versions sync before sharing and keep payments after resta
 import {delayOptions,delayReview,weekVisits,mapRows,mapGroups,townNames,trips,rainPlanner,visitTime} from '../shared/businessSchedule.ts'
 test('rain delay reviews only movable visits, detects equipment and time conflicts and excludes private details',()=>{
  const from='2027-05-12',to='2027-05-13'
- const base={kind:'private',day:from,entry_type:'work',revision:1,notes:'Gate code',location:'Private address',equipment_id:'tractor'}
+ const base={kind:'private',day:from,unavailable:to,entry_type:'work',revision:1,notes:'Gate code',location:'Private address',equipment_id:'tractor'}
  const all=[{...base,id:'a',title:'Fencing',timing:'morning'},{...base,id:'b',title:'Spray',start_time:'10:30:00'},
   {...base,id:'c',started_at:'2027-05-12T10:00:00Z'},{...base,id:'d',completed:true},
   {...base,id:'e',entry_type:'followup'},{...base,id:'f',source_job_id:'job'},
@@ -921,6 +921,7 @@ test('rain delay reviews only movable visits, detects equipment and time conflic
  assert.equal(review.error,'')
  assert.match(review.conflicts.join(' '),/Same start time/)
  assert.match(review.conflicts.join(' '),/Same equipment/)
+ assert.match(review.conflicts.join(' '),/unavailable through/)
  assert.match(review.conflicts.join(' '),/Check time overlap/)
  assert.doesNotMatch(JSON.stringify(review.messages),/Gate code|Private address|Fencing|Spray/)
  assert.match(review.messages[0].text,/morning/)
@@ -1020,4 +1021,75 @@ test('week windows stay off exact dates, can become a proposed visit and retain 
  assert.equal(m.snapshot().form.values.day,'')
  m.change('customer_id','different')
  assert.equal(m.snapshot().form.values.map_pin,'')
+})
+
+import {equipmentModel,logSummary,equipmentControls} from '../shared/connectedEquipment.ts'
+
+test('equipment link requires confirmation and keeps separate monthly usage and a shared service target',async()=>{
+ const day=nzToday(),calls=[]
+ const data={owner:'owner',machine:null,asset:'a',machines:[{id:'m',name:'Kubota',revision:3}],assets:[{id:'a',name:'Tractor'}],
+  tasks:[{day,check:'3',target:'500',meter:'286'}],renewals:[],
+  log:[{day,side:'Property',hours:1.5,cost:40},{day,side:'Business',hours:3.5,meter:280},{day,linked:false,side:'Business',meter:700}]}
+ const client={rpc:async(name,args)=>{
+  if(name==='equipment_overview')return {data}
+  calls.push(args)
+  data.machine='m'
+  return {data:'m'}
+ }}
+ const model=equipmentModel(client,'owner',{asset:'a'},()=> 'id',async()=>{})
+ await model.load()
+ equipmentControls(model).flatMap(c=>c.buttons||[]).find(b=>b.text==='Link to Kubota').run()
+ assert.equal(calls.length,0)
+ await model.save()
+ assert.deepEqual(calls,[{p_machine:'m',p_asset:'a',p_revision:3}])
+ const summary=logSummary(data,day)
+ assert.equal(summary.hours('Business'),3.5)
+ assert.equal(summary.hours('Property'),1.5)
+ assert.equal(summary.costs,40)
+ assert.match(summary.services[0],/214 h remaining/)
+ model.log()
+ model.change('cost','-10')
+ await model.save()
+ assert.match(model.snapshot().error,/positive cost/)
+ model.change('cost','50')
+ await model.save()
+ assert.equal(calls[1].p_side,'Property')
+ assert.equal(calls[1].p_cost,'50')
+})
+
+for(const changed of [false,true])test('offline finish keeps labour separate from machine hours, link changed = '+changed,async()=>{
+ const f=offlineFixture()
+ f.rows.business_equipment.push({id:'m',name:'Tractor',revision:1,asset_id:'a'})
+ f.rows.business_work[0].equipment_id='m'
+ let m=await f.open()
+ f.signal(false)
+ m.quick('visit','Finish visit')
+ m.change('work_done','Mowed paddock')
+ m.change('actual_hours','8')
+ m.change('machine_hours','-1')
+ await m.save()
+ assert.match(m.snapshot().error,/positive machine hours/)
+ m.change('machine_hours','3.5')
+ m.change('meter_end','286')
+ await m.save()
+ m=await f.open()
+ assert.equal(m.snapshot().sync.pending,1)
+ if(changed){
+  const from=f.client.from
+  f.client.from=table=>{
+   const q=from(table)
+   return {...q,update:body=>body.machine_use?{eq(){return this},select(){return this},maybeSingle:async()=>({error:{code:'P0801'}})}:q.update(body)}
+  }
+ }
+ f.signal(true)
+ await m.retry()
+ if(changed){
+  assert.ok(m.snapshot().sync.conflict.skipUsage)
+  await m.retry('skipUsage')
+ }
+ assert.equal(m.snapshot().sync.pending,0)
+ const [row]=f.rows.business_work
+ assert.equal(row.actual_hours,8)
+ assert.equal(row.completed,true)
+ assert.deepEqual(row.machine_use,changed?undefined:{asset:'a',hours:3.5,meter:286})
 })

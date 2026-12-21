@@ -241,6 +241,45 @@ do $$ begin
  assert not exists(select from public.business_work);
 end $$;
 set local request.jwt.claim.sub='ace00000-0000-4000-8000-000000000002';
+do $$ declare
+ a uuid:='a0000000-2222-4000-8000-000000000099';
+ m uuid:='aa100000-0000-4000-8000-000000000001';
+ t uuid:=gen_random_uuid(); w uuid:=gen_random_uuid(); d date:=(now() at time zone 'Pacific/Auckland')::date;
+begin
+ perform public.save_property_asset(auth.uid(),a,0,'Tractor','machinery','MX','Private location',false);
+ perform public.save_property_maintenance(auth.uid(),'create',t,0,d+400,jsonb_build_object(
+  'savedAssetId',a,'name','Service','hours','250','readOn',d-5,'targetHours','500','checkMonths','3','notes','Secret gate'),null);
+ assert public.link_business_equipment(m,1,a)=m;
+ begin perform public.link_business_equipment(null,0,a);
+  raise exception 'duplicate link'; exception when unique_violation then null; end;
+ insert into public.business_work(owner_id,id,equipment_id,title,day) values(auth.uid(),w,m,'Secret customer',d);
+ update public.business_work set completed=true,work_date=d,actual_hours=8,machine_use=jsonb_build_object('asset',a,'meter',286,'hours',3.5) where id=w;
+ assert (select details->>'hours'='286' and details->>'targetHours'='500' and revision=2 from public.property_maintenance where id=t);
+ assert (select hours=3.5 from public.equipment_log where work_id=w);
+ perform public.add_equipment_log(gen_random_uuid(),m,a,d-1,'Property','Fuel',1,270,42);
+ assert (select details->>'hours'='286' from public.property_maintenance where id=t);
+ assert public.equipment_overview(m,null)::text not like '%Secret%';
+ assert public.equipment_overview(null,a)->>'machine'=m::text;
+ assert jsonb_array_length(public.equipment_overview(m,null)->'log')=2;
+ assert public.business_diary(true)::text not like '%machine_use%';
+ assert public.business_diary()::text like '%'||a::text||'%';
+ assert public.link_business_equipment(m,2,null)=m;
+ begin perform public.add_equipment_log(gen_random_uuid(),m,a,d,'Business','Usage',1,300,null);
+  raise exception 'stale link'; exception when sqlstate 'P0801' then null; end;
+ perform public.add_equipment_log(gen_random_uuid(),m,null,d,'Business','Usage',2,310,null);
+ m:=public.link_business_equipment(null,0,a);
+ update public.business_equipment set unavailable_until=d+1, revision=revision+1 where id=m;
+ assert public.equipment_overview(null,a)->>'machine'=m::text;
+ assert public.equipment_overview(null,a)->>'owner'=auth.uid()::text;
+ assert (select details->>'hours'='286' from public.property_maintenance where id=t);
+end $$;
+set local request.jwt.claim.sub='ace00000-0000-4000-8000-000000000003';
+do $$ begin
+ assert not exists(select from public.equipment_log);
+ begin perform public.link_business_equipment(null,0,'a0000000-2222-4000-8000-000000000099');
+ raise exception 'other asset linked'; exception when insufficient_privilege then null; end;
+end $$;
+set local request.jwt.claim.sub='ace00000-0000-4000-8000-000000000002';
 set local request.jwt.claims='{"sub":"ace00000-0000-4000-8000-000000000002","role":"authenticated","client_id":"assistant-test"}';
 do $$ begin
  assert not exists(select from public.business_settings);
@@ -265,6 +304,13 @@ do $$ begin
  exception when insufficient_privilege then null; end;
  begin insert into public.business_sites(owner_id,name,customer_id) values(auth.uid(),'Blocked','11111111-2222-4333-8444-555555555555');
  raise exception 'assistant saved property'; exception when insufficient_privilege then null; end;
+ assert not exists(select from public.equipment_log);
+ begin perform public.equipment_overview(null,null); raise exception 'assistant read meters';
+ exception when insufficient_privilege then null; end;
+ begin perform public.link_business_equipment(null,0,null); raise exception 'assistant linked';
+ exception when insufficient_privilege then null; end;
+ begin perform public.add_equipment_log(gen_random_uuid(),null,null,current_date,'Business','Fuel',null,null,5); raise exception 'assistant logged';
+ exception when insufficient_privilege then null; end;
  begin perform public.business_schedule_points(); raise exception 'assistant read points';
  exception when insufficient_privilege then null; end;
  begin perform public.business_rain_delay(current_date,current_date+2,'[]'); raise exception 'assistant moved work';

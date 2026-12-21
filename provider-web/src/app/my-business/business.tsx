@@ -1,4 +1,5 @@
 'use client'
+import {ConnectedEquipment} from '@/components/connected-equipment'
 import {syncLabel} from '@shared/businessOffline'
 import {browserDiary} from '@/lib/business-storage'
 import {directory,customerProfile,sitesFor,siteDetails,mapsLink} from '@shared/businessCustomers'
@@ -249,6 +250,7 @@ export function Business({owner,job}:{owner:string;job?:string}){
    {s.sync.conflict&&<div className="card">
     <h2>{s.sync.conflict.title}</h2><p style={{whiteSpace:'pre-wrap'}}>{s.sync.conflict.details}</p>
     <div className="biz-line">
+     {s.sync.conflict.skipUsage&&<button disabled={s.busy} onClick={()=>m.retry('skipUsage')}>Save visit without machine reading</button>}
      {s.sync.conflict.replace&&<button disabled={s.busy} onClick={()=>m.retry(true)}>Use device changes</button>}
      <button disabled={s.busy} onClick={()=>{if(confirm('Discard local changes for this entry?'))void m.retry(false)}}>Discard local changes</button>
     </div>
@@ -315,9 +317,11 @@ export function Business({owner,job}:{owner:string;job?:string}){
      <div className="biz-line"><button className="biz-main" onClick={()=>m.edit(register.form)}>{register.label}</button>
       <button onClick={()=>m.edit('settings')}>Renewal reminders · {d.settings?.renewal_enabled?'On':'Off'}</button></div>
      <p>{register.hint}</p>
+     {s.panel==='Equipment'&&<div className="biz-line"><ConnectedEquipment label="Link My Property asset" owner={m.owner} reload={()=>m.load()} disabled={!!s.sync?.pending||!!s.sync?.conflict||s.busy}/></div>}
      {register.list.map(e=><div className="biz-line" key={e.id}>
       {checks([e])}
       {e.kind==='equipment'&&<>
+       <ConnectedEquipment label={e.asset_id?'Usage & servicing':'Usage & linking'} owner={m.owner} machine={e.id} reload={()=>m.load()} disabled={!!s.sync?.pending||!!s.sync?.conflict||s.busy}/>
        <button onClick={()=>m.assign('work',e.id)}>+ Add work</button>
        <button onClick={()=>m.assign('compliance',e.id)}>+ Add renewal</button>
        <button aria-expanded={expanded===e.id} onClick={()=>expand(expanded===e.id?'':e.id)}>{expanded===e.id?'Hide diary':'View diary'}</button>

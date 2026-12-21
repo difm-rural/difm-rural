@@ -1,4 +1,5 @@
 'use client'
+import {ConnectedEquipment} from '@/components/connected-equipment'
 import {useEffect,useState,useSyncExternalStore,useRef} from 'react'
 import {WorkFiles} from './work-files'
 import {SetupDialog} from './setup'
@@ -71,6 +72,7 @@ function Assets({m}:{m:Model}){
   <button onClick={()=>m.openAsset()}><ChevronLeft size={16}/>All assets</button>
   <div><h3>{asset.label}</h3><small>{asset.subtitle}</small></div>
   {asset.saved&&<>
+   <ConnectedEquipment key={asset.saved.id} owner={m.owner} asset={asset.saved.id} label="My Business equipment" reload={()=>m.load()}/>
    {asset.saved.notes&&<p className="mt-note">{asset.saved.notes}</p>}
    <div className="mt-line"><button onClick={()=>m.assetForm('editAsset')}>Edit asset</button>
     {!active.length&&!history.length&&<button onClick={()=>m.assetForm('removeAsset')}>Remove asset</button>}</div>

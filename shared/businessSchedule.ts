@@ -33,6 +33,7 @@ export function delayReview(all:Visit[],plan:RainPlan,today:string){
  const existing=all.filter(v=>v.day===to&&(v.kind!=='private'||(!v.completed&&v.entry_type==='work')))
  const conflicts:string[]=[]
  moving.forEach((a,i)=>{
+  if(a.unavailable&&a.unavailable>=to)conflicts.push((a.machine||'Equipment')+' unavailable through '+formatDate(a.unavailable)+' · '+a.title)
   for(const b of [...existing,...moving.slice(0,i)]){
    const pair=a.title+' / '+b.title
    if(a.equipment_id&&b.kind==='private'&&a.equipment_id===b.equipment_id)
