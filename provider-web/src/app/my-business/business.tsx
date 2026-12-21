@@ -2,7 +2,11 @@
 import {syncLabel} from '@shared/businessOffline'
 import {browserDiary} from '@/lib/business-storage'
 import {directory,customerProfile,sitesFor,siteDetails,mapsLink} from '@shared/businessCustomers'
-import {useEffect,useRef,useState,useSyncExternalStore} from 'react'
+import {useCallback,useEffect,useRef,useState,useSyncExternalStore} from 'react'
+import {ScheduleMap,RainDelay} from './schedule'
+import {JobLocationMap} from '@/components/job-location-map'
+import {pin,visitTime} from '@shared/businessSchedule'
+import {monday} from '@shared/business'
 import {DocumentForm} from './document'
 import {createPortal} from 'react-dom'
 import {CalendarDays,ChevronRight,Plus,RefreshCw,UserPlus} from 'lucide-react'
@@ -18,6 +22,8 @@ import {formatDate} from '@shared/formatting'
 
 function Editor({m}:{m:BusinessModel}){
  const {form:f,data,confirm}=m.snapshot()
+ const pickPin=useCallback((p:{lat:number;lng:number})=>m.change('map_pin',p.lat.toFixed(6)+', '+p.lng.toFixed(6)),[m])
+ const [showPin,setShowPin]=useState(false)
  const [uploading,setUploading]=useState(false)
  const busy=m.snapshot().busy||uploading
  const [showRecord,choose]=useState(!!f?.values.work_done)
@@ -30,6 +36,15 @@ function Editor({m}:{m:BusinessModel}){
  const renderField=(field:Field)=>{
     if(field.type==='site'&&!sites.length)return null
     const input={id:'biz-'+field.key,value:f.values[field.key],onChange:(e:{target:{value:string}})=>m.change(field.key,e.target.value)}
+    if(field.key==='map_pin'){
+     const point=pin(input.value)
+     return <div key={field.key}>
+      <button type="button" onClick={()=>setShowPin(!showPin)}>{showPin?'Hide map':point?'Edit private map pin':'+ Add private map pin'}</button>
+      {showPin&&<><label htmlFor={input.id}>{field.label}</label><input {...input} maxLength={48}/>
+       <JobLocationMap latitude={String(point?.latitude??'')} longitude={String(point?.longitude??'')} onPick={pickPin}/>
+       <button type="button" onClick={()=>m.change(field.key,'')}>Clear pin</button></>}
+     </div>
+    }
     return <div key={field.key}>
      <label htmlFor={input.id}>{field.label}</label>
      {field.type==='site'?<select {...input}><option value="">No property selected</option>
@@ -184,7 +199,7 @@ export function Business({owner,job}:{owner:string;job?:string}){
   const site=v.kind==='private'?d?.sites?.find(x=>x.id===v.site_id):undefined
   const privateJob=v.kind==='private'
   return <article className={'card visit'+(heading?' featured':'')} key={v.kind+v.id}>
-   <div className="biz-line"><strong>{v.start_time?.slice(0,5)||'Flexible'}</strong><span>{heading||home?.secondaryLabel(v)}</span></div>
+   <div className="biz-line"><strong>{visitTime(v)}</strong><span>{heading||home?.secondaryLabel(v)}</span></div>
    <h2>{v.title}</h2>
    {visitSummary(v)&&<p>{visitSummary(v)}</p>}
    {privateJob?<>
@@ -198,8 +213,8 @@ export function Business({owner,job}:{owner:string;job?:string}){
      {!v.started_at&&<button disabled={s.busy||!!s.sync?.conflict} className="biz-main" onClick={()=>m.start(v.id)}>Start work</button>}
      <button className={v.started_at?'biz-main':''} onClick={()=>m.quick(v.id,'Finish visit')}>Finish work</button>
      <button onClick={()=>m.quick(v.id,'Field notes')}>Photos, notes &amp; hours</button>
-     {!v.started_at&&<><button onClick={()=>m.quick(v.id,'Reschedule')}>Reschedule</button>
-     <button onClick={()=>m.quick(v.id,'Rain delay')}>Rain delay</button></>}
+     {!v.started_at&&!v.source_job_id&&<><button onClick={()=>m.quick(v.id,'Reschedule')}>Reschedule</button>
+     <button onClick={()=>s.sync?.offline?m.quick(v.id,'Rain delay'):m.tab('Rain delay',s.today,v.id)}>Rain delay</button></>}
      <button onClick={()=>m.edit('work',v.id)}>Edit</button>
     </div>
    </>:<Link className="card-link" href={(v.kind==='job'?'/jobs/':'/bookings/')+v.id}>Open {v.kind} →</Link>}
@@ -243,8 +258,8 @@ export function Business({owner,job}:{owner:string;job?:string}){
   {s.notice&&<p role="status">{s.notice}</p>}
   {form?<Editor key={form.id+(form.invoice?'invoice':'')} m={m}/>:!d||!agenda?(!s.error&&<p role="status">Loading schedule…</p>):<>
    <nav className="biz-line biz-tabs" aria-label="My Business">{mainNav.map(t=><button key={t.target} aria-pressed={active===t.target} onClick={()=>{if(t.target==='Billing'){setFilter('All')}m.tab(t.target)}}>{t.label}</button>)}</nav>
-   {!!secondary.length&&<div className="biz-line">{secondary.map(t=><button key={t} aria-pressed={tab===t} onClick={()=>m.tab(t)}>{t}{t==='Follow-ups'&&agenda.due?' ('+agenda.due+')':''}</button>)}</div>}
-   {home?<div className="biz-line biz-day-head"><div><h1>Today</h1><p className="muted">{dayLabel(s.today)} · {home.count}</p></div>
+   {!!secondary.length&&<div className="biz-line">{secondary.map(t=><button key={t} aria-pressed={tab===t} onClick={()=>m.tab(t,s.anchor)}>{t}{t==='Follow-ups'&&agenda.due?' ('+agenda.due+')':''}</button>)}</div>}
+   {tab==='Rain delay'||tab==='Map'?null:home?<div className="biz-line biz-day-head"><div><h1>Today</h1><p className="muted">{dayLabel(s.today)} · {home.count}</p></div>
     <button className="biz-main" onClick={()=>m.edit('work')}><Plus size={17}/> Add work</button></div>:
     tab==='My Customers'?<div className="biz-line">{person?<button onClick={()=>m.profile('')}>‹ All customers</button>:<>
      <h1>My Customers</h1><button className="biz-main" onClick={()=>m.edit('customer')}><UserPlus size={17}/> Add customer</button></>}</div>:
@@ -254,7 +269,9 @@ export function Business({owner,job}:{owner:string;job?:string}){
      <button onClick={()=>m.edit('customer')}><UserPlus size={17}/> Add customer</button>
      <button onClick={()=>m.followUp()}>+ Follow-up</button>
     </div>}
-   {home?<div className="biz-board">
+    {tab==='Rain delay'?<RainDelay m={m} all={agenda.all} first={s.anchor}/>:
+    tab==='Map'?<ScheduleMap key={monday(s.anchor)} m={m} all={agenda.all} first={monday(s.anchor)}/>:
+    home?<div className="biz-board">
     <div>
      {home.lead?visit(home.lead,home.label):<section className="card"><h2>No visits scheduled today</h2>
       {home.next?<><p>Coming up</p>{rows([home.next],true)}</>:<p>Use Add work to plan a visit.</p>}</section>}

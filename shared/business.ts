@@ -1,3 +1,4 @@
+import {delayReview,pin,windows,visitTime,type RainPlan,type LivePoint} from './businessSchedule'
 import {startDocument,totals,updateDocuments,type Action,type Kind,type Editing} from './businessDocuments'
 import {memberNames,customerLinks,sitesFor,type Site,type Person} from './businessCustomers'
 import {offlineDiary,type LocalStore,type SyncInfo,type Change} from './businessOffline'
@@ -10,11 +11,11 @@ type Settings={renewal_enabled:boolean;daily_enabled:boolean;name:string;service
 export type Customer={id:string;name:string;email:string;phone:string;location:string;notes:string;revision:number}
 export type Connection={id:string;name:string;times:number;jobs_count:number;bookings_count:number;categories:string[];first_engaged_at:string;last_engaged_at:string}
 type Appointment={work_area?:string;id:string;title:string;day:string|null;start_time:string|null}
-type Manual=Appointment & Billing & {site_id?:string|null;source_job_id?:string|null;started_at?:string|null;actual_hours?:number|null;materials?:string|null;equipment_id:string|null;entry_type:string;connection_id:string|null;repeat_rule:string;previous_id:string|null;customer_id:string|null;location:string;notes:string;completed:boolean;revision:number}
+type Manual=Appointment & Billing & {timing?:string;week_of?:string|null;map_pin?:string;site_id?:string|null;source_job_id?:string|null;started_at?:string|null;actual_hours?:number|null;materials?:string|null;equipment_id:string|null;entry_type:string;connection_id:string|null;repeat_rule:string;previous_id:string|null;customer_id:string|null;location:string;notes:string;completed:boolean;revision:number}
 type Market=Appointment & {requester_id?:string;agreed?:number|null;kind:'job'|'booking';customer:string;requested:string|null;status:string}
 export type Diary=Register & {sites?:Site[];past?:Market[];photoVisits?:string[];settings:Settings|null;customers:Customer[];connections:Connection[];work:Manual[];market:Market[]}
 export type Visit=Market | (Manual & {kind:'private';customer:string;machine?:string})
-export const tabs=['Today','Week','Month','Follow-ups','My Customers','Completed','Billing','Operations'] as const
+export const tabs=['Today','Week','Month','Map','Rain delay','Follow-ups','My Customers','Completed','Billing','Operations'] as const
 type Tab=typeof tabs[number]
 export const mainNav=[
  {label:'Today',target:'Today'},
@@ -24,7 +25,7 @@ export const mainNav=[
  {label:'More',target:'Operations'},
 ] as const
 export function navigation(tab:Tab){
- const secondary:Tab[]=tab==='Week'||tab==='Month'||tab==='Completed'?['Week','Month','Completed']:
+ const secondary:Tab[]=tab==='Week'||tab==='Month'||tab==='Completed'||tab==='Map'||tab==='Rain delay'?['Week','Month','Map','Rain delay','Completed']:
   tab==='My Customers'||tab==='Follow-ups'?['My Customers','Follow-ups']:[]
  return {secondary,active:secondary[0]||tab}
 }
@@ -45,9 +46,10 @@ export function fieldLinks(v:Visit,d:Diary){
 type Form='site'|'equipment'|'compliance'|'settings'|'work'|'customer'
 type Values=Record<string,string>
 export type Draft={doc?:Editing;quote?:boolean;photos?:boolean;source?:string;invoice?:boolean;previous?:string;quick?:Quick;kind:Form;id:string;revision:number;values:Values;completed:boolean}
-type State={person?:string;dirty?:boolean;draftSaved?:boolean;sync?:SyncInfo;panel:Panel;data:Diary|null;today:string;tab:Tab;anchor:string;busy:boolean;error:string;notice:string;search:string;form?:Draft;parent?:Draft;confirm:boolean}
+type State={rainId?:string;person?:string;dirty?:boolean;draftSaved?:boolean;sync?:SyncInfo;panel:Panel;data:Diary|null;today:string;tab:Tab;anchor:string;busy:boolean;error:string;notice:string;search:string;form?:Draft;parent?:Draft;confirm:boolean}
 export type Field={key:string;label:string;size:number;type?:'site'|'equipment'|'money'|'text'|'choice'|'date'|'time'|'customer'|'notes'|'email'|'tel'}
 export const choices:Record<string,Record<string,string>>={
+ timing:windows,
  renewal_enabled:{false:'Off',true:'On'},
  daily_enabled:{false:'Off',true:'On'},
  entry_type:{work:'Private work',followup:'Follow-up'},
@@ -66,7 +68,7 @@ export const fields:Record<Form,Field[]>={
  settings:[{key:'name',label:'Business or personal name *',size:100},{key:'services',label:'What work do you do?',size:180},{key:'area',label:'Where do you work?',size:100},{key:'daily_enabled',label:'Morning notification for private work and follow-ups due today (8 am NZ)',type:'choice',size:5},
   {key:'renewal_enabled',label:'Service and renewal reminders · 30 days before, 7 days before and on the day',type:'choice',size:5}],
  customer:[{key:'name',label:'Customer or business name *',size:100},{key:'phone',label:'Phone',type:'tel',size:40},{key:'email',label:'Email',type:'email',size:254},{key:'location',label:'Property or address',size:240},{key:'notes',label:'Private notes',type:'notes',size:1200}],
- work:[{key:'entry_type',label:'Type',type:'choice',size:10},{key:'title',label:'Work description *',size:120},{key:'customer_id',label:'Customer',size:36,type:'customer'},{key:'site_id',label:'Customer property',size:36,type:'site'},{key:'day',label:'Date',type:'date',size:10},{key:'start_time',label:'Start time (NZ)',type:'time',size:5},{key:'repeat_rule',label:'Repeat after completion',type:'choice',size:12},{key:'work_area',label:'Town or area for scheduling',size:100},{key:'equipment_id',label:'Equipment',type:'equipment',size:36},{key:'location',label:'Work location',size:240},{key:'notes',label:'Private notes',size:1200,type:'notes'},...billingFields]
+ work:[{key:'entry_type',label:'Type',type:'choice',size:10},{key:'title',label:'Work description *',size:120},{key:'customer_id',label:'Customer',size:36,type:'customer'},{key:'site_id',label:'Customer property',size:36,type:'site'},{key:'timing',label:'Timing',type:'choice',size:12},{key:'day',label:'Date',type:'date',size:10},{key:'start_time',label:'Start time (NZ)',type:'time',size:5},{key:'repeat_rule',label:'Repeat after completion',type:'choice',size:12},{key:'work_area',label:'Town or area for scheduling',size:100},{key:'equipment_id',label:'Equipment',type:'equipment',size:36},{key:'location',label:'Work location',size:240},{key:'map_pin',label:'Private map pin · latitude, longitude',size:48},{key:'notes',label:'Private notes',size:1200,type:'notes'},...billingFields]
 }
 export function editorFields(f:Draft){
  if(f.doc)return fields.work.filter(field=>field.key==='title'||(!f.source&&field.key==='customer_id')||field.key==='site_id')
@@ -77,7 +79,14 @@ export function editorFields(f:Draft){
  if(f.previous||f.quick==='Reschedule'||f.quick==='Rain delay')return fields.work.filter(field=>['day','start_time'].includes(field.key))
  const visible=fields[f.kind].filter(field=>!billingFields.some(b=>b.key===field.key))
 
- return visible.filter(field=>!(field.type==='equipment'&&f.values.entry_type==='followup'&&!f.values.equipment_id)&&!(field.key==='entry_type'&&hasBilling(f.values)&&f.values.entry_type==='work')&&!(f.source&&['entry_type','customer_id'].includes(field.key)))
+ const weekly=f.values.timing==='week'
+ return visible.filter(field=>{
+  if(field.key==='timing'&&f.values.entry_type==='followup')return false
+  if(field.key==='start_time'&&f.values.timing&&f.values.timing!=='date')return false
+  if(field.type==='equipment'&&f.values.entry_type==='followup'&&!f.values.equipment_id)return false
+  if(field.key==='entry_type'&&hasBilling(f.values)&&f.values.entry_type==='work')return false
+  return !f.source||!['entry_type','customer_id'].includes(field.key)
+ }).map(field=>weekly&&field.key==='day'?{...field,label:'Choose any date in the week'}:field)
 }
 export function saveLabel(f:Draft){
  if(f.quote)return 'Save quote'
@@ -151,7 +160,7 @@ export function monthGrid(anchor:string,open:{day:string|null}[]){
 export function visitLabel(v:Visit,today?:string){
  const source=v.kind==='private'?(v.entry_type==='followup'?'Follow-up':'Private work'):v.kind==='job'?'Job':'Booking'
  if(v.kind!=='private'&&v.status==='completed')return [source,'Completed',v.customer,v.work_area].filter(Boolean).join(' · ')
- const when=v.start_time?.slice(0,5)|| (v.day?'Time flexible':'Date to arrange')
+ const when=visitTime(v)
  const info=v.kind==='private'?v.location:v.status==='cancellation_requested'?'Cancellation requested':
   !v.day&&nzCalendarDay(v.requested)?'Requested '+dayLabel(nzCalendarDay(v.requested)!):''
  const due=v.kind==='private'&&!v.completed&&v.entry_type==='followup'&&today&&v.day&&v.day<=today
@@ -163,7 +172,8 @@ export function visits(d:Diary){
  const machines=new Map(d.equipment?.map(e=>[e.id,e.name]))
  const linked=new Map(d.work.filter(w=>!w.completed&&w.source_job_id).map(w=>[w.source_job_id,w]))
  const rows:Visit[]=[...d.market.filter(v=>v.kind!=='job'||!linked.has(v.id)||!!v.day&&linked.get(v.id)?.day!==v.day),...d.work.map(w=>({...w,kind:'private' as const,machine:machines.get(w.equipment_id||''),customer:w.connection_id?members.get(w.connection_id)||'Former customer':people.get(w.customer_id||'')||''}))]
- return rows.sort((a,b)=>(a.day||'z').localeCompare(b.day||'z')||(a.start_time||'z').localeCompare(b.start_time||'z')||a.title.localeCompare(b.title))
+ const order=(v:Visit)=>v.start_time||(v.kind==='private'&&v.timing==='morning'?'08:00':v.kind==='private'&&v.timing==='afternoon'?'13:00':'z')
+ return rows.sort((a,b)=>(a.day||'z').localeCompare(b.day||'z')||order(a).localeCompare(order(b))||a.title.localeCompare(b.title))
 }
 export function schedule(d:Diary,today:string,tab:Tab,anchor:string){
  const all=visits(d),open=all.filter(v=>v.kind!=='private'||(!v.completed&&(!v.documents?.standalone||v.day||v.started_at)))
@@ -174,7 +184,7 @@ export function schedule(d:Diary,today:string,tab:Tab,anchor:string){
   return {day,items:open.filter(v=>v.day===day),checks:dueItems.filter(e=>e.due_date===day)}
  })
  const completed=all.filter(v=>v.kind==='private'&&v.completed).reverse()
- const unscheduled=open.filter(v=>!v.day)
+ const unscheduled=open.filter(v=>!v.day&&(tab!=='Week'||v.kind!=='private'||!v.week_of||v.week_of===first))
  const earlier=open.filter(v=>v.day&&v.day<first&&v.day<today)
  const next=open.find(v=>v.day&&v.day>days[days.length-1].day)
  const callbacks=open.filter(v=>v.kind==='private'&&v.entry_type==='followup')
@@ -219,6 +229,9 @@ export function todayView(agenda:ReturnType<typeof schedule>,today:string,now=ne
 
 export function checkForm(kind:Form,v:Values){
  if(kind==='work'){
+  if(v.map_pin&&!pin(v.map_pin))return 'Enter a pin like -35.72, 174.31 or clear the pin.'
+  if(v.timing==='week'&&(!v.day||v.repeat_rule!=='once'))return 'Choose a week for a one-off visit.'
+  if(v.timing&&v.timing!=='date'&&v.start_time)return 'Clear the exact time before choosing flexible timing.'
   const error=billingError(v)
   if(error)return error
   if(!v.day&&(v.entry_type==='followup'||(v.repeat_rule&&v.repeat_rule!=='once')))return 'Choose a date for follow-ups and repeating work.'
@@ -342,8 +355,40 @@ export function businessModel(client:unknown,owner:string,newId:()=>string,local
   try{await refresh()}catch{set({error:'Could not refresh My Business. Check your connection and try again.'})}
   finally{set({busy:false})}
  }
- function tab(tab:Tab,anchor=nzToday()){
-  if(!s.busy&&!s.form)set({tab,anchor,person:undefined,today:nzToday(),search:'',notice:'',error:''})
+ function tab(tab:Tab,anchor=nzToday(),rainId?:string){
+  if(!s.busy&&!s.form)set({tab,anchor,rainId,person:undefined,today:nzToday(),search:'',notice:'',error:''})
+ }
+ async function points():Promise<LivePoint[]>{
+  const api=client as {rpc:(name:string)=>PromiseLike<{data:LivePoint[]|null;error:unknown}>}
+  const result=await api.rpc('business_schedule_points')
+  if(result.error||!Array.isArray(result.data))throw Error('Map unavailable')
+  return result.data
+ }
+ async function rain(plan:RainPlan){
+  if(s.busy||s.form||!s.data||s.tab!=='Rain delay')return false
+  const review=delayReview(visits(s.data),plan,nzToday())
+  if(review.error){set({error:review.error});return false}
+  if(s.sync?.pending||s.sync?.conflict||s.sync?.offline){
+   set({error:'Connect and sync first to move these visits together.'});return false
+  }
+  set({busy:true,error:'',notice:''})
+  let moved=false
+  try{
+   // Check the destination again as another device or marketplace appointment may have changed it.
+   if(disk){await disk.sync();fromDisk()}else await refresh()
+   if(disk?.info().offline||!s.data||delayReview(visits(s.data),plan,nzToday()).signature!==review.signature){
+    set({error:'Check your connection and review the latest schedule. No visits moved.'})
+    return false
+   }
+   const api=client as {rpc:(name:string,args:object)=>PromiseLike<{data:number|null;error:unknown}>}
+   const result=await api.rpc('business_rain_delay',{p_from:plan.from,p_to:plan.to,p_visits:plan.selected})
+   moved=!result.error&&result.data===plan.selected.length
+   if(disk){await disk.sync();fromDisk()}else await refresh()
+   if(!moved)throw Error()
+   set({notice:'Moved '+plan.selected.length+' to '+dayLabel(plan.to)+'. No messages sent.'+(disk?.info().offline?' Refresh when connected to see the updated diary.':'')})
+  }catch{set({error:'Refresh to check the schedule before trying again.'})}
+  finally{set({busy:false})}
+  return moved
  }
  function operations(panel:Panel,anchor=nzToday()){
   if(!s.busy&&!s.form)set({person:undefined,tab:'Operations',panel,anchor,today:nzToday(),search:'',notice:'',error:''})
@@ -368,6 +413,8 @@ export function businessModel(client:unknown,owner:string,newId:()=>string,local
   if(kind==='settings'){values.daily_enabled||='false';values.renewal_enabled||='false'}
   if(kind==='work'){
    const visit=s.data.work.find(w=>w.id===id)
+   values.timing||='date'
+   if(visit?.week_of)values.day=visit.week_of
    values.actual_hours=String(visit?.actual_hours??'')
    values.materials=visit?.materials||''
   }
@@ -470,7 +517,8 @@ export function businessModel(client:unknown,owner:string,newId:()=>string,local
  }
  function proposeDay(id:string,day:string){
   if(s.busy||s.form||!s.data?.work.some(w=>w.id===id&&!w.day&&!w.completed))return
-  edit('work',id)
+  const proposal=edit('work',id)
+  if(!['morning','afternoon'].includes(proposal?.values.timing||''))change('timing','date')
   change('day',day)
   set({notice:'Suggested date based on another visit in this area. Review and save to confirm.'})
  }
@@ -486,6 +534,14 @@ export function businessModel(client:unknown,owner:string,newId:()=>string,local
  function change(key:string,value:string){
   if(!s.form||s.busy)return
   const values={...s.form.values,[key]:value}
+  if(key==='timing'&&value!=='date'){
+   values.start_time=''
+   if(value==='week')values.day||=s.today
+   if(['ground','area','customer','materials'].includes(value)&&values.repeat_rule==='once')values.day=''
+  }
+  if(key==='entry_type'&&value==='followup')values.timing='date'
+  if(key==='timing'&&['morning','afternoon'].includes(value)&&!values.day)values.day=s.today
+  if(key==='customer_id'||key==='site_id'||key==='location')values.map_pin=''
   if(key==='site_id'){
    const site=sitesFor(s.data!,values.customer_id,values.connection_id).find(v=>v.id===value)
    values.location=site?.location||s.data?.customers.find(c=>c.id===values.customer_id)?.location||''
@@ -513,6 +569,8 @@ export function businessModel(client:unknown,owner:string,newId:()=>string,local
   const {kind,id,revision}=f
   const table={site:'business_sites',equipment:'business_equipment',compliance:'business_compliance',settings:'business_settings',customer:'business_customers',work:'business_work'}[kind]
   const values=Object.fromEntries(Object.entries(f.values).map(([k,v])=>[k,v.trim()]))
+  if(kind==='work'&&(documentAction==='Accepted'||f.quick==='Reschedule'||f.quick==='Rain delay')&&
+     (values.start_time||!['morning','afternoon'].includes(values.timing)))values.timing='date'
   const document=f.doc?updateDocuments(s.data!,f,values,s.today,documentAction):undefined
   if(document?.error){set({error:document.error});return}
   if(f.quote&&values.quote_ref&&s.data?.work.some(w=>w.id!==id&&w.quote_ref?.trim().toLowerCase()===values.quote_ref.toLowerCase())){
@@ -542,13 +600,13 @@ export function businessModel(client:unknown,owner:string,newId:()=>string,local
    set({error:'This invoice number is already in use.'});return
   }
   const body=f.quick==='Field notes'?{...details,notes:values.notes,revision:revision+1}:
-   moving?{day:values.day,start_time:values.start_time||null,revision:revision+1}:
+   moving?{day:values.day,timing:values.timing,week_of:null,start_time:values.start_time||null,revision:revision+1}:
    f.quick==='Finish visit'?{...details,agreed_amount:values.agreed_amount?Number(values.agreed_amount):null,work_date:values.work_date,work_done:values.work_done||null,completed:true,revision:revision+1}:
    {...values,...(document?.documents?{documents:document.documents}:{}),...(kind==='site'?{customer_id:values.customer_id||null,connection_id:values.connection_id||null}:{}),
    ...(kind==='work'?{...details,site_id:values.site_id||null,...(f.source?{source_job_id:f.source}:{}),...(f.previous?{previous_id:f.previous}:{})}:{}),
    ...(kind==='equipment'||kind==='compliance'?{due_date:values.due_date||null}:{}),
    ...(kind==='work'||kind==='compliance'?{equipment_id:values.equipment_id||null}:{}),
-   ...(kind==='settings'?{renewal_enabled:values.renewal_enabled==='true',daily_enabled:values.daily_enabled==='true'}:{}),...(kind==='work'?{...billingBody(values),connection_id:values.connection_id||null,day:values.day||null,start_time:values.start_time||null,customer_id:values.customer_id||null,completed}:{}),revision:revision+1}
+   ...(kind==='settings'?{renewal_enabled:values.renewal_enabled==='true',daily_enabled:values.daily_enabled==='true'}:{}),...(kind==='work'?{...billingBody(values),connection_id:values.connection_id||null,timing:values.timing||'date',week_of:values.timing==='week'?monday(values.day):null,day:values.timing==='week'?null:values.day||null,start_time:values.start_time||null,customer_id:values.customer_id||null,completed}:{}),revision:revision+1}
   set({busy:true,error:''})
   try{
    if(disk?.info().conflict){
@@ -620,7 +678,7 @@ export function businessModel(client:unknown,owner:string,newId:()=>string,local
       const draft=edit('work','',values.customer_id,'',values.connection_id)
       if(draft){
        const nextValues={...draft.values}
-       for(const k of ['title','equipment_id','location','work_area','start_time','site_id'])nextValues[k]=values[k]
+       for(const k of ['title','equipment_id','location','work_area','start_time','site_id','map_pin'])nextValues[k]=values[k]
        set({form:{...draft,values:nextValues,previous:id},notice:'Visit completed. Choose a date and save the next visit.'})
       }
      }
@@ -637,6 +695,6 @@ export function businessModel(client:unknown,owner:string,newId:()=>string,local
   edited()
  }
  return {snapshot:()=>s,subscribe:(fn:()=>void)=>{listeners.add(fn);return ()=>{listeners.delete(fn)}},
-  owner,documentFields,openDocument,modifyDocument,profile,property,customerAction,jobRecord,showPhotos,retry,reconnect,flushDraft,uploads,start,load,tab,quick,tick,operations,period,proposeDay,assign,edit,followUp,change,save,cancel,search:(search:string)=>set({search}),keep:()=>set({confirm:false})}
+  owner,points,rain,documentFields,openDocument,modifyDocument,profile,property,customerAction,jobRecord,showPhotos,retry,reconnect,flushDraft,uploads,start,load,tab,quick,tick,operations,period,proposeDay,assign,edit,followUp,change,save,cancel,search:(search:string)=>set({search}),keep:()=>set({confirm:false})}
 }
 export type BusinessModel=ReturnType<typeof businessModel>

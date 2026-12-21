@@ -904,3 +904,120 @@ test('offline invoice versions sync before sharing and keep payments after resta
  assert.equal(synced.documents.copies.invoice.length,1)
  assert.equal(schedule(m.snapshot().data,nzToday(),'Today',nzToday()).unscheduled.length,0)
 })
+
+import {delayOptions,delayReview,weekVisits,mapRows,mapGroups,townNames,trips,rainPlanner,visitTime} from '../shared/businessSchedule.ts'
+test('rain delay reviews only movable visits, detects equipment and time conflicts and excludes private details',()=>{
+ const from='2027-05-12',to='2027-05-13'
+ const base={kind:'private',day:from,entry_type:'work',revision:1,notes:'Gate code',location:'Private address',equipment_id:'tractor'}
+ const all=[{...base,id:'a',title:'Fencing',timing:'morning'},{...base,id:'b',title:'Spray',start_time:'10:30:00'},
+  {...base,id:'c',started_at:'2027-05-12T10:00:00Z'},{...base,id:'d',completed:true},
+  {...base,id:'e',entry_type:'followup'},{...base,id:'f',source_job_id:'job'},
+  {kind:'booking',day:to,start_time:'10:30',title:'Mow',id:'g'},
+  {kind:'job',day:from,id:'job'}]
+ const selected=delayOptions(all,from).map(({id,revision})=>({id,revision}))
+ assert.deepEqual(selected.map(x=>x.id),['a','b'])
+ const plan={from,to,selected}
+ const review=delayReview(all,plan,from)
+ assert.equal(review.error,'')
+ assert.match(review.conflicts.join(' '),/Same start time/)
+ assert.match(review.conflicts.join(' '),/Same equipment/)
+ assert.match(review.conflicts.join(' '),/Check time overlap/)
+ assert.doesNotMatch(JSON.stringify(review.messages),/Gate code|Private address|Fencing|Spray/)
+ assert.match(review.messages[0].text,/morning/)
+ assert.match(review.messages[1].text,/10:30/)
+ assert.ok(delayReview(all,{...plan,to:from},from).error)
+ assert.ok(delayReview(all,{...plan,selected:[{id:'a',revision:2}]},from).error)
+})
+test('batch changes need explicit review, an online diary and unchanged revisions',async()=>{
+ const {rows,m,client}=fixture()
+ const day=nzToday()
+ rows.business_work.push({entry_type:'work',day,id:'a',title:'Harrow',revision:1})
+ const normal=client.rpc
+ let calls=0
+ client.rpc=async(name,args)=>{
+  if(name!=='business_rain_delay')return normal(name,args)
+  calls++
+  assert.deepEqual(args.p_visits,[{id:'a',revision:1}])
+  rows.business_work[0].day=args.p_to
+  return {data:1}
+ }
+ await m.load()
+ m.tab('Rain delay',day,'a')
+ const p=rainPlanner(m,day)
+ const view=()=>p.display(schedule(m.snapshot().data,day,'Week',day).all)
+ await view().confirm()
+ assert.equal(calls,0)
+ view().preview()
+ rows.business_work.push({entry_type:'work',id:'b',title:'Mow',day:view().plan.to,revision:1})
+ await m.load()
+ assert.ok(view().changed)
+ await view().confirm()
+ assert.equal(calls,0)
+ view().back()
+ view().preview()
+ await view().confirm()
+ assert.equal(calls,1)
+ assert.ok(view().done)
+ assert.equal(rows.business_work[0].day,view().plan.to)
+ const f=offlineFixture()
+ const offline=await f.open()
+ f.signal(false)
+ await offline.retry()
+ offline.tab('Rain delay',day,'visit')
+ const planner=rainPlanner(offline,day)
+ assert.equal(await offline.rain(planner.snapshot().plan),false)
+ assert.match(offline.snapshot().error,/sync/)
+})
+test('map combines exact and approximate visits without sending private locations for town lookup',()=>{
+ const first='2027-05-10'
+ const v={kind:'private',entry_type:'work',day:null,work_area:'Maunu',location:'Private lane'}
+ const list=weekVisits([{...v,id:'a',map_pin:'-35.724, 174.306',day:first},
+  {...v,id:'b',work_area:'Other',map_pin:'-35.74,174.31'},
+  {...v,id:'c',work_area:' Maunu '},{...v,id:'d',work_area:'12 Smith Road'},
+  {...v,id:'e',week_of:'2027-05-17'},{...v,id:'f',documents:{standalone:true}},
+  {...v,id:'linked',source_job_id:'j',day:'2027-05-11'},{kind:'booking',id:'bk',day:'2027-05-11'}],first)
+ assert.equal(list.length,6)
+ assert.deepEqual(townNames(list),['maunu','other'])
+ const point={latitude:-35.8,longitude:174.2}
+ const rows=mapRows({customers:[]},list,first,[{kind:'job',id:'j',...point},{kind:'booking',id:'bk',...point}],{maunu:point})
+ assert.equal(rows[2].approx,true)
+ assert.equal(rows[2].destination,'Private lane')
+ assert.equal(rows[3].point,null)
+ assert.equal(rows[4].destination,'-35.8,174.2')
+ assert.notEqual(rows[0].colour,rows[1].colour)
+ assert.equal(mapGroups(rows).length,3)
+ assert.deepEqual(trips(rows,first).map(t=>t.waiting.v.id),['b','c'])
+ assert.equal(mapRows({customers:[]},list,first,[],{})[4].point,null)
+})
+test('week windows stay off exact dates, can become a proposed visit and retain private pins offline',async()=>{
+ const f=offlineFixture(),m=await f.open()
+ f.signal(false)
+ m.edit('work')
+ m.change('title','Ground prep')
+ m.change('start_time','09:30')
+ m.change('timing','week')
+ m.change('map_pin','-35.72, 174.31')
+ assert.equal(m.snapshot().form.values.start_time,'')
+ await m.save()
+ const day=nzToday(),d=m.snapshot().data
+ const w=d.work.at(-1)
+ assert.equal(w.day,null)
+ assert.equal(w.week_of,monday(day))
+ assert.equal(schedule(d,day,'Week',day).unscheduled.length,1)
+ assert.equal(schedule(d,day,'Week','2099-01-01').unscheduled.length,0)
+ m.proposeDay(w.id,day)
+ assert.equal(m.snapshot().form.values.timing,'date')
+ m.change('timing','afternoon')
+ await m.save()
+ f.signal(true)
+ await m.retry()
+ const saved=f.rows.business_work.at(-1)
+ assert.equal(saved.map_pin,'-35.72, 174.31')
+ assert.equal(saved.week_of,null)
+ assert.equal(visitTime({...saved,kind:'private'}),'Afternoon')
+ m.edit('work',saved.id)
+ m.change('timing','materials')
+ assert.equal(m.snapshot().form.values.day,'')
+ m.change('customer_id','different')
+ assert.equal(m.snapshot().form.values.map_pin,'')
+})

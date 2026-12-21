@@ -6,7 +6,19 @@ Providers open **My Work → Manage my business**. Private diary entries belong 
 
 **Today** prioritises the next timed visit in New Zealand time, then flexible work. Earlier visits stay available until closed. Expand private notes as needed. For today's private visits, use **Reschedule** to change the time or **Rain delay** to move to another day. Confirm changes directly with the customer. Rural Connections jobs and bookings open their existing agreement screens.
 
-**Needs attention** lists due follow-ups, billing counts, services and renewals due now and earlier open work. Expand **To arrange** for unscheduled work. Use **Schedule** for week, month and completed work, **Customers** for customer records and follow-ups, **Billing** for financial details and **More** for operations and business settings.
+**Needs attention** lists due follow-ups, billing counts, services and renewals due now and earlier open work. Expand **To arrange** for unscheduled work. Use **Schedule** for week, month, map, rain delays and completed work, **Customers** for customer records and follow-ups, **Billing** for financial details and **More** for operations and business settings.
+
+## Rural scheduling
+
+Open **Schedule → Rain delay** to move up to 100 unstarted private visits from one date to a later day. The shortcut on Today preselects that visit. Check existing appointments, shared equipment, identical starts and overlapping time windows. Allow for travel and visit duration yourself. Review each customer draft and edit, copy or share it before leaving. Messages are temporary and never sent automatically. Confirming moves the diary entries and keeps their times. Confirm agreements directly with customers.
+
+Batch confirmation needs a connection and a synced diary. The app checks the latest schedule, then the database moves every selected visit in one transaction. A changed revision cancels the batch. Offline, Today still supports moving a single private visit. Marketplace jobs, linked records and bookings stay outside the batch. Use the original job or booking to agree changes.
+
+**Schedule → Map** shows a week of visits and work to arrange. Filter by day or tap a marker to see all visits at that point. Add a private pin when editing work by tapping the map or entering latitude and longitude. Private pins stay with the work and its repeats. Changing the customer, property or address clears the pin. Exact marketplace pins are fetched separately with a fresh permission check and stay out of the offline diary. **Locate town centres** looks up the displayed area names in groups of up to 30. Approximate markers are for planning only. Visits without pins remain in the list.
+
+**Combine trips** suggests a date when an unscheduled private visit matches a planned area or has a pin within 15 km of a scheduled pin in a straight line. Review before saving. Directions use a pin or saved address and open an external maps app. Check the route and road conditions before setting out.
+
+Choose **Timing** on private work to keep an exact appointment, use a morning or afternoon window, or leave work waiting for ground conditions, an area visit, customer confirmation or materials. **Any time this week** puts a one-off visit under **To arrange** for the chosen week without creating a Monday appointment. Set a specific date when ready.
 
 ## Customers
 

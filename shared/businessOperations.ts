@@ -27,7 +27,7 @@ export function areaPlan(open:Visit[],first:string,today:string){
  const last=addDays(first,6)
  const areas=new Map<string,{name:string;items:Visit[];suggested?:string}>()
  for(const v of open){
-  if(v.kind==='private'&&v.entry_type==='followup')continue
+  if(v.kind==='private'&&(v.entry_type==='followup'||v.week_of&&v.week_of!==first))continue
   if(v.day&&(v.day<first||v.day>last))continue
   const name=v.work_area?.trim().replace(/\s+/g,' ')||''
   const key=name.toLowerCase()

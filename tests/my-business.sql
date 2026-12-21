@@ -1,8 +1,8 @@
 begin;
 insert into auth.users(id) values ('ace00000-0000-4000-8000-000000000001'),('ace00000-0000-4000-8000-000000000002'),('ace00000-0000-4000-8000-000000000003');
 insert into public.profiles(id) select id from auth.users on conflict do nothing;
-insert into public.jobs(id, requester_id, title, description, category)
- values ('ace00000-0000-4000-8000-000000000004','ace00000-0000-4000-8000-000000000001','Fence','Fix fence','Fencing');
+insert into public.jobs(id, requester_id, title, description, category,latitude,longitude)
+ values ('ace00000-0000-4000-8000-000000000004','ace00000-0000-4000-8000-000000000001','Fence','Fix fence','Fencing',-35.72431,174.31623);
 insert into public.bids(id,job_id,provider_id,amount) values
  ('ace00000-0000-4000-8000-000000000005','ace00000-0000-4000-8000-000000000004','ace00000-0000-4000-8000-000000000002',100),('ace00000-0000-4000-8000-000000000006','ace00000-0000-4000-8000-000000000004','ace00000-0000-4000-8000-000000000003',120);
 set local role authenticated;
@@ -37,6 +37,21 @@ do $$ declare d jsonb; begin
  update public.business_work set completed=true;
  assert public.business_diary(true)->'work'='[]'::jsonb;
  assert public.business_diary()->'work'->0->>'completed'='true';
+end $$;
+do $$ declare a uuid; b uuid; d date:=(now() at time zone 'Pacific/Auckland')::date+1; begin
+ assert exists(select from public.business_schedule_points() where kind='job' and latitude=-35.72431 and longitude=174.31623);
+ assert public.business_diary()::text not like '%174.31623%';
+ insert into public.business_work(owner_id,title,day,timing,map_pin) values(auth.uid(),'North',d,'morning','-35.72,174.31') returning id into a;
+ insert into public.business_work(owner_id,title,day) values(auth.uid(),'South',d) returning id into b;
+ begin
+  perform public.business_rain_delay(d,d+1,jsonb_build_array(jsonb_build_object('id',a,'revision',1),jsonb_build_object('id',b,'revision',2)));
+  raise exception 'stale batch';
+ exception when serialization_failure then null; end;
+ assert (select count(*) from public.business_work where id in (a,b) and day=d)=2;
+ assert public.business_rain_delay(d,d+1,jsonb_build_array(jsonb_build_object('id',a,'revision',1),jsonb_build_object('id',b,'revision',1)))=2;
+ assert (select count(*) from public.business_work where id in (a,b) and day=d+1 and revision=2)=2;
+ assert public.business_diary(true)::text not like '%174.31%';
+ delete from public.business_work where id in (a,b);
 end $$;
 do $$ declare source_id uuid; begin
  insert into public.business_work(owner_id,title,day,repeat_rule,quote_amount,agreed_amount,invoice_amount,invoice_due,invoice_ref,received_amount)
@@ -137,6 +152,10 @@ begin
   insert into public.business_work(owner_id,title,customer_id,site_id) values(auth.uid(),'Wrong','11111111-2222-4333-8444-555555555555',site);
   raise exception 'cross customer property allowed';
  exception when insufficient_privilege then null; end;
+ begin
+  perform public.business_rain_delay('2027-03-01','2099-10-01',jsonb_build_array(jsonb_build_object('id',linked,'revision',1)));
+  raise exception 'marketplace link moved';
+ exception when serialization_failure then null; end;
  update public.business_work set completed=true where id=linked;
  assert exists(select from public.business_work where previous_id=linked and site_id=site and source_job_id is null);
 end $$;
@@ -151,6 +170,7 @@ rollback to completed_import;
 select public.withdraw_from_accepted_job('ace00000-0000-4000-8000-000000000004','Unavailable');
 do $$ begin
  assert jsonb_array_length(public.business_diary()->'market')=1;
+ assert not exists(select from public.business_schedule_points() where kind='job');
  begin
   insert into public.business_work(owner_id,title,connection_id,source_job_id)
     values(auth.uid(),'After withdrawal','ace00000-0000-4000-8000-000000000001','ace00000-0000-4000-8000-000000000004');
@@ -245,6 +265,10 @@ do $$ begin
  exception when insufficient_privilege then null; end;
  begin insert into public.business_sites(owner_id,name,customer_id) values(auth.uid(),'Blocked','11111111-2222-4333-8444-555555555555');
  raise exception 'assistant saved property'; exception when insufficient_privilege then null; end;
+ begin perform public.business_schedule_points(); raise exception 'assistant read points';
+ exception when insufficient_privilege then null; end;
+ begin perform public.business_rain_delay(current_date,current_date+2,'[]'); raise exception 'assistant moved work';
+ exception when insufficient_privilege then null; end;
  begin perform public.business_home(); raise exception 'assistant read home';
  exception when insufficient_privilege then null; end;
  begin perform public.business_diary(); raise exception 'assistant read diary';

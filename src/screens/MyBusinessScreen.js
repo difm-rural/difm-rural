@@ -1,3 +1,6 @@
+import {PinEditor,RainDelay,ScheduleMap} from './BusinessSchedule'
+import {visitTime} from '../../shared/businessSchedule'
+import {monday} from '../../shared/business'
 import React,{useCallback,useEffect,useRef,useState,useSyncExternalStore} from 'react'
 import * as ImagePicker from 'expo-image-picker'
 import {shrinkPhoto} from '../lib/shrinkPhoto'
@@ -43,7 +46,7 @@ function Row({title,detail,onPress}){
   <Icon name="chevron-forward" color={theme.primary} size={18}/>
  </TouchableOpacity>
 }
-function Picker({value,field,m}){
+function Picker({value,field,m,required}){
  const [open,setOpen]=useState(false)
  const date=field.type==='date'
  const current=new Date((date&&value?value:m.snapshot().today)+'T'+(!date&&value?value:'12:00')+':00')
@@ -51,7 +54,7 @@ function Picker({value,field,m}){
  return <>
   <View style={css.line}>
    <Button label={value?(date?formatDate(value):value):date?'Choose date':'Choose time'} onPress={()=>setOpen(true)}/>
-   {!!value&&<Button label="Clear" onPress={()=>{setOpen(false);m.change(field.key,'');if(field.key==='day')m.change('start_time','')}}/>}
+   {!required&&!!value&&<Button label="Clear" onPress={()=>{setOpen(false);m.change(field.key,'');if(field.key==='day')m.change('start_time','')}}/>}
   </View>
   {open&&<DateTimePicker value={current} mode={field.type} display={Platform.OS==='ios'?'spinner':'default'} is24Hour
    onChange={(event,picked)=>{
@@ -159,6 +162,7 @@ function Editor({m,navigation}){
  const renderField=field=>{
    if(field.type==='site'&&!sites.length)return null
    const value=f.values[field.key]
+   if(field.key==='map_pin')return <PinEditor key={field.key} m={m} css={css} Button={Button} value={value}/>
    return <View style={{gap:6}} key={field.key}>
     <Text style={css.bold}>{field.label}</Text>
     {field.type==='site'?<View style={css.line}>
@@ -298,7 +302,7 @@ function Business({owner,navigation,account,sourceJob}){
   const key=v.kind+v.id
   const site=v.kind==='private'?d.sites?.find(x=>x.id===v.site_id):null
   return <View key={key} style={[css.card,!!heading&&css.featured]}>
-   <View style={css.between}><Text style={css.bold}>{v.start_time?.slice(0,5)||'Flexible'}</Text>
+   <View style={css.between}><Text style={css.bold}>{visitTime(v)}</Text>
     <Text style={css.kicker}>{heading||home.secondaryLabel(v)}</Text></View>
    <Text style={css.visitTitle}>{v.title}</Text>
    {!!visitSummary(v)&&<Text style={css.detail}>{visitSummary(v)}</Text>}
@@ -315,8 +319,8 @@ function Business({owner,navigation,account,sourceJob}){
      {!v.started_at&&<Button primary label="Start work" disabled={s.busy||!!s.sync?.conflict} onPress={()=>m.start(v.id)}/>}
      <Button primary={!!v.started_at} label="Finish work" onPress={()=>m.quick(v.id,'Finish visit')}/>
      <Button label="Photos, notes & hours" onPress={()=>m.quick(v.id,'Field notes')}/>
-     {!v.started_at&&<><Button label="Reschedule" onPress={()=>m.quick(v.id,'Reschedule')}/>
-     <Button label="Rain delay" onPress={()=>m.quick(v.id,'Rain delay')}/></>}
+     {!v.started_at&&!v.source_job_id&&<><Button label="Reschedule" onPress={()=>m.quick(v.id,'Reschedule')}/>
+     <Button label="Rain delay" onPress={()=>s.sync?.offline?m.quick(v.id,'Rain delay'):m.tab('Rain delay',s.today,v.id)}/></>}
      <Button label="Edit" onPress={()=>open(v)}/>
     </View>
    </>:<Button label={'Open '+v.kind} onPress={()=>open(v)}/>}
@@ -355,8 +359,8 @@ function Business({owner,navigation,account,sourceJob}){
       <Text style={[css.navLabel,active===t.target&&css.white]}>{t.label}</Text>
      </TouchableOpacity>)}
     </View>
-    {!!secondary.length&&<View style={css.line}>{secondary.map(t=><Button key={t} label={t==='Follow-ups'&&agenda.due?t+' ('+agenda.due+')':t} primary={tab===t} onPress={()=>m.tab(t)}/>)}</View>}
-    {home?<View style={css.between}>
+    {!!secondary.length&&<View style={css.line}>{secondary.map(t=><Button key={t} label={t==='Follow-ups'&&agenda.due?t+' ('+agenda.due+')':t} primary={tab===t} onPress={()=>m.tab(t,s.anchor)}/>)}</View>}
+    {tab==='Map'||tab==='Rain delay'?null:home?<View style={css.between}>
      <View style={{flex:1}}><Text style={css.title}>Today</Text><Text style={css.detail}>{dayLabel(s.today)}</Text><Text style={css.detail}>{home.count}</Text></View>
      <Button primary label="+ Add work" onPress={()=>m.edit('work')}/>
     </View>:tab==='My Customers'?person?<Button label="‹ All customers" onPress={()=>m.profile('')}/>:<View style={css.between}>
@@ -365,7 +369,9 @@ function Business({owner,navigation,account,sourceJob}){
      <View style={css.line}><Button wide primary label="+ Add work" onPress={()=>m.edit('work','','',tab==='Week'||tab==='Month'?s.anchor:s.today)}/>
       <Button wide label="+ Add customer" onPress={()=>m.edit('customer')}/></View>
     </>}
-    {home?<>
+    {tab==='Rain delay'?<RainDelay m={m} first={s.anchor} all={agenda.all} open={open} css={css} Button={Button} Picker={Picker}/>:
+     tab==='Map'?<ScheduleMap key={monday(s.anchor)} m={m} first={monday(s.anchor)} all={agenda.all} open={open} css={css} Button={Button}/>:
+     home?<>
      {home.lead?visit(home.lead,home.label):<View style={css.card}>
       <Text style={css.heading}>No visits scheduled today</Text>
       {home.next?<><Text style={css.detail}>Coming up</Text>{rows([home.next],true)}</>:<Text style={css.detail}>Use Add work to plan a visit.</Text>}
