@@ -291,7 +291,7 @@ export default function ActivityTabScreen({ navigation,route }) {
           ? supabase.from('bids').select('job_id').in('job_id', openIds).eq('status', 'pending')
           : Promise.resolve({ data: [] }),
         openIds.length
-          ? supabase.from('job_questions').select('job_id').in('job_id', openIds).is('answer', null)
+          ? supabase.from('job_questions').select('job_id').in('job_id', openIds).is('answer', null).is('removed_at', null)
           : Promise.resolve({ data: [] }),
         awardedIds.length
           ? supabase.from('bids').select('job_id, provider_id, payment_method, payment_sorted_at').in('job_id', awardedIds).eq('status', 'accepted')

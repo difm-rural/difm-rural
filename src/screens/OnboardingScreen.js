@@ -13,6 +13,7 @@ import {
 } from 'react-native'
 import { useSafeAreaInsets } from 'react-native-safe-area-context'
 import { supabase } from '../lib/supabase'
+import { loadOwnProfile } from '../lib/ownProfile'
 import { colors } from '../theme/tokens'
 import Icon from '../components/Icon'
 import Button from '../components/Button'
@@ -92,11 +93,7 @@ export default function OnboardingScreen({ profile: initialProfile, onComplete }
   async function loadProfile() {
     const { data: { user } } = await supabase.auth.getUser()
     if (!user) return
-    const { data: profile } = await supabase
-      .from('profiles')
-      .select('*')
-      .eq('id', user.id)
-      .single()
+    const { data: profile } = await loadOwnProfile(supabase, user.id)
     if (profile) {
       setFullName(profile.full_name || profile.display_name || '')
       setAddress(profile.address || profile.region || '')

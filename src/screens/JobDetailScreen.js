@@ -23,6 +23,7 @@ import DateChips from '../components/DateChips'
 import NativeDateTimePicker, { openDateTimePicker } from '../components/NativeDateTimePicker'
 import { useSafeAreaInsets } from 'react-native-safe-area-context'
 import { supabase } from '../lib/supabase'
+import { loadOwnProfile } from '../lib/ownProfile'
 import { jobStatusLabel } from '../lib/lifecycle'
 import { jobNextMove } from '../lib/nextMove'
 import { markJobComplete, acceptBid } from '../lib/jobActions'
@@ -259,7 +260,7 @@ export default function JobDetailScreen({ route, navigation }) {
 
     // Independent reads in one parallel round (they used to run one after another).
     const [{ data: profileData }, schedule, { data: bidsData }, { data: reqProfile }] = await Promise.all([
-      supabase.from('profiles').select('*').eq('id', user.id).single(),
+      loadOwnProfile(supabase, user.id),
       fetchWorkSchedule({ jobId: currentJob.id }),
       supabase
         .from('bids')

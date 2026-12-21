@@ -125,7 +125,7 @@ export default function AdminScreen({ navigation }) {
     }
 
     const { data: me } = await supabase
-      .from('profiles')
+      .from('profile_private')
       .select('is_admin')
       .eq('id', user.id)
       .maybeSingle()

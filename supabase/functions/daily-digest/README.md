@@ -24,35 +24,13 @@ supabase secrets set DIGEST_CRON_SECRET=<a long random string>
 ```
 (`SUPABASE_URL` and `SUPABASE_SERVICE_ROLE_KEY` are injected automatically.)
 
-### 3. Schedule it with pg_cron (run once in the SQL editor)
-Replace `<PROJECT_REF>` and `<DIGEST_CRON_SECRET>` with your values.
+### 3. Schedule it with pg_cron
+`supabase/migrations/20270117101000_environment_cron_urls.sql` schedules
+`daily-digest` at 19:00 UTC (about 7am NZST). The job reads the project URL and
+cron secret from Vault, so the same migration works in every environment:
 
-```sql
-create extension if not exists pg_cron;
-create extension if not exists pg_net;
+- `supabase_url` — `https://<project-ref>.supabase.co`
+- `digest_cron_secret` — the same value as the function secret `DIGEST_CRON_SECRET`
 
--- 19:00 UTC ≈ 7am NZST (8am during NZDT). pg_cron runs in UTC; adjust the hour
--- for daylight saving if you want it pinned to exactly 7am year-round.
-select cron.schedule(
-  'daily-digest',
-  '0 19 * * *',
-  $$
-  select net.http_post(
-    url     := 'https://<PROJECT_REF>.supabase.co/functions/v1/daily-digest',
-    headers := jsonb_build_object(
-      'Content-Type', 'application/json',
-      'x-cron-secret', '<DIGEST_CRON_SECRET>'
-    ),
-    body    := '{}'::jsonb
-  );
-  $$
-);
-```
-
-To change the time: `select cron.unschedule('daily-digest');` then re-run with a
-new cron expression. To test immediately, you can run the `net.http_post(...)`
-statement on its own, or `curl -X POST` the function URL with the
-`x-cron-secret` header.
-
-> The cron secret is stored in the `cron.job` table. For production, move it to
-> Supabase Vault and read it in the SQL instead of inlining it.
+Create those Vault secrets in each project before the job can succeed. Do not
+put a project ref or the cron secret in `cron.job`.

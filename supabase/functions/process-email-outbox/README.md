@@ -22,12 +22,13 @@ secrets. Invoke it with `x-email-secret` set to the latter.
 ## Schedule
 
 Run every five minutes through Supabase Cron. The schedule is managed by
-`20260720180000_schedule_email_outbox.sql` and reads the shared secret named
-`email_function_secret` from Supabase Vault; the secret is not embedded in
-migration SQL or `cron.job`. The request is:
+`20270117101000_environment_cron_urls.sql`. It reads `supabase_url` and
+`email_function_secret` from Vault, so the project ref is not stored in
+`cron.job`. Set the Edge Function secret `PROVIDER_WEB_URL` to the member
+console origin for that environment. The request is:
 
 ```text
-POST https://opagkgfxmjqmnvhrcris.supabase.co/functions/v1/process-email-outbox
+POST <supabase_url>/functions/v1/process-email-outbox
 x-email-secret: <EMAIL_FUNCTION_SECRET>
 Content-Type: application/json
 ```

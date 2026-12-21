@@ -8,6 +8,12 @@
       "developmentClient": true,
       "distribution": "internal",
       "channel": "development",
+      "environment": "development",
+      "env": {
+        "EXPO_PUBLIC_SUPABASE_URL": "https://opagkgfxmjqmnvhrcris.supabase.co",
+        "EXPO_PUBLIC_SUPABASE_PUBLISHABLE_KEY": "sb_publishable_Gz5PRvktub4RA5QsIN7n1w_4VGzkLri",
+        "EXPO_PUBLIC_PROVIDER_WEB_URL": "https://dev.ruralconnections.nz"
+      },
       "android": {
         "buildType": "apk"
       }
@@ -15,12 +21,19 @@
     "preview": {
       "distribution": "internal",
       "channel": "preview",
+      "environment": "preview",
+      "env": {
+        "EXPO_PUBLIC_SUPABASE_URL": "https://opagkgfxmjqmnvhrcris.supabase.co",
+        "EXPO_PUBLIC_SUPABASE_PUBLISHABLE_KEY": "sb_publishable_Gz5PRvktub4RA5QsIN7n1w_4VGzkLri",
+        "EXPO_PUBLIC_PROVIDER_WEB_URL": "https://dev.ruralconnections.nz"
+      },
       "android": {
         "buildType": "apk"
       }
     },
     "production": {
       "channel": "production",
+      "environment": "production",
       "autoIncrement": true,
       "android": {
         "buildType": "app-bundle"
@@ -29,12 +42,14 @@
     "testflight": {
       "extends": "production",
       "distribution": "store",
-      "channel": "preview",
+      "channel": "production",
+      "environment": "production",
       "autoIncrement": true
     },
     "playtest": {
       "extends": "production",
-      "channel": "preview",
+      "channel": "production",
+      "environment": "production",
       "autoIncrement": true
     }
   },

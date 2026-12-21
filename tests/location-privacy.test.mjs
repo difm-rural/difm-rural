@@ -19,9 +19,10 @@ function latest(pattern) {
 test('jobs_public: every exact column is gated by can_see_job_location', () => {
   const view = latest(/create or replace view public\.jobs_public/).split(';')[0]
   for (const column of ['location_name', 'latitude', 'longitude', 'location_note', 'area_polygon']) {
-    assert.match(view, new RegExp('case when public\\.can_see_job_location\\(j\\.id\\) then j\\.' + column + '\\b'), column)
+    assert.match(view, new RegExp('case when public\\.can_see_job_location\\(j\\.id\\) then p\\.' + column + '\\b'), column)
   }
-  assert.match(view, /round\(j\.latitude::numeric,2\)/)
+  assert.match(view, /security_invoker = true/)
+  assert.match(view, /job_private_locations/)
 })
 
 test('can_see_job_location: requester, awarded provider, admin only (no "not hidden" bypass)', () => {
@@ -29,8 +30,10 @@ test('can_see_job_location: requester, awarded provider, admin only (no "not hid
   assert.match(fn, /j\.requester_id=auth\.uid\(\) or public\.job_awarded_to\(j\.id,auth\.uid\(\)\)/)
   assert.doesNotMatch(fn, /hide_exact_location/)
   assert.match(fn, /select not public\.is_assistant_token\(\) and exists/)
-  assert.match(read('supabase/migrations/20261229090000_assistant_job_location_guard.sql'),
-    /create policy "Assistants cannot read raw jobs" on public\.jobs\n as restrictive for select to public using \(not public\.is_assistant_token\(\)\);/)
+  const privacy = read('supabase/migrations/20270117100000_production_readiness_security.sql')
+  assert.match(privacy, /create table public\.job_private_locations/)
+  assert.match(privacy, /Assistants cannot read job locations/)
+  assert.match(privacy, /drop policy if exists "Assistants cannot read raw jobs"/)
 })
 
 test('booking private location: provider only once confirmed; no assistant tokens', () => {

@@ -13,6 +13,7 @@ import { ActivityIndicator, Alert, AppState, Image, Linking, StyleSheet, Text, T
 import { useSafeAreaInsets } from 'react-native-safe-area-context'
 import AsyncStorage from '@react-native-async-storage/async-storage'
 import { supabase } from '../lib/supabase'
+import { loadOwnProfile } from '../lib/ownProfile'
 import { colors } from '../theme/tokens'
 import { updateLastSeen } from '../lib/preferences'
 import { clearSessionTokens, isBiometricEnabled, saveSession } from '../lib/biometrics'
@@ -720,7 +721,7 @@ export default function AppNavigator() {
   }
 
   async function fetchProfile(userId) {
-    const { data } = await supabase.from('profiles').select('*').eq('id', userId).single()
+    const { data } = await loadOwnProfile(supabase, userId)
     setProfile(data)
     setShowOnboarding(data?.onboarding_completed === false)
     setLoading(false)
