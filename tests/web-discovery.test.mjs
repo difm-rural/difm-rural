@@ -78,7 +78,7 @@ test('saved job and interest mutations derive ownership from sign-in',async()=>{
  assert.ok(c.calls.some(v=>v[0]==='eq'&&v[1]==='saved_interests'&&v[2]==='user_id'&&v[3]===me))
 })
 test('temporary browsing location is scoped to the account and stored off the URL',async()=>{
- const c=client({profiles:[{id:me,latitude:-37,longitude:175}]}),jar=cookies();globalThis.__discoveryAuth={supabase:c,user:{id:me}};globalThis.__discoveryCookies=jar
+ const c=client({profile_private:[{id:me,latitude:-37,longitude:175}]}),jar=cookies();globalThis.__discoveryAuth={supabase:c,user:{id:me}};globalThis.__discoveryCookies=jar
  await actions.setBrowsingLocation(0,0);const set=jar.calls.find(v=>v[0]==='set');assert.equal(set[3].httpOnly,true);assert.equal(set[3].maxAge,21600);assert.equal(JSON.parse(set[2]).userId,me)
  assert.deepEqual((await origin.browsingOrigin(c,me)).point,{latitude:0,longitude:0})
  assert.deepEqual((await origin.browsingOrigin(c,other)).point,null)

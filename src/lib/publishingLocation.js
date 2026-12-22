@@ -8,7 +8,11 @@ export async function confirmPublishingLocation(location,userId,onChange){
   let warning
   try{
     if(!userId)return true
-    const {data,error}=await supabase.from('profiles').select('latitude,longitude,region').eq('id',userId).maybeSingle()
+    const [{data:priv,error},{data:pub}]=await Promise.all([
+      supabase.from('profile_private').select('latitude,longitude').eq('id',userId).maybeSingle(),
+      supabase.from('profiles').select('region').eq('id',userId).maybeSingle(),
+    ])
+    const data=priv||pub?{latitude:priv?.latitude,longitude:priv?.longitude,region:pub?.region}:null
     if(error)return true
     warning=await publishingLocationWarning(location,data,resolve)
   }catch{return true} // An unavailable check must not invent a distance or block publishing.

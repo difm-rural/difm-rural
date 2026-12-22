@@ -10,7 +10,10 @@ export default async function PreferencesPage(){
   const {supabase,user,profile}=await requireProvider()
   const [{data:prefs,error},{data:p,error:profileError}]=await Promise.all([
     supabase.from('user_preferences').select('seasonal_cards,daily_digest,email_transactional,email_messages,email_seasonal,opportunity_alert_mode,opportunity_radius_km,opportunity_push,opportunity_email,preferred_categories').eq('user_id',user.id).maybeSingle(),
-    supabase.from('profiles').select('skills,latitude,longitude,availability_status,availability_until,availability_updated_at').eq('id',user.id).single(),
+    Promise.all([
+      supabase.from('profiles').select('skills,availability_status,availability_until,availability_updated_at').eq('id',user.id).single(),
+      supabase.from('profile_private').select('latitude,longitude').eq('id',user.id).maybeSingle(),
+    ]).then(([pub,priv])=>({data:pub.data?{...pub.data,...priv.data}:null,error:pub.error||priv.error})),
   ])
   const available=availabilityDisplay(p?.availability_status,p?.availability_until,p?.availability_updated_at)
   const defaults:Record<string,boolean>={email_transactional:prefs?.email_transactional!==false,email_messages:prefs?.email_messages!==false,email_seasonal:!!prefs?.email_seasonal,daily_digest:prefs?.daily_digest!==false}

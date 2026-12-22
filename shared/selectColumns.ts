@@ -19,6 +19,20 @@ export const JOB_COLUMNS = `${JOB_LIST_COLUMNS}, area_polygon, recurrence_rule` 
 export const JOB_PUBLIC_LIST_COLUMNS = 'id, requester_id, title, description, category, price_type, price, status, visibility, hide_exact_location, location_area, location_name, latitude, longitude, location_note, schedule_type, scheduled_date, date_from, date_to, materials_type, access_conditions, photos, area_hectares, cancellation_reason, cancellation_note, created_at, open_to_recommendations, location_exact'
 export const JOB_PUBLIC_COLUMNS = `${JOB_PUBLIC_LIST_COLUMNS}, area_polygon` as const
 
+// Exact job location after 20270117100000. jobs keeps only the coarse area.
+export const JOB_PRIVATE_LOCATION_EMBED = 'private_location:job_private_locations(location_name, latitude, longitude, location_note, area_polygon)'
+type JobPrivateLocation = { location_name?: string | null; latitude?: unknown; longitude?: unknown; location_note?: string | null; area_polygon?: unknown }
+export function withJobPrivateLocation<T extends object>(row: T): T {
+  const { private_location: embedded, ...job } = row as T & { private_location?: JobPrivateLocation | JobPrivateLocation[] | null }
+  const exact = Array.isArray(embedded) ? embedded[0] : embedded
+  return (exact ? { ...job, ...exact, location_exact: true } : job) as T
+}
+
+export const PROFILE_PRIVATE_COLUMNS = 'phone, address, latitude, longitude, is_admin, onboarding_completed, equipment, availability_prompted_at, allow_recommendations'
+export function withProfilePrivate<T extends object>(profile: T, priv: Record<string, unknown> | null | undefined): T {
+  return priv ? { ...profile, ...priv } : profile
+}
+
 export const BID_COLUMNS = 'id, job_id, provider_id, amount, message, status, created_at, line_items, available_from, available_time, estimated_duration, pricing_type, materials, payment_method, payment_details_sent_at, payment_marked_sent_at, payment_message_id, payment_sorted_at, payment_sorted_by, edited_at, quote_sent_via'
 
 export const BOOKING_COLUMNS = 'id, service_id, requester_id, provider_id, quantity, total_amount, payment_timing, status, scheduled_date, scheduled_time, location_name, latitude, longitude, location_note, notes, created_at, quote_amount, quote_notes, quote_sent_at, quote_accepted_at, provider_archive_at, cancellation_reason, cancellation_note, pricing_snapshot, expected_duration, expected_duration_unit, payment_method, payment_details_sent_at, payment_message_id, requester_paid_at, delivery_date, delivery_window, option_label, option_price, completed_at, work_done_on, payment_received_at, payment_received_by, agreed_price, agreed_price_note, agreed_price_materials_included, agreed_price_set_by, agreed_price_set_at'

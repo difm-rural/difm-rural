@@ -30,6 +30,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context'
 import { pickAndUploadAvatar, removeAvatar as removeAvatarRecord } from '../../lib/uploadAvatar'
 import { useUser } from '../../context/UserContext'
 import { supabase } from '../../lib/supabase'
+import { loadOwnProfile } from '../../lib/ownProfile'
 import { showConnectedAssistants } from '../../../shared/connectedAssistants'
 import { localityFromAddress } from '../../../shared/locality'
 import { colors } from '../../theme/tokens'
@@ -338,10 +339,7 @@ export default function AccountTabScreen({ navigation, route }) {
     setMonthsOnboard(Math.max(0, Math.floor((Date.now() - created.getTime()) / (1000 * 60 * 60 * 24 * 30.44))))
 
     const [{ data: profileData }, { data: reviewsData }, { count: jobCount }, { count: serviceCount }] = await Promise.all([
-      supabase.from('profiles')
-        .select('full_name, business_name, allow_recommendations, phone, region, avatar_url, primary_role, role, display_name, bio, skills, qualifications, address, latitude, longitude, availability_status, availability_until, availability_updated_at')
-        .eq('id', user.id)
-        .single(),
+      loadOwnProfile(supabase, user.id, 'full_name, business_name, region, avatar_url, primary_role, role, display_name, bio, skills, qualifications, availability_status, availability_until, availability_updated_at'),
       supabase.from('reviews').select('rating').eq('reviewee_id', user.id),
       supabase.from('jobs').select('id', { count: 'exact', head: true }).eq('requester_id', user.id),
       supabase.from('services').select('id', { count: 'exact', head: true }).eq('provider_id', user.id),

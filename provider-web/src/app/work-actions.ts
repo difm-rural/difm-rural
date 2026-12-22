@@ -45,6 +45,8 @@ async function saveJob(data:FormData,editing:boolean):Promise<ActionState & {job
   if(editing || source){
     const {data:job,error}=await supabase.from('jobs').select(JOB_EDITOR_COLUMNS).eq('id',editing?id:source).eq('requester_id',user.id).single()
     if(error || !job)return {error:'Could not load your job. Refresh and try again.'}
+    const {data:exact}=await supabase.from('job_private_locations').select('location_name,latitude,longitude,location_note,area_polygon').eq('job_id',job.id).maybeSingle()
+    if(exact)Object.assign(job,exact)
     if(!jobOwnerActions(job.status,0)[editing?'edit':'repeat'])return {error:'This job has changed. Only open jobs can be edited, and closed jobs can be repeated.'}
     current=job as JobSeed & {area_polygon:unknown;area_hectares:number|null}
   }

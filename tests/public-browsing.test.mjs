@@ -8,7 +8,8 @@ const nearbyUrl=url(await readFile(new URL('../public-web/src/lib/nearby.ts',imp
 const {point,distance,readGuestLocation}=await import(nearbyUrl)
 const source=(await readFile(new URL('../public-web/src/lib/marketplace.ts',import.meta.url),'utf8')).replace("'@shared/findLocalHelp'",JSON.stringify(new URL('../shared/findLocalHelp.ts',import.meta.url).href)).replace("'@shared/categories'",JSON.stringify(url(categories))).replace("'./nearby'",JSON.stringify(nearbyUrl)).replace("import {resolvePublicJobLocations} from './job-discovery'","const resolvePublicJobLocations=async rows=>globalThis.__publicAreaResolver?globalThis.__publicAreaResolver(rows):rows")
 const {publicJobsQuery,publicListingsQuery,publicRows,publicResults,browseFilters,browseHref,JOB_COLUMNS,LISTING_COLUMNS}=await import(url(source))
-const {consoleLink}=await import(url(await readFile(new URL('../public-web/src/lib/console-link.ts',import.meta.url),'utf8')))
+const originUrl=url(await readFile(new URL('../shared/consoleOrigin.ts',import.meta.url),'utf8'))
+const {consoleLink}=await import(url((await readFile(new URL('../public-web/src/lib/console-link.ts',import.meta.url),'utf8')).replace("'../../../shared/consoleOrigin'",JSON.stringify(originUrl))))
 test('public queries exclude private, closed and paused items and avoid private profile and job columns',()=>{
  const calls=[],q={select(v){calls.push(['select',v]);return q},eq(k,v){calls.push(['eq',k,v]);return q},is(k,v){calls.push(['is',k,v]);return q}},client={from(table){calls.push(['from',table]);return q}}
  publicJobsQuery(client);assert.deepEqual(calls[0],['from','jobs_public']);assert.ok(calls.some(c=>c.join('|')==='eq|visibility|public'));assert.ok(calls.some(c=>c.join('|')==='eq|status|open'))

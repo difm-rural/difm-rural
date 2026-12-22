@@ -37,6 +37,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context'
 import * as ImagePicker from 'expo-image-picker'
 import { AVATAR_MAX, shrinkPhoto } from '../lib/shrinkPhoto'
 import { supabase } from '../lib/supabase'
+import { loadOwnProfile } from '../lib/ownProfile'
 import { colors } from '../theme/tokens'
 import Icon from '../components/Icon'
 import Loading from '../components/Loading'
@@ -93,11 +94,7 @@ export default function ProfileScreen({ navigation }) {
     const d = new Date(user.created_at)
     setMemberSince(`${MONTHS[d.getMonth()]} ${d.getFullYear()}`)
 
-    const { data } = await supabase
-      .from('profiles')
-      .select('full_name, phone, region, avatar_url, role, primary_role')
-      .eq('id', user.id)
-      .single()
+    const { data } = await loadOwnProfile(supabase, user.id, 'full_name, region, avatar_url, role, primary_role')
     if (data) setProfile(data)
 
     await loadRatingSummary(user.id)

@@ -52,7 +52,7 @@ export default async function HomePage() {
   const scheduledIds=[...new Set([...awardedJobIds,...ownJobs.filter(job=>job.status==='accepted').map(job=>job.id)])]
   const [ownBids, ownQuestions, awardTimes, schedules, recommended] = await Promise.all([
     ownIds.length ? supabase.from('bids').select('job_id,provider_id,status,created_at,payment_method,payment_sorted_at,payment_details_sent_at').in('job_id', ownIds).in('status', ['pending','accepted']) : Promise.resolve({data:[],error:null}),
-    ownOpenIds.length ? supabase.from('job_questions').select('job_id').in('job_id', ownOpenIds).is('answer', null) : Promise.resolve({data:[],error:null}),
+    ownOpenIds.length ? supabase.from('job_questions').select('job_id').in('job_id', ownOpenIds).is('answer', null).is('removed_at', null) : Promise.resolve({data:[],error:null}),
     // Keep all job display data on the masked view. Only the winning provider
     // needs the base job's acceptance timestamp for activity ordering.
     awardedJobIds.length ? supabase.from('bids').select('job_id,job:jobs(accepted_at)')

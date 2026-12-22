@@ -162,7 +162,7 @@ export default function SeasonalRemindersAdminScreen({ navigation }) {
     setUserId(user.id)
 
     const { data: profile } = await supabase
-      .from('profiles').select('is_admin').eq('id', user.id).maybeSingle()
+      .from('profile_private').select('is_admin').eq('id', user.id).maybeSingle()
     if (!profile?.is_admin) {
       setAllowed(false)
       setLoading(false)
