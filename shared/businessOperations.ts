@@ -39,8 +39,8 @@ export function areaPlan(open:Visit[],first:string,today:string){
  return {label:formatDate(first)+' – '+formatDate(last),groups:[...areas.values()]}
 }
 
-export function monthlyReport(all:Visit[],anchor:string){
- const month=anchor.slice(0,7)
+export function monthlyReport(all:Visit[],anchor:string,annual=false){
+ const month=anchor.slice(0,annual?4:7)
  const work=all.filter((w):w is Extract<Visit,{kind:'private'}>=>w.kind==='private'&&w.entry_type!=='followup')
  const completed=work.filter(w=>w.completed&&(w.work_date||w.day)?.startsWith(month))
  const invoices=work.filter(w=>w.documents?.invoice?.status!=='Draft'&&w.invoice_amount&&w.invoice_date?.startsWith(month))
@@ -48,9 +48,10 @@ export function monthlyReport(all:Visit[],anchor:string){
  const paid=invoices.reduce((sum,w)=>sum+Math.round(Number(w.received_amount||0)*100),0)
  const missing=work.filter(w=>w.documents?.invoice?.status!=='Draft'&&w.invoice_amount&&!w.invoice_date).length
  const undated=work.filter(w=>w.completed&&!w.work_date&&!w.day).length
+ const customers=new Set(completed.map(w=>w.customer_id||(w.connection_id?'member-'+w.connection_id:null)).filter(Boolean)).size
  const totals=[
   {label:'Jobs completed',value:String(completed.length)},
-  {label:'Customers served',value:String(new Set(completed.map(w=>w.customer_id||w.connection_id).filter(Boolean)).size)},
+  {label:'Customers served',value:String(customers)},
   {label:'Invoices issued',value:String(invoices.length)},
   {label:'Invoiced',value:formatMoney(total/100)},
   {label:'Received so far',value:formatMoney(paid/100)},
@@ -58,8 +59,8 @@ export function monthlyReport(all:Visit[],anchor:string){
  ]
  const note='Private diary only. Jobs use the date worked or scheduled. NZD totals use invoice dates and include payments recorded later.'
  const warning=[missing&&missing+(missing===1?' undated invoice':' undated invoices'),undated&&undated+(undated===1?' undated completed job':' undated completed jobs')].filter(Boolean).join(' · ')
- const label=new Date(month+'-01T12:00:00Z').toLocaleDateString('en-NZ',{month:'long',year:'numeric',timeZone:'UTC'})
- return {label,totals,note,warning,completed,invoices}
+ const label=annual?month:new Date(month+'-01T12:00:00Z').toLocaleDateString('en-NZ',{month:'long',year:'numeric',timeZone:'UTC'})
+ return {label,totals,note,warning,completed,invoices,customers,invoiced:total/100}
 }
 
 export function operationList(items:ReturnType<typeof reminders>,panel:Panel){

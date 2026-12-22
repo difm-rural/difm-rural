@@ -1,3 +1,4 @@
+import {reportGroups,reportView,loadUsage,rowText,reportFile,exportHint} from '../../shared/businessReports'
 import {ConnectedEquipment} from '../components/ConnectedEquipment'
 import {PinEditor,RainDelay,ScheduleMap} from './BusinessSchedule'
 import {visitTime} from '../../shared/businessSchedule'
@@ -6,7 +7,7 @@ import React,{useCallback,useEffect,useRef,useState,useSyncExternalStore} from '
 import * as ImagePicker from 'expo-image-picker'
 import {shrinkPhoto} from '../lib/shrinkPhoto'
 import {documentEditor} from '../../shared/businessDocumentEditor'
-import {shareBusinessPdf} from '../lib/shareBusinessPdf'
+import {shareBusinessFile,shareBusinessPdf} from '../lib/shareBusinessPdf'
 import {workFiles} from '../../shared/workFiles'
 import {directory,customerProfile,sitesFor,siteDetails,mapsLink} from '../../shared/businessCustomers'
 import {syncLabel} from '../../shared/businessOffline'
@@ -328,7 +329,18 @@ function Business({owner,navigation,account,sourceJob}){
   </View>
  }
  const register=operationList(agenda?.dueItems||[],s.panel)
- const report=agenda?.report,plan=agenda?.plan
+ const plan=agenda?.plan
+ const [reportName,selectReport]=useState('Overview')
+ const [annual,setAnnual]=useState(false)
+ const [snapshot,setSnapshot]=useState()
+ const reporting=tab==='Operations'&&s.panel==='Reports'
+ const local=!!(s.sync?.offline||s.sync?.pending||s.sync?.conflict||s.sync?.storageError)
+ useEffect(()=>{
+  if(!reporting||reportName!=='Machine use'||local||!d)return
+  return loadUsage(supabase,m.owner,d,s.anchor,annual,setSnapshot)
+ },[reporting,reportName,local,m,d,s.anchor,annual])
+ const report=reporting&&d&&agenda?reportView(d,agenda.all,s.today,s.anchor,annual,reportName,local,snapshot):null
+
  const checks=items=>items.map(e=><Row key={e.kind+e.id} title={e.name} detail={e.detail} onPress={()=>m.edit(e.kind,e.id)}/>)
  const q=s.search.trim().toLowerCase()
  const contacts=d&&tab==='My Customers'?directory(d,s.person?'':q):[]
@@ -393,26 +405,51 @@ function Business({owner,navigation,account,sourceJob}){
      {!d.settings&&<Button label="Set up my business" onPress={()=>m.edit('settings')}/>}
     </>:tab==='Operations'?<>
      <View style={css.line}>{panels.map(p=><Button wide key={p} primary={s.panel===p} selected={s.panel===p} label={p} onPress={()=>m.operations(p)}/>)}</View>
-     {s.panel==='Reports'||s.panel==='By area'?<>
-      <Text style={css.heading}>{s.panel==='Reports'?report.label:plan.label}</Text>
-      <View style={css.line}><Button label="‹ Previous" onPress={()=>m.period(-1)}/>
-       <Button label={s.panel==='Reports'?'This month':'This week'} onPress={()=>m.operations(s.panel)}/>
-       <Button label="Next ›" onPress={()=>m.period(1)}/></View>
-      {s.panel==='Reports'?<View style={css.card}>
-       <Text style={css.heading}>Monthly report</Text>
+     {report?<View style={css.card}>
+      <Text style={css.heading}>{report.name} · {report.period}</Text>
+      <Fold label="Choose report">
+       {reportGroups.map(group=><View key={group.title} style={{gap:8}}><Text style={css.bold}>{group.title}</Text>
+        <View style={css.line}>{group.options.map(n=><Button key={n} compact primary={n===reportName} selected={n===reportName} label={n} onPress={()=>{if(n!==reportName)setSnapshot(undefined);selectReport(n)}}/>)}</View>
+       </View>)}
+      </Fold>
+      {!report.live&&<>
+       <View style={css.line}>
+        <Button compact primary={!annual} selected={!annual} label="Month" onPress={()=>setAnnual(false)}/>
+        <Button compact primary={annual} selected={annual} label="Year" onPress={()=>setAnnual(true)}/>
+        <Button compact label={annual?'This year':'This month'} onPress={()=>m.operations('Reports')}/>
+       </View>
+       <View style={css.line}><Button wide label="‹ Previous" onPress={()=>m.period(annual?-12:-1)}/>
+        <Button wide label="Next ›" onPress={()=>m.period(annual?12:1)}/></View>
+      </>}
+      {report.loading?<Text style={css.detail}>Loading machine use…</Text>:<>
        {report.totals.map(t=><View key={t.label} style={[css.line,{justifyContent:'space-between'}]}><Text style={css.detail}>{t.label}</Text><Text style={css.heading}>{t.value}</Text></View>)}
        <Text style={css.detail}>{report.note}</Text>
-       {!!report.warning&&<Text style={css.detail}>Excluded across your diary · {report.warning}</Text>}
-       {!!report.completed.length&&<><Text style={css.heading}>Completed work</Text>{rows(report.completed,true)}</>}
-       {!!report.invoices.length&&<><Text style={css.heading}>Invoices</Text>{rows(report.invoices)}</>}
-      </View>:<>
+       {!!report.warning&&<Text style={css.bold}>{report.warning}</Text>}
+       {report.rows.length?<><View style={css.line}>
+        {['CSV','PDF'].map(format=><Button key={format} wide label={'Export '+format} onPress={async()=>{
+         try{
+          const result=await shareBusinessFile(reportFile(report,format))
+          if(result)Alert.alert(result)
+         }catch{Alert.alert('Unable to export report','Try CSV for unsupported PDF characters.')}
+        }}/>)}
+       </View><Text style={css.detail}>{exportHint}</Text>
+       {report.name==='Overview'&&<Text style={css.heading}>Period comparison</Text>}
+       {report.rows.map(({visit:v,cells,edit,id},i)=>v||edit?
+        <Row key={i} title={v?.title||cells.Item} detail={rowText({...cells,Work:'',Item:''})} onPress={()=>edit?m.edit(edit,id):report.invoice?m.openDocument('invoice',v.id):open(v)}/>:
+        <View key={i} style={css.card}><Text style={css.detail}>{rowText(cells)}</Text></View>)}
+       </>:<Text style={css.detail}>No matching records.</Text>}
+      </>}
+     </View>:s.panel==='By area'?<>
+      <Text style={css.heading}>{plan.label}</Text>
+      <View style={css.line}><Button label="‹ Previous" onPress={()=>m.period(-1)}/>
+       <Button label="This week" onPress={()=>m.operations(s.panel)}/>
+       <Button label="Next ›" onPress={()=>m.period(1)}/></View>
        <Text style={css.detail}>{areaHint}</Text>
        {!plan.groups.length&&<Text>No visits or work to arrange.</Text>}
        {plan.groups.map(g=><View key={g.name} style={css.card}><Text style={css.heading}>{g.name} · {g.items.length}</Text>
         {g.items.map(v=><View key={v.kind+v.id} style={{gap:6}}>{rows([v],true)}
          {!v.day&&v.kind==='private'&&!!g.suggested&&<Button label={'Plan for '+dayLabel(g.suggested)} onPress={()=>m.proposeDay(v.id,g.suggested)}/>}
         </View>)}</View>)}
-      </>}
      </>:<View style={css.card}>
       <Button primary label={register.label} onPress={()=>m.edit(register.form)}/>
       <Button label={'Renewal reminders · '+(d.settings?.renewal_enabled?'On':'Off')} onPress={()=>m.edit('settings')}/>
