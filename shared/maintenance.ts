@@ -1,6 +1,6 @@
 import {propertyPreferences,seasonalIdea,searchHistory,type Activity,type Preferences} from './propertyWeek'
 import {propertyNetworkRow} from './homeCompact'
-import {SUPPORT_AREAS,propertyNetworkPeopleCount,loadPropertyNetwork,propertyAreas,propertyProviderName,linkedPropertyContacts,linkedPropertyProviders,type NetworkData,type PropertyService} from './propertyNetwork'
+import {SUPPORT_AREAS,propertyWorkTarget,propertyNetworkPeopleCount,loadPropertyNetwork,propertyAreas,propertyProviderName,linkedPropertyContacts,linkedPropertyProviders,type NetworkData,type PropertyService} from './propertyNetwork'
 import {loadPropertyMap,FEATURE_TYPES,type Feature,type FeatureKind} from './propertyMap'
 import {allRows} from './relationshipHistory'
 import {readSetup,beginSetup,addEquipment,type Setup} from './propertySetup'
@@ -107,13 +107,25 @@ export function status(t:Draft,today:string){
  return day<today?0:day<=plusDays(today,14)?1:2
 }
 export function areaFor(t:Seed){return SUPPORT_AREAS.find(a=>a.id===t.area)}
+// Septic pump-outs start at every 3 years, a common council guide. The right gap
+// depends on the tank and the household, so it stays editable with this hint.
+const PUMP_OUT='network:septic:suggested-1'
+export const septicHint='Every 3 years is a common guide for pump-outs. A small tank or a full house may need it sooner. Check your council’s rules, and count from your last pump-out.'
+// Choosing a suggestion fills the form; leaving the pump-out drops its repeat.
+export function applyTemplate(draft:Draft,template:Seed):Seed{
+ return {provider:undefined,contact:undefined,...(draft.source===PUMP_OUT&&draft.repeat==='three'?{repeat:'once' as const}:{}),...template}
+}
 export function serviceSeed(data:NetworkData,s:PropertyService):Seed{
  const person=linkedPropertyProviders(data,s)[0],contact=linkedPropertyContacts(data,s)[0]
  return {area:s.area,name:s.name,source:'network:'+s.area+':'+s.service_key,
+  ...(s.area==='septic'&&s.service_key==='suggested-1'?{repeat:'three' as const}:{}),
   ...(person?{who:propertyProviderName(person),provider:person.id}:contact?{who:contact.name,contact:contact.id}:{who:s.status==='self'?diy:'To arrange'})}
 }
 export function workSeed(kind:'job'|'booking',id:string,name:string|null,provider?:string|null,who?:string|null,category?:string|null):Seed{
- return {name:(name||'').slice(0,100),provider:provider||undefined,who:who||'To arrange',area:SUPPORT_AREAS.find(a=>a.category===category)?.id||'',source:kind+':'+id,repeat:'year',day:plusMonths(nzToday(),12)}
+ const target=propertyWorkTarget({category,title:name}),septic=target?.area==='septic',pumpOut=septic&&target?.service_key==='suggested-1'
+ return {name:(name||'').slice(0,100),provider:provider||undefined,who:who||'To arrange',
+  area:septic?'septic':SUPPORT_AREAS.find(a=>a.category===category)?.id||'',source:kind+':'+id,
+  repeat:pumpOut?'three':'year',day:plusMonths(nzToday(),pumpOut?36:12)}
 }
 export function historySeed(seed:Seed,price?:string|number|null,done?:string|null,description?:string|null):Destination{
  const {source,name,provider,area,who}=seed

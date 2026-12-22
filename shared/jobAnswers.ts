@@ -49,6 +49,8 @@ export const ANSWER_TEMPLATES:Record<string,Template>={
  'Where the leak or fault is':{about:'where the leak or fault is'},
  'Access by vehicle':{about:'vehicle access',access:'vehicle access',yes:'There is vehicle access.',no:'There is no vehicle access.'},
  'How many tanks and their size':{about:'the tanks',one:'tank',many:'tanks'},
+ 'When it was last pumped out, if known':{about:'the last pump-out'},
+ 'What is wrong (smell, slow drains, soggy ground, alarm)':{about:'the problem'},
  'How much water is in them now':{about:'the water in them now'},
  'Access for a truck or equipment':{about:'access for a truck or equipment',yes:'There is access for a truck or equipment.',no:'There is no access for a truck or equipment.'},
  'Roughly how many hectares':{about:'the area',one:'hectare',many:'hectares',works:true},

@@ -6,6 +6,8 @@ type Guidance = {heading:string;prompts:readonly string[]}
 
 const GENERAL=['What needs doing, and roughly how much of it','Access: gates, tracks, vehicle or trailer access','Anything to take away or tidy up afterwards'] as const
 
+const SEPTIC=['How many tanks and their size','When it was last pumped out, if known','Access for a truck or equipment'] as const
+
 // By Property Network service name (lower case).
 const SERVICES:Record<string,readonly string[]>={
  'tree trimming':['How many trees, and roughly how tall','Access for a vehicle, ladder or machinery','Whether the branches and debris need taking away'],
@@ -19,6 +21,9 @@ const SERVICES:Record<string,readonly string[]>={
  'pump repairs':['The type of pump and what it is doing (not starting, losing pressure)','Where it is and how to reach it','Whether power is available on site'],
  'trough and pipe repairs':['How many troughs or how much pipe','Where the leak or fault is','Access by vehicle'],
  'tank cleaning':['How many tanks and their size','How much water is in them now','Access for a truck or equipment'],
+ 'septic tank pump-out':SEPTIC,
+ 'septic inspection':SEPTIC,
+ 'septic repairs':['What is wrong (smell, slow drains, soggy ground, alarm)','When it was last pumped out, if known','Access for a truck or equipment'],
  'paddock mowing':['Roughly how many hectares','The grass height and ground (flat, rough, steep)','Whether you want it mulched, left or baled'],
  'weed spraying':['The weed, and roughly how many hectares or metres','Nearby waterways, crops or neighbours to watch for','Access for a vehicle, quad or knapsack only'],
  'gutter cleaning':['How many buildings and storeys','Roof type and access','Whether downpipes need clearing too'],
