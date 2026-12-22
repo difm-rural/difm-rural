@@ -76,3 +76,9 @@
 .biz-site { display:grid; gap:10px; padding:15px 0; border-top:1px solid #dbe5e1; }
 .biz-profile p { white-space:pre-wrap; }
 @media(max-width:740px){.biz-profile{grid-template-columns:minmax(0,1fr)}}
+
+.biz-report-table { min-width:0; overflow-x:auto; }
+.biz-report-table table { width:100%; border-collapse:collapse; font-size:14px; font-variant-numeric:tabular-nums; }
+.biz-report-table :is(th,td) { padding:12px; border-bottom:1px solid #dbe5e9; text-align:right; white-space:nowrap; }
+.biz-report-table :is(th,td):first-child { text-align:left; white-space:normal; min-width:128px; }
+.biz-report-table th { background:#eff5f6; color:#344b54; }

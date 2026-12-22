@@ -1,4 +1,5 @@
 'use client'
+import {reportGroups,reportView,loadUsage,rowText,reportValue,reportFile,exportHint,type ReportName,type UsageSnapshot} from '@shared/businessReports'
 import {ConnectedEquipment} from '@/components/connected-equipment'
 import {syncLabel} from '@shared/businessOffline'
 import {browserDiary} from '@/lib/business-storage'
@@ -222,7 +223,18 @@ export function Business({owner,job}:{owner:string;job?:string}){
   </article>
  }
  const register=operationList(agenda?.dueItems||[],s.panel)
- const report=agenda?.report,plan=agenda?.plan
+ const plan=agenda?.plan
+ const [reportName,selectReport]=useState<ReportName>('Overview')
+ const [annual,setAnnual]=useState(false)
+ const [snapshot,setSnapshot]=useState<UsageSnapshot>()
+ const reporting=tab==='Operations'&&s.panel==='Reports'
+ const local=!!(s.sync?.offline||s.sync?.pending||s.sync?.conflict||s.sync?.storageError)
+ useEffect(()=>{
+  if(!reporting||reportName!=='Machine use'||local||!d)return
+  return loadUsage(createClient(),m.owner,d,s.anchor,annual,setSnapshot)
+ },[reporting,reportName,local,m,d,s.anchor,annual])
+ const report=reporting&&d&&agenda?reportView(d,agenda.all,s.today,s.anchor,annual,reportName,local,snapshot):null
+
  function checks(items:ReturnType<typeof operationList>['list']){
   return items.map(e=><button key={e.kind+e.id} className="biz-row" onClick={()=>m.edit(e.kind,e.id)}>
    <div><strong>{e.name}</strong><small className={e.soon?'biz-late':''}>{e.detail}</small></div><ChevronRight size={18}/>
@@ -294,25 +306,62 @@ export function Business({owner,job}:{owner:string;job?:string}){
     </aside>
    </div>:tab==='Operations'?<>
     <nav className="biz-line" aria-label="Operations">{panels.map(p=><button key={p} aria-pressed={p===s.panel} onClick={()=>m.operations(p)}>{p}</button>)}</nav>
-    {s.panel==='Reports'||s.panel==='By area'?<>
-     <div className="biz-line"><button onClick={()=>m.period(-1)}>‹ Previous</button>
-      <strong>{s.panel==='Reports'?report?.label:plan?.label}</strong><button onClick={()=>m.period(1)}>Next ›</button>
-      <button onClick={()=>m.operations(s.panel)}>{s.panel==='Reports'?'This month':'This week'}</button>
-     </div>
-     {s.panel==='Reports'&&report?<section className="card">
-      <h2>Monthly report</h2><p>{report.note}</p>
+    {report?<section className="card">
+     {reportGroups.map(group=><div key={group.title} className="biz-line"><strong>{group.title}</strong>
+      {group.options.map(n=><button key={n} aria-pressed={n===reportName} onClick={()=>{if(n!==reportName)setSnapshot(undefined);selectReport(n)}}>{n}</button>)}
+     </div>)}
+     {!report.live&&<div className="biz-line">
+      <button aria-pressed={!annual} onClick={()=>setAnnual(false)}>Month</button>
+      <button aria-pressed={annual} onClick={()=>setAnnual(true)}>Year</button>
+      <button onClick={()=>m.period(annual?-12:-1)}>‹ Previous</button>
+      <strong>{report.period}</strong><button onClick={()=>m.period(annual?12:1)}>Next ›</button>
+      <button onClick={()=>m.operations('Reports')}>{annual?'This year':'This month'}</button>
+     </div>}
+     <h2>{report.name} · {report.period}</h2>
+     {report.loading?<p role="status">Loading machine use…</p>:<>
+      <p>{report.note}</p>
+      {report.warning&&<p role="status">{report.warning}</p>}
       <div className="biz-totals">{report.totals.map(t=><div key={t.label}>{t.label}<strong>{t.value}</strong></div>)}</div>
-      {report.warning&&<p>Excluded across your diary · {report.warning}</p>}
-      {report.completed.length>0&&<><h2>Completed work</h2>{rows(report.completed,true)}</>}
-      {report.invoices.length>0&&<><h2>Invoices</h2>{rows(report.invoices)}</>}
-     </section>:<>
+      {report.rows.length?<><div className="biz-line">
+       {(['CSV','PDF'] as const).map(format=><button key={format} onClick={()=>{
+        try{
+         const file=reportFile(report,format)
+         const url=URL.createObjectURL(new Blob([file.content],{type:file.mime}))
+         const link=document.createElement('a')
+         link.href=url
+         link.download=file.name
+         link.click()
+         setTimeout(()=>URL.revokeObjectURL(url),30000)
+        }catch{window.alert('Could not export this report. Try CSV for unsupported PDF characters.')}
+       }}>Download {format}</button>)}
+       <small>{exportHint}</small>
+      </div>
+      {report.name==='Overview'&&<h3>Period comparison</h3>}
+      {report.rows.every(r=>!r.visit&&!r.edit)?<div className="biz-report-table">
+       <table aria-label={report.name}>
+        <thead><tr>{Object.keys(report.rows[0].cells).map(k=><th scope="col" key={k}>{k}</th>)}</tr></thead>
+        <tbody>{report.rows.map(({cells},i)=><tr key={i}>
+         {Object.entries(cells).map(([k,v])=><td key={k}>{reportValue(k,v)}</td>)}
+        </tr>)}</tbody>
+       </table>
+      </div>:report.rows.map(({visit:v,cells,edit,id},i)=>{
+       const content=<><span>{rowText(cells)}</span><ChevronRight size={18}/></>
+       if(v&&v.kind!=='private')return <Link className="biz-row" key={i} href={(v.kind==='job'?'/jobs/':'/bookings/')+v.id}>{content}</Link>
+       if(v||edit)return <button className="biz-row" key={i} onClick={()=>edit?m.edit(edit,id):report.invoice?m.openDocument('invoice',v!.id):m.edit('work',v!.id)}>{content}</button>
+       return <div className="biz-row" key={i}>{rowText(cells)}</div>
+      })}</>:<p>No matching records.</p>}
+     </>}
+    </section>:s.panel==='By area'?<>
+     <div className="biz-line"><button onClick={()=>m.period(-1)}>‹ Previous</button>
+      <strong>{plan?.label}</strong><button onClick={()=>m.period(1)}>Next ›</button>
+      <button onClick={()=>m.operations(s.panel)}>This week</button>
+     </div>
       <p>{areaHint}</p>
       {!plan?.groups.length&&<p>No visits or work to arrange.</p>}
       {plan?.groups.map(g=><section key={g.name} className="card"><h2>{g.name} · {g.items.length}</h2>
        {g.items.map(v=><div key={v.kind+v.id} className="biz-line">{rows([v],true)}
         {!v.day&&v.kind==='private'&&g.suggested&&<button onClick={()=>m.proposeDay(v.id,g.suggested!)}>Plan for {dayLabel(g.suggested)}</button>}
        </div>)}</section>)}
-     </>}
     </>:<section className="card">
      <div className="biz-line"><button className="biz-main" onClick={()=>m.edit(register.form)}>{register.label}</button>
       <button onClick={()=>m.edit('settings')}>Renewal reminders · {d.settings?.renewal_enabled?'On':'Off'}</button></div>

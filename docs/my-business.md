@@ -101,3 +101,15 @@ Apply the connected equipment migration before releasing either client. Linking 
 Link changes, shared history and manual entries require a connection. Visit readings queue offline with the visit. If the link changes before sync, review the conflict, save the visit without the reading and record it against the correct machine.
 
 Unlinking preserves the records and stops future meter updates. The owner-only overview excludes job titles, private notes and customer details. Assistant tokens cannot use the equipment functions or access the log.
+
+## Business reports
+
+Open **My Business → More → Reports**. On a phone, tap **Choose report**. Select **Month** or **Year** and use Previous and Next to change the period. Years run from January through December. Overview compares a month with the previous month and the same month last year, or a calendar year with the previous year. Current periods include records to date alongside full previous periods.
+
+- **Completed work** uses the date worked or the scheduled date if missing. Follow-ups are excluded. **Customers** counts repeat visits by customer record through the period end. **Areas** groups recorded labour hours by work area.
+- **Invoices** groups issued invoices by issue date and shows the current balance. **Payments** groups individual payments by payment date. Older receipts without a recorded payment date are flagged separately and never assigned an assumed month.
+- **Machine use** includes business hours and costs from the equipment log. Private property entries are excluded. While offline or awaiting sync, only machine readings recorded on diary visits are available.
+- **Outstanding** and **To invoice** cover the whole diary, irrespective of the period. Open a row to record a payment or prepare an invoice. Review jobs without agreed charges before invoicing.
+- **Forward work** includes dated diary visits and marketplace work from today through 30 days ahead. **Renewals** includes overdue business servicing and compliance as well as those due in that window.
+
+CSV and PDF export the selected report locally. Choose Payments for a dated receipts list and Invoices for issue-date figures. Exports can include customer names, work titles and amounts. Check the selected report before sharing. Customer contact details, site instructions and private notes are omitted. Sync the diary before using an export for year-end records.
