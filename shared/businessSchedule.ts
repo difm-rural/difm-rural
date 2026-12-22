@@ -17,20 +17,18 @@ export function visitTime(v:Visit){
 }
 type Private=Extract<Visit,{kind:'private'}>
 export type RainPlan={from:string;to:string;selected:{id:string;revision:number}[]}
+export function canMove(v:Visit):v is Private{
+ return v.kind==='private'&&v.entry_type==='work'&&!v.completed&&!v.started_at&&!v.source_job_id&&(!v.documents?.standalone||!!v.day)
+}
 export function delayOptions(all:Visit[],day:string){
- return all.filter((v):v is Private=>v.kind==='private'&&!v.completed&&!v.started_at&&v.entry_type==='work'&&!v.source_job_id&&v.day===day)
+ return all.filter((v):v is Private=>canMove(v)&&v.day===day)
 }
 function slot(v:Visit){
  if(v.start_time)return v.start_time<'12:00'?'morning':'afternoon'
  return v.kind==='private'&&['morning','afternoon'].includes(v.timing||'')?v.timing:''
 }
-export function delayReview(all:Visit[],plan:RainPlan,today:string){
- const {from,to,selected}=plan
- const moving=delayOptions(all,from).filter(v=>selected.some(x=>x.id===v.id&&x.revision===v.revision))
- const error=selected.length>100?'Move up to 100 visits at once.':!selected.length?'Select at least one private visit.':
-  moving.length!==selected.length?'Visits changed. Select the affected work again.':
-  !nzCalendarDay(to)||to<=from||to<=today?'Choose a replacement day after today and the original date.':''
- const existing=all.filter(v=>v.day===to&&(v.kind!=='private'||(!v.completed&&v.entry_type==='work')))
+export function moveConflicts(all:Visit[],moving:Private[],to:string){
+ const existing=all.filter(v=>v.day===to&&(v.kind!=='private'||(!v.completed&&v.entry_type==='work'&&!moving.some(a=>a.id===v.id))))
  const conflicts:string[]=[]
  moving.forEach((a,i)=>{
   if(a.unavailable&&a.unavailable>=to)conflicts.push((a.machine||'Equipment')+' unavailable through '+formatDate(a.unavailable)+' · '+a.title)
@@ -43,6 +41,15 @@ export function delayReview(all:Visit[],plan:RainPlan,today:string){
    }else if(!slot(a)||!slot(b)||slot(a)===slot(b))conflicts.push('Check time overlap · '+pair)
   }
  })
+ return {existing,conflicts}
+}
+export function delayReview(all:Visit[],plan:RainPlan,today:string){
+ const {from,to,selected}=plan
+ const moving=delayOptions(all,from).filter(v=>selected.some(x=>x.id===v.id&&x.revision===v.revision))
+ const error=selected.length>100?'Move up to 100 visits at once.':!selected.length?'Select at least one private visit.':
+  moving.length!==selected.length?'Visits changed. Select the affected work again.':
+  !nzCalendarDay(to)||to<=from||to<=today?'Choose a replacement day after today and the original date.':''
+ const {existing,conflicts}=moveConflicts(all,moving,to)
  const messages=moving.map(v=>{
   const when=v.start_time?' at '+v.start_time.slice(0,5):slot(v)?' in the '+slot(v):''
   return {id:v.id,customer:v.customer||'No customer selected',text:'Hi, the weather has delayed our visit on '+formatDate(from)+'. Would '+formatDate(to)+when+' work for you? Please confirm. Thanks.'}

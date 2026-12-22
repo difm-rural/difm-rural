@@ -82,3 +82,28 @@
 .biz-report-table :is(th,td) { padding:12px; border-bottom:1px solid #dbe5e9; text-align:right; white-space:nowrap; }
 .biz-report-table :is(th,td):first-child { text-align:left; white-space:normal; min-width:128px; }
 .biz-report-table th { background:#eff5f6; color:#344b54; }
+
+.week-plan { display:grid; gap:14px; min-width:0; container-type:inline-size; }
+.week-plan h2 { margin-right:auto; }
+.week-prompt { padding:12px; background:#e1f2ea; border-radius:12px; }
+.week-days,.week-wait { display:grid; gap:8px; grid-template-columns:repeat(7,minmax(0,1fr)); }
+.week-wait { grid-template-columns:repeat(auto-fill,minmax(min(180px,100%),1fr)); }
+.week-column { display:grid; align-content:start; gap:8px; background:#edf2f4; padding:8px; min-height:265px; border-radius:12px; font-size:14px; min-width:0; }
+.week-column>strong,.week-column>small { padding:6px 2px; text-align:center; }
+.week-column.today { background:#def0e7; box-shadow:inset 0 3px #216a54; }
+.week-column.drop { outline:3px solid #217557; background:#c9efda; }
+.week-ticket { display:grid; background:white; border-radius:9px; border-left:4px solid #407963; box-shadow:0 1px 4px #263a4214; min-width:0; overflow-wrap:anywhere; }
+.week-ticket[draggable=true] { cursor:grab; }
+.week-ticket.market { background:#f7fbff; border-color:#537599; text-decoration:none; color:#243841; }
+.week-ticket.selected { outline:2px solid #36645a; }
+.biz .week-open,.week-ticket.market { display:grid; gap:5px; justify-content:stretch; padding:10px 7px; text-align:left; font-weight:400; font-size:14px; }
+.biz .week-open { border:none; cursor:inherit; }
+.week-ticket small { font-size:12px; color:#385768; font-weight:700; }
+.biz .week-move { min-height:36px; padding:6px; margin:0 5px 5px; }
+.biz .week-check { background:#fff6dc; padding:7px; }
+.week-column>button { padding-inline:5px; }
+@container (max-width:960px) { .week-days { grid-template-columns:repeat(4,minmax(0,1fr)); } }
+@container (max-width:600px) { .week-days { grid-template-columns:repeat(2,minmax(0,1fr)); } .week-column {min-height:150px} }
+.week-days.list { grid-template-columns:1fr; }
+.week-days.list .week-column { min-height:0; grid-template-columns:repeat(auto-fit,minmax(min(175px,100%),1fr)); align-items:start; }
+.week-warning { color:#773c05; background:#fff6dc; padding:12px; border-radius:8px; }

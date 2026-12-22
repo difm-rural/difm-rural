@@ -1093,3 +1093,68 @@ for(const changed of [false,true])test('offline finish keeps labour separate fro
  assert.equal(row.completed,true)
  assert.deepEqual(row.machine_use,changed?undefined:{asset:'a',hours:3.5,meter:286})
 })
+
+
+import {moveWarnings} from '../shared/business.ts'
+import {addDays} from '../shared/requestedDate.ts'
+import {canMove} from '../shared/businessSchedule.ts'
+
+test('board reviews moves across weeks, preserves timing and queues only after confirmation',async()=>{
+ const f=offlineFixture(),day=nzToday(),next=addDays(day,8)
+ const visit=f.rows.business_work[0]
+ Object.assign(visit,{timing:'morning',equipment_id:'t',invoice_ref:'RC-7',invoice_amount:130,invoice_date:day})
+ f.rows.business_equipment.push({name:'Tractor',id:'t',unavailable_until:next})
+ f.rows.business_work.push({...visit,id:'other',day:next,title:'Harrow',invoice_ref:'RC-8'})
+ const m=await f.open()
+ m.tab('Week')
+ f.signal(false)
+ m.proposeMove('visit',1,next)
+ const {form,data}=m.snapshot()
+ assert.equal(form.values.day,next)
+ assert.equal(m.snapshot().sync.pending,0)
+ const warnings=moveWarnings(data,form).join(' ')
+ assert.match(warnings,/Tractor unavailable/)
+ assert.match(warnings,/Check time overlap/)
+ assert.match(warnings,/Mow . Harrow/)
+ m.cancel()
+ assert.equal(visit.day,day)
+ m.proposeMove('visit',1,next)
+ await m.save()
+ assert.equal(m.snapshot().error,'')
+ assert.equal(m.snapshot().sync.pending,1)
+ assert.equal(m.snapshot().anchor,next)
+ assert.equal(m.snapshot().tab,'Week')
+ f.signal(true)
+ await m.retry()
+ assert.equal(visit.day,next)
+ assert.equal(visit.timing,'morning')
+ assert.equal(visit.invoice_ref,'RC-7')
+ assert.equal(visit.notes,'Private')
+})
+
+test('weekly planner rejects stale or protected work and supports moving flexible visits earlier',async()=>{
+ const f=offlineFixture(),day=nzToday()
+ const v=f.rows.business_work[0]
+ Object.assign(v,{day:null,week_of:monday(addDays(day,14)),timing:'week',repeat_rule:'once'})
+ for(const guard of [{kind:'booking'},{kind:'job'},{entry_type:'followup'},{completed:true},{started_at:'now'},{source_job_id:'j'},{documents:{standalone:true}}])
+  assert.equal(canMove({...v,kind:'private',...guard}),false)
+ const m=await f.open()
+ m.tab('Week')
+ m.proposeMove('visit',2,day)
+ assert.ok(!m.snapshot().form)
+ m.proposeMove('visit',1,addDays(day,-1))
+ assert.ok(!m.snapshot().form)
+ m.proposeMove('visit',1,day)
+ assert.equal(m.snapshot().form.values.timing,'date')
+ await m.save()
+ assert.equal(v.day,day)
+ assert.equal(v.week_of,null)
+})
+test('directions prefer a valid field entrance and keep it out of calls and messages',()=>{
+ const data={customers:[{id:'a',phone:'021 222 333',location:'Office'}]}
+ const v={kind:'private',customer_id:'a',location:'Orchard',map_pin:'-35.72, 174.31'}
+ const links=fieldLinks(v,data)
+ assert.ok(links[0].url.endsWith(encodeURIComponent(v.map_pin)))
+ assert.deepEqual(links.slice(1).map(l=>l.url),['tel:021222333','sms:021222333'])
+ assert.ok(fieldLinks({...v,map_pin:'unknown'},data)[0].url.endsWith('Orchard'))
+})

@@ -1,5 +1,6 @@
 'use client'
 import {reportGroups,reportView,loadUsage,rowText,reportValue,reportFile,exportHint,type ReportName,type UsageSnapshot} from '@shared/businessReports'
+import {WeekBoard} from './week'
 import {ConnectedEquipment} from '@/components/connected-equipment'
 import {syncLabel} from '@shared/businessOffline'
 import {browserDiary} from '@/lib/business-storage'
@@ -16,10 +17,9 @@ import Link from '@/components/navigation-link'
 import {createClient} from '@/lib/supabase/client'
 import {panels,operationList,areaHint} from '@shared/businessOperations'
 import {WorkFiles} from '../my-property/work-files'
-import {saveLabel,fieldLinks,startedLabel,fieldDetails,editorTitle,equipmentWarning,businessModel,choices,dayLabel,editorHelp,shiftMonth,schedule,mainNav,navigation,todayView,visitSummary,visitLabel,type BusinessModel,type Visit} from '@shared/business'
+import {moveWarnings,saveLabel,fieldLinks,startedLabel,fieldDetails,editorTitle,equipmentWarning,businessModel,choices,dayLabel,editorHelp,shiftMonth,schedule,mainNav,navigation,todayView,visitSummary,visitLabel,type BusinessModel,type Visit} from '@shared/business'
 import {billingTarget,billingFields,billingFilters,billingHint,preview,sectionFor,type BillingFilter} from '@shared/businessBilling'
 import type {Field} from '@shared/business'
-import {addDays} from '@shared/requestedDate'
 import {formatDate} from '@shared/formatting'
 
 function Editor({m}:{m:BusinessModel}){
@@ -33,7 +33,7 @@ function Editor({m}:{m:BusinessModel}){
  if(!f||!data)return null
  const work=f.kind==='work',settings=f.kind==='settings'
  const title=editorTitle(f)
- const warning=equipmentWarning(data,f)
+ const warning=f.quick==='Reschedule'||f.quick==='Rain delay'?moveWarnings(data,f).join(' · '):equipmentWarning(data,f)
  const sites=sitesFor(data,f.values.customer_id,f.values.connection_id)
  const renderField=(field:Field)=>{
     if(field.type==='site'&&!sites.length)return null
@@ -67,7 +67,7 @@ function Editor({m}:{m:BusinessModel}){
  if(f.doc)return <DocumentForm key={f.revision} m={m} renderField={renderField}/>
  const doc=showRecord?preview(data,f.values,'Work record'):null
  return <form className="biz-editor card" onSubmit={event=>{event.preventDefault();void m.save()}}>
-  <h2>{title}</h2>
+  <h2 tabIndex={-1} ref={node=>{if(node&&f.quick==='Reschedule'&&!node.parentElement?.contains(document.activeElement))node.focus()}}>{title}</h2>
   <p className="muted">{editorHelp(data,f)}</p>
   {f.source&&<Link className="card-link" href={'/jobs/'+f.source}>Original job →</Link>}
   <fieldset disabled={busy}>
@@ -76,7 +76,7 @@ function Editor({m}:{m:BusinessModel}){
     <details open={f.photos||f.quick==='Field notes'}><summary>Before &amp; after photos</summary>
      <WorkFiles business owner={m.owner} id={f.id} onBusy={setUploading} queue={m.uploads} pending={m.snapshot().sync?.pending}/>
     </details>}
-   {f.quick&&warning&&<p role="status">{warning}</p>}
+   {f.quick&&warning&&<p role="status" className="week-warning">{warning}</p>}
    {work&&!f.quick&&!f.previous&&f.values.entry_type==='work'&&<>
     <h2>Work record &amp; billing</h2>
     <div className="biz-line">
@@ -293,6 +293,15 @@ export function Business({owner,job}:{owner:string;job?:string}){
      {!!agenda.unscheduled.length&&<details className="card"><summary>To arrange · {agenda.unscheduled.length}</summary>{rows(agenda.unscheduled)}</details>}
     </div>
     <aside>
+     <section className="card"><h2>Plan and manage</h2>
+      <button className="biz-main" onClick={()=>m.tab('Week')}>Weekly planner</button>
+      <div className="biz-line"><button onClick={()=>m.openDocument('quote')}>New quote</button>
+       <button onClick={()=>m.openDocument('invoice')}>New invoice</button>
+       <button onClick={()=>{setFilter('Outstanding');m.tab('Billing')}}>Outstanding · {agenda.billing.totals[0].value}</button>
+       <button onClick={()=>m.operations('Reports')}>Reports</button>
+       <button onClick={()=>m.operations('Equipment')}>Equipment</button>
+      </div>
+     </section>
      <section className="card"><h2>Needs attention</h2>
       {rows(home.due,true)}
       {home.billing.map(b=><button key={b.stage} onClick={()=>{setFilter(b.stage);m.tab('Billing')}}>{b.label} · {b.count}</button>)}
@@ -451,9 +460,8 @@ export function Business({owner,job}:{owner:string;job?:string}){
    </>:tab==='Completed'?<section className="card"><h2>Completed private work</h2>
     {agenda.completed.map(v=>v.kind==='private'&&<div key={v.id} className="biz-line">{rows([v],true)}
      <button onClick={()=>m.followUp(v.customer_id||'',v.connection_id||'','Follow up · '+v.title)}>+ Follow-up</button></div>)}{!agenda.completed.length&&<p>No completed private work yet.</p>}
-    <Link className="card-link" href="/activity?view=history&filter=completed">Rural Connections history →</Link></section>:<>
-    {tab==='Week'&&<div className="biz-line"><button onClick={()=>m.tab('Week',addDays(s.anchor,-7))}>‹ Previous</button>
-     <button onClick={()=>m.tab('Week')}>This week</button><button onClick={()=>m.tab('Week',addDays(s.anchor,7))}>Next ›</button></div>}
+    <Link className="card-link" href="/activity?view=history&filter=completed">Rural Connections history →</Link></section>:
+    tab==='Week'?<WeekBoard m={m} agenda={agenda}/>:<>
     <div className="biz-board"><div>
      {tab==='Month'&&<section className="card">
       <div className="biz-line">

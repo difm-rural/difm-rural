@@ -17,7 +17,7 @@ import {useFocusEffect} from '@react-navigation/native'
 import {useSafeAreaInsets} from 'react-native-safe-area-context'
 import DateTimePicker from '@react-native-community/datetimepicker'
 import {panels,operationList,areaHint} from '../../shared/businessOperations'
-import {saveLabel,fieldDetails,startedLabel,fieldLinks,editorTitle,equipmentWarning,businessModel,choices,dayLabel,editorHelp,shiftMonth,schedule,mainNav,navigation as diaryNavigation,todayView,visitSummary,visitLabel} from '../../shared/business'
+import {moveWarnings,saveLabel,fieldDetails,startedLabel,fieldLinks,editorTitle,equipmentWarning,businessModel,choices,dayLabel,editorHelp,shiftMonth,schedule,mainNav,navigation as diaryNavigation,todayView,visitSummary,visitLabel} from '../../shared/business'
 import {billingTarget,billingFields,billingFilters,billingHint,preview,sectionFor} from '../../shared/businessBilling'
 import {addDays} from '../../shared/requestedDate'
 import {formatDate} from '../../shared/formatting'
@@ -27,10 +27,10 @@ import {newJobId} from '../lib/draftId'
 import Icon from '../components/Icon'
 
 const theme=MODE_THEMES.work
-function Button({label,onPress,primary,disabled,danger,selected,accessibilityLabel,wide,compact}){
+function Button({label,onPress,primary,disabled,danger,selected,accessibilityLabel,wide,compact,field}){
  return <TouchableOpacity accessibilityRole="button" accessibilityLabel={accessibilityLabel||label} accessibilityState={{selected,disabled}}
-  disabled={disabled} style={[css.button,wide&&css.wide,compact&&css.compact,primary&&css.primary,disabled&&{opacity:.5}]} onPress={onPress}>
-  <Text style={[css.bold,primary&&css.white,danger&&css.danger]}>{label}</Text>
+  disabled={disabled} style={[css.button,field&&css.fieldButton,wide&&css.wide,compact&&css.compact,primary&&css.primary,disabled&&{opacity:.5}]} onPress={onPress}>
+  <Text style={[css.bold,field&&{fontSize:16},primary&&css.white,danger&&css.danger]}>{label}</Text>
  </TouchableOpacity>
 }
 function Fold({label,children}){
@@ -99,10 +99,11 @@ function FieldPhotos({m,id,busy,setUploading}){
    <Button label={label+' · '+(i+1)} onPress={()=>files.open(name).then(url=>Linking.openURL(url)).catch(()=>setError('Could not open photo.'))}/>
    <Button label="Remove" disabled={busy} onPress={()=>Alert.alert('Remove this photo permanently?',label,[{text:'Cancel',style:'cancel'},{text:'Remove',style:'destructive',onPress:()=>run(()=>files.remove(name))}])}/>
   </View>)}
-  <View style={css.line}>{['before','after'].map(kind=><Button key={kind} label={'+ '+kind+' photo'} disabled={busy}
-   onPress={()=>Alert.alert('Add '+kind+' photo','Choose a source',[
-    {text:'Camera',onPress:()=>run(()=>add(kind,true))},
-    {text:'Photo library',onPress:()=>run(()=>add(kind,false))},{text:'Cancel',style:'cancel'}])}/>)}</View>
+  <View style={css.line}>{['before','after'].map(kind=><Button field wide key={kind} label={'Take '+kind+' photo'} disabled={busy}
+   onPress={()=>run(()=>add(kind,true))}/>)}</View>
+  <Button label="Choose from photo library" disabled={busy} onPress={()=>Alert.alert('Add photo','When was it taken?',[
+   {text:'Before work',onPress:()=>run(()=>add('before',false))},
+   {text:'After work',onPress:()=>run(()=>add('after',false))},{text:'Cancel',style:'cancel'}])}/>
   {!!error&&<><Text accessibilityRole="alert">{error}</Text><Button label="Refresh photos" onPress={()=>run(async()=>{})}/></>}
  </>
 }
@@ -157,13 +158,15 @@ function Editor({m,navigation}){
  const work=f.kind==='work',settings=f.kind==='settings'
  const [showRecord,choose]=useState(!!f.values.work_done)
  const doc=showRecord?preview(data,f.values,'Work record'):null
- const warning=equipmentWarning(data,f)
+ const noteInput=useRef(null)
+ const warning=f.quick==='Reschedule'||f.quick==='Rain delay'?moveWarnings(data,f).join(' · '):equipmentWarning(data,f)
  const people=directory(data)
  const customer=people.find(c=>c.key===(f.values.connection_id?'member-'+f.values.connection_id:f.values.customer_id))
  const sites=sitesFor(data,f.values.customer_id,f.values.connection_id)
  const renderField=field=>{
    if(field.type==='site'&&!sites.length)return null
    const value=f.values[field.key]
+   const dictation=(f.quick==='Field notes'&&field.key==='notes')||(f.quick==='Finish visit'&&field.key==='work_done')
    if(field.key==='map_pin')return <PinEditor key={field.key} m={m} css={css} Button={Button} value={value}/>
    return <View style={{gap:6}} key={field.key}>
     <Text style={css.bold}>{field.label}</Text>
@@ -188,11 +191,24 @@ function Editor({m,navigation}){
       <Button label="+ Add customer" disabled={busy} onPress={()=>m.edit('customer')}/>
      </>}
     </>:field.type==='date'||field.type==='time'?<Picker m={m} value={value} field={field}/>:
-     <TextInput style={[css.input,field.type==='notes'&&{minHeight:f.quick?66:100,textAlignVertical:'top'}]} value={value}
+     <TextInput ref={dictation?noteInput:undefined} style={[css.input,field.type==='notes'&&{minHeight:f.quick?66:100,textAlignVertical:'top'}]} value={value}
       editable={!busy} maxLength={field.size} accessibilityLabel={field.label} multiline={field.type==='notes'}
       autoCapitalize={field.type==='email'?'none':'sentences'}
       keyboardType={field.type==='money'?'decimal-pad':field.type==='email'?'email-address':field.type==='tel'?'phone-pad':'default'}
       onChangeText={t=>m.change(field.key,t)}/>}
+    {dictation&&<>
+     <Button label="Type or dictate" disabled={busy} onPress={()=>noteInput.current?.focus()}/>
+     <Text style={css.detail}>Use the microphone on your keyboard if available. Check the wording before saving.</Text>
+    </>}
+    {!!f.quick&&['actual_hours','machine_hours'].includes(field.key)&&<View style={css.line}>
+     {[15,30,60].map(minutes=><Button compact key={minutes} label={minutes===60?'+ 1 hr':'+'+minutes+' min'}
+      accessibilityLabel={'Add '+minutes+' minutes to '+field.label} disabled={busy||!Number.isFinite(Number(value))}
+      onPress={()=>m.change(field.key,String(Math.round((Number(value)+minutes/60)*100)/100))}/>)}
+    </View>}
+    {field.key==='day'&&(f.quick==='Reschedule'||f.quick==='Rain delay')&&<View style={css.line}>
+     {[1,2,7].map(n=><Button key={n} compact label={n===1?'Tomorrow':n===2?'In 2 days':'In a week'} disabled={busy}
+      onPress={()=>m.change('day',addDays(m.snapshot().today,n))}/>)}
+    </View>}
    </View>
  }
  if(f.doc)return <DocumentForm key={f.revision} m={m} renderField={renderField}/>
@@ -225,7 +241,7 @@ function Editor({m,navigation}){
    </>}
   </>}
   <View style={css.line}>
-   <Button primary label={busy?'Saving…':saveLabel(f)} disabled={busy} onPress={()=>m.save()}/>
+   <Button field={!!f.quick} wide={!!f.quick} primary label={busy?'Saving…':saveLabel(f)} disabled={busy} onPress={()=>m.save()}/>
    {f.quick==='Finish visit'&&<>
     <Button label="Prepare invoice" disabled={busy} onPress={()=>m.save('save','invoice')}/>
     <Button label="Schedule next visit" disabled={busy} onPress={()=>m.save('save','next')}/>
@@ -300,6 +316,9 @@ function Business({owner,navigation,account,sourceJob}){
   detail={(dated&&v.day?formatDate(v.day)+' · ':'')+visitLabel(v,s.today)}/>)
  const {secondary,active}=diaryNavigation(tab)
  const home=agenda&&tab==='Today'?todayView(agenda,s.today):null
+ const [selectedVisit,selectVisit]=useState('')
+ const todayJobs=home?.lead?[home.lead,...home.rest]:[]
+ const focus=todayJobs.find(v=>v.kind+v.id===selectedVisit)||home?.lead
  function visit(v,heading){
   const key=v.kind+v.id
   const site=v.kind==='private'?d.sites?.find(x=>x.id===v.site_id):null
@@ -310,7 +329,7 @@ function Business({owner,navigation,account,sourceJob}){
    {!!visitSummary(v)&&<Text style={css.detail}>{visitSummary(v)}</Text>}
    {v.kind==='private'?<>
     {!!v.started_at&&<Text style={css.kicker}>Work in progress · {startedLabel(v.started_at)}</Text>}
-    <View style={css.line}>{fieldLinks(v,d).map(link=><Button key={link.label} label={link.label}
+    <View style={css.line}>{fieldLinks(v,d).map(link=><Button field wide key={link.label} label={link.label}
      onPress={()=>Linking.openURL(link.url).catch(()=>Alert.alert('Could not open '+link.label.toLowerCase()+' on this device.'))}/>)}</View>
     {!!v.source_job_id&&<Button label="Original job" onPress={()=>open({kind:'job',id:v.source_job_id,title:v.title})}/>}
     {!!site&&<><Text style={css.bold}>{site.name}</Text>
@@ -318,12 +337,12 @@ function Business({owner,navigation,account,sourceJob}){
      <Fold label="Private access details">{siteDetails(site).filter(([label])=>label!=='Hazards').map(([label,text])=><Text key={label} style={css.detail}>{label} · {text}</Text>)}</Fold></>}
     {!!v.notes&&<Fold label="Private notes"><Text style={css.detail}>{v.notes}</Text></Fold>}
     <View style={css.line}>
-     {!v.started_at&&<Button primary label="Start work" disabled={s.busy||!!s.sync?.conflict} onPress={()=>m.start(v.id)}/>}
-     <Button primary={!!v.started_at} label="Finish work" onPress={()=>m.quick(v.id,'Finish visit')}/>
-     <Button label="Photos, notes & hours" onPress={()=>m.quick(v.id,'Field notes')}/>
-     {!v.started_at&&!v.source_job_id&&<><Button label="Reschedule" onPress={()=>m.quick(v.id,'Reschedule')}/>
-     <Button label="Rain delay" onPress={()=>s.sync?.offline?m.quick(v.id,'Rain delay'):m.tab('Rain delay',s.today,v.id)}/></>}
-     <Button label="Edit" onPress={()=>open(v)}/>
+     {!v.started_at&&<Button field wide primary label="Start work" disabled={s.busy||!!s.sync?.conflict} onPress={()=>m.start(v.id)}/>}
+     <Button field wide primary={!!v.started_at} label="Finish work" onPress={()=>m.quick(v.id,'Finish visit')}/>
+     <Button field wide label="Photos, notes & hours" onPress={()=>m.quick(v.id,'Field notes')}/>
+     {!v.started_at&&!v.source_job_id&&<><Button field wide label="Reschedule" onPress={()=>m.quick(v.id,'Reschedule')}/>
+     <Button field wide label="Rain delay" onPress={()=>s.sync?.offline?m.quick(v.id,'Rain delay'):m.tab('Rain delay',s.today,v.id)}/></>}
+     <Button wide label="Edit visit" onPress={()=>open(v)}/>
     </View>
    </>:<Button label={'Open '+v.kind} onPress={()=>open(v)}/>}
   </View>
@@ -386,11 +405,16 @@ function Business({owner,navigation,account,sourceJob}){
     {tab==='Rain delay'?<RainDelay m={m} first={s.anchor} all={agenda.all} open={open} css={css} Button={Button} Picker={Picker}/>:
      tab==='Map'?<ScheduleMap key={monday(s.anchor)} m={m} first={monday(s.anchor)} all={agenda.all} open={open} css={css} Button={Button}/>:
      home?<>
-     {home.lead?visit(home.lead,home.label):<View style={css.card}>
+     {focus?visit(focus,focus===home.lead?home.label:'Selected visit'):<View style={css.card}>
       <Text style={css.heading}>No visits scheduled today</Text>
       {home.next?<><Text style={css.detail}>Coming up</Text>{rows([home.next],true)}</>:<Text style={css.detail}>Use Add work to plan a visit.</Text>}
      </View>}
-     {home.rest.map(v=>visit(v,''))}
+     {todayJobs.length>1&&<View style={css.card}>
+      <Text style={css.heading}>Other visits · {todayJobs.length-1}</Text>
+      {todayJobs.filter(v=>v!==focus).map(v=><Row key={v.kind+v.id} title={visitTime(v)+' · '+v.title}
+       detail={[v.kind==='private'&&v.started_at&&'In progress',visitSummary(v)].filter(Boolean).join(' · ')}
+       onPress={()=>{selectVisit(v.kind+v.id);scroll.current?.scrollTo({y:0,animated:true})}}/>)}
+     </View>}
      <View style={css.card}>
       <Text style={css.heading}>Needs attention</Text>
       {rows(home.due,true)}
@@ -600,6 +624,7 @@ const css=StyleSheet.create({
  navItem:{minHeight:44,borderRadius:10,alignItems:'center',justifyContent:'center',paddingHorizontal:3,flexGrow:1,flexShrink:1},
  navLabel:{fontSize:13,fontWeight:'700',color:theme.ink,textAlign:'center'},
  between:{flexDirection:'row',alignItems:'center',justifyContent:'space-between',gap:8},
+ fieldButton:{minHeight:56,paddingHorizontal:9},
  featured:{borderTopColor:'#2b7766',borderTopWidth:5},
  kicker:{fontWeight:'700',color:'#276252',fontSize:13},
  visitTitle:{fontSize:21,fontWeight:'700',color:theme.ink},

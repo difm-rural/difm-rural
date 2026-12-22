@@ -113,3 +113,16 @@ Open **My Business → More → Reports**. On a phone, tap **Choose report**. Se
 - **Forward work** includes dated diary visits and marketplace work from today through 30 days ahead. **Renewals** includes overdue business servicing and compliance as well as those due in that window.
 
 CSV and PDF export the selected report locally. Choose Payments for a dated receipts list and Invoices for issue-date figures. Exports can include customer names, work titles and amounts. Check the selected report before sharing. Customer contact details, site instructions and private notes are omitted. Sync the diary before using an export for year-end records.
+
+## Weekly planning on Web and field visits on the App
+
+**Web.** Choose **Weekly planner** from Today or open **Schedule → Week**. Use Board view for the full week or List view for a narrower screen. Drag an eligible private visit onto a day, or select **Move**, change weeks if needed and select **Move here**. This also works from To arrange and earlier open work.
+
+Review the proposed date and time. Check for overlapping work, unavailable equipment and equipment assigned twice. **Move visit** saves the change. Cancel leaves the diary unchanged. The planner excludes marketplace bookings, linked jobs, follow-ups and started or completed work from quick moves. Confirm changes directly with the customer. When offline, check the sync status after reconnecting.
+
+**App.** Today highlights the current or next visit. Tap a row under **Other visits** to bring its actions to the top. Directions uses a saved entrance pin first and falls back to the visit or customer address. Call and Message use saved contact details.
+
+- Use **Photos, notes & hours** for private field notes and before or after photographs. Photos save separately from text.
+- **Type or dictate** focuses the text box. Use the microphone on your device keyboard if supported. Dictation depends on the keyboard, its privacy settings and language support. Review wording before saving, especially work descriptions shown on invoices.
+- Tap the minute or hour buttons to add time to labour or machine hours separately. Enter an actual end meter reading separately.
+- Use **Reschedule** for individual visits and **Rain delay** for weather changes. Date shortcuts prepare a proposed date for review.

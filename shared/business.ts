@@ -1,5 +1,5 @@
 import {readingError} from './connectedEquipment'
-import {delayReview,pin,windows,visitTime,type RainPlan,type LivePoint} from './businessSchedule'
+import {canMove,moveConflicts,delayReview,pin,windows,visitTime,type RainPlan,type LivePoint} from './businessSchedule'
 import {startDocument,totals,updateDocuments,type Action,type Kind,type Editing} from './businessDocuments'
 import {memberNames,customerLinks,sitesFor,type Site,type Person} from './businessCustomers'
 import {offlineDiary,type LocalStore,type SyncInfo,type Change} from './businessOffline'
@@ -42,7 +42,7 @@ export function startedLabel(iso:string){
 export function fieldLinks(v:Visit,d:Diary){
  if(v.kind!=='private')return []
  const customer=d.customers.find(c=>c.id===v.customer_id)
- return customerLinks(customer,v.location?.trim()||customer?.location)
+ return customerLinks(customer,pin(v.map_pin)?v.map_pin!.trim():v.location?.trim()||customer?.location)
 }
 type Form='site'|'equipment'|'compliance'|'settings'|'work'|'customer'
 type Values=Record<string,string>
@@ -113,6 +113,13 @@ export function editorTitle(f:Draft){
  const what=f.kind==='compliance'?'renewal':f.kind==='work'&&f.values.entry_type==='followup'?'follow-up':f.kind
  return (f.revision?'Edit ':'Add ')+what
 }
+export function moveWarnings(d:Diary,f:Draft){
+ if((f.quick!=='Reschedule'&&f.quick!=='Rain delay')||!nzCalendarDay(f.values.day))return []
+ const all=visits(d)
+ const v=all.find(v=>v.kind==='private'&&v.id===f.id)
+ if(!v||!canMove(v))return []
+ return moveConflicts(all,[{...v,start_time:f.values.start_time,timing:f.values.start_time?'date':f.values.timing}],f.values.day).conflicts
+}
 export function equipmentWarning(d:Diary,f:Draft){
  const {equipment_id,day}=f.values
  if(f.kind!=='work'||!equipment_id||!day||f.completed)return ''
@@ -124,7 +131,12 @@ export function editorHelp(d:Diary,f:Draft){
  if(f.previous)return 'Same customer, location and equipment. Choose a date and optional time. Confirm directly with the customer.'
  if(f.invoice)return 'Review and save your invoice. Nothing is sent automatically.'
  if(f.quick==='Field notes')return 'Private visit notes and hours. Photos are saved separately.'
- if(f.quick==='Reschedule')return 'Choose a date and optional time. Confirm changes directly with the customer.'
+ if(f.quick==='Reschedule'){
+  const w=d.work.find(w=>w.id===f.id)
+  const from=w?.day?dayLabel(w.day):w?.week_of?'Week of '+dayLabel(w.week_of):'To arrange'
+  const window=!f.values.start_time&&['morning','afternoon'].includes(f.values.timing)?' · '+windows[f.values.timing]:''
+  return 'From '+from+' → '+(f.values.day?dayLabel(f.values.day):'Choose a day')+window+'. Confirm directly with the customer.'+(f.values.repeat_rule!=='once'?' Future repeats will use the new date.':'')
+ }
  if(f.quick==='Finish visit')return 'All three options finish this visit. Review the invoice or next visit separately. Nothing is sent.'+(f.values.repeat_rule!=='once'?' Completing this visit schedules the next one.':'')
  if(f.quick==='Rain delay')return 'Choose a later date for this private visit. Confirm it with the customer separately.'+(f.values.repeat_rule!=='once'?' Future repeats will use the new date when completed.':'')
  if(f.kind==='site')return 'Private to your business. Access details stay out of quotes and invoices.'
@@ -507,8 +519,19 @@ export function businessModel(client:unknown,owner:string,newId:()=>string,local
   }catch{if(disk?.info().storageError)localFailure();else set({error:'Could not confirm the start. Refresh the diary before trying again.'})}
   finally{set({busy:false})}
  }
+ function proposeMove(id:string,revision:number,day:string){
+  if(!s.data||s.form||s.busy||s.sync?.conflict)return
+  const v=visits(s.data).find(x=>x.kind==='private'&&x.id===id)
+  if(!v||!canMove(v)||v.revision!==revision){set({error:'This visit changed. Review the schedule and try again.'});return}
+  if(!nzCalendarDay(day)||day<nzToday()||day===v.day){set({error:'Choose a different day from today onwards.'});return}
+  const draft=edit('work',id)
+  if(!draft)return
+  set({form:{...draft,quick:'Reschedule',values:{...draft.values,timing:['morning','afternoon'].includes(v.timing||'')?v.timing!:'date'}}})
+  change('day',day)
+ }
  function quick(id:string,action:Quick){
   if(s.busy||s.form||!s.data?.work.some(w=>w.id===id&&!w.completed&&w.entry_type==='work'&&(w.day===s.today||w.started_at)))return
+  if((action==='Rain delay'||action==='Reschedule')&&s.data.work.some(w=>w.id===id&&(w.started_at||w.source_job_id)))return
   const draft=edit('work',id)
   if(!draft)return
   const values={...draft.values}
@@ -592,7 +615,7 @@ export function businessModel(client:unknown,owner:string,newId:()=>string,local
   if(action!=='delete'&&kind==='work'&&values.actual_hours&&(!/^\d{1,4}(\.\d{1,2})?$/.test(values.actual_hours)||!Number(values.actual_hours))){
    set({error:'Enter hours from 0.01 to 9999.99, for example 1.5.'});return
   }
-  if(f.quick==='Reschedule'&&values.day<s.today){set({error:'Choose today or a later date.'});return}
+  if(f.quick==='Reschedule'&&values.day<nzToday()){set({error:'Choose today or a later date.'});return}
   if(f.quick==='Rain delay'&&values.day<=s.today){set({error:'Choose a date after today.'});return}
   const usage=f.quick==='Finish visit'&&f.machine&&(values.machine_hours||values.meter_end)?{
    machine_use:{asset:f.machine.asset,hours:values.machine_hours?Number(values.machine_hours):null,meter:values.meter_end?Number(values.meter_end):null}
@@ -654,6 +677,7 @@ export function businessModel(client:unknown,owner:string,newId:()=>string,local
    const parent=s.parent
    set({dirty:!!parent,draftSaved:false,form:parent,parent:undefined,confirm:false,search:'',notice:action==='delete'?'Deleted.':'Saved privately.'})
    if(parent)changeAfterSave(parent,id,values.location)
+   if(moving&&s.tab==='Week')set({anchor:values.day})
    if(f.quick)set({notice:f.quick==='Field notes'?'Field notes saved.':moving?'Visit moved to '+dayLabel(values.day)+'. Customer not notified.':'Visit completed.'})
    if(!s.person&&!f.quick&&kind==='work'&&action!=='delete'&&s.tab!=='Operations'){
     const day=values.day||nzToday()
@@ -711,6 +735,6 @@ export function businessModel(client:unknown,owner:string,newId:()=>string,local
   edited()
  }
  return {snapshot:()=>s,subscribe:(fn:()=>void)=>{listeners.add(fn);return ()=>{listeners.delete(fn)}},
-  owner,points,rain,documentFields,openDocument,modifyDocument,profile,property,customerAction,jobRecord,showPhotos,retry,reconnect,flushDraft,uploads,start,load,tab,quick,tick,operations,period,proposeDay,assign,edit,followUp,change,save,cancel,search:(search:string)=>set({search}),keep:()=>set({confirm:false})}
+  owner,points,rain,documentFields,openDocument,modifyDocument,profile,property,customerAction,jobRecord,showPhotos,retry,reconnect,flushDraft,uploads,start,load,tab,quick,tick,operations,period,proposeDay,proposeMove,assign,edit,followUp,change,save,cancel,search:(search:string)=>set({search}),keep:()=>set({confirm:false})}
 }
 export type BusinessModel=ReturnType<typeof businessModel>
