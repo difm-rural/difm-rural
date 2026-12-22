@@ -126,3 +126,15 @@ Review the proposed date and time. Check for overlapping work, unavailable equip
 - **Type or dictate** focuses the text box. Use the microphone on your device keyboard if supported. Dictation depends on the keyboard, its privacy settings and language support. Review wording before saving, especially work descriptions shown on invoices.
 - Tap the minute or hour buttons to add time to labour or machine hours separately. Enter an actual end meter reading separately.
 - Use **Reschedule** for individual visits and **Rain delay** for weather changes. Date shortcuts prepare a proposed date for review.
+
+## Optional AI assistance
+
+Open **Business Inbox** from Today or **More** on Web and App. Connect an assistant in Account first. In Permissions, verify its name, host and client identifier. Review the information shared before selecting **Save permissions**. Access to My Property does not grant access to My Business.
+
+- Enable **Read summaries** to ask which customers have not had a completed visit in six months, which diary work is in Kamo or when a business service date is due. The assistant can see names, dates, job titles, areas, agreed amounts and whether a visit has an invoice. Keep private information out of these fields.
+- Enable **Suggest updates** to propose an appointment, completed work record, follow-up, customer, customer change, invoice draft or message draft. Both permissions are needed to reference existing records.
+- Open **Pending → Review** and check the source, dates, customer and amounts. Approve or reject one item at a time while online. Refresh to see new suggestions. Use History to review decisions and copy an approved message yourself.
+
+An approved invoice suggestion creates a fixed-price draft for completed, uninvoiced private work. Open Billing to check the invoice number, amount, tax and terms before issuing. No customer is notified, no invoice is issued and no payment is recorded by accepting a suggestion. A follow-up can remind you to check a tractor service date. Linked My Property readings stay separate.
+
+Turn off either permission in the same panel or disconnect the assistant in Account. Reconnecting requires a fresh grant. Existing suggestions remain available for your decision.

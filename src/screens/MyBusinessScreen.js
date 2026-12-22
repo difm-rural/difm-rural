@@ -1,4 +1,5 @@
 import {reportGroups,reportView,loadUsage,rowText,reportFile,exportHint} from '../../shared/businessReports'
+import {businessInbox,inboxCards} from '../../shared/businessInbox'
 import {ConnectedEquipment} from '../components/ConnectedEquipment'
 import {PinEditor,RainDelay,ScheduleMap} from './BusinessSchedule'
 import {visitTime} from '../../shared/businessSchedule'
@@ -256,6 +257,27 @@ function Editor({m,navigation}){
  </View>
 }
 
+function Inbox({m,local}){
+ const [box]=useState(()=>businessInbox(supabase,m.owner,()=>m.load()))
+ const state=useSyncExternalStore(box.subscribe,box.snapshot,box.snapshot)
+ const diary=m.snapshot().data
+ useEffect(()=>{void box.load()},[box])
+ if(!diary)return null
+ return <>
+  <Button label={state.busy?'Checking inbox…':'Refresh inbox'} disabled={state.busy} onPress={()=>box.load()}/>
+  {!!state.error&&<Text accessibilityRole="alert" style={css.danger}>{state.error}</Text>}
+  {!!state.notice&&<Text style={css.bold}>{state.notice}</Text>}
+  {local&&<Text style={css.detail}>Connect and sync your diary before reviewing suggestions.</Text>}
+  {inboxCards(box,diary).map((c,i)=><View key={i} style={css.card}>
+   <Text style={css.heading}>{c.title}</Text>
+   {c.lines.map((line,j)=><Text key={j} selectable style={css.detail}>{line}</Text>)}
+   <View style={css.line}>{c.actions.map((a,j)=><Button key={j} label={a.label} primary={a.primary||a.selected} selected={a.selected}
+    disabled={state.busy||m.snapshot().busy||(local&&state.tab==='Pending'&&i>0)}
+    onPress={()=>a.run()}/>)}</View>
+  </View>)}
+ </>
+}
+
 function Business({owner,navigation,account,sourceJob}){
  const [m]=useState(()=>businessModel(supabase,owner,newJobId,phoneDiary(owner,()=>account.current===owner)))
  const s=useSyncExternalStore(m.subscribe,m.snapshot,m.snapshot)
@@ -417,6 +439,7 @@ function Business({owner,navigation,account,sourceJob}){
      </View>}
      <View style={css.card}>
       <Text style={css.heading}>Needs attention</Text>
+      <Button label="Business Inbox" onPress={()=>m.operations('Business Inbox')}/>
       {rows(home.due,true)}
       {home.billing.map(b=><Button key={b.stage} label={b.label+' · '+b.count} onPress={()=>{setFilter(b.stage);toggleFilters(false);m.tab('Billing')}}/>)}
       {checks(home.urgent)}
@@ -429,7 +452,7 @@ function Business({owner,navigation,account,sourceJob}){
      {!d.settings&&<Button label="Set up my business" onPress={()=>m.edit('settings')}/>}
     </>:tab==='Operations'?<>
      <View style={css.line}>{panels.map(p=><Button wide key={p} primary={s.panel===p} selected={s.panel===p} label={p} onPress={()=>m.operations(p)}/>)}</View>
-     {report?<View style={css.card}>
+     {s.panel==='Business Inbox'?<Inbox m={m} local={local}/>:report?<View style={css.card}>
       <Text style={css.heading}>{report.name} · {report.period}</Text>
       <Fold label="Choose report">
        {reportGroups.map(group=><View key={group.title} style={{gap:8}}><Text style={css.bold}>{group.title}</Text>

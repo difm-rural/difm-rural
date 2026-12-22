@@ -2,7 +2,7 @@ import {formatDate,formatMoney} from './formatting.js'
 import {addDays} from './requestedDate'
 import type {Diary,Visit} from './business'
 
-export const panels=['Equipment','Compliance','By area','Reports'] as const
+export const panels=['Equipment','Compliance','By area','Reports','Business Inbox'] as const
 export type Panel=typeof panels[number]
 export type Equipment={asset_id?:string|null;unavailable_until?:string|null;id:string;name:string;reference:string;due_date:string|null;notes:string;revision:number}
 type Check=Equipment & {equipment_id:string|null}

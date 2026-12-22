@@ -183,11 +183,11 @@ try {
       assert.equal(status, 200)
       assert.equal(json.result.serverInfo.name, 'rural-connections')
     })
-    await check('tools/list offers exactly the six read-only tools', async () => {
+    await check('tools/list exposes only reads and the two permission-gated inbox tools', async () => {
       const { json } = await mcp('tools/list', {})
       const names = json.result.tools.map(t => t.name).sort()
-      assert.deepEqual(names, ['get_job', 'get_listing', 'my_activity', 'read_conversation', 'search_jobs', 'search_listings'])
-      assert.ok(json.result.tools.every(t => t.annotations?.readOnlyHint === true))
+      assert.deepEqual(names, ['get_job', 'get_listing', 'my_activity', 'propose_business_updates', 'propose_property_updates', 'read_conversation', 'read_my_business', 'read_my_property', 'search_jobs', 'search_listings'])
+      assert.ok(json.result.tools.every(t => t.annotations?.readOnlyHint === !t.name.startsWith('propose_')))
     })
     await check('tools/call search_jobs returns ≤25 results with no addresses', async () => {
       const { json } = await mcp('tools/call', { name: 'search_jobs', arguments: { limit: 25 } })

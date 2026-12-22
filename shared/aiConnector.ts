@@ -22,7 +22,7 @@ export const DEFAULT_RESULTS = 10
 export const CATEGORIES_HINT = CATEGORIES.join('; ')
 
 export const AI_TOOL_NAMES = ['search_jobs', 'search_listings', 'get_job', 'get_listing', 'my_activity', 'read_conversation'] as const
-export type AiToolName = typeof AI_TOOL_NAMES[number] | 'read_my_property' | 'propose_property_updates'
+export type AiToolName = typeof AI_TOOL_NAMES[number] | 'read_my_property' | 'propose_property_updates' | 'read_my_business' | 'propose_business_updates'
 
 // The minimum of supabase-js these tools use, so tests can pass a fake.
 // deno-lint-ignore no-explicit-any
@@ -767,6 +767,7 @@ export async function runGatedTool(
   } catch (err) {
     await finish(false, null)
     if (err instanceof ToolInputError) return { ok: false, reason: 'input', message: err.message }
+    if (tool==='propose_business_updates') return {ok:false,reason:'error',message:'Check Business Inbox before retrying with the same key.'}
     if (tool==='propose_property_updates') return {ok:false,reason:'error',message:'Submission could not be confirmed. Check Property Inbox before retrying with the same keys.'}
     return { ok: false, reason: 'error', message: 'Rural Connections could not read that just now. Try again shortly.' }
   }

@@ -107,3 +107,5 @@
 .week-days.list { grid-template-columns:1fr; }
 .week-days.list .week-column { min-height:0; grid-template-columns:repeat(auto-fit,minmax(min(175px,100%),1fr)); align-items:start; }
 .week-warning { color:#773c05; background:#fff6dc; padding:12px; border-radius:8px; }
+.biz-inbox { display:grid; gap:14px; min-width:0; }
+.biz-inbox p { white-space:pre-wrap; overflow-wrap:anywhere; }

@@ -1,5 +1,6 @@
 'use client'
 import {reportGroups,reportView,loadUsage,rowText,reportValue,reportFile,exportHint,type ReportName,type UsageSnapshot} from '@shared/businessReports'
+import {businessInbox,inboxCards} from '@shared/businessInbox'
 import {WeekBoard} from './week'
 import {ConnectedEquipment} from '@/components/connected-equipment'
 import {syncLabel} from '@shared/businessOffline'
@@ -115,6 +116,29 @@ function Editor({m}:{m:BusinessModel}){
  </form>
 }
 
+function Inbox({m,local}:{m:BusinessModel;local:boolean}){
+ const [box]=useState(()=>businessInbox(createClient(),m.owner,()=>m.load()))
+ const state=useSyncExternalStore(box.subscribe,box.snapshot,box.snapshot)
+ const diary=m.snapshot().data
+ useEffect(()=>{void box.load()},[box])
+ if(!diary)return null
+ return <section className="biz-inbox">
+  <div className="biz-line">
+   <button disabled={state.busy} onClick={()=>box.load()}>Refresh inbox</button>
+   {state.busy&&<span role="status">Checking inbox…</span>}
+   {state.error&&<span role="alert">{state.error}</span>}
+   {state.notice&&<span role="status">{state.notice}</span>}
+  </div>
+  {local&&<p>Connect and sync your diary before reviewing suggestions.</p>}
+  {inboxCards(box,diary).map((c,i)=><section key={i} className="card">
+   <h2>{c.title}</h2>
+   {c.lines.map((line,j)=><p key={j}>{line}</p>)}
+   <div className="biz-line">{c.actions.map((a,j)=><button key={j} className={a.primary?'biz-main':''}
+    aria-pressed={a.selected} disabled={state.busy||m.snapshot().busy||(local&&state.tab==='Pending'&&i>0)}
+    onClick={()=>a.run()}>{a.label}</button>)}</div>
+  </section>)}
+ </section>
+}
 export function Business({owner,job}:{owner:string;job?:string}){
  const [session]=useState(()=>({valid:true}))
  const [locked,lock]=useState(false)
@@ -299,6 +323,7 @@ export function Business({owner,job}:{owner:string;job?:string}){
        <button onClick={()=>m.openDocument('invoice')}>New invoice</button>
        <button onClick={()=>{setFilter('Outstanding');m.tab('Billing')}}>Outstanding · {agenda.billing.totals[0].value}</button>
        <button onClick={()=>m.operations('Reports')}>Reports</button>
+       <button onClick={()=>m.operations('Business Inbox')}>Business Inbox</button>
        <button onClick={()=>m.operations('Equipment')}>Equipment</button>
       </div>
      </section>
@@ -315,7 +340,7 @@ export function Business({owner,job}:{owner:string;job?:string}){
     </aside>
    </div>:tab==='Operations'?<>
     <nav className="biz-line" aria-label="Operations">{panels.map(p=><button key={p} aria-pressed={p===s.panel} onClick={()=>m.operations(p)}>{p}</button>)}</nav>
-    {report?<section className="card">
+    {s.panel==='Business Inbox'?<Inbox m={m} local={local}/>:report?<section className="card">
      {reportGroups.map(group=><div key={group.title} className="biz-line"><strong>{group.title}</strong>
       {group.options.map(n=><button key={n} aria-pressed={n===reportName} onClick={()=>{if(n!==reportName)setSnapshot(undefined);selectReport(n)}}>{n}</button>)}
      </div>)}
