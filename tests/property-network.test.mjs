@@ -23,7 +23,7 @@ test('a member with no saved areas has none active and sees the first-visit setu
  assert.equal(propertySetupStarted(empty()),false)
  assert.equal(propertySetupStarted({preferences:[{area:'water',active:false}]}),true)
  assert.ok(areas.every(area=>!area.needsHelp&&!area.hasProvider))
- assert.deepEqual(areas.map(area=>area.label),['Water','Paddocks','Fences & gates','Animals','Driveway & tracks','Sheds & buildings',
+ assert.deepEqual(areas.map(area=>area.label),['Water','Septic','Paddocks','Fences & gates','Animals','Driveway & tracks','Sheds & buildings',
   'Trees & firewood','Machinery','Weeds & pests','Hay & feed','Time away'])
  assert.equal(areas[0].services[0].name,'Water delivery')
 })
@@ -47,8 +47,8 @@ test('hidden and re-added areas preserve custom services and multiple provider l
  assert.deepEqual(water.services.at(-1),service)
 })
 
-test('diagram nodes stay inside, clear of each other and of the hub for one through eleven areas; list includes the same areas',()=>{
- assert.equal(SUPPORT_AREAS.length,11)
+test('diagram nodes stay inside, clear of each other and of the hub for one through twelve areas; list includes the same areas',()=>{
+ assert.equal(SUPPORT_AREAS.length,12)
  for(let count=1;count<=SUPPORT_AREAS.length;count++){
   const ratio=propertyDiagramRatio(count),spokes=propertySpokes(count)
   assert.equal(spokes.length,count)
@@ -198,7 +198,11 @@ test('saved rows keep their keys: services are keyed by id and the moved Weed sp
  assert.equal(areas.find(area=>area.id==='spraying').needsHelp,true)
  const migrations=readdirSync(new URL('../supabase/migrations/',import.meta.url)).filter(name=>name.endsWith('.sql'))
  const migration=readFileSync(new URL('../supabase/migrations/'+migrations.find(name=>name.includes('property_network_more_areas')),import.meta.url),'utf8')
- for(const area of SUPPORT_AREAS)assert.match(migration,new RegExp("'"+area.id+"'"))
+ // The latest list of allowed areas, on every table that checks it.
+ const latest=readFileSync(new URL('../supabase/migrations/'+migrations.find(name=>name.includes('property_septic_area')),import.meta.url),'utf8')
+ const lists=[...latest.matchAll(/check \(area in \(([^)]*)\)\)/g)].map(match=>match[1].replaceAll("'",'').split(',').sort())
+ assert.equal(lists.length,3)
+ for(const list of lists)assert.deepEqual(list,SUPPORT_AREAS.map(area=>area.id).sort())
  assert.match(migration,/'spraying',service_key[^;]+where area='land' and service_key='suggested-1'/)
 })
 
@@ -487,6 +491,13 @@ test('completed work maps its category (and title) to a part of the property and
  assert.equal(target({category:'Fencing & Gates',title:'New gate for the yards'}),'fencing/Gates')
  assert.equal(target({category:'Water & Drainage',title:'Pump stopped – pump repair'}),'water/Pump repairs')
  assert.equal(target({category:'Water & Drainage',title:'Clear the culvert'}),'access/Drainage and culverts')
+ // Septic work is recognised by name; other water work never lands there.
+ assert.equal(target({category:'Water & Drainage',title:'Septic tank cleaning'}),'septic/Septic tank pump-out')
+ assert.equal(target({category:'Water & Drainage',title:'Septic'}),'septic/Septic tank pump-out')
+ assert.equal(target({category:'Water & Drainage',title:'Septic tank inspection for council'}),'septic/Septic inspection')
+ assert.equal(target({category:'Water & Drainage',title:'Septic tank repairs'}),'septic/Septic repairs')
+ assert.equal(target({category:'Water & Drainage',title:'Tank cleaning'}),'water/Tank cleaning')
+ assert.equal(target({category:'Water & Drainage',title:'Leak'}),'water/Water delivery')
  assert.equal(target({category:'Land & Vegetation',title:'Tree removal by the shed'}),'trees/Tree removal')
  assert.equal(target({category:'Land & Vegetation',title:'Topping the back paddock'}),'land/Paddock mowing')
  assert.equal(target({category:'Spraying & Pest Control',title:'Possum control'}),'spraying/Possum/rabbit control')

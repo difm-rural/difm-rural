@@ -17,6 +17,14 @@ export const PROPERTY_NEEDS:Record<AreaId,Readonly<Record<string,Need>>>={
   'suggested-3':need(['Water & Drainage'],'trough','troughs','water line','water lines','pipe repair','pipe repairs'),
   'suggested-4':need(['Water & Drainage'],'tank cleaning','tank clean'),
  },
+ septic:{
+  'suggested-1':need(['Water & Drainage'],'septic pump out','septic pump outs','septic tank pump out','septic tank pump outs','septic pumping','septic tank pumping',
+   'septic cleaning','septic tank cleaning','septic tank emptying','septic servicing','septic tank servicing','septic service','septic services','septic tank services'),
+  'suggested-2':need(['Water & Drainage'],'septic inspection','septic inspections','septic tank inspection','septic tank inspections','septic check','septic checks',
+   'septic tank check','septic tank checks','wastewater inspection','wastewater inspections','septic servicing','septic services','septic tank services'),
+  'suggested-3':need(['Water & Drainage'],'septic repair','septic repairs','septic tank repair','septic tank repairs','septic installation','septic tank installation',
+   'effluent field','disposal field','septic services','septic tank services'),
+ },
  land:{
   'suggested-2':need(['Cropping, Hay & Feed','Spraying & Pest Control'],'lime spreading','fertiliser spreading','fertilizer spreading'),
   'suggested-3':need(['Land & Vegetation','Cropping, Hay & Feed'],'pasture advice','pasture management','pasture consultant'),

@@ -1,6 +1,6 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import {fresh,historySeed,workSeed,maintenanceModel,view,validate} from '../shared/maintenance.ts'
+import {applyTemplate,nzToday,plusMonths,serviceSeed,fresh,historySeed,workSeed,maintenanceModel,view,validate} from '../shared/maintenance.ts'
 import {workFiles} from '../shared/workFiles.ts'
 
 test('completed RC work opens as a private draft and repeated imports open the saved record',async()=>{
@@ -79,4 +79,20 @@ test('files stay under this owner and record, use temporary links and reject inv
  assert.equal(calls[3][0],'provider/visit/after-'+id+'.jpg')
  await assert.rejects(photos.add('invoice',data,'image/jpeg'))
  await assert.rejects(photos.add('before',data,'application/pdf'))
+})
+
+test('septic pump-outs start at every 3 years; other work and suggestions keep their own repeat',()=>{
+ const pumped=workSeed('booking','b','Septic tank pump-out',null,null,'Water & Drainage')
+ assert.deepEqual([pumped.area,pumped.repeat,pumped.day],['septic','three',plusMonths(nzToday(),36)])
+ const repaired=workSeed('job','j','Septic repairs',null,null,'Water & Drainage')
+ assert.deepEqual([repaired.area,repaired.repeat],['septic','year'])
+ const pump=workSeed('job','j','Pump repair',null,null,'Water & Drainage')
+ assert.deepEqual([pump.area,pump.repeat,pump.day],['water','year',plusMonths(nzToday(),12)])
+ const seed=(area,service_key,name)=>serviceSeed({},{area,service_key,name,status:'sorted'})
+ const septic=seed('septic','suggested-1','Septic tank pump-out'),delivery=seed('water','suggested-1','Water delivery')
+ const draft=fresh(septic)
+ assert.equal(draft.repeat,'three')
+ assert.equal({...draft,...applyTemplate(draft,delivery)}.repeat,'once')
+ const monthly=fresh({...delivery,repeat:'monthly'})
+ assert.equal({...monthly,...applyTemplate(monthly,seed('water','suggested-2','Pump repairs'))}.repeat,'monthly')
 })
