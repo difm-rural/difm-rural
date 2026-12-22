@@ -15,7 +15,7 @@ import {moveOptions,actionDay,nextAction,diagramWork,checks,meterText,serviceRea
 import {registerForPushNotifications} from '../lib/push'
 import {supabase} from '../lib/supabase'
 import {newJobId} from '../lib/draftId'
-import {assetKey,assetWork,equipmentExamples,taskAsset} from '../../shared/maintenance'
+import {applyTemplate,septicHint,assetKey,assetWork,equipmentExamples,taskAsset} from '../../shared/maintenance'
 import {PropertyDiagram} from './PropertyNetworkScreen'
 import {PropertyInbox} from './PropertyInbox'
 import {inboxModel} from '../../shared/propertyInbox'
@@ -137,7 +137,7 @@ function TaskForm({m}){
  const choices=(label,items,key,select)=><Choice label={label} value="none" options={Object.fromEntries(items.map((v,i)=>[i,key(v)]))} onChange={i=>select(items[i])}/>
  return <>
   {panel==='complete'?<Text style={css.heading}>{d.name}</Text>:<>
-   {panel==='create'&&!d.checkMonths&&!!c.templates.length&&choices('Suggestions from property areas',c.templates,v=>v.name,v=>m.patch({provider:undefined,contact:undefined,...v}))}
+   {panel==='create'&&!d.checkMonths&&!!c.templates.length&&choices('Suggestions from property areas',c.templates,v=>v.name,v=>m.patch(applyTemplate(d,v)))}
    {past&&<Text style={css.small}>Private to you. This record does not change the original job or notify a contractor.</Text>}
    {field('name',past?'Work completed':'What needs doing?')}
    {choose('area','Property area',{'':'Other',...Object.fromEntries(SUPPORT_AREAS.map(a=>[a.id,a.label]))})}
@@ -166,6 +166,7 @@ function TaskForm({m}){
   {!past&&<>
    {d.timing==='month'&&<Text style={css.small}>Pick any date in the month. The task is due by the last day.</Text>}
    {!d.checkMonths&&choose('repeat','Repeat',repeatLabels)}
+   {!d.checkMonths&&d.area==='septic'&&<Text style={css.small}>{septicHint}</Text>}
    {d.repeat!=='once'&&choose('basis','Calculate next date from',basisLabels)}
    {choose('reminder',d.checkMonths?'Estimated date reminder':'Reminder',reminderLabels)}
   </>}
