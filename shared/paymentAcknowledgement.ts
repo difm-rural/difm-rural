@@ -8,6 +8,8 @@ export const paymentAcknowledgement = {
   providerReminder: "Once you've been paid, mark it here.",
   sorted: 'Payment received ✓',
   mark: 'Mark payment received',
+  jobPrompt: 'Have you been paid?',
+  jobCheck: 'Only confirm once you have received the money. ',
   // Confirm before marking: "Mark payment received? Rita will be notified."
   markTitle: 'Mark payment received?',
   markDetail: (requesterName?: string | null) => ((requesterName || '').trim() || 'The requester') + ' will be notified.',

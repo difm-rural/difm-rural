@@ -360,6 +360,7 @@ test('posted job displays separate category and location labels and verified acc
   '@/lib/messaging-data':{loadConversation:async()=>null},
   '@/lib/notification-read':{markNotificationsReadFor:async()=>{}},
   '@/lib/auth':{requireProvider:async()=>({user:{id:userId},supabase:{
+   rpc(name){assert.equal(name,'previous_job_bank_details');return {maybeSingle:async()=>({data:null})}},
    from(table){
     return {select(){return this},eq(){return this},order(){return this},in(){return this},not(){return this},neq(){return this},
      async maybeSingle(){return {data:rows[table]??null}},

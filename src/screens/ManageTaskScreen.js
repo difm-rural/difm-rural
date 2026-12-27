@@ -33,8 +33,9 @@ import Button from '../components/Button'
 import { jobReviewStatus } from '../../shared/jobReviewStatus'
 import { removedQuestionsLine } from '../../shared/notSelected'
 import { ANSWER_PLACEHOLDER, EDITED_LABEL, FOLLOW_UP_PREFIX, followUpContext, REMOVED_QUESTION_TEXT, isEditedQuestion, isRemovedQuestion, liveQuestions } from '../../shared/jobQuestions'
+import {JobCompletion, useJobCompletion} from '../components/JobCompletion'
+import {JobPrivateGallery} from '../components/JobPrimaryImage'
 import JobPaymentHandoff from '../components/JobPaymentHandoff'
-import { paymentAcknowledgementAvailable } from '../../shared/paymentAcknowledgement'
 import { loadReview, saveReview, skipReviewPrompt } from '../lib/reviews'
 import { fetchProviderStats } from '../lib/providerStats'
 import { ACTIVE_JOB_INVITATIONS } from '../../shared/jobInvitations'
@@ -123,6 +124,7 @@ export default function ManageTaskScreen({ navigation, route }) {
   const [bids, setBids] = useState([])
   const [loadingBids, setLoadingBids] = useState(false)
   const [currentUserId, setCurrentUserId] = useState(null)
+  const completion = useJobCompletion(job, currentUserId)
   const [providerReview, setProviderReview] = useState(undefined)
   const [receivedReview, setReceivedReview] = useState(undefined)
   const reviewInFlight = useRef(false)
@@ -257,7 +259,7 @@ export default function ManageTaskScreen({ navigation, route }) {
   async function fetchAcceptedBid() {
     const { data: bidData } = await supabase
       .from('bids')
-      .select('id, provider_id, amount, pricing_type, quote_sent_via, estimated_duration, materials, payment_method, payment_sorted_at, payment_sorted_by')
+      .select('id, provider_id, amount, line_items, pricing_type, quote_sent_via, estimated_duration, materials, payment_method, payment_sorted_at, payment_sorted_by')
       .eq('job_id', job.id)
       .eq('status', 'accepted')
       .single()
@@ -273,6 +275,7 @@ export default function ManageTaskScreen({ navigation, route }) {
         providerName: provProfile?.full_name || 'Provider',
         avatarUrl: provProfile?.avatar_url || null,
         bidAmount: bidData.amount,
+        lines: bidData.line_items,
         pricingType: bidData.pricing_type,
         quoteSentVia: bidData.quote_sent_via || null,
         duration: bidData.estimated_duration,
@@ -506,8 +509,11 @@ Accepting also shares your exact address with ${provName.split(' ')[0]}.` : ''}`
       <SummaryRow icon="location-outline" label="Location" value={job.location_name} />
       <SummaryRow icon="cash-outline" label="Budget" value={budgetText} />
       {agreedText && <SummaryRow icon="checkmark-circle-outline" label="Agreed" value={agreedText} />}
+      {acceptedBid?.lines?.map((line,i)=><Text key={i} style={styles.waitBody}>{line.label || 'Work'} · {nzMoney(line.amount)}</Text>)}
       <SummaryRow icon="calendar-outline" label="Posted" value={timeAgo(job.created_at)} />
       {!!job.description && <Text style={styles.waitBody}>{job.description}</Text>}
+      <JobPrivateGallery key={job.id} jobId={job.id} style={{width:'100%',height:200}}/>
+      {job.photos?.map((uri,i)=><Image key={i} source={{uri}} resizeMode="contain" style={{width:'100%',height:200}} accessibilityLabel={'Job photo '+(i+1)}/>)}
       {!!job.location_note && <Text style={styles.waitBody}>{job.location_note}</Text>}
       {!!(job.scheduled_date || job.date_from) && <SummaryRow icon="calendar-outline" label="Schedule" value={[job.scheduled_date || job.date_from, job.date_to].filter(Boolean).map(value => nzDate(value)).join(' – ')} />}
     </>}
@@ -604,6 +610,13 @@ Accepting also shares your exact address with ${provName.split(' ')[0]}.` : ''}`
       reviewInFlight.current = false
       setSavingReview(false)
     }
+  }
+
+  function quoteChat(person, name) {
+    return person && job.status === 'open' && isTaskOwner ? (
+      <Button title="Message privately" variant="secondary" size="sm" accessibilityLabel={'Message '+name+' privately'}
+        onPress={() => navigation.navigate('Chat', { jobId:job.id, jobTitle:job.title, otherUserId:person, otherUserName:name })}/>
+    ) : null
   }
 
   function handleChat() {
@@ -795,21 +808,6 @@ Accepting also shares your exact address with ${provName.split(' ')[0]}.` : ''}`
           ) : null}
 
           {!focusedAccepted && <>
-          {isTaskOwner && ['accepted', 'in_progress', 'awaiting_completion', 'completed'].includes(job.status) && acceptedBid?.bidId ? (
-            <JobPaymentHandoff
-              bidId={acceptedBid.bidId}
-              method={acceptedBid.paymentMethod}
-              sortedAt={acceptedBid.paymentSortedAt}
-              sortedBy={acceptedBid.paymentSortedBy}
-              requesterId={job.requester_id}
-              providerId={acceptedBid.providerId}
-              providerName={acceptedBid.providerName}
-              canUpdate={false /* requester sees the status only */}
-              onChanged={fetchAcceptedBid}
-            />
-          ) : null}
-
-          {/* Job overview */}
           <View style={styles.card}>
             <View style={styles.acceptedHeaderRow}>
               <Text style={styles.acceptedJobTitle} numberOfLines={3}>{job.title}</Text>
@@ -859,25 +857,6 @@ Accepting also shares your exact address with ${provName.split(' ')[0]}.` : ''}`
           {acceptedBid ? (
             <Button title={`Chat with ${otherPartyFirstName}`} icon="chatbubble-ellipses-outline" onPress={handleChat}
               accessibilityLabel={`Chat with ${otherPartyFirstName}`} style={{ marginBottom: 12 }} />
-          ) : null}
-
-          {focusedAccepted && !jobConfirmed && !acceptedBid?.paymentSortedAt ? (
-            <View style={styles.card}>
-              <Text style={styles.cardTitle}>Payment</Text>
-              <Text style={styles.accessBody}>{otherPartyFirstName} will say how they&apos;d like to be paid when they confirm the job.</Text>
-            </View>
-          ) : focusedAccepted && isTaskOwner && ['accepted', 'in_progress', 'awaiting_completion', 'completed'].includes(job.status) && acceptedBid?.bidId ? (
-            <JobPaymentHandoff
-              bidId={acceptedBid.bidId}
-              method={acceptedBid.paymentMethod}
-              sortedAt={acceptedBid.paymentSortedAt}
-              sortedBy={acceptedBid.paymentSortedBy}
-              requesterId={job.requester_id}
-              providerId={acceptedBid.providerId}
-              providerName={acceptedBid.providerName}
-              canUpdate={false /* requester sees the status only */}
-              onChanged={fetchAcceptedBid}
-            />
           ) : null}
 
           {focusedAccepted && detailsJSX}
@@ -1021,6 +1000,7 @@ Accepting also shares your exact address with ${provName.split(' ')[0]}.` : ''}`
             {/* A follow-up: what it follows, since it shows on its own here. */}
             {!!followUpContext(question, questions) && <Text style={styles.followUpContext} numberOfLines={2}>Following up: {followUpContext(question, questions)}</Text>}
             <Text style={styles.questionText}>{question.question}</Text>
+            {quoteChat(question.asker_id, question.askerName)}
             <TextInput
               style={styles.answerInput}
               placeholder={ANSWER_PLACEHOLDER}
@@ -1066,6 +1046,7 @@ Accepting also shares your exact address with ${provName.split(' ')[0]}.` : ''}`
         <View key={question.id} style={[styles.bidCard, idx < shownSettled.length - 1 && styles.bidCardBorder]}>
           <Text style={styles.bidProviderMeta}>{question.parent_id ? `${FOLLOW_UP_PREFIX} · ` : ''}{question.askerName} · {nzDate(question.created_at)}{isEditedQuestion(question) ? ` · ${EDITED_LABEL}` : ''}</Text>
           <Text style={styles.questionText}>{question.question}</Text>
+            {quoteChat(question.asker_id, question.askerName)}
           <Text style={styles.answerLabel}>Your answer</Text>
           <Text style={styles.answerText}>{question.answer}</Text>
         </View>
@@ -1154,12 +1135,12 @@ Accepting also shares your exact address with ${provName.split(' ')[0]}.` : ''}`
                         </TouchableOpacity>
                       ) : null
                     })()}
-                    {bid.line_items?.length > 1 && (
+                    {bid.line_items?.length > 0 && (
                       <View style={[styles.lineItemsBreakdown, styles.offerBreakdown]}>
                         {bid.line_items.map((li, i) => (
                           <View key={i} style={styles.breakdownRow}>
-                            <Text style={styles.breakdownLabel}>{li.label}</Text>
-                            <Text style={styles.breakdownAmount}>{nzMoney((li.amount || 0).toFixed(2))}</Text>
+                            <Text style={styles.breakdownLabel}>{li.label || 'Work'}</Text>
+                            <Text style={styles.breakdownAmount}>{nzMoney(li.amount)}</Text>
                           </View>
                         ))}
                       </View>
@@ -1185,6 +1166,7 @@ Accepting also shares your exact address with ${provName.split(' ')[0]}.` : ''}`
                         <Text style={styles.bidMeta}>{OFFER_MATERIALS_LABELS[bid.materials] || bid.materials}</Text>
                       </View>
                     )}
+                    {quoteChat(bid.provider_id, provName)}
                     <TouchableOpacity
                       style={styles.acceptBidBtn}
                       onPress={() => acceptBid(bid)}
@@ -1253,12 +1235,19 @@ Accepting also shares your exact address with ${provName.split(' ')[0]}.` : ''}`
             {!!job.cancellation_reason && <Text style={styles.cancelBoxText}>Reason: {job.cancellation_reason}</Text>}
             {!!job.cancellation_note && <Text style={styles.cancelBoxNote}>“{job.cancellation_note}”</Text>}
           </View>}
-          {showCompletedActions && isTaskOwner && jobReviewStatus(providerReview === undefined ? undefined : !!providerReview, receivedReview, 'Provider')
+          {showCompletedActions && isTaskOwner && <JobCompletion record={completion} />}
+        {showCompletedActions && isTaskOwner && completion && !completion.error && acceptedBid?.bidId && (
+          <JobPaymentHandoff bidId={acceptedBid.bidId} method={acceptedBid.paymentMethod}
+            sortedAt={acceptedBid.paymentSortedAt} sortedBy={acceptedBid.paymentSortedBy}
+            requesterId={job.requester_id} providerId={acceptedBid.providerId}
+            providerName={acceptedBid.providerName} canUpdate={false} onChanged={fetchAcceptedBid}/>
+        )}
+        {showCompletedActions && isTaskOwner && jobReviewStatus(providerReview === undefined ? undefined : !!providerReview, receivedReview, 'Provider')
             .filter(Boolean).map(label => <Text key={label} style={styles.waitBody}>{label}</Text>)}
         </View>
 
         </>}
-        {showCompletedActions&&isTaskOwner&&<Button title="Save to work history" variant="secondary" onPress={()=>navigation.getParent()?.navigate('Home',{screen:'MyProperty',params:{seed:historySeed(workSeed('job',job.id,job.title,acceptedBid?.providerId,acceptedBid?.providerName,job.category),acceptedBid?.pricingType==='fixed'?acceptedBid.bidAmount:null,job.completed_at,job.description)}})}/>}
+        {showCompletedActions&&isTaskOwner&&completion&&!completion.error&&<Button title="Save to work history" variant="secondary" onPress={()=>navigation.getParent()?.navigate('Home',{screen:'MyProperty',params:{seed:historySeed(workSeed('job',job.id,job.title,acceptedBid?.providerId,acceptedBid?.providerName,job.category),completion?.final_total??(acceptedBid?.pricingType==='fixed'?acceptedBid.bidAmount:null),job.completed_at,completion?.note||job.description)}})}/>}
         {showCompletedActions&&isTaskOwner&&<Button title="Set maintenance reminder" variant="secondary" onPress={()=>navigation.getParent()?.navigate('Home',{screen:'MyProperty',params:{seed:workSeed('job',job.id,job.title,acceptedBid?.providerId,acceptedBid?.providerName,job.category)}})}/>}
         {/* After the review: offer to add the provider to My Property Network. */}
         {showCompletedActions && isTaskOwner && !!providerReview && !!acceptedBid?.providerId && (

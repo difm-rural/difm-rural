@@ -21,17 +21,9 @@ async function commit(query, staleMessage) {
   return { data, error: null }
 }
 
-// The accepted provider completes the job; the requester can review it.
-// RLS restricts this to the accepted provider.
-export function markJobComplete(jobId) {
-  return commit(
-    supabase
-      .from('jobs')
-      .update({ status: JOB_STATUS.COMPLETED })
-      .eq('id', jobId)
-      .eq('status', JOB_STATUS.ACCEPTED),
-    'This job is no longer accepted — please refresh.'
-  )
+// finish_job checks the confirmed provider and accepted state atomically.
+export function markJobComplete(jobId, {note = '', final_total = null, agreed = false} = {}) {
+  return supabase.rpc('finish_job', {p_job:jobId, p_note:note, p_total:final_total, p_agreed:agreed})
 }
 
 // Requester cancels their job (any non-terminal state).

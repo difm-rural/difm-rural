@@ -29,7 +29,13 @@ export async function manageArrangement(_:ActionState,data:FormData):Promise<Act
     if(!work || intent==='review' || !workActions(work,user.id).includes(intent))return {error:'This arrangement has changed or this action is unavailable to you. Refresh and try again.'}
     const reason=value(data,'reason'),note=value(data,'note')
     if(['cancel','withdraw','request_cancel','withdraw_job'].includes(intent) && !reason)return {error:'Choose a reason before continuing.'}
-    if(intent==='withdraw_job'){
+    if(kind==='job'&&intent==='complete'){
+      const total=value(data,'final_total'),agreed=data.get('agreed_total')==='on'
+      if(total&&!/^\d{1,8}(?:\.\d{1,2})?$/.test(total))return {error:'Enter the full amount in dollars and cents.'}
+      if(total&&!agreed)return {error:'Confirm the final total was agreed with the customer.'}
+      const {error}=await supabase.rpc('finish_job',{p_job:id,p_note:value(data,'completion_note'),p_total:total?Number(total):null,p_agreed:agreed})
+      if(error)throw error
+    }else if(intent==='withdraw_job'){
       const {error}=await supabase.rpc('withdraw_from_accepted_job',{p_job_id:id,p_reason:note?reason+' ('+note.slice(0,300)+')':reason})
       if(error)throw error
       withdrewFromJob=true

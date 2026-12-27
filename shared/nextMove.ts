@@ -54,7 +54,7 @@ function firstName(name: string | null | undefined, fallback: string): string {
 function scheduledLabel(item: Scheduleable | null | undefined): string | null {
   const date = nzCalendarDay(item?.scheduled_date || item?.date_from)
   if (!date || date < nzToday()) return null
-  const day = new Date(date + 'T00:00:00Z').toLocaleDateString('en-NZ', { weekday: 'long', timeZone: 'UTC' })
+  const day = new Date(date + 'T00:00:00Z').toLocaleDateString('en-NZ', { weekday: 'long', day: 'numeric', month: 'short', year: 'numeric', timeZone: 'UTC' })
   return `Scheduled for ${day}`
 }
 
@@ -157,7 +157,7 @@ export function jobNextMove(
 
     if (viewerRole === 'provider') {
       if (schedule) {
-        return move('Waiting on you to complete', schedule, 'You are booked for this job', { tone: 'scheduled', icon: 'calendar-outline' })
+        return move('Waiting on you to complete', schedule, 'Your booking is confirmed', { tone: 'scheduled', icon: 'calendar-outline' })
       }
       return move('Waiting on you to complete', 'Waiting on you', 'Complete the work, then mark it complete', {
         tone: 'active', icon: 'construct-outline', actionLabel: 'View job',

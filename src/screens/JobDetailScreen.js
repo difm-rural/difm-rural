@@ -50,6 +50,7 @@ import { recordJobProviderView } from '../lib/listingPerformance'
 import WorkScheduleCard from '../components/WorkScheduleCard'
 import NextMoveBanner from '../components/NextMoveBanner'
 import ArrivalWindowModal from '../components/ArrivalWindowModal'
+import {JobCompletion, useJobCompletion} from '../components/JobCompletion'
 import JobPaymentHandoff from '../components/JobPaymentHandoff'
 import { paymentAcknowledgementAvailable } from '../../shared/paymentAcknowledgement'
 import MarkCompleteSheet from '../components/MarkCompleteSheet'
@@ -112,6 +113,7 @@ export default function JobDetailScreen({ route, navigation }) {
   // accepted/completed job never flashes the general job layout first.
   const [roleKnown, setRoleKnown] = useState(false)
   const [currentUser, setCurrentUser] = useState(null)
+  const completion = useJobCompletion(job, currentUser?.id)
   const [profile, setProfile] = useState(null)
   const submittingBidRef = useRef(false)
   const questionGuard = useRef(false)
@@ -1001,14 +1003,14 @@ Accepting also shares your exact address with ${(bid.profiles?.full_name || 'the
       setCompleteVisible(true)
     }
 
-    async function completeJob() {
+    async function completeJob(details) {
       if (completingRef.current) return
       completingRef.current = true
       setCompleting(true); setCompleteError('')
       try {
         // Save latency investigation (fence test: 3–7 s): logged in dev builds.
         const started = Date.now()
-        const { error } = await markJobComplete(job.id)
+        const { error } = await markJobComplete(job.id, details)
         if (typeof __DEV__ !== 'undefined' && __DEV__) console.log(`[timing] markJobComplete ${Date.now() - started}ms`)
         if (error) {
           setCompleteError(error.message || 'Could not update. Please try again.')
@@ -1084,7 +1086,7 @@ Accepting also shares your exact address with ${(bid.profiles?.full_name || 'the
 
     const providerPaymentJSX = (
       <>
-          {isAcceptedProvider && ['accepted', 'in_progress', 'awaiting_completion', 'completed'].includes(job.status) && myBid?.id ? (
+          {isAcceptedProvider && isCompleted && completion && !completion.error && myBid?.id ? (
             <JobPaymentHandoff
               bidId={myBid.id}
               method={myBid.payment_method || null}
@@ -1167,7 +1169,7 @@ Accepting also shares your exact address with ${(bid.profiles?.full_name || 'the
               {jobConfirmed && !workDay && <Button title={`Chat with ${requesterFirstName}`} icon="chatbubble-ellipses-outline" onPress={handleChat} accessibilityLabel={`Chat with ${requesterFirstName}`} />}
               {/* Once confirmed, Mark as completed is always a full button (main on the
                   arrival day, outlined before it), never hidden under More. */}
-              {jobConfirmed && !workDay && <Button title="Mark as completed" icon="checkmark" variant="secondary" onPress={handleMarkComplete} accessibilityLabel="Mark job as completed" style={{ marginTop: 10, marginBottom: 0 }} />}
+              {jobConfirmed && !workDay && <Button title="Finished early?" icon="checkmark" variant="secondary" onPress={handleMarkComplete} accessibilityLabel="Mark job as completed" style={{ marginTop: 10, marginBottom: 0 }} />}
               <View style={styles.actionRow}>
                 {(!jobConfirmed || workDay) && <Button title="Chat" icon="chatbubble-ellipses-outline" variant="secondary" size="sm" style={styles.actionRowBtn}
                   onPress={handleChat} accessibilityLabel={`Chat with ${requesterFirstName}`} />}
@@ -1187,11 +1189,8 @@ Accepting also shares your exact address with ${(bid.profiles?.full_name || 'the
                 onPress={() => setWithdrawVisible(true)} accessibilityLabel="Withdraw from this job" />}
             </View>
           })()}
-          {/* Payment is set when you confirm; until then, just say so. */}
-          {!jobConfirmed && !isCompleted
-            ? <View style={styles.section}><Text style={styles.sectionTitle}>Payment</Text>
-                <Text style={styles.locationNote}>You&apos;ll choose how you&apos;d like to be paid when you confirm the job.</Text></View>
-            : providerPaymentJSX}
+          {isCompleted && <JobCompletion record={completion} />}
+          {providerPaymentJSX}
           <Button title="Create business record" variant="secondary"
             onPress={()=>navigation.getParent()?.navigate('Home',{screen:'MyBusiness',params:{sourceJob:job.id}})}/>
           <View style={styles.section}>
@@ -1332,6 +1331,7 @@ Accepting also shares your exact address with ${(bid.profiles?.full_name || 'the
             ) : null}
           </View>
 
+          {isCompleted && <JobCompletion record={completion} />}
           {providerPaymentJSX}
           {['accepted','in_progress','awaiting_completion','completed'].includes(job.status)&&
            <Button title="Create business record" variant="secondary"
@@ -1415,7 +1415,7 @@ Accepting also shares your exact address with ${(bid.profiles?.full_name || 'the
           onClose={() => setWithdrawVisible(false)}
           onConfirm={withdrawFromJob}
         />
-        <MarkCompleteSheet
+        <MarkCompleteSheet jobDetails key={job.id}
           visible={completeVisible}
           otherFirstName={requesterFirstName}
           arrivalAt={workSchedule?.arrival_start_at}
@@ -1790,6 +1790,13 @@ Accepting also shares your exact address with ${(bid.profiles?.full_name || 'the
         {job.status === 'open' && (
           <View style={styles.section} onLayout={event => { qaSectionY.current = event.nativeEvent.layout.y }}>
             <Text style={styles.sectionTitle}>Questions & Answers</Text>
+            {!isJobOwner && currentUser && job.status === 'open' && (
+              myBid || myInvite || questions.some(q => q.asker_id === currentUser.id && !q.removed_at)
+                ? <Button title="Message requester privately" variant="secondary" onPress={() => navigation.navigate('Chat', {
+                    jobId:job.id, jobTitle:job.title, otherUserId:job.requester_id, otherUserName:requesterProfile?.full_name || 'Requester',
+                  })}/>
+                : <Text style={styles.questionPublicHint}>Once invited, or after a public question or offer, you can message privately.</Text>
+            )}
             {questions.length === 0 && (
               <EmptyState
                 compact
@@ -1845,12 +1852,12 @@ Accepting also shares your exact address with ${(bid.profiles?.full_name || 'the
   const offerDetails = bid => (
     <>
                 {isSeparateQuote(bid.pricing_type) && <Text style={styles.quoteLine}>{offerQuoteLine(bid)}</Text>}
-                {bid.line_items?.length > 1 && (
+                {bid.line_items?.length > 0 && (
                   <View style={styles.lineItemsBreakdown}>
                     {bid.line_items.map((li, i) => (
                       <View key={i} style={styles.breakdownRow}>
-                        <Text style={styles.breakdownLabel}>{li.label}</Text>
-                        <Text style={styles.breakdownAmount}>{nzMoney((li.amount || 0).toFixed(2))}</Text>
+                        <Text style={styles.breakdownLabel}>{li.label || 'Work'}</Text>
+                        <Text style={styles.breakdownAmount}>{nzMoney(li.amount)}</Text>
                       </View>
                     ))}
                   </View>
@@ -2022,7 +2029,7 @@ Accepting also shares your exact address with ${(bid.profiles?.full_name || 'the
     </>
   )
 
-  const paymentJSX = acceptedBid ? (
+  const paymentJSX = job.status === 'completed' && completion && !completion.error && acceptedBid ? (
             <JobPaymentHandoff
               bidId={acceptedBid.id}
               method={acceptedBid.payment_method}
@@ -2054,6 +2061,7 @@ Accepting also shares your exact address with ${(bid.profiles?.full_name || 'the
             <View style={styles.myBidSummary}>
               <Text style={styles.myBidAmount}>{formatOfferAmount(myBid.amount, myBid.pricing_type)}</Text>
               {isSeparateQuote(myBid.pricing_type) && <Text style={styles.quoteLine}>{offerQuoteLine(myBid)}</Text>}
+              {myBid.line_items?.map((item,i) => <Text key={i}>{item.label || 'Work'} · {nzMoney(item.amount)}</Text>)}
               {myBid.message ? <Text style={styles.myBidMessage}>{myBid.message}</Text> : null}
               <Text style={styles.myBidStatus}>{offerStatusLabel(myBid.status)}</Text>
             </View>
@@ -2117,6 +2125,7 @@ Accepting also shares your exact address with ${(bid.profiles?.full_name || 'the
             sectionStyle={styles.section} titleStyle={styles.sectionTitle} />
           {requesterAccepted && <>
             <JobArrangementSummary arrival={workSchedule?.arrival_start_at} duration={acceptedBid?.estimated_duration} />
+            <JobCompletion record={completion} />
             {paymentJSX}
           </>}
           <View style={styles.section}>
@@ -2155,6 +2164,7 @@ Accepting also shares your exact address with ${(bid.profiles?.full_name || 'the
           <>
             <JobArrangementSummary arrival={workSchedule?.arrival_start_at}
               duration={acceptedBid.estimated_duration}/>
+            <JobCompletion record={completion} />
             {paymentJSX}
           </>
         )}
@@ -2184,12 +2194,12 @@ Accepting also shares your exact address with ${(bid.profiles?.full_name || 'the
                 <View style={styles.myBidSummary}>
                   <Text style={styles.myBidAmount}>{formatOfferAmount(myBid?.amount, myBid?.pricing_type)}</Text>
                   {isSeparateQuote(myBid?.pricing_type) && <Text style={styles.quoteLine}>{offerQuoteLine(myBid)}</Text>}
-                  {myBid?.line_items?.length > 1 && (
+                  {myBid?.line_items?.length > 0 && (
                     <View style={styles.lineItemsBreakdown}>
                       {myBid.line_items.map((li, i) => (
                         <View key={i} style={styles.breakdownRow}>
-                          <Text style={styles.breakdownLabel}>{li.label}</Text>
-                          <Text style={styles.breakdownAmount}>{nzMoney((li.amount || 0).toFixed(2))}</Text>
+                          <Text style={styles.breakdownLabel}>{li.label || 'Work'}</Text>
+                          <Text style={styles.breakdownAmount}>{nzMoney(li.amount)}</Text>
                         </View>
                       ))}
                     </View>

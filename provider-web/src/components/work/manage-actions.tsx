@@ -38,9 +38,7 @@ export function ManageActions({kind,id,actions,otherFirst,embedded=false,arrival
   if(!list.length)return null
   const Heading=embedded?'h3':'h2'
   return <section className={embedded?undefined:'card'} id="manage"><Heading>{kind==='job'?'Manage this job':'Manage this booking'}</Heading><p className="muted">Choose an action to see what will happen before confirming.</p>
-    {/* Mark complete is the usual next step, so it starts open (tester feedback: it looked
-        collapsed before the booked time). Early, the warning and its extra tick show inside. */}
-    {list.map(intent=><details className="activity-action" key={intent} open={intent==='complete'||undefined}><summary>{ACTIONS[intent].label}</summary>
+    {list.map(intent=><details className="activity-action" key={intent} open={intent==='complete'&&(kind==='booking'||!early)||undefined}><summary>{ACTIONS[intent].label}</summary>
       <ActionForm action={manageArrangement} label={ACTIONS[intent].label} pendingLabel={PENDING[intent] || 'Saving…'}>
         <input type="hidden" name="id" value={id}/><input type="hidden" name="kind" value={kind}/><input type="hidden" name="intent" value={intent}/>
         <p>{intent==='complete'&&kind==='job'
@@ -50,6 +48,11 @@ export function ManageActions({kind,id,actions,otherFirst,embedded=false,arrival
           : (intent==='close_grazing'||intent==='relist_grazing')
           ? `Complete grazing arrangement? Confirm that the grazing arrangement has finished. Payment is arranged directly between requester and provider. Completing the booking does not collect or record payment. ${ACTIONS[intent].detail}`
           : ACTIONS[intent].detail}</p>
+        {intent==='complete'&&kind==='job'&&<>
+          <label className="lform-field">Completion note (optional)<textarea name="completion_note" rows={3} maxLength={1000} placeholder="What you fixed, materials used or follow-up needed"/><small>Shared with the customer.</small></label>
+          <label className="lform-field">Final total (NZD, optional)<input name="final_total" type="number" min="0" max="99999999.99" step="0.01" inputMode="decimal"/><small>Leave blank to keep the original terms. Enter the full amount, not the difference.</small></label>
+          <label className="activity-confirm"><input type="checkbox" name="agreed_total"/> If entered, I have agreed this total with the customer.</label>
+        </>}
         {intent==='withdraw_job' && <><label className="lform-field">Reason *<select name="reason" required defaultValue=""><option value="" disabled>Choose a reason</option>{WITHDRAW_JOB_REASONS.map(r=><option key={r}>{r}</option>)}</select></label><label className="lform-field">Additional details (optional)<textarea name="note" rows={3} maxLength={300}/></label></>}
         {['cancel','withdraw','request_cancel'].includes(intent) && <><label className="lform-field">Reason *<select name="reason" required defaultValue=""><option value="" disabled>Choose a reason</option>{(kind==='job'&&intent==='cancel'?CANCEL_JOB_REASONS:CANCEL_REASONS).map(r=><option key={r}>{r}</option>)}</select></label><label className="lform-field">Additional details (optional)<textarea name="note" rows={3}/></label></>}
         {intent==='complete'&&kind==='booking'&&workDate&&<WorkDateField initial={workDate} earlyNote={early?`Heads up: this was booked for ${formatWorkDateTime(arrivalStart)}, which hasn't come yet. Only mark it complete if the work is already done.`:null}/>}
