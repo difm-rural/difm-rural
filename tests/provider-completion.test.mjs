@@ -34,15 +34,14 @@ function mutationClient(result) {
     in(key, value) { calls.push(['in', key, value]); return query },
     async select() { return result },
   }
-  Object.assign(globalThis.completionClient, { from(table) { calls.push(['from', table]); return query } })
+  Object.assign(globalThis.completionClient, { async rpc(name,args) { calls.push([name,args]); return result }, from(table) { calls.push(['from', table]); return query } })
   return calls
 }
 
 test('provider job completion writes completed directly from the accepted state', async () => {
   const calls = mutationClient({ data: [{ id: 'job', status: 'completed' }], error: null })
-  assert.equal((await markJobComplete('job')).error, null)
-  assert.deepEqual(calls, [['from', 'jobs'], ['update', { status: 'completed' }],
-    ['eq', 'id', 'job'], ['eq', 'status', 'accepted']])
+  assert.equal((await markJobComplete('job', {note:'Repaired',final_total:120,agreed:true})).error, null)
+  assert.deepEqual(calls, [['finish_job', {p_job:'job',p_note:'Repaired',p_total:120,p_agreed:true}]])
 })
 test('provider booking completion writes completed directly from underway states', async () => {
   const calls = mutationClient({ data: [{ id: 'booking', status: 'completed' }], error: null })
@@ -51,7 +50,7 @@ test('provider booking completion writes completed directly from underway states
     ['eq', 'id', 'booking'], ['in', 'status', ['confirmed', 'in_progress']]])
 })
 test('racing completion and database rejection do not report false success', async () => {
-  mutationClient({ data: [], error: null })
+  mutationClient({ data: null, error: {code:'stale'} })
   assert.equal((await markJobComplete('job')).error.code, 'stale')
   mutationClient({ data: null, error: { message: 'Permission denied' } })
   assert.equal((await markBookingReady('booking')).error.message, 'Permission denied')

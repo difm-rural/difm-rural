@@ -908,7 +908,7 @@ test('offline invoice versions sync before sharing and keep payments after resta
 import {delayOptions,delayReview,weekVisits,mapRows,mapGroups,townNames,trips,rainPlanner,visitTime} from '../shared/businessSchedule.ts'
 test('rain delay reviews only movable visits, detects equipment and time conflicts and excludes private details',()=>{
  const from='2027-05-12',to='2027-05-13'
- const base={kind:'private',day:from,entry_type:'work',revision:1,notes:'Gate code',location:'Private address',equipment_id:'tractor'}
+ const base={kind:'private',day:from,unavailable:to,entry_type:'work',revision:1,notes:'Gate code',location:'Private address',equipment_id:'tractor'}
  const all=[{...base,id:'a',title:'Fencing',timing:'morning'},{...base,id:'b',title:'Spray',start_time:'10:30:00'},
   {...base,id:'c',started_at:'2027-05-12T10:00:00Z'},{...base,id:'d',completed:true},
   {...base,id:'e',entry_type:'followup'},{...base,id:'f',source_job_id:'job'},
@@ -921,6 +921,7 @@ test('rain delay reviews only movable visits, detects equipment and time conflic
  assert.equal(review.error,'')
  assert.match(review.conflicts.join(' '),/Same start time/)
  assert.match(review.conflicts.join(' '),/Same equipment/)
+ assert.match(review.conflicts.join(' '),/unavailable through/)
  assert.match(review.conflicts.join(' '),/Check time overlap/)
  assert.doesNotMatch(JSON.stringify(review.messages),/Gate code|Private address|Fencing|Spray/)
  assert.match(review.messages[0].text,/morning/)
@@ -1020,4 +1021,140 @@ test('week windows stay off exact dates, can become a proposed visit and retain 
  assert.equal(m.snapshot().form.values.day,'')
  m.change('customer_id','different')
  assert.equal(m.snapshot().form.values.map_pin,'')
+})
+
+import {equipmentModel,logSummary,equipmentControls} from '../shared/connectedEquipment.ts'
+
+test('equipment link requires confirmation and keeps separate monthly usage and a shared service target',async()=>{
+ const day=nzToday(),calls=[]
+ const data={owner:'owner',machine:null,asset:'a',machines:[{id:'m',name:'Kubota',revision:3}],assets:[{id:'a',name:'Tractor'}],
+  tasks:[{day,check:'3',target:'500',meter:'286'}],renewals:[],
+  log:[{day,side:'Property',hours:1.5,cost:40},{day,side:'Business',hours:3.5,meter:280},{day,linked:false,side:'Business',meter:700}]}
+ const client={rpc:async(name,args)=>{
+  if(name==='equipment_overview')return {data}
+  calls.push(args)
+  data.machine='m'
+  return {data:'m'}
+ }}
+ const model=equipmentModel(client,'owner',{asset:'a'},()=> 'id',async()=>{})
+ await model.load()
+ equipmentControls(model).flatMap(c=>c.buttons||[]).find(b=>b.text==='Link to Kubota').run()
+ assert.equal(calls.length,0)
+ await model.save()
+ assert.deepEqual(calls,[{p_machine:'m',p_asset:'a',p_revision:3}])
+ const summary=logSummary(data,day)
+ assert.equal(summary.hours('Business'),3.5)
+ assert.equal(summary.hours('Property'),1.5)
+ assert.equal(summary.costs,40)
+ assert.match(summary.services[0],/214 h remaining/)
+ model.log()
+ model.change('cost','-10')
+ await model.save()
+ assert.match(model.snapshot().error,/positive cost/)
+ model.change('cost','50')
+ await model.save()
+ assert.equal(calls[1].p_side,'Property')
+ assert.equal(calls[1].p_cost,'50')
+})
+
+for(const changed of [false,true])test('offline finish keeps labour separate from machine hours, link changed = '+changed,async()=>{
+ const f=offlineFixture()
+ f.rows.business_equipment.push({id:'m',name:'Tractor',revision:1,asset_id:'a'})
+ f.rows.business_work[0].equipment_id='m'
+ let m=await f.open()
+ f.signal(false)
+ m.quick('visit','Finish visit')
+ m.change('work_done','Mowed paddock')
+ m.change('actual_hours','8')
+ m.change('machine_hours','-1')
+ await m.save()
+ assert.match(m.snapshot().error,/positive machine hours/)
+ m.change('machine_hours','3.5')
+ m.change('meter_end','286')
+ await m.save()
+ m=await f.open()
+ assert.equal(m.snapshot().sync.pending,1)
+ if(changed){
+  const from=f.client.from
+  f.client.from=table=>{
+   const q=from(table)
+   return {...q,update:body=>body.machine_use?{eq(){return this},select(){return this},maybeSingle:async()=>({error:{code:'P0801'}})}:q.update(body)}
+  }
+ }
+ f.signal(true)
+ await m.retry()
+ if(changed){
+  assert.ok(m.snapshot().sync.conflict.skipUsage)
+  await m.retry('skipUsage')
+ }
+ assert.equal(m.snapshot().sync.pending,0)
+ const [row]=f.rows.business_work
+ assert.equal(row.actual_hours,8)
+ assert.equal(row.completed,true)
+ assert.deepEqual(row.machine_use,changed?undefined:{asset:'a',hours:3.5,meter:286})
+})
+
+
+import {moveWarnings} from '../shared/business.ts'
+import {addDays} from '../shared/requestedDate.ts'
+import {canMove} from '../shared/businessSchedule.ts'
+
+test('board reviews moves across weeks, preserves timing and queues only after confirmation',async()=>{
+ const f=offlineFixture(),day=nzToday(),next=addDays(day,8)
+ const visit=f.rows.business_work[0]
+ Object.assign(visit,{timing:'morning',equipment_id:'t',invoice_ref:'RC-7',invoice_amount:130,invoice_date:day})
+ f.rows.business_equipment.push({name:'Tractor',id:'t',unavailable_until:next})
+ f.rows.business_work.push({...visit,id:'other',day:next,title:'Harrow',invoice_ref:'RC-8'})
+ const m=await f.open()
+ m.tab('Week')
+ f.signal(false)
+ m.proposeMove('visit',1,next)
+ const {form,data}=m.snapshot()
+ assert.equal(form.values.day,next)
+ assert.equal(m.snapshot().sync.pending,0)
+ const warnings=moveWarnings(data,form).join(' ')
+ assert.match(warnings,/Tractor unavailable/)
+ assert.match(warnings,/Check time overlap/)
+ assert.match(warnings,/Mow . Harrow/)
+ m.cancel()
+ assert.equal(visit.day,day)
+ m.proposeMove('visit',1,next)
+ await m.save()
+ assert.equal(m.snapshot().error,'')
+ assert.equal(m.snapshot().sync.pending,1)
+ assert.equal(m.snapshot().anchor,next)
+ assert.equal(m.snapshot().tab,'Week')
+ f.signal(true)
+ await m.retry()
+ assert.equal(visit.day,next)
+ assert.equal(visit.timing,'morning')
+ assert.equal(visit.invoice_ref,'RC-7')
+ assert.equal(visit.notes,'Private')
+})
+
+test('weekly planner rejects stale or protected work and supports moving flexible visits earlier',async()=>{
+ const f=offlineFixture(),day=nzToday()
+ const v=f.rows.business_work[0]
+ Object.assign(v,{day:null,week_of:monday(addDays(day,14)),timing:'week',repeat_rule:'once'})
+ for(const guard of [{kind:'booking'},{kind:'job'},{entry_type:'followup'},{completed:true},{started_at:'now'},{source_job_id:'j'},{documents:{standalone:true}}])
+  assert.equal(canMove({...v,kind:'private',...guard}),false)
+ const m=await f.open()
+ m.tab('Week')
+ m.proposeMove('visit',2,day)
+ assert.ok(!m.snapshot().form)
+ m.proposeMove('visit',1,addDays(day,-1))
+ assert.ok(!m.snapshot().form)
+ m.proposeMove('visit',1,day)
+ assert.equal(m.snapshot().form.values.timing,'date')
+ await m.save()
+ assert.equal(v.day,day)
+ assert.equal(v.week_of,null)
+})
+test('directions prefer a valid field entrance and keep it out of calls and messages',()=>{
+ const data={customers:[{id:'a',phone:'021 222 333',location:'Office'}]}
+ const v={kind:'private',customer_id:'a',location:'Orchard',map_pin:'-35.72, 174.31'}
+ const links=fieldLinks(v,data)
+ assert.ok(links[0].url.endsWith(encodeURIComponent(v.map_pin)))
+ assert.deepEqual(links.slice(1).map(l=>l.url),['tel:021222333','sms:021222333'])
+ assert.ok(fieldLinks({...v,map_pin:'unknown'},data)[0].url.endsWith('Orchard'))
 })

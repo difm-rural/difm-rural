@@ -34,8 +34,8 @@ function ArrivalFields({schedule,offerDay,offerTime=null,arrival,onPick}:{schedu
 
 // Provider card for an accepted job: one step to confirm arrival + payment, then
 // a summary with "Change time" / "Change payment".
-export function ConfirmJob({bidId,jobId,jobTitle,requesterFirst,schedule,availableFrom,availableTime=null,arrivalStart,amount,pricingType}:{
- bidId:string;jobId:string;jobTitle:string;requesterFirst:string;schedule:JobSchedule;availableFrom:string|null;availableTime?:string|null;arrivalStart:string|null;amount:number|null;pricingType:string|null}){
+export function ConfirmJob({bank,bidId,jobId,jobTitle,requesterFirst,schedule,availableFrom,availableTime=null,arrivalStart,amount,pricingType}:{
+ bank?:{account_name:string|null;account_number:string}|null;bidId:string;jobId:string;jobTitle:string;requesterFirst:string;schedule:JobSchedule;availableFrom:string|null;availableTime?:string|null;arrivalStart:string|null;amount:number|null;pricingType:string|null}){
  // ── Confirm form (not yet confirmed) ──
  const [state,submit,pending]=useActionState(confirmJob,{error:''})
  // null on the server render and hydration (not past yet), then the live time.
@@ -53,7 +53,7 @@ export function ConfirmJob({bidId,jobId,jobTitle,requesterFirst,schedule,availab
  })
  // Nothing preselected: payment is optional (tester feedback).
  const [choice,setChoice]=useState('')
- const [acct,setAcct]=useState(''),[acctNo,setAcctNo]=useState(''),[reference,setReference]=useState('Payment for '+jobTitle)
+ const [acct,setAcct]=useState(bank?.account_name||''),[acctNo,setAcctNo]=useState(bank?.account_number||''),[reference,setReference]=useState('Payment for '+jobTitle)
  const [note,setNote]=useState('')
  if(confirmedArrival){
   return <section className="card payment-card">
@@ -90,6 +90,7 @@ export function ConfirmJob({bidId,jobId,jobTitle,requesterFirst,schedule,availab
    <div className="payment-options">{Object.entries(METHOD_LABELS).map(([id,label])=>
     <button key={id} type="button" aria-pressed={choice===id} className={'lform-kind'+(choice===id?' active':'')} onClick={()=>setChoice(choice===id?'':id)}>{label}</button>)}</div>
    {choice==='bank_transfer'&&<div className="payment-sub">
+    {bank&&<small>Check your previous transfer details before sending.</small>}
     <label className="lform-field">Account name<input value={acct} maxLength={120} onChange={e=>setAcct(e.target.value)}/></label>
     <label className="lform-field">Account number<input value={acctNo} inputMode="numeric" placeholder="00-0000-0000000-00" onChange={e=>setAcctNo(e.target.value)}/><small className="muted">NZ format, e.g. 00-0000-0000000-00(0)</small></label>
     <label className="lform-field">Reference<input value={reference} maxLength={120} onChange={e=>setReference(e.target.value)}/></label>

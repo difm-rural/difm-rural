@@ -1,4 +1,5 @@
 'use client'
+import {pipeFields,pipePhotoHint,pipeJob,pipeValue,changePipeValue} from '@shared/pipeQuote'
 import {linkPostedPropertyJob,type PropertyJobOrigin} from '@shared/propertyNetworkJobs'
 import {JobPhotoDraft,type PhotoSuggestion} from '@/components/job-photo-draft'
 import {JobEditPhotoImage,JobEditPhotos,type JobEditablePhoto,type JobPrivatePhoto} from '@/components/job-edit-photos'
@@ -286,6 +287,13 @@ export function JobForm({userId,seed,mode='new',offerCount=0,inviteProvider,priv
    <label className="lform-field">Location note (optional)<textarea maxLength={2000} value={draft.location_note} onChange={e=>set('location_note',e.target.value)} placeholder="Gate, entrance or arrival directions"/></label>
   </div>}
   {step===2&&<div className="lform-step"><label className="lform-field">What needs doing? *<textarea rows={6} maxLength={POSTING_DESCRIPTION_MAX} {...field('description')} value={draft.description} onChange={e=>set('description',e.target.value)} placeholder="Describe the work, size, access and anything people should know."/>{issue('description')}<small className="muted">{draft.description.length} / {POSTING_DESCRIPTION_MAX} characters</small></label>
+   {pipeJob(title,description)&&<>
+    <h3>Pipe and leak details (optional)</h3>
+    <p className="muted">These answers appear in the job description. {pipePhotoHint}</p>
+    {pipeFields.map(({label,hint})=><label key={label} className="lform-field">{label}
+      <input placeholder={hint} maxLength={150} value={pipeValue(description,label)} onChange={e=>set('description',changePipeValue(description,label,e.target.value))}/>
+    </label>)}
+   </>}
    <h3>Photos (optional)</h3><p className="muted">Photos help providers understand the work. Who can view them depends on your job&apos;s visibility. Add up to six photos.</p>
    {(!privateGallery&&!draft.primary_photo_required||draft.photos.length>0)&&<p className="muted">Photos using older public links can be opened by anyone with the link. Leave out private details.</p>}
    {privateGallery&&!draft.primary_photo_required&&<JobEditPhotos jobId={jobId} photos={editPhotos} legacyCount={draft.photos.length} onChange={setEditPhotos} onError={setError}/>}

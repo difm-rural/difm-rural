@@ -87,3 +87,54 @@ Open **My Work → Manage my business → More**. Use **Today** to return to Tod
 Services and renewals appear on their dates in the schedule and calendar. Today also surfaces overdue items and the next 30 days. Enable **Renewal reminders** in business settings to receive a generic morning notification in New Zealand time 30 days before, seven days before and on the due date. The existing daily dispatch combines reminders into at most one notification per day. Phone notifications require device permission.
 
 Apply the operations migration before updating clients. The new private tables exclude assistant tokens, and equipment links require matching owners. Customer documents, compact Home summaries and lock-screen notifications omit equipment references and compliance details.
+
+## Connected equipment
+
+Apply the connected equipment migration before releasing either client. Linking is optional. Machines can stay business-only.
+
+1. Open **My Business → More → Equipment → Link My Property asset** or **My Property → Assets → a saved asset → My Business equipment**. Map-only items need a saved asset first. Select an existing machine or create one using the asset name and model. Confirm the one-to-one link. Names stay independently editable.
+2. Set the service target and meter check interval on the saved asset in My Property. In **Usage & servicing**, check the meter, remaining hours, service dates and business renewals. Existing business dates stay independent. Clear any duplicate service date manually.
+3. Assign the machine to a visit. **Finish visit** accepts optional machine hours and an end reading separately from labour. A 286 h reading against a 500 h target leaves 214 h. Hours used alone never change the meter. Only new readings advance active linked meter tasks, and older or lower readings stay in history. Check readings carefully. Entries are permanent and equipment with history cannot be deleted.
+4. **Record use or cost** logs private or business use, fuel, repairs and service expenses. Monthly totals count only logged costs. Property maintenance costs appear separately in history. Record each expense once. An expense does not complete a maintenance task.
+5. **Unavailable through** warns when scheduling or rain-delaying work through that date. It does not cancel work.
+
+Link changes, shared history and manual entries require a connection. Visit readings queue offline with the visit. If the link changes before sync, review the conflict, save the visit without the reading and record it against the correct machine.
+
+Unlinking preserves the records and stops future meter updates. The owner-only overview excludes job titles, private notes and customer details. Assistant tokens cannot use the equipment functions or access the log.
+
+## Business reports
+
+Open **My Business → More → Reports**. On a phone, tap **Choose report**. Select **Month** or **Year** and use Previous and Next to change the period. Years run from January through December. Overview compares a month with the previous month and the same month last year, or a calendar year with the previous year. Current periods include records to date alongside full previous periods.
+
+- **Completed work** uses the date worked or the scheduled date if missing. Follow-ups are excluded. **Customers** counts repeat visits by customer record through the period end. **Areas** groups recorded labour hours by work area.
+- **Invoices** groups issued invoices by issue date and shows the current balance. **Payments** groups individual payments by payment date. Older receipts without a recorded payment date are flagged separately and never assigned an assumed month.
+- **Machine use** includes business hours and costs from the equipment log. Private property entries are excluded. While offline or awaiting sync, only machine readings recorded on diary visits are available.
+- **Outstanding** and **To invoice** cover the whole diary, irrespective of the period. Open a row to record a payment or prepare an invoice. Review jobs without agreed charges before invoicing.
+- **Forward work** includes dated diary visits and marketplace work from today through 30 days ahead. **Renewals** includes overdue business servicing and compliance as well as those due in that window.
+
+CSV and PDF export the selected report locally. Choose Payments for a dated receipts list and Invoices for issue-date figures. Exports can include customer names, work titles and amounts. Check the selected report before sharing. Customer contact details, site instructions and private notes are omitted. Sync the diary before using an export for year-end records.
+
+## Weekly planning on Web and field visits on the App
+
+**Web.** Choose **Weekly planner** from Today or open **Schedule → Week**. Use Board view for the full week or List view for a narrower screen. Drag an eligible private visit onto a day, or select **Move**, change weeks if needed and select **Move here**. This also works from To arrange and earlier open work.
+
+Review the proposed date and time. Check for overlapping work, unavailable equipment and equipment assigned twice. **Move visit** saves the change. Cancel leaves the diary unchanged. The planner excludes marketplace bookings, linked jobs, follow-ups and started or completed work from quick moves. Confirm changes directly with the customer. When offline, check the sync status after reconnecting.
+
+**App.** Today highlights the current or next visit. Tap a row under **Other visits** to bring its actions to the top. Directions uses a saved entrance pin first and falls back to the visit or customer address. Call and Message use saved contact details.
+
+- Use **Photos, notes & hours** for private field notes and before or after photographs. Photos save separately from text.
+- **Type or dictate** focuses the text box. Use the microphone on your device keyboard if supported. Dictation depends on the keyboard, its privacy settings and language support. Review wording before saving, especially work descriptions shown on invoices.
+- Tap the minute or hour buttons to add time to labour or machine hours separately. Enter an actual end meter reading separately.
+- Use **Reschedule** for individual visits and **Rain delay** for weather changes. Date shortcuts prepare a proposed date for review.
+
+## Optional AI assistance
+
+Open **Business Inbox** from Today or **More** on Web and App. Connect an assistant in Account first. In Permissions, verify its name, host and client identifier. Review the information shared before selecting **Save permissions**. Access to My Property does not grant access to My Business.
+
+- Enable **Read summaries** to ask which customers have not had a completed visit in six months, which diary work is in Kamo or when a business service date is due. The assistant can see names, dates, job titles, areas, agreed amounts and whether a visit has an invoice. Keep private information out of these fields.
+- Enable **Suggest updates** to propose an appointment, completed work record, follow-up, customer, customer change, invoice draft or message draft. Both permissions are needed to reference existing records.
+- Open **Pending → Review** and check the source, dates, customer and amounts. Approve or reject one item at a time while online. Refresh to see new suggestions. Use History to review decisions and copy an approved message yourself.
+
+An approved invoice suggestion creates a fixed-price draft for completed, uninvoiced private work. Open Billing to check the invoice number, amount, tax and terms before issuing. No customer is notified, no invoice is issued and no payment is recorded by accepting a suggestion. A follow-up can remind you to check a tractor service date. Linked My Property readings stay separate.
+
+Turn off either permission in the same panel or disconnect the assistant in Account. Reconnecting requires a fresh grant. Existing suggestions remain available for your decision.

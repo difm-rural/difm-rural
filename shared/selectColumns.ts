@@ -19,7 +19,7 @@ export const JOB_COLUMNS = `${JOB_LIST_COLUMNS}, area_polygon, recurrence_rule` 
 export const JOB_PUBLIC_LIST_COLUMNS = 'id, requester_id, title, description, category, price_type, price, status, visibility, hide_exact_location, location_area, location_name, latitude, longitude, location_note, schedule_type, scheduled_date, date_from, date_to, materials_type, access_conditions, photos, area_hectares, cancellation_reason, cancellation_note, created_at, open_to_recommendations, location_exact'
 export const JOB_PUBLIC_COLUMNS = `${JOB_PUBLIC_LIST_COLUMNS}, area_polygon` as const
 
-// Exact job location after 20270117100000. jobs keeps only the coarse area.
+// Exact job location after 20270122090000. jobs keeps only the coarse area.
 export const JOB_PRIVATE_LOCATION_EMBED = 'private_location:job_private_locations(location_name, latitude, longitude, location_note, area_polygon)'
 type JobPrivateLocation = { location_name?: string | null; latitude?: unknown; longitude?: unknown; location_note?: string | null; area_polygon?: unknown }
 export function withJobPrivateLocation<T extends object>(row: T): T {

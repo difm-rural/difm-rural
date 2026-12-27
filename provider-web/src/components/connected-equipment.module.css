@@ -1,0 +1,20 @@
+.panel {
+ display:grid;
+ flex:1 0 100%;
+ width:100%;
+ min-width:0;
+ padding:16px;
+ border:1px solid #cbdcd4;
+ background:#f5f9f7;
+ border-radius:14px;
+ gap:12px;
+ overflow-wrap:anywhere;
+ color:#213f38;
+}
+.panel p { margin:0; line-height:1.45; }
+.panel strong { font-size:1.05rem; }
+.panel p[role=alert] { color:#962d21; }
+.panel div { display:flex; flex-wrap:wrap; gap:6px; }
+.panel label { display:grid; gap:6px; font-weight:600; min-width:0; }
+.panel input { width:100%; min-width:0; }
+.panel button.primary,.panel button[aria-pressed=true] { background:#25473d; color:white; }

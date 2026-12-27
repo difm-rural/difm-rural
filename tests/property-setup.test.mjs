@@ -44,7 +44,7 @@ test('recheck preserves saved areas, map items and assets, resumes across device
  assert.equal(label,'Recheck My Property')
  assert.deepEqual(assets.map(a=>a.label),['Tractor','Hill tank'])
  assert.equal(view().areas[0].active,true)
- m.changeSetup(view().areas[1].next)
+ m.changeSetup(view().areas.find(a=>a.id==='land').next)
  await m.advanceSetup('next')
  assert.ok(!view().examples.includes('Tractor'))
  assert.match(addEquipment(draft(),assets,' tractor '),/Already/)

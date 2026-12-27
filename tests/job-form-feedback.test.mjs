@@ -1,3 +1,4 @@
+import * as pipeQuote from '../shared/pipeQuote.ts'
 import * as bookingLocation from '../shared/bookingLocation.ts'
 import * as propertyNetworkJobs from '../shared/propertyNetworkJobs.ts'
 import {fillJobDraftFields} from '../shared/jobSuggestion.ts'
@@ -29,6 +30,7 @@ function harness(storage,seed,{
  const module={exports:{}}
  vm.runInNewContext(code,{exports:module.exports,require(name){
   if(name==='@shared/publicArea')return publicArea
+ if(name==='@shared/pipeQuote')return pipeQuote
  if(name==='@shared/postingText')return postingText
  if(name==='@shared/formatting')return formatting
  if(name==='@/components/date-input')return {DateInput:'input'}

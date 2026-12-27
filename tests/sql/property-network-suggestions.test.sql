@@ -26,6 +26,7 @@ grant usage on schema public to anon,authenticated;
 \ir ../../supabase/migrations/20261118224050_property_network_more_areas.sql
 \ir ../../supabase/migrations/20261120074030_property_network_sorted_status.sql
 \ir ../../supabase/migrations/20261120083245_property_network_suggestions.sql
+\ir ../../supabase/migrations/20270119090000_property_septic_area.sql
 -- The migrations commit, so the checks below run in their own transaction.
 begin;
 create function expect_failure(statement text,code text default null) returns void language plpgsql as $$
@@ -50,6 +51,10 @@ set local "request.jwt.claim.sub"='00000000-0000-0000-0000-00000000000a';
 -- 'sorted' is now a valid status.
 insert into public.property_network_services(owner_id,area,service_key,name,status) values(auth.uid(),'water','suggested-4','Tank cleaning','sorted');
 select expect_failure($q$insert into public.property_network_services(owner_id,area,service_key,name,status) values(auth.uid(),'water','suggested-3','Troughs','done')$q$,'23514');
+-- Septic is an allowed area in all three tables; unknown areas still are not.
+insert into public.property_network_areas values(auth.uid(),'septic',true);
+insert into public.property_network_services(owner_id,area,service_key,name,status) values(auth.uid(),'septic','suggested-1','Septic tank pump-out','sorted');
+select expect_failure($q$insert into public.property_network_areas values(auth.uid(),'invented',true)$q$,'23514');
 -- Accepting switches an inactive area on and links the provider (has_provider).
 insert into public.property_network_areas values(auth.uid(),'fencing',false);
 insert into public.property_network_services(owner_id,area,service_key,name,status) values(auth.uid(),'fencing','suggested-1','Fence repairs','needs_help');
@@ -70,6 +75,7 @@ select assert_true(not exists(select 1 from public.property_network_areas where 
 insert into public.property_network_suggestion_dismissals(owner_id,provider_id,area) values(auth.uid(),'00000000-0000-0000-0000-00000000000c','trees');
 insert into public.property_network_suggestion_dismissals(owner_id,provider_id,area) values(auth.uid(),'00000000-0000-0000-0000-00000000000c','trees') on conflict do nothing;
 select assert_true((select count(*)=1 from public.property_network_suggestion_dismissals),'Dismissal duplicated');
+insert into public.property_network_suggestion_dismissals(owner_id,provider_id,area) values(auth.uid(),'00000000-0000-0000-0000-00000000000c','septic');
 select expect_failure($q$insert into public.property_network_suggestion_dismissals(owner_id,provider_id,area) values(auth.uid(),'00000000-0000-0000-0000-00000000000c','garden')$q$,'23514');
 select expect_failure($q$delete from public.property_network_suggestion_dismissals$q$,'42501');
 -- Another owner can neither read nor write A's dismissals.

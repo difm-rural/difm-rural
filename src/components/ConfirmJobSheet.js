@@ -50,6 +50,7 @@ export default function ConfirmJobSheet({ visible, bidId, jobTitle, requesterFir
   const submitting = useRef(false)
   // Nothing preselected: payment is optional (tester feedback).
   const [choice, setChoice] = useState('')
+  const bankEdited = useRef(false)
   const [acct, setAcct] = useState('')
   const [acctNo, setAcctNo] = useState('')
   const [reference, setReference] = useState('Payment for ' + (jobTitle || 'the job'))
@@ -65,7 +66,15 @@ export default function ConfirmJobSheet({ visible, bidId, jobTitle, requesterFir
     setTimeSelected(fresh.timeKnown)
     setChoice(''); setAcct(''); setAcctNo('')
     setReference('Payment for ' + (jobTitle || 'the job')); setNote(''); setError('')
-  }, [visible, initialDay, jobTitle, availableTime])
+    bankEdited.current = false
+    let active = true
+    supabase.rpc('previous_job_bank_details').maybeSingle().then(({data}) => {
+      if (!active || bankEdited.current || !data) return
+      setAcct(data.account_name || '')
+      setAcctNo(data.account_number || '')
+    }, () => {})
+    return () => { active = false }
+  }, [visible, bidId, initialDay, jobTitle, availableTime])
 
   const arrival = daySelected && timeSelected ? arrivalPickerInstant(start) : null
   const isPast = arrival && arrival.getTime() <= Date.now()
@@ -151,10 +160,10 @@ export default function ConfirmJobSheet({ visible, bidId, jobTitle, requesterFir
       {choice === 'bank_transfer' ? (
         <View>
           <Text style={styles.fieldLabel2}>Account name</Text>
-          <TextInput style={styles.input} value={acct} onChangeText={setAcct} maxLength={120} />
+          <TextInput style={styles.input} value={acct} onChangeText={text => { bankEdited.current = true; setAcct(text) }} maxLength={120} />
           <Text style={styles.fieldLabel2}>Account number</Text>
-          <TextInput style={styles.input} value={acctNo} onChangeText={setAcctNo} placeholder="00-0000-0000000-00" placeholderTextColor={colors.textMuted} keyboardType="numbers-and-punctuation" />
-          <Text style={styles.hint}>NZ format, e.g. 00-0000-0000000-00(0)</Text>
+          <TextInput style={styles.input} value={acctNo} onChangeText={text => { bankEdited.current = true; setAcctNo(text) }} placeholder="00-0000-0000000-00" placeholderTextColor={colors.textMuted} keyboardType="numbers-and-punctuation" />
+          <Text style={styles.hint}>Check the details before sending. NZ format, e.g. 00-0000-0000000-00(0)</Text>
           <Text style={styles.fieldLabel2}>Reference</Text>
           <TextInput style={styles.input} value={reference} onChangeText={setReference} maxLength={120} />
         </View>

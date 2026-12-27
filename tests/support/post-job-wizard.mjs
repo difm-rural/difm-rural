@@ -10,7 +10,7 @@ const compile=path=>require('@babel/core').transformSync(readFileSync(new URL(pa
  presets:[['@babel/preset-react',{runtime:'automatic'}]],plugins:['@babel/plugin-transform-modules-commonjs']}).code
 
 const real={}
-for(const name of ['categories','dates','formatting.js','jobAnswers','jobEdit','jobGuidance','jobSuggestion','locality','photos','postJobCancel','postingDates','postingMoney','postingText','publicArea','submission','propertyNetworkJobs','referrals'])
+for(const name of ['categories','dates','formatting.js','jobAnswers','jobEdit','jobGuidance','pipeQuote','jobSuggestion','locality','photos','postJobCancel','postingDates','postingMoney','postingText','publicArea','submission','propertyNetworkJobs','referrals'])
  real['../../../shared/'+name]=real['../../shared/'+name]=await import('../../shared/'+name)
 for(const name of ['categories','quickPickDates','repeatJob','draftId','guestIntent'])
  real['../../lib/'+name]=real['../lib/'+name]=await import('../../src/lib/'+name+'.js')

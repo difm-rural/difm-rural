@@ -1,3 +1,6 @@
+import {reportGroups,reportView,loadUsage,rowText,reportFile,exportHint} from '../../shared/businessReports'
+import {businessInbox,inboxCards} from '../../shared/businessInbox'
+import {ConnectedEquipment} from '../components/ConnectedEquipment'
 import {PinEditor,RainDelay,ScheduleMap} from './BusinessSchedule'
 import {visitTime} from '../../shared/businessSchedule'
 import {monday} from '../../shared/business'
@@ -5,7 +8,7 @@ import React,{useCallback,useEffect,useRef,useState,useSyncExternalStore} from '
 import * as ImagePicker from 'expo-image-picker'
 import {shrinkPhoto} from '../lib/shrinkPhoto'
 import {documentEditor} from '../../shared/businessDocumentEditor'
-import {shareBusinessPdf} from '../lib/shareBusinessPdf'
+import {shareBusinessFile,shareBusinessPdf} from '../lib/shareBusinessPdf'
 import {workFiles} from '../../shared/workFiles'
 import {directory,customerProfile,sitesFor,siteDetails,mapsLink} from '../../shared/businessCustomers'
 import {syncLabel} from '../../shared/businessOffline'
@@ -15,7 +18,7 @@ import {useFocusEffect} from '@react-navigation/native'
 import {useSafeAreaInsets} from 'react-native-safe-area-context'
 import DateTimePicker from '@react-native-community/datetimepicker'
 import {panels,operationList,areaHint} from '../../shared/businessOperations'
-import {saveLabel,fieldDetails,startedLabel,fieldLinks,editorTitle,equipmentWarning,businessModel,choices,dayLabel,editorHelp,shiftMonth,schedule,mainNav,navigation as diaryNavigation,todayView,visitSummary,visitLabel} from '../../shared/business'
+import {moveWarnings,saveLabel,fieldDetails,startedLabel,fieldLinks,editorTitle,equipmentWarning,businessModel,choices,dayLabel,editorHelp,shiftMonth,schedule,mainNav,navigation as diaryNavigation,todayView,visitSummary,visitLabel} from '../../shared/business'
 import {billingTarget,billingFields,billingFilters,billingHint,preview,sectionFor} from '../../shared/businessBilling'
 import {addDays} from '../../shared/requestedDate'
 import {formatDate} from '../../shared/formatting'
@@ -25,10 +28,10 @@ import {newJobId} from '../lib/draftId'
 import Icon from '../components/Icon'
 
 const theme=MODE_THEMES.work
-function Button({label,onPress,primary,disabled,danger,selected,accessibilityLabel,wide,compact}){
+function Button({label,onPress,primary,disabled,danger,selected,accessibilityLabel,wide,compact,field}){
  return <TouchableOpacity accessibilityRole="button" accessibilityLabel={accessibilityLabel||label} accessibilityState={{selected,disabled}}
-  disabled={disabled} style={[css.button,wide&&css.wide,compact&&css.compact,primary&&css.primary,disabled&&{opacity:.5}]} onPress={onPress}>
-  <Text style={[css.bold,primary&&css.white,danger&&css.danger]}>{label}</Text>
+  disabled={disabled} style={[css.button,field&&css.fieldButton,wide&&css.wide,compact&&css.compact,primary&&css.primary,disabled&&{opacity:.5}]} onPress={onPress}>
+  <Text style={[css.bold,field&&{fontSize:16},primary&&css.white,danger&&css.danger]}>{label}</Text>
  </TouchableOpacity>
 }
 function Fold({label,children}){
@@ -97,10 +100,11 @@ function FieldPhotos({m,id,busy,setUploading}){
    <Button label={label+' · '+(i+1)} onPress={()=>files.open(name).then(url=>Linking.openURL(url)).catch(()=>setError('Could not open photo.'))}/>
    <Button label="Remove" disabled={busy} onPress={()=>Alert.alert('Remove this photo permanently?',label,[{text:'Cancel',style:'cancel'},{text:'Remove',style:'destructive',onPress:()=>run(()=>files.remove(name))}])}/>
   </View>)}
-  <View style={css.line}>{['before','after'].map(kind=><Button key={kind} label={'+ '+kind+' photo'} disabled={busy}
-   onPress={()=>Alert.alert('Add '+kind+' photo','Choose a source',[
-    {text:'Camera',onPress:()=>run(()=>add(kind,true))},
-    {text:'Photo library',onPress:()=>run(()=>add(kind,false))},{text:'Cancel',style:'cancel'}])}/>)}</View>
+  <View style={css.line}>{['before','after'].map(kind=><Button field wide key={kind} label={'Take '+kind+' photo'} disabled={busy}
+   onPress={()=>run(()=>add(kind,true))}/>)}</View>
+  <Button label="Choose from photo library" disabled={busy} onPress={()=>Alert.alert('Add photo','When was it taken?',[
+   {text:'Before work',onPress:()=>run(()=>add('before',false))},
+   {text:'After work',onPress:()=>run(()=>add('after',false))},{text:'Cancel',style:'cancel'}])}/>
   {!!error&&<><Text accessibilityRole="alert">{error}</Text><Button label="Refresh photos" onPress={()=>run(async()=>{})}/></>}
  </>
 }
@@ -155,13 +159,15 @@ function Editor({m,navigation}){
  const work=f.kind==='work',settings=f.kind==='settings'
  const [showRecord,choose]=useState(!!f.values.work_done)
  const doc=showRecord?preview(data,f.values,'Work record'):null
- const warning=equipmentWarning(data,f)
+ const noteInput=useRef(null)
+ const warning=f.quick==='Reschedule'||f.quick==='Rain delay'?moveWarnings(data,f).join(' · '):equipmentWarning(data,f)
  const people=directory(data)
  const customer=people.find(c=>c.key===(f.values.connection_id?'member-'+f.values.connection_id:f.values.customer_id))
  const sites=sitesFor(data,f.values.customer_id,f.values.connection_id)
  const renderField=field=>{
    if(field.type==='site'&&!sites.length)return null
    const value=f.values[field.key]
+   const dictation=(f.quick==='Field notes'&&field.key==='notes')||(f.quick==='Finish visit'&&field.key==='work_done')
    if(field.key==='map_pin')return <PinEditor key={field.key} m={m} css={css} Button={Button} value={value}/>
    return <View style={{gap:6}} key={field.key}>
     <Text style={css.bold}>{field.label}</Text>
@@ -186,11 +192,24 @@ function Editor({m,navigation}){
       <Button label="+ Add customer" disabled={busy} onPress={()=>m.edit('customer')}/>
      </>}
     </>:field.type==='date'||field.type==='time'?<Picker m={m} value={value} field={field}/>:
-     <TextInput style={[css.input,field.type==='notes'&&{minHeight:f.quick?66:100,textAlignVertical:'top'}]} value={value}
+     <TextInput ref={dictation?noteInput:undefined} style={[css.input,field.type==='notes'&&{minHeight:f.quick?66:100,textAlignVertical:'top'}]} value={value}
       editable={!busy} maxLength={field.size} accessibilityLabel={field.label} multiline={field.type==='notes'}
       autoCapitalize={field.type==='email'?'none':'sentences'}
       keyboardType={field.type==='money'?'decimal-pad':field.type==='email'?'email-address':field.type==='tel'?'phone-pad':'default'}
       onChangeText={t=>m.change(field.key,t)}/>}
+    {dictation&&<>
+     <Button label="Type or dictate" disabled={busy} onPress={()=>noteInput.current?.focus()}/>
+     <Text style={css.detail}>Use the microphone on your keyboard if available. Check the wording before saving.</Text>
+    </>}
+    {!!f.quick&&['actual_hours','machine_hours'].includes(field.key)&&<View style={css.line}>
+     {[15,30,60].map(minutes=><Button compact key={minutes} label={minutes===60?'+ 1 hr':'+'+minutes+' min'}
+      accessibilityLabel={'Add '+minutes+' minutes to '+field.label} disabled={busy||!Number.isFinite(Number(value))}
+      onPress={()=>m.change(field.key,String(Math.round((Number(value)+minutes/60)*100)/100))}/>)}
+    </View>}
+    {field.key==='day'&&(f.quick==='Reschedule'||f.quick==='Rain delay')&&<View style={css.line}>
+     {[1,2,7].map(n=><Button key={n} compact label={n===1?'Tomorrow':n===2?'In 2 days':'In a week'} disabled={busy}
+      onPress={()=>m.change('day',addDays(m.snapshot().today,n))}/>)}
+    </View>}
    </View>
  }
  if(f.doc)return <DocumentForm key={f.revision} m={m} renderField={renderField}/>
@@ -223,7 +242,7 @@ function Editor({m,navigation}){
    </>}
   </>}
   <View style={css.line}>
-   <Button primary label={busy?'Saving…':saveLabel(f)} disabled={busy} onPress={()=>m.save()}/>
+   <Button field={!!f.quick} wide={!!f.quick} primary label={busy?'Saving…':saveLabel(f)} disabled={busy} onPress={()=>m.save()}/>
    {f.quick==='Finish visit'&&<>
     <Button label="Prepare invoice" disabled={busy} onPress={()=>m.save('save','invoice')}/>
     <Button label="Schedule next visit" disabled={busy} onPress={()=>m.save('save','next')}/>
@@ -236,6 +255,27 @@ function Editor({m,navigation}){
    <Button danger label="Yes, delete" disabled={busy} onPress={()=>m.save('delete')}/><Button label="Keep" onPress={m.keep}/>
   </View></>}
  </View>
+}
+
+function Inbox({m,local}){
+ const [box]=useState(()=>businessInbox(supabase,m.owner,()=>m.load()))
+ const state=useSyncExternalStore(box.subscribe,box.snapshot,box.snapshot)
+ const diary=m.snapshot().data
+ useEffect(()=>{void box.load()},[box])
+ if(!diary)return null
+ return <>
+  <Button label={state.busy?'Checking inbox…':'Refresh inbox'} disabled={state.busy} onPress={()=>box.load()}/>
+  {!!state.error&&<Text accessibilityRole="alert" style={css.danger}>{state.error}</Text>}
+  {!!state.notice&&<Text style={css.bold}>{state.notice}</Text>}
+  {local&&<Text style={css.detail}>Connect and sync your diary before reviewing suggestions.</Text>}
+  {inboxCards(box,diary).map((c,i)=><View key={i} style={css.card}>
+   <Text style={css.heading}>{c.title}</Text>
+   {c.lines.map((line,j)=><Text key={j} selectable style={css.detail}>{line}</Text>)}
+   <View style={css.line}>{c.actions.map((a,j)=><Button key={j} label={a.label} primary={a.primary||a.selected} selected={a.selected}
+    disabled={state.busy||m.snapshot().busy||(local&&state.tab==='Pending'&&i>0)}
+    onPress={()=>a.run()}/>)}</View>
+  </View>)}
+ </>
 }
 
 function Business({owner,navigation,account,sourceJob}){
@@ -298,6 +338,9 @@ function Business({owner,navigation,account,sourceJob}){
   detail={(dated&&v.day?formatDate(v.day)+' · ':'')+visitLabel(v,s.today)}/>)
  const {secondary,active}=diaryNavigation(tab)
  const home=agenda&&tab==='Today'?todayView(agenda,s.today):null
+ const [selectedVisit,selectVisit]=useState('')
+ const todayJobs=home?.lead?[home.lead,...home.rest]:[]
+ const focus=todayJobs.find(v=>v.kind+v.id===selectedVisit)||home?.lead
  function visit(v,heading){
   const key=v.kind+v.id
   const site=v.kind==='private'?d.sites?.find(x=>x.id===v.site_id):null
@@ -308,7 +351,7 @@ function Business({owner,navigation,account,sourceJob}){
    {!!visitSummary(v)&&<Text style={css.detail}>{visitSummary(v)}</Text>}
    {v.kind==='private'?<>
     {!!v.started_at&&<Text style={css.kicker}>Work in progress · {startedLabel(v.started_at)}</Text>}
-    <View style={css.line}>{fieldLinks(v,d).map(link=><Button key={link.label} label={link.label}
+    <View style={css.line}>{fieldLinks(v,d).map(link=><Button field wide key={link.label} label={link.label}
      onPress={()=>Linking.openURL(link.url).catch(()=>Alert.alert('Could not open '+link.label.toLowerCase()+' on this device.'))}/>)}</View>
     {!!v.source_job_id&&<Button label="Original job" onPress={()=>open({kind:'job',id:v.source_job_id,title:v.title})}/>}
     {!!site&&<><Text style={css.bold}>{site.name}</Text>
@@ -316,18 +359,29 @@ function Business({owner,navigation,account,sourceJob}){
      <Fold label="Private access details">{siteDetails(site).filter(([label])=>label!=='Hazards').map(([label,text])=><Text key={label} style={css.detail}>{label} · {text}</Text>)}</Fold></>}
     {!!v.notes&&<Fold label="Private notes"><Text style={css.detail}>{v.notes}</Text></Fold>}
     <View style={css.line}>
-     {!v.started_at&&<Button primary label="Start work" disabled={s.busy||!!s.sync?.conflict} onPress={()=>m.start(v.id)}/>}
-     <Button primary={!!v.started_at} label="Finish work" onPress={()=>m.quick(v.id,'Finish visit')}/>
-     <Button label="Photos, notes & hours" onPress={()=>m.quick(v.id,'Field notes')}/>
-     {!v.started_at&&!v.source_job_id&&<><Button label="Reschedule" onPress={()=>m.quick(v.id,'Reschedule')}/>
-     <Button label="Rain delay" onPress={()=>s.sync?.offline?m.quick(v.id,'Rain delay'):m.tab('Rain delay',s.today,v.id)}/></>}
-     <Button label="Edit" onPress={()=>open(v)}/>
+     {!v.started_at&&<Button field wide primary label="Start work" disabled={s.busy||!!s.sync?.conflict} onPress={()=>m.start(v.id)}/>}
+     <Button field wide primary={!!v.started_at} label="Finish work" onPress={()=>m.quick(v.id,'Finish visit')}/>
+     <Button field wide label="Photos, notes & hours" onPress={()=>m.quick(v.id,'Field notes')}/>
+     {!v.started_at&&!v.source_job_id&&<><Button field wide label="Reschedule" onPress={()=>m.quick(v.id,'Reschedule')}/>
+     <Button field wide label="Rain delay" onPress={()=>s.sync?.offline?m.quick(v.id,'Rain delay'):m.tab('Rain delay',s.today,v.id)}/></>}
+     <Button wide label="Edit visit" onPress={()=>open(v)}/>
     </View>
    </>:<Button label={'Open '+v.kind} onPress={()=>open(v)}/>}
   </View>
  }
  const register=operationList(agenda?.dueItems||[],s.panel)
- const report=agenda?.report,plan=agenda?.plan
+ const plan=agenda?.plan
+ const [reportName,selectReport]=useState('Overview')
+ const [annual,setAnnual]=useState(false)
+ const [snapshot,setSnapshot]=useState()
+ const reporting=tab==='Operations'&&s.panel==='Reports'
+ const local=!!(s.sync?.offline||s.sync?.pending||s.sync?.conflict||s.sync?.storageError)
+ useEffect(()=>{
+  if(!reporting||reportName!=='Machine use'||local||!d)return
+  return loadUsage(supabase,m.owner,d,s.anchor,annual,setSnapshot)
+ },[reporting,reportName,local,m,d,s.anchor,annual])
+ const report=reporting&&d&&agenda?reportView(d,agenda.all,s.today,s.anchor,annual,reportName,local,snapshot):null
+
  const checks=items=>items.map(e=><Row key={e.kind+e.id} title={e.name} detail={e.detail} onPress={()=>m.edit(e.kind,e.id)}/>)
  const q=s.search.trim().toLowerCase()
  const contacts=d&&tab==='My Customers'?directory(d,s.person?'':q):[]
@@ -346,6 +400,7 @@ function Business({owner,navigation,account,sourceJob}){
     {!!s.dirty&&<Text style={css.detail}>{s.draftSaved?'Draft saved on this device':'Saving draft…'}</Text>}
     {!!s.sync.conflict&&<>
      <Text style={css.bold}>{s.sync.conflict.title}</Text><Text style={css.detail}>{s.sync.conflict.details}</Text>
+     {s.sync.conflict.skipUsage&&<Button disabled={s.busy} label="Save visit without machine reading" onPress={()=>m.retry('skipUsage')}/>}
      <View style={css.line}>{s.sync.conflict.replace&&<Button disabled={s.busy} label="Use device changes" onPress={()=>m.retry(true)}/>}
       <Button disabled={s.busy} label="Discard local changes" onPress={()=>Alert.alert('Discard local changes for this entry?',s.sync.conflict.title,[{text:'Cancel'},{text:'Discard',style:'destructive',onPress:()=>m.retry(false)}])}/></View>
     </>}
@@ -372,13 +427,19 @@ function Business({owner,navigation,account,sourceJob}){
     {tab==='Rain delay'?<RainDelay m={m} first={s.anchor} all={agenda.all} open={open} css={css} Button={Button} Picker={Picker}/>:
      tab==='Map'?<ScheduleMap key={monday(s.anchor)} m={m} first={monday(s.anchor)} all={agenda.all} open={open} css={css} Button={Button}/>:
      home?<>
-     {home.lead?visit(home.lead,home.label):<View style={css.card}>
+     {focus?visit(focus,focus===home.lead?home.label:'Selected visit'):<View style={css.card}>
       <Text style={css.heading}>No visits scheduled today</Text>
       {home.next?<><Text style={css.detail}>Coming up</Text>{rows([home.next],true)}</>:<Text style={css.detail}>Use Add work to plan a visit.</Text>}
      </View>}
-     {home.rest.map(v=>visit(v,''))}
+     {todayJobs.length>1&&<View style={css.card}>
+      <Text style={css.heading}>Other visits · {todayJobs.length-1}</Text>
+      {todayJobs.filter(v=>v!==focus).map(v=><Row key={v.kind+v.id} title={visitTime(v)+' · '+v.title}
+       detail={[v.kind==='private'&&v.started_at&&'In progress',visitSummary(v)].filter(Boolean).join(' · ')}
+       onPress={()=>{selectVisit(v.kind+v.id);scroll.current?.scrollTo({y:0,animated:true})}}/>)}
+     </View>}
      <View style={css.card}>
       <Text style={css.heading}>Needs attention</Text>
+      <Button label="Business Inbox" onPress={()=>m.operations('Business Inbox')}/>
       {rows(home.due,true)}
       {home.billing.map(b=><Button key={b.stage} label={b.label+' · '+b.count} onPress={()=>{setFilter(b.stage);toggleFilters(false);m.tab('Billing')}}/>)}
       {checks(home.urgent)}
@@ -391,33 +452,60 @@ function Business({owner,navigation,account,sourceJob}){
      {!d.settings&&<Button label="Set up my business" onPress={()=>m.edit('settings')}/>}
     </>:tab==='Operations'?<>
      <View style={css.line}>{panels.map(p=><Button wide key={p} primary={s.panel===p} selected={s.panel===p} label={p} onPress={()=>m.operations(p)}/>)}</View>
-     {s.panel==='Reports'||s.panel==='By area'?<>
-      <Text style={css.heading}>{s.panel==='Reports'?report.label:plan.label}</Text>
-      <View style={css.line}><Button label="‹ Previous" onPress={()=>m.period(-1)}/>
-       <Button label={s.panel==='Reports'?'This month':'This week'} onPress={()=>m.operations(s.panel)}/>
-       <Button label="Next ›" onPress={()=>m.period(1)}/></View>
-      {s.panel==='Reports'?<View style={css.card}>
-       <Text style={css.heading}>Monthly report</Text>
+     {s.panel==='Business Inbox'?<Inbox m={m} local={local}/>:report?<View style={css.card}>
+      <Text style={css.heading}>{report.name} · {report.period}</Text>
+      <Fold label="Choose report">
+       {reportGroups.map(group=><View key={group.title} style={{gap:8}}><Text style={css.bold}>{group.title}</Text>
+        <View style={css.line}>{group.options.map(n=><Button key={n} compact primary={n===reportName} selected={n===reportName} label={n} onPress={()=>{if(n!==reportName)setSnapshot(undefined);selectReport(n)}}/>)}</View>
+       </View>)}
+      </Fold>
+      {!report.live&&<>
+       <View style={css.line}>
+        <Button compact primary={!annual} selected={!annual} label="Month" onPress={()=>setAnnual(false)}/>
+        <Button compact primary={annual} selected={annual} label="Year" onPress={()=>setAnnual(true)}/>
+        <Button compact label={annual?'This year':'This month'} onPress={()=>m.operations('Reports')}/>
+       </View>
+       <View style={css.line}><Button wide label="‹ Previous" onPress={()=>m.period(annual?-12:-1)}/>
+        <Button wide label="Next ›" onPress={()=>m.period(annual?12:1)}/></View>
+      </>}
+      {report.loading?<Text style={css.detail}>Loading machine use…</Text>:<>
        {report.totals.map(t=><View key={t.label} style={[css.line,{justifyContent:'space-between'}]}><Text style={css.detail}>{t.label}</Text><Text style={css.heading}>{t.value}</Text></View>)}
        <Text style={css.detail}>{report.note}</Text>
-       {!!report.warning&&<Text style={css.detail}>Excluded across your diary · {report.warning}</Text>}
-       {!!report.completed.length&&<><Text style={css.heading}>Completed work</Text>{rows(report.completed,true)}</>}
-       {!!report.invoices.length&&<><Text style={css.heading}>Invoices</Text>{rows(report.invoices)}</>}
-      </View>:<>
+       {!!report.warning&&<Text style={css.bold}>{report.warning}</Text>}
+       {report.rows.length?<><View style={css.line}>
+        {['CSV','PDF'].map(format=><Button key={format} wide label={'Export '+format} onPress={async()=>{
+         try{
+          const result=await shareBusinessFile(reportFile(report,format))
+          if(result)Alert.alert(result)
+         }catch{Alert.alert('Unable to export report','Try CSV for unsupported PDF characters.')}
+        }}/>)}
+       </View><Text style={css.detail}>{exportHint}</Text>
+       {report.name==='Overview'&&<Text style={css.heading}>Period comparison</Text>}
+       {report.rows.map(({visit:v,cells,edit,id},i)=>v||edit?
+        <Row key={i} title={v?.title||cells.Item} detail={rowText({...cells,Work:'',Item:''})} onPress={()=>edit?m.edit(edit,id):report.invoice?m.openDocument('invoice',v.id):open(v)}/>:
+        <View key={i} style={css.card}><Text style={css.detail}>{rowText(cells)}</Text></View>)}
+       </>:<Text style={css.detail}>No matching records.</Text>}
+      </>}
+     </View>:s.panel==='By area'?<>
+      <Text style={css.heading}>{plan.label}</Text>
+      <View style={css.line}><Button label="‹ Previous" onPress={()=>m.period(-1)}/>
+       <Button label="This week" onPress={()=>m.operations(s.panel)}/>
+       <Button label="Next ›" onPress={()=>m.period(1)}/></View>
        <Text style={css.detail}>{areaHint}</Text>
        {!plan.groups.length&&<Text>No visits or work to arrange.</Text>}
        {plan.groups.map(g=><View key={g.name} style={css.card}><Text style={css.heading}>{g.name} · {g.items.length}</Text>
         {g.items.map(v=><View key={v.kind+v.id} style={{gap:6}}>{rows([v],true)}
          {!v.day&&v.kind==='private'&&!!g.suggested&&<Button label={'Plan for '+dayLabel(g.suggested)} onPress={()=>m.proposeDay(v.id,g.suggested)}/>}
         </View>)}</View>)}
-      </>}
      </>:<View style={css.card}>
       <Button primary label={register.label} onPress={()=>m.edit(register.form)}/>
       <Button label={'Renewal reminders · '+(d.settings?.renewal_enabled?'On':'Off')} onPress={()=>m.edit('settings')}/>
       <Text style={css.detail}>{register.hint}</Text>
+      {s.panel==='Equipment'&&<ConnectedEquipment label="Link My Property asset" owner={m.owner} reload={()=>m.load()} disabled={!!s.sync?.pending||!!s.sync?.conflict||s.busy}/>}
       {register.list.map(e=><View key={e.id} style={{gap:8}}>
        {checks([e])}
        {e.kind==='equipment'&&<>
+        <ConnectedEquipment label={e.asset_id?'Usage & servicing':'Usage & linking'} owner={m.owner} machine={e.id} reload={()=>m.load()} disabled={!!s.sync?.pending||!!s.sync?.conflict||s.busy}/>
         <View style={css.line}><Button label="+ Add work" onPress={()=>m.assign('work',e.id)}/>
          <Button label="+ Add renewal" onPress={()=>m.assign('compliance',e.id)}/>
          <Button label={expanded===e.id?'Hide diary':'View diary'} onPress={()=>expand(expanded===e.id?'':e.id)}/></View>
@@ -559,6 +647,7 @@ const css=StyleSheet.create({
  navItem:{minHeight:44,borderRadius:10,alignItems:'center',justifyContent:'center',paddingHorizontal:3,flexGrow:1,flexShrink:1},
  navLabel:{fontSize:13,fontWeight:'700',color:theme.ink,textAlign:'center'},
  between:{flexDirection:'row',alignItems:'center',justifyContent:'space-between',gap:8},
+ fieldButton:{minHeight:56,paddingHorizontal:9},
  featured:{borderTopColor:'#2b7766',borderTopWidth:5},
  kicker:{fontWeight:'700',color:'#276252',fontSize:13},
  visitTitle:{fontSize:21,fontWeight:'700',color:theme.ink},

@@ -30,7 +30,7 @@ test('can_see_job_location: requester, awarded provider, admin only (no "not hid
   assert.match(fn, /j\.requester_id=auth\.uid\(\) or public\.job_awarded_to\(j\.id,auth\.uid\(\)\)/)
   assert.doesNotMatch(fn, /hide_exact_location/)
   assert.match(fn, /select not public\.is_assistant_token\(\) and exists/)
-  const privacy = read('supabase/migrations/20270117100000_production_readiness_security.sql')
+  const privacy = read('supabase/migrations/20270122090000_production_readiness_security.sql')
   assert.match(privacy, /create table public\.job_private_locations/)
   assert.match(privacy, /Assistants cannot read job locations/)
   assert.match(privacy, /drop policy if exists "Assistants cannot read raw jobs"/)

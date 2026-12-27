@@ -74,7 +74,14 @@ export async function loadConversation(client:SupabaseClient,userId:string,ref:C
     ])
     if(error || bidError)throw error || bidError
     messages=read
-    const expected=j && b && (j.requester_id===userId?b.provider_id:b.provider_id===userId?j.requester_id:null)
+    let expected=j && b && (j.requester_id===userId?b.provider_id:b.provider_id===userId?j.requester_id:null)
+    if(j?.status==='open'){
+      const {data:allowed,error:permissionError}=await client.rpc('can_post_message',{
+        p_sender:userId,p_receiver:ref.person,p_job_id:ref.id,p_service_id:null,p_booking_id:null,
+      })
+      if(permissionError)throw permissionError
+      expected=allowed?ref.person:null
+    }
     if(!j || expected!==ref.person){if(!messages.length)return null;closed=true}
     else closed=await jobThreadClosed(client,ref.id,j.status,b?.payment_sorted_at)
     title=j?.title || 'Job'
@@ -115,7 +122,7 @@ export async function sendableThread(client:SupabaseClient,userId:string,ref:Con
     if(!j || !b)return null
     const expected=j.requester_id===userId?b.provider_id:b.provider_id===userId?j.requester_id:null
     if(expected!==ref.person)return null
-    return {ok:true,closed:await jobThreadClosed(client,ref.id,j.status,b.payment_sorted_at)}
+    return {ok:true,closed:await jobThreadClosed(client,ref.id,j.status,b?.payment_sorted_at)}
   }
   return null
 }

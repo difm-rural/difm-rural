@@ -36,7 +36,7 @@ function apply(data:Diary,c:Change):Diary{
  return {...data,[key]:list.some(v=>v.id===c.id)?list.map(v=>v.id===c.id?row:v):[...list,row]}
 }
 function equal(k:string,a:unknown,b:unknown){
- if(k==='documents'){
+ if(k==='documents'||k==='machine_use'){
   // PostgreSQL JSONB may return object keys in a different order.
   const ordered=(v:unknown)=>JSON.stringify(v,(_,x)=>x&&typeof x==='object'&&!Array.isArray(x)?Object.fromEntries(Object.keys(x).sort().map(key=>[key,x[key]])):x)
   return ordered(a)===ordered(b)
@@ -45,7 +45,7 @@ function equal(k:string,a:unknown,b:unknown){
  if(k==='started_at'&&a&&b)return Date.parse(String(a))===Date.parse(String(b))
  return a===b||(a==null&&b==null)
 }
-export type Conflict={title:string;details:string;replace:boolean}
+export type Conflict={skipUsage?:boolean;title:string;details:string;replace:boolean}
 export type SyncInfo={pending:number;offline:boolean;conflict?:Conflict;storageError?:boolean;lastSync?:number;uploadError?:boolean}
 export function syncLabel(info:SyncInfo,busy:boolean){
  const n=info.pending
@@ -153,22 +153,32 @@ export function offlineDiary(db:DB,owner:string,local:LocalStore){
   }
   return await bounded(q.select('owner_id').maybeSingle())
  }
- function review(data:Diary,c:Change,reason:string,replace:boolean){
+ function review(data:Diary,c:Change,reason:string,replace:boolean,skipUsage=false){
   remote=data
   const row=find(data,c)
   const mine=find(journal.data!,c)
   const changes=journal.changes.filter(v=>isSame(v,c))
   const keys=new Set(changes.flatMap(v=>Object.keys(v.body)))
   const diffs=[...keys].filter(k=>k!=='revision'&&!equal(k,mine?.[k],row?.[k]))
-  if(diffs.includes('documents'))replace=false
-  const details=diffs.map(k=>k==='documents'?'Billing history changed. Check the online version before re-entering this change.':k.replaceAll('_',' ')+ ' · Device '+String(mine?.[k]??'—')+' / Online '+String(row?.[k]??'—'))
+  if(diffs.includes('documents')||diffs.includes('machine_use'))replace=false
+  const details=diffs.map(k=>k==='machine_use'?'Machine hours and meter · '+JSON.stringify(mine?.[k]):k==='documents'?'Billing history changed. Check the online version before re-entering this change.':k.replaceAll('_',' ')+ ' · Device '+String(mine?.[k]??'—')+' / Online '+String(row?.[k]??'—'))
   if(!row&&c.table==='business_work'&&journal.photos.some(p=>p.id===c.id))details.push('Discarding this entry also removes its pending photos.')
-  conflict={title:String(mine?.title||mine?.name||'Diary entry'),details:[reason,...details].join('\n'),replace}
+  conflict={skipUsage,title:String(mine?.title||mine?.name||'Diary entry'),details:[reason,...details].join('\n'),replace}
  }
- function resolve(useDevice:boolean){
+ function resolve(useDevice:boolean|'skipUsage'){
   return ordered(async()=>{
    if(!conflict||!remote||!journal.changes.length)return
    const first=journal.changes[0],server=find(remote,first)
+   if(useDevice==='skipUsage'){
+    if(!conflict.skipUsage)return
+    const body={...first.body}
+    delete body.machine_use
+    const changes=[{...first,body},...journal.changes.slice(1)]
+    await commit({...journal,changes,data:changes.reduce(apply,remote)})
+    conflict=undefined
+    remote=undefined
+    return
+   }
    const changes=journal.changes.filter(c=>!isSame(c,first))
    if(useDevice){
     if(!conflict.replace||!server)return
@@ -231,8 +241,8 @@ export function offlineDiary(db:DB,owner:string,local:LocalStore){
       if(!result.data){
        if(result.error&&!result.error.code)throw Error('Offline')
        data=await fetchDiary()
-       const reason=result.error?.code==='23505'&&c.body.source_job_id?'This job already has a record. Discard the duplicate and reopen the job.':result.error?.code==='23505'?'A matching entry or invoice already exists.':result.error?'The server rejected this change. Check linked records and required details.':'This entry changed during sync.'
-       review(data,c,reason,!result.error&&!!find(data,c)&&!!c.revision)
+       const reason=result.error?.code==='P0801'?'Equipment link changed. Save the visit without this reading and log it against the correct machine.':result.error?.code==='23505'&&c.body.source_job_id?'This job already has a record. Discard the duplicate and reopen the job.':result.error?.code==='23505'?'A matching entry or invoice already exists.':result.error?'The server rejected this change. Check linked records and required details.':'This entry changed during sync.'
+       review(data,c,reason,!result.error&&!!find(data,c)&&!!c.revision,result.error?.code==='P0801'&&!!c.body.machine_use)
        break
       }
       data=apply(data,c)

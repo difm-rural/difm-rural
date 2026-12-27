@@ -57,13 +57,13 @@ export function PaymentSorted({ bidId = '', jobId = '', bookingId = '', sortedAt
         </button>
       ) : (
         <button type="button" className="lform-save payment-ack-button" disabled={pending} onClick={() => markDialog.current?.showModal()}>
-          {pending ? 'Saving…' : copy.mark}
+          {pending ? 'Saving…' : bookingId ? copy.mark : copy.jobPrompt}
         </button>
       ))}
       {/* Marking notifies the requester (notice + chat line), so confirm first. */}
       <dialog ref={markDialog} className="publishing-location-dialog" aria-labelledby={markTitleId} aria-describedby={markDetailId}>
         <h2 id={markTitleId}>{copy.markTitle}</h2>
-        <p id={markDetailId}>{copy.markDetail(requesterName)}</p>
+        <p id={markDetailId}>{(bookingId ? "" : copy.jobCheck) + copy.markDetail(requesterName)}</p>
         <form action={submit} onSubmit={event => startSubmission(event)} className="lform-actions">
           {bookingId ? <input type="hidden" name="booking_id" value={bookingId} /> : <><input type="hidden" name="bid_id" value={bidId} />
           <input type="hidden" name="job_id" value={jobId} /></>}

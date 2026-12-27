@@ -49,7 +49,7 @@ async function openScreen({receipt=null,review=null,schedule=null,stats={},provi
   return query
  }}
  const component=name=>({__esModule:true,default:name})
- const mocks={'../../shared/selectColumns':selectColumns,'../../shared/providerQuestions':providerQuestions,'../../shared/jobQuestions':jobQuestions,'../../shared/notSelected':notSelected,'../../shared/notInterested':notInterested,'../lib/badgeEvents':{requestBadgeRefresh(){}},'../lib/contactWarning':{confirmContactDetails:async()=>true},react,'react-native':{StyleSheet:{create:v=>v},Platform:{OS:'android'},Alert:{alert:(...v)=>log.alerts.push(v)},...Object.fromEntries(['View','Text','TextInput','TouchableOpacity','ScrollView','Image','KeyboardAvoidingView'].map(v=>[v,v]))},'@react-navigation/native':{useIsFocused:()=>focused},'react-native-safe-area-context':{useSafeAreaInsets:()=>({top:0,bottom:0})},'../context/UserContext':{useUser:()=>({refreshProfile(){}})},'../theme/tokens':tokens,'../lib/supabase':{supabase},'../lib/ownProfile':{loadOwnProfile:async()=>({data:{id:userId,primary_role:'provider'},error:null})},'../lib/roles':{canProvide:()=>true},'../lib/offers':offers,'../../shared/offers':offers,'../../shared/formatting.js':formatting,'../../shared/dates':dates,'../../shared/postingDates':postingDates,'../../shared/requestedDate':requested,'../../shared/jobMapTarget':mapTarget,'../../shared/displayLocation':displayLocation,'../lib/quickPickDates':{localDate:()=>null},'../lib/analytics':{trackEvent(){}},'../lib/listingPerformance':{recordJobProviderView(){}},'../lib/providerStats':{fetchProviderStats:async()=>stats},'../lib/workSchedule':{fetchWorkSchedule:async()=>schedule,saveArrivalWindow:async args=>{log.arrival.push(args);schedule={arrival_start_at:args.start,arrival_end_at:args.end};return {data:schedule,error:null}},sendRunningLate:async args=>{log.late.push(args);return {error:null}},addWorkToPhoneCalendar:async args=>{log.calendar.push(args)},formatArrivalWindow:schedule=>schedule.arrival_start_at},'../lib/location':{stripPlusCode:v=>v,coarseSuburb:v=>v},'../lib/maps':{staticMapUrl:()=>'/map.png',staticMapPolygonUrl:()=>'/polygon.png'},'../lib/jobActions':{markJobComplete:async id=>{log.completed.push(id);db.job={...db.job,status:'completed'};return {error:null}},acceptBid:async(job,offer)=>{log.accept.push({job,offer});db.job={...db.job,status:'accepted'};db.bids=db.bids.map(b=>({...b,status:b.id===offer.id?'accepted':'rejected'}));return {error:null}}},'../lib/watchlist':{},'../lib/reviews':{loadReview:async()=>review},'../../shared/jobReviewStatus':{jobReviewStatus:()=>[]},'../../shared/paymentAcknowledgement':{paymentAcknowledgementAvailable:()=>true},'../lib/lifecycle':{jobStatusLabel:status=>status},'../lib/nextMove':{jobNextMove},'../../shared/jobInvitations':{ACTIVE_JOB_INVITATIONS:[]},'../lib/invites':{respondToJobInvitation:async()=>({})},'../lib/referrals':{fetchMyReferral:async()=>null,updateReferralStatus:async()=>({})},'../../shared/referrals':{firstName:(name,fallback='Someone')=>String(name??'').trim().split(/\s+/)[0]||fallback},'../components/JobPrimaryImage':{JobPrivateGallery:'JobPrivateGallery'},'../components/JobArrangementSummary':{JobArrangementSummary:'JobArrangementSummary',JobStatusNotice:'JobStatusNotice'}}
+ const mocks={'../components/JobCompletion':{useJobCompletion:job=>job.status==='completed'?{}:null,JobCompletion:'JobCompletion'},'../../shared/selectColumns':selectColumns,'../../shared/providerQuestions':providerQuestions,'../../shared/jobQuestions':jobQuestions,'../../shared/notSelected':notSelected,'../../shared/notInterested':notInterested,'../lib/badgeEvents':{requestBadgeRefresh(){}},'../lib/contactWarning':{confirmContactDetails:async()=>true},react,'react-native':{StyleSheet:{create:v=>v},Platform:{OS:'android'},Alert:{alert:(...v)=>log.alerts.push(v)},...Object.fromEntries(['View','Text','TextInput','TouchableOpacity','ScrollView','Image','KeyboardAvoidingView'].map(v=>[v,v]))},'@react-navigation/native':{useIsFocused:()=>focused},'react-native-safe-area-context':{useSafeAreaInsets:()=>({top:0,bottom:0})},'../context/UserContext':{useUser:()=>({refreshProfile(){}})},'../theme/tokens':tokens,'../lib/supabase':{supabase},'../lib/ownProfile':{loadOwnProfile:async()=>({data:{id:userId,primary_role:'provider'},error:null})},'../lib/roles':{canProvide:()=>true},'../lib/offers':offers,'../../shared/offers':offers,'../../shared/formatting.js':formatting,'../../shared/dates':dates,'../../shared/postingDates':postingDates,'../../shared/requestedDate':requested,'../../shared/jobMapTarget':mapTarget,'../../shared/displayLocation':displayLocation,'../lib/quickPickDates':{localDate:()=>null},'../lib/analytics':{trackEvent(){}},'../lib/listingPerformance':{recordJobProviderView(){}},'../lib/providerStats':{fetchProviderStats:async()=>stats},'../lib/workSchedule':{fetchWorkSchedule:async()=>schedule,saveArrivalWindow:async args=>{log.arrival.push(args);schedule={arrival_start_at:args.start,arrival_end_at:args.end};return {data:schedule,error:null}},sendRunningLate:async args=>{log.late.push(args);return {error:null}},addWorkToPhoneCalendar:async args=>{log.calendar.push(args)},formatArrivalWindow:schedule=>schedule.arrival_start_at},'../lib/location':{stripPlusCode:v=>v,coarseSuburb:v=>v},'../lib/maps':{staticMapUrl:()=>'/map.png',staticMapPolygonUrl:()=>'/polygon.png'},'../lib/jobActions':{markJobComplete:async id=>{log.completed.push(id);db.job={...db.job,status:'completed'};return {error:null}},acceptBid:async(job,offer)=>{log.accept.push({job,offer});db.job={...db.job,status:'accepted'};db.bids=db.bids.map(b=>({...b,status:b.id===offer.id?'accepted':'rejected'}));return {error:null}}},'../lib/watchlist':{},'../lib/reviews':{loadReview:async()=>review},'../../shared/jobReviewStatus':{jobReviewStatus:()=>[]},'../../shared/paymentAcknowledgement':{paymentAcknowledgementAvailable:()=>true},'../lib/lifecycle':{jobStatusLabel:status=>status},'../lib/nextMove':{jobNextMove},'../../shared/jobInvitations':{ACTIVE_JOB_INVITATIONS:[]},'../lib/invites':{respondToJobInvitation:async()=>({})},'../lib/referrals':{fetchMyReferral:async()=>null,updateReferralStatus:async()=>({})},'../../shared/referrals':{firstName:(name,fallback='Someone')=>String(name??'').trim().split(/\s+/)[0]||fallback},'../components/JobPrimaryImage':{JobPrivateGallery:'JobPrivateGallery'},'../components/JobArrangementSummary':{JobArrangementSummary:'JobArrangementSummary',JobStatusNotice:'JobStatusNotice'}}
  const module={exports:{}}
  new Function('setInterval','setTimeout','clearTimeout','require','module','exports',code)((fn,ms)=>{log.poll={fn,ms}},(fn,ms)=>{const timer={fn,ms};log.timers.push(timer);return timer},()=>{},name=>{if(name in mocks)return mocks[name];if(name.includes('/components/'))return component(name.split('/').at(-1));throw new Error('Unexpected import '+name)},module,module.exports)
  const render=()=>{at=0;dirty=false;tree=module.exports.default({route:{params:{job:db.job,...params}},navigation:{navigate:(...args)=>log.navigate.push(args),replace:(...args)=>log.replace.push(args),goBack(){}}});const queue=effects;effects=[];queue.forEach(fn=>fn());return nodes(tree)}
@@ -143,7 +143,7 @@ test('accepted requester shows only the accepted provider, correct agreed amount
  assert.ok(app.text().includes('Your provider'));assert.ok(!app.text().includes('Offer Received'));assert.ok(!app.text().includes('Provider p'))
  assert.ok(app.text().includes('Agreed price: $375'));assert.ok(app.text().includes('4.8 (12)'));assert.ok(app.text().includes('18 done'))
  const all=app.all(),chat=all.find(n=>n.props?.title==='Chat with Provider'),payment=all.find(n=>n.type==='JobPaymentHandoff')
- assert.equal(chat.props.variant,'primary');assert.ok(all.indexOf(chat)<all.indexOf(payment));assert.equal(payment.props.bidId,'q');assert.equal(payment.props.providerId,'q');assert.equal(payment.props.canUpdate,false) // requester: status only
+ assert.equal(chat.props.variant,'primary');assert.equal(payment,undefined)
  assert.equal(all.filter(n=>n.type==='NextMoveBanner').length,1)
  assert.ok(!app.text().includes('Status: ACCEPTED'));assert.ok(!app.text().includes(baseJob.description));assert.ok(!app.text().includes('Agreed work specifics'))
  await app.press('Chat with Provider');assert.deepEqual(app.log.navigate.at(-1),['Chat',{jobId:'job',jobTitle:baseJob.title,otherUserId:'q',otherUserName:'Provider q'}])
@@ -161,7 +161,7 @@ test('arrival status uses existing lifecycle logic independently of payment ackn
  for(const sorted of [null,'2026-11-23T00:00:00Z']){
   const app=await openScreen({job:{status:'accepted'},bids:[{...acceptedOffer,payment_sorted_at:sorted,payment_sorted_by:sorted?'owner':null}],schedule:{arrival_start_at:'2099-01-01T03:00:00Z'}})
   const banner=app.all().find(n=>n.type==='NextMoveBanner');assert.match(banner.props.nextMove.label,/Scheduled|Job confirmed/)
-  const payment=app.all().find(n=>n.type==='JobPaymentHandoff');assert.equal(payment.props.sortedAt,sorted);assert.equal(payment.props.sortedBy,sorted?'owner':null)
+  assert.equal(app.all().find(n=>n.type==='JobPaymentHandoff'),undefined)
   const arrangement=app.all().find(n=>n.type==='JobArrangementSummary');assert.equal(arrangement.props.arrival,'2099-01-01T03:00:00Z')
  }
 })
@@ -219,7 +219,7 @@ test('provider scheduled: one arrival summary, ordered actions and scheduling co
  const buttons=app.all().filter(n=>n.type==='Button').map(n=>n.props.title)
  // Before the arrival day: Chat is the main action, Mark as completed a full outlined
  // button, then Directions and More side by side.
- assert.deepEqual(buttons.slice(0,4),['Chat with Requester','Mark as completed','Directions','More'])
+ assert.deepEqual(buttons.slice(0,4),['Chat with Requester','Finished early?','Directions','More'])
  await app.press('Chat with Requester');assert.equal(app.log.navigate.at(-1)[0],'Chat')
  await app.press('Directions');assert.equal(app.log.navigate.at(-1)[0],'JobMap')
  await app.press('More actions')
@@ -253,7 +253,7 @@ function loadMarkCompleteSheet(){
  const src=readFileSync(new URL('../src/components/MarkCompleteSheet.js',import.meta.url),'utf8')
  const compiled=require('@babel/core').transformSync(src,{configFile:false,babelrc:false,plugins:['@babel/plugin-transform-react-jsx','@babel/plugin-transform-modules-commonjs']}).code
  const module={exports:{}}
- const mocks={react:{createElement:(type,props,...children)=>({type,props:{...props,children}}),useState:v=>[v,()=>{}]},'react-native':{Modal:'Modal',View:'View',Text:'Text',TouchableOpacity:'TouchableOpacity',StyleSheet:{create:v=>v}},'./Button':{__esModule:true,default:'Button'},'./NativeDateTimePicker':{__esModule:true,default:'NativeDateTimePicker',openDateTimePicker(){}},'../theme/tokens':tokens,'../../shared/formatting.js':sharedFormatting,'../../shared/dates':sharedDates,'../../shared/bookingCompletion':bookingCompletion}
+ const mocks={'../components/JobCompletion':{useJobCompletion:job=>job.status==='completed'?{}:null,JobCompletion:'JobCompletion'},react:{createElement:(type,props,...children)=>({type,props:{...props,children}}),useState:v=>[v,()=>{}]},'react-native':{Modal:'Modal',View:'View',Text:'Text',TouchableOpacity:'TouchableOpacity',StyleSheet:{create:v=>v}},'./Button':{__esModule:true,default:'Button'},'./NativeDateTimePicker':{__esModule:true,default:'NativeDateTimePicker',openDateTimePicker(){}},'../theme/tokens':tokens,'../../shared/formatting.js':sharedFormatting,'../../shared/dates':sharedDates,'../../shared/bookingCompletion':bookingCompletion}
  new Function('require','module','exports',compiled)(name=>{if(!(name in mocks))throw Error('Missing '+name);return mocks[name]},module,module.exports)
  return module.exports.default
 }
@@ -300,7 +300,7 @@ test('accepted, not yet confirmed: Confirm is the only main action; no completio
  assert.ok(titles.includes('Confirm job'));assert.ok(titles.includes('Chat'));assert.ok(titles.includes('Directions'))
  for(const gone of ['Mark as completed','View requester profile','Navigate to job'])assert.ok(!titles.includes(gone),gone)
  assert.equal(app.all().find(n=>n.type==='JobPaymentHandoff'),undefined)
- assert.ok(app.text().includes('when you confirm the job'))
+ assert.ok(!app.text().includes('when you confirm the job'))
 })
 
 test('on the arrival day, Mark as completed becomes the main action',async()=>{
@@ -494,4 +494,15 @@ test('provider not selected: a filled job says so without naming the winner, wit
   const other=await openScreen({userId:'p',params:{},job:{status},bids,questions:[]})
   assert.doesNotMatch(other.text(),/This job went to another provider/,status)
  }
+})
+
+test('single-line offers show the work and an engaged provider can ask privately',async()=>{
+ const offer={...bid('q'),line_items:[{label:'Replace trough valve',amount:200}]}
+ const owner=await openScreen({bids:[offer]})
+ assert.match(owner.text(),/Replace trough valve/)
+ const provider=await openScreen({userId:'q',bids:[offer]})
+ assert.match(provider.text(),/Replace trough valve/)
+ await provider.press('Message requester privately')
+ assert.equal(provider.log.navigate.at(-1)[0],'Chat')
+ assert.equal(provider.log.navigate.at(-1)[1].otherUserId,'owner')
 })

@@ -17,6 +17,8 @@ const services=(category:string,...names:(string|[string,string,ListingKind?])[]
 export const SUPPORT_AREAS = [
  {id:'water',label:'Water',icon:'water-outline',category:'Water & Drainage',
   services:services('Water & Drainage','Water delivery','Pump repairs','Trough and pipe repairs','Tank cleaning')},
+ {id:'septic',label:'Septic',icon:'mci:toilet',category:'Water & Drainage',
+  services:services('Water & Drainage','Septic tank pump-out','Septic inspection','Septic repairs')},
  {id:'land',label:'Paddocks',icon:'leaf-outline',category:'Land & Vegetation',
   // suggested-1 (Weed spraying) moved to Spraying & Pests, keeping its key.
   services:[{key:'suggested-2',name:'Lime spreading',category:'Cropping, Hay & Feed'},
@@ -57,6 +59,7 @@ export const PROPERTY_SERVICE_STATES={
 // The short hint under each area's name.
 export const PROPERTY_AREA_DESCRIPTIONS={
  water:'Tanks, bore, troughs',
+ septic:'Pump-outs, inspections',
  land:'Pasture, mowing, lime',
  fencing:'Boundaries, electric',
  livestock:'Stock, horses, pets',
@@ -135,7 +138,7 @@ export function propertyAreaStatus(area:{linkedCount:number;needsHelp:boolean;he
  return badges
 }
 
-// Nine to eleven areas, clockwise from the top: two nodes across the top, a
+// Nine to twelve areas, clockwise from the top: two nodes across the top, a
 // column down each side, then one or two across the bottom.
 function largeRing(count:number,ratio:number){
  // Keep the top and bottom nodes inside the oval at the narrowest width.
@@ -451,7 +454,7 @@ export function propertyGaps(areas:readonly AreaView[]){
 export const PROPERTY_CATEGORY_AREAS:Readonly<Record<string,readonly AreaId[]>>={
  'Fencing & Gates':['fencing'],
  'Animals & Farm Sitting':['livestock','sitting'],
- 'Water & Drainage':['water','access'],
+ 'Water & Drainage':['septic','water','access'],
  'Spraying & Pest Control':['spraying','land'],
  'Land & Vegetation':['land','trees'],
  'Cropping, Hay & Feed':['feed','land','livestock'],
@@ -468,6 +471,9 @@ export const PROPERTY_CATEGORY_AREAS:Readonly<Record<string,readonly AreaId[]>>=
 }
 // The catch-all service where an area has one (e.g. "Fix the shed door").
 const PROPERTY_AREA_FALLBACK:Partial<Record<AreaId,string>>={upkeep:'suggested-3'}
+// Areas offered only when the title uses one of their words, and then instead of
+// the category's other areas ("Septic pump repair" is not a water pump).
+const PROPERTY_AREA_WORDS:Partial<Record<AreaId,readonly string[]>>={septic:['septic','wastewater','effluent']}
 // Too broad to guess from the category alone: only offered when the title matches.
 const TITLE_REQUIRED=new Set(['Transport & Delivery'])
 
@@ -476,9 +482,11 @@ export type PropertyWork={category:string|null|undefined;kind?:string|null;title
 export type PropertyWorkTarget={area:AreaId;service_key:string;name:string}
 
 export function propertyWorkTarget(work:PropertyWork):PropertyWorkTarget|null{
- const areas=PROPERTY_CATEGORY_AREAS[work.category??'']
- if(!areas?.length)return null
+ const mapped=PROPERTY_CATEGORY_AREAS[work.category??'']
+ if(!mapped?.length)return null
  const title=words(work.title??'')
+ const named=mapped.filter(id=>PROPERTY_AREA_WORDS[id]?.some(word=>title.includes(words(word))))
+ const areas=named.length?named:mapped.filter(id=>!PROPERTY_AREA_WORDS[id])
  const definitions=(id:AreaId)=>SUPPORT_AREAS.find(area=>area.id===id)!.services as readonly ServiceDef[]
  const target=(area:AreaId,service:ServiceDef)=>({area,service_key:service.key,name:service.name})
  // 1. A service whose search terms (or name) appear in the title.

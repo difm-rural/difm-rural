@@ -1,4 +1,8 @@
 'use client'
+import {reportGroups,reportView,loadUsage,rowText,reportValue,reportFile,exportHint,type ReportName,type UsageSnapshot} from '@shared/businessReports'
+import {businessInbox,inboxCards} from '@shared/businessInbox'
+import {WeekBoard} from './week'
+import {ConnectedEquipment} from '@/components/connected-equipment'
 import {syncLabel} from '@shared/businessOffline'
 import {browserDiary} from '@/lib/business-storage'
 import {directory,customerProfile,sitesFor,siteDetails,mapsLink} from '@shared/businessCustomers'
@@ -14,10 +18,9 @@ import Link from '@/components/navigation-link'
 import {createClient} from '@/lib/supabase/client'
 import {panels,operationList,areaHint} from '@shared/businessOperations'
 import {WorkFiles} from '../my-property/work-files'
-import {saveLabel,fieldLinks,startedLabel,fieldDetails,editorTitle,equipmentWarning,businessModel,choices,dayLabel,editorHelp,shiftMonth,schedule,mainNav,navigation,todayView,visitSummary,visitLabel,type BusinessModel,type Visit} from '@shared/business'
+import {moveWarnings,saveLabel,fieldLinks,startedLabel,fieldDetails,editorTitle,equipmentWarning,businessModel,choices,dayLabel,editorHelp,shiftMonth,schedule,mainNav,navigation,todayView,visitSummary,visitLabel,type BusinessModel,type Visit} from '@shared/business'
 import {billingTarget,billingFields,billingFilters,billingHint,preview,sectionFor,type BillingFilter} from '@shared/businessBilling'
 import type {Field} from '@shared/business'
-import {addDays} from '@shared/requestedDate'
 import {formatDate} from '@shared/formatting'
 
 function Editor({m}:{m:BusinessModel}){
@@ -31,7 +34,7 @@ function Editor({m}:{m:BusinessModel}){
  if(!f||!data)return null
  const work=f.kind==='work',settings=f.kind==='settings'
  const title=editorTitle(f)
- const warning=equipmentWarning(data,f)
+ const warning=f.quick==='Reschedule'||f.quick==='Rain delay'?moveWarnings(data,f).join(' · '):equipmentWarning(data,f)
  const sites=sitesFor(data,f.values.customer_id,f.values.connection_id)
  const renderField=(field:Field)=>{
     if(field.type==='site'&&!sites.length)return null
@@ -65,7 +68,7 @@ function Editor({m}:{m:BusinessModel}){
  if(f.doc)return <DocumentForm key={f.revision} m={m} renderField={renderField}/>
  const doc=showRecord?preview(data,f.values,'Work record'):null
  return <form className="biz-editor card" onSubmit={event=>{event.preventDefault();void m.save()}}>
-  <h2>{title}</h2>
+  <h2 tabIndex={-1} ref={node=>{if(node&&f.quick==='Reschedule'&&!node.parentElement?.contains(document.activeElement))node.focus()}}>{title}</h2>
   <p className="muted">{editorHelp(data,f)}</p>
   {f.source&&<Link className="card-link" href={'/jobs/'+f.source}>Original job →</Link>}
   <fieldset disabled={busy}>
@@ -74,7 +77,7 @@ function Editor({m}:{m:BusinessModel}){
     <details open={f.photos||f.quick==='Field notes'}><summary>Before &amp; after photos</summary>
      <WorkFiles business owner={m.owner} id={f.id} onBusy={setUploading} queue={m.uploads} pending={m.snapshot().sync?.pending}/>
     </details>}
-   {f.quick&&warning&&<p role="status">{warning}</p>}
+   {f.quick&&warning&&<p role="status" className="week-warning">{warning}</p>}
    {work&&!f.quick&&!f.previous&&f.values.entry_type==='work'&&<>
     <h2>Work record &amp; billing</h2>
     <div className="biz-line">
@@ -113,6 +116,29 @@ function Editor({m}:{m:BusinessModel}){
  </form>
 }
 
+function Inbox({m,local}:{m:BusinessModel;local:boolean}){
+ const [box]=useState(()=>businessInbox(createClient(),m.owner,()=>m.load()))
+ const state=useSyncExternalStore(box.subscribe,box.snapshot,box.snapshot)
+ const diary=m.snapshot().data
+ useEffect(()=>{void box.load()},[box])
+ if(!diary)return null
+ return <section className="biz-inbox">
+  <div className="biz-line">
+   <button disabled={state.busy} onClick={()=>box.load()}>Refresh inbox</button>
+   {state.busy&&<span role="status">Checking inbox…</span>}
+   {state.error&&<span role="alert">{state.error}</span>}
+   {state.notice&&<span role="status">{state.notice}</span>}
+  </div>
+  {local&&<p>Connect and sync your diary before reviewing suggestions.</p>}
+  {inboxCards(box,diary).map((c,i)=><section key={i} className="card">
+   <h2>{c.title}</h2>
+   {c.lines.map((line,j)=><p key={j}>{line}</p>)}
+   <div className="biz-line">{c.actions.map((a,j)=><button key={j} className={a.primary?'biz-main':''}
+    aria-pressed={a.selected} disabled={state.busy||m.snapshot().busy||(local&&state.tab==='Pending'&&i>0)}
+    onClick={()=>a.run()}>{a.label}</button>)}</div>
+  </section>)}
+ </section>
+}
 export function Business({owner,job}:{owner:string;job?:string}){
  const [session]=useState(()=>({valid:true}))
  const [locked,lock]=useState(false)
@@ -221,7 +247,18 @@ export function Business({owner,job}:{owner:string;job?:string}){
   </article>
  }
  const register=operationList(agenda?.dueItems||[],s.panel)
- const report=agenda?.report,plan=agenda?.plan
+ const plan=agenda?.plan
+ const [reportName,selectReport]=useState<ReportName>('Overview')
+ const [annual,setAnnual]=useState(false)
+ const [snapshot,setSnapshot]=useState<UsageSnapshot>()
+ const reporting=tab==='Operations'&&s.panel==='Reports'
+ const local=!!(s.sync?.offline||s.sync?.pending||s.sync?.conflict||s.sync?.storageError)
+ useEffect(()=>{
+  if(!reporting||reportName!=='Machine use'||local||!d)return
+  return loadUsage(createClient(),m.owner,d,s.anchor,annual,setSnapshot)
+ },[reporting,reportName,local,m,d,s.anchor,annual])
+ const report=reporting&&d&&agenda?reportView(d,agenda.all,s.today,s.anchor,annual,reportName,local,snapshot):null
+
  function checks(items:ReturnType<typeof operationList>['list']){
   return items.map(e=><button key={e.kind+e.id} className="biz-row" onClick={()=>m.edit(e.kind,e.id)}>
    <div><strong>{e.name}</strong><small className={e.soon?'biz-late':''}>{e.detail}</small></div><ChevronRight size={18}/>
@@ -249,6 +286,7 @@ export function Business({owner,job}:{owner:string;job?:string}){
    {s.sync.conflict&&<div className="card">
     <h2>{s.sync.conflict.title}</h2><p style={{whiteSpace:'pre-wrap'}}>{s.sync.conflict.details}</p>
     <div className="biz-line">
+     {s.sync.conflict.skipUsage&&<button disabled={s.busy} onClick={()=>m.retry('skipUsage')}>Save visit without machine reading</button>}
      {s.sync.conflict.replace&&<button disabled={s.busy} onClick={()=>m.retry(true)}>Use device changes</button>}
      <button disabled={s.busy} onClick={()=>{if(confirm('Discard local changes for this entry?'))void m.retry(false)}}>Discard local changes</button>
     </div>
@@ -279,6 +317,16 @@ export function Business({owner,job}:{owner:string;job?:string}){
      {!!agenda.unscheduled.length&&<details className="card"><summary>To arrange · {agenda.unscheduled.length}</summary>{rows(agenda.unscheduled)}</details>}
     </div>
     <aside>
+     <section className="card"><h2>Plan and manage</h2>
+      <button className="biz-main" onClick={()=>m.tab('Week')}>Weekly planner</button>
+      <div className="biz-line"><button onClick={()=>m.openDocument('quote')}>New quote</button>
+       <button onClick={()=>m.openDocument('invoice')}>New invoice</button>
+       <button onClick={()=>{setFilter('Outstanding');m.tab('Billing')}}>Outstanding · {agenda.billing.totals[0].value}</button>
+       <button onClick={()=>m.operations('Reports')}>Reports</button>
+       <button onClick={()=>m.operations('Business Inbox')}>Business Inbox</button>
+       <button onClick={()=>m.operations('Equipment')}>Equipment</button>
+      </div>
+     </section>
      <section className="card"><h2>Needs attention</h2>
       {rows(home.due,true)}
       {home.billing.map(b=><button key={b.stage} onClick={()=>{setFilter(b.stage);m.tab('Billing')}}>{b.label} · {b.count}</button>)}
@@ -292,32 +340,71 @@ export function Business({owner,job}:{owner:string;job?:string}){
     </aside>
    </div>:tab==='Operations'?<>
     <nav className="biz-line" aria-label="Operations">{panels.map(p=><button key={p} aria-pressed={p===s.panel} onClick={()=>m.operations(p)}>{p}</button>)}</nav>
-    {s.panel==='Reports'||s.panel==='By area'?<>
-     <div className="biz-line"><button onClick={()=>m.period(-1)}>‹ Previous</button>
-      <strong>{s.panel==='Reports'?report?.label:plan?.label}</strong><button onClick={()=>m.period(1)}>Next ›</button>
-      <button onClick={()=>m.operations(s.panel)}>{s.panel==='Reports'?'This month':'This week'}</button>
-     </div>
-     {s.panel==='Reports'&&report?<section className="card">
-      <h2>Monthly report</h2><p>{report.note}</p>
+    {s.panel==='Business Inbox'?<Inbox m={m} local={local}/>:report?<section className="card">
+     {reportGroups.map(group=><div key={group.title} className="biz-line"><strong>{group.title}</strong>
+      {group.options.map(n=><button key={n} aria-pressed={n===reportName} onClick={()=>{if(n!==reportName)setSnapshot(undefined);selectReport(n)}}>{n}</button>)}
+     </div>)}
+     {!report.live&&<div className="biz-line">
+      <button aria-pressed={!annual} onClick={()=>setAnnual(false)}>Month</button>
+      <button aria-pressed={annual} onClick={()=>setAnnual(true)}>Year</button>
+      <button onClick={()=>m.period(annual?-12:-1)}>‹ Previous</button>
+      <strong>{report.period}</strong><button onClick={()=>m.period(annual?12:1)}>Next ›</button>
+      <button onClick={()=>m.operations('Reports')}>{annual?'This year':'This month'}</button>
+     </div>}
+     <h2>{report.name} · {report.period}</h2>
+     {report.loading?<p role="status">Loading machine use…</p>:<>
+      <p>{report.note}</p>
+      {report.warning&&<p role="status">{report.warning}</p>}
       <div className="biz-totals">{report.totals.map(t=><div key={t.label}>{t.label}<strong>{t.value}</strong></div>)}</div>
-      {report.warning&&<p>Excluded across your diary · {report.warning}</p>}
-      {report.completed.length>0&&<><h2>Completed work</h2>{rows(report.completed,true)}</>}
-      {report.invoices.length>0&&<><h2>Invoices</h2>{rows(report.invoices)}</>}
-     </section>:<>
+      {report.rows.length?<><div className="biz-line">
+       {(['CSV','PDF'] as const).map(format=><button key={format} onClick={()=>{
+        try{
+         const file=reportFile(report,format)
+         const url=URL.createObjectURL(new Blob([file.content],{type:file.mime}))
+         const link=document.createElement('a')
+         link.href=url
+         link.download=file.name
+         link.click()
+         setTimeout(()=>URL.revokeObjectURL(url),30000)
+        }catch{window.alert('Could not export this report. Try CSV for unsupported PDF characters.')}
+       }}>Download {format}</button>)}
+       <small>{exportHint}</small>
+      </div>
+      {report.name==='Overview'&&<h3>Period comparison</h3>}
+      {report.rows.every(r=>!r.visit&&!r.edit)?<div className="biz-report-table">
+       <table aria-label={report.name}>
+        <thead><tr>{Object.keys(report.rows[0].cells).map(k=><th scope="col" key={k}>{k}</th>)}</tr></thead>
+        <tbody>{report.rows.map(({cells},i)=><tr key={i}>
+         {Object.entries(cells).map(([k,v])=><td key={k}>{reportValue(k,v)}</td>)}
+        </tr>)}</tbody>
+       </table>
+      </div>:report.rows.map(({visit:v,cells,edit,id},i)=>{
+       const content=<><span>{rowText(cells)}</span><ChevronRight size={18}/></>
+       if(v&&v.kind!=='private')return <Link className="biz-row" key={i} href={(v.kind==='job'?'/jobs/':'/bookings/')+v.id}>{content}</Link>
+       if(v||edit)return <button className="biz-row" key={i} onClick={()=>edit?m.edit(edit,id):report.invoice?m.openDocument('invoice',v!.id):m.edit('work',v!.id)}>{content}</button>
+       return <div className="biz-row" key={i}>{rowText(cells)}</div>
+      })}</>:<p>No matching records.</p>}
+     </>}
+    </section>:s.panel==='By area'?<>
+     <div className="biz-line"><button onClick={()=>m.period(-1)}>‹ Previous</button>
+      <strong>{plan?.label}</strong><button onClick={()=>m.period(1)}>Next ›</button>
+      <button onClick={()=>m.operations(s.panel)}>This week</button>
+     </div>
       <p>{areaHint}</p>
       {!plan?.groups.length&&<p>No visits or work to arrange.</p>}
       {plan?.groups.map(g=><section key={g.name} className="card"><h2>{g.name} · {g.items.length}</h2>
        {g.items.map(v=><div key={v.kind+v.id} className="biz-line">{rows([v],true)}
         {!v.day&&v.kind==='private'&&g.suggested&&<button onClick={()=>m.proposeDay(v.id,g.suggested!)}>Plan for {dayLabel(g.suggested)}</button>}
        </div>)}</section>)}
-     </>}
     </>:<section className="card">
      <div className="biz-line"><button className="biz-main" onClick={()=>m.edit(register.form)}>{register.label}</button>
       <button onClick={()=>m.edit('settings')}>Renewal reminders · {d.settings?.renewal_enabled?'On':'Off'}</button></div>
      <p>{register.hint}</p>
+     {s.panel==='Equipment'&&<div className="biz-line"><ConnectedEquipment label="Link My Property asset" owner={m.owner} reload={()=>m.load()} disabled={!!s.sync?.pending||!!s.sync?.conflict||s.busy}/></div>}
      {register.list.map(e=><div className="biz-line" key={e.id}>
       {checks([e])}
       {e.kind==='equipment'&&<>
+       <ConnectedEquipment label={e.asset_id?'Usage & servicing':'Usage & linking'} owner={m.owner} machine={e.id} reload={()=>m.load()} disabled={!!s.sync?.pending||!!s.sync?.conflict||s.busy}/>
        <button onClick={()=>m.assign('work',e.id)}>+ Add work</button>
        <button onClick={()=>m.assign('compliance',e.id)}>+ Add renewal</button>
        <button aria-expanded={expanded===e.id} onClick={()=>expand(expanded===e.id?'':e.id)}>{expanded===e.id?'Hide diary':'View diary'}</button>
@@ -398,9 +485,8 @@ export function Business({owner,job}:{owner:string;job?:string}){
    </>:tab==='Completed'?<section className="card"><h2>Completed private work</h2>
     {agenda.completed.map(v=>v.kind==='private'&&<div key={v.id} className="biz-line">{rows([v],true)}
      <button onClick={()=>m.followUp(v.customer_id||'',v.connection_id||'','Follow up · '+v.title)}>+ Follow-up</button></div>)}{!agenda.completed.length&&<p>No completed private work yet.</p>}
-    <Link className="card-link" href="/activity?view=history&filter=completed">Rural Connections history →</Link></section>:<>
-    {tab==='Week'&&<div className="biz-line"><button onClick={()=>m.tab('Week',addDays(s.anchor,-7))}>‹ Previous</button>
-     <button onClick={()=>m.tab('Week')}>This week</button><button onClick={()=>m.tab('Week',addDays(s.anchor,7))}>Next ›</button></div>}
+    <Link className="card-link" href="/activity?view=history&filter=completed">Rural Connections history →</Link></section>:
+    tab==='Week'?<WeekBoard m={m} agenda={agenda}/>:<>
     <div className="biz-board"><div>
      {tab==='Month'&&<section className="card">
       <div className="biz-line">

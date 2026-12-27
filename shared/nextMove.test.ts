@@ -11,7 +11,7 @@ function check(name: string, got: unknown, expected: unknown) {
 
 const iso = (d: Date) => d.toISOString().slice(0, 10)
 const future = iso(new Date(Date.now() + 7 * 86400000))
-const futureWeekday = new Date(future + 'T12:00:00').toLocaleDateString('en-NZ', { weekday: 'long' })
+const futureWeekday = new Date(future + 'T12:00:00').toLocaleDateString('en-NZ', { weekday: 'long', day: 'numeric', month: 'short', year: 'numeric' })
 
 // helper: pick just the fields we assert on
 const pick = (m: ReturnType<typeof jobNextMove>) => m && { label: m.label, detail: m.detail, needsAction: m.needsAction, tone: m.tone, actionLabel: m.actionLabel }
@@ -145,7 +145,7 @@ check('heading · "Waiting on Sam" repeats the badge → dropped', nextMoveHeadi
 check('heading · schedule line is kept', nextMoveHeading(jobNextMove({ status: 'accepted', scheduled_date: future }, 'provider', { paymentMethod: 'cash' })), `Scheduled for ${futureWeekday}`)
 check('confirmed timestamp uses the Auckland weekday even when it is still the previous UTC day',
   jobNextMove({ status: 'accepted' }, 'provider', { hasArrival: true, arrivalAt: '2099-11-18T21:00:00Z' })?.label,
-  new Date('2099-11-19T00:00:00Z').toLocaleDateString('en-NZ', { weekday: 'long', timeZone: 'UTC' }).replace(/^/, 'Scheduled for '))
+  new Date('2099-11-19T00:00:00Z').toLocaleDateString('en-NZ', { weekday: 'long', day: 'numeric', month: 'short', year: 'numeric', timeZone: 'UTC' }).replace(/^/, 'Scheduled for '))
 check('heading · "Job confirmed" is kept', nextMoveHeading(jobNextMove({ status: 'accepted' }, 'requester', { paymentMethod: 'cash' })), 'Job confirmed')
 check('heading · "No response yet" is kept', nextMoveHeading(jobNextMove({ status: 'open' }, 'requester', {})), 'No response yet')
 check('heading · no move', nextMoveHeading(null), null)

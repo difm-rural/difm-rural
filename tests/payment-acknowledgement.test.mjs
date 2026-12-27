@@ -40,7 +40,7 @@ test('payment remains visible and shows only authorised primary actions',()=>{
   assert.ok(text(unsorted,'h2','Payment'))
   // The provider (who can mark it) gets the 'mark it here' line; others the neutral one.
   assert.ok(text(unsorted,'p',canUpdate?copy.providerReminder:copy.reminder))
-  assert.equal(!!button(unsorted,copy.mark),canUpdate)
+  assert.equal(!!button(unsorted,copy.jobPrompt),canUpdate)
   assert.equal(!!button(unsorted,copy.undo),false)
   const sorted=card({canUpdate,sortedAt:'2026-11-17T03:00Z'})
   assert.ok(text(sorted,'h2','Payment'))
@@ -80,11 +80,11 @@ test('Mark asks first: "Mark payment received? <Requester> will be notified."',(
  assert.ok(markDialog)
  let opened=0
  markDialog.props.ref.current={showModal(){opened++},close(){}}
- assert.equal(button(nodes,copy.mark).props.type,'button')
- button(nodes,copy.mark).props.onClick()
+ assert.equal(button(nodes,copy.jobPrompt).props.type,'button')
+ button(nodes,copy.jobPrompt).props.onClick()
  assert.equal(opened,1)
  const inside=elements(markDialog.props.children)
- assert.ok(inside.some(n=>n.props?.children===copy.markDetail(null)))
+ assert.ok(inside.some(n=>n.props?.children===copy.jobCheck+copy.markDetail(null)))
  assert.ok(inside.some(n=>n.type==='button'&&n.props.children==='Cancel'&&n.props.type==='button'))
  assert.ok(inside.some(n=>n.type==='button'&&n.props.children===copy.markConfirm&&n.props.type==='submit'))
 })
@@ -148,9 +148,9 @@ test('mobile mark and Undo use one RPC, preserve status on errors, and restore t
  const marked=()=>render().some(n=>n.type==='NativeText'&&typeof n.props.children==='string'&&n.props.children.startsWith('Payment received · '))
 
  // Mark asks first; Cancel sends nothing.
- act(copy.mark).props.onPress()
+ act(copy.jobPrompt).props.onPress()
  assert.equal(confirmation[0],copy.markTitle)
- assert.equal(confirmation[1],copy.markDetail(undefined))
+ assert.equal(confirmation[1],copy.jobCheck+copy.markDetail(undefined))
  assert.equal(confirmation[2][0].text,'Cancel')
  assert.equal(confirmation[2][1].text,copy.markConfirm)
  assert.equal(calls.length,0)
@@ -158,7 +158,7 @@ test('mobile mark and Undo use one RPC, preserve status on errors, and restore t
  await confirmation[2][1].onPress()
  assert.ok(has(copy.providerReminder)&&has(copy.error))
  fail=false
- act(copy.mark).props.onPress()
+ act(copy.jobPrompt).props.onPress()
  const confirmMark=confirmation[2][1].onPress
  const marking=confirmMark()
  await confirmMark()
@@ -202,7 +202,7 @@ test('web completion ignores a legacy payment checkbox and both participants can
   if(name==='next/navigation')return {}
   if(name==='@/lib/auth')return {requireProvider:async()=>({user:{id:'provider'},supabase:{
    from(table){assert.equal(table,'jobs');return query},
-   rpc(){assert.fail('completion unexpectedly touched payment')},
+   rpc(name,args){assert.equal(name,'finish_job');writes.push(args);return {error:null}},
   }})}
   if(name==='@/lib/activity-data')return {loadActivityWork:async()=>work}
   if(name==='@/lib/activity-policy')return policy
@@ -211,7 +211,7 @@ test('web completion ignores a legacy payment checkbox and both participants can
  const data=new FormData()
  for(const [name,value] of Object.entries({id:'job',kind:'job',intent:'complete',payment_sorted:'on',bid_id:'legacy'}))data.set(name,value)
  assert.equal((await module.exports.manageArrangement({error:''},data)).error,'')
- assert.equal(JSON.stringify(writes),JSON.stringify([{status:'completed'}]))
+ assert.equal(JSON.stringify(writes),JSON.stringify([{p_job:'job',p_note:'',p_total:null,p_agreed:false}]))
  const completed={...work,status:'completed'}
  for(const userId of ['requester','provider'])assert.deepEqual(policy.workActions(completed,userId),['review'])
  assert.deepEqual(policy.workActions(completed,'outsider'),[])

@@ -54,7 +54,7 @@ export default function JobPaymentHandoff({
 
   // Marking tells the requester (notice + chat line), so confirm first.
   function mark() {
-    Alert.alert(copy.markTitle, copy.markDetail(requesterName), [
+    Alert.alert(copy.markTitle, (bookingId ? '' : copy.jobCheck) + copy.markDetail(requesterName), [
       { text: 'Cancel', style: 'cancel' },
       { text: copy.markConfirm, onPress: () => save(false) },
     ], { cancelable: true })
@@ -99,7 +99,7 @@ export default function JobPaymentHandoff({
       {canUpdate && (
         <Button
           variant="secondary"
-          title={busy ? 'Saving…' : sorted ? copy.undo : copy.mark}
+          title={busy ? 'Saving…' : sorted ? copy.undo : bookingId ? copy.mark : copy.jobPrompt}
           onPress={sorted ? undo : mark}
           disabled={busy}
           loading={busy}

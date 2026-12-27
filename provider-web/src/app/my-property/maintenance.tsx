@@ -1,4 +1,5 @@
 'use client'
+import {ConnectedEquipment} from '@/components/connected-equipment'
 import {useEffect,useState,useSyncExternalStore,useRef} from 'react'
 import {WorkFiles} from './work-files'
 import {SetupDialog} from './setup'
@@ -12,7 +13,7 @@ import {createClient} from '@/lib/supabase/client'
 import {propertyDiscoveryPath,propertyContactPhoneHref,propertyContactEmailHref} from '@shared/propertyNetwork'
 import {moveOptions,actionDay,nextAction,diagramWork,checks,meterText,serviceReached,areaFor,basisLabels,calendarDays,displayDate,dueLabel,maintenanceModel,money,nextDate,reminderDay,reminderLabels,repeatLabels,status,statusLabels,tabs,timingLabels,titles,view,type Entry,type Model,type Draft} from '@shared/maintenance'
 import {SUPPORT_AREAS} from '@shared/propertyNetwork'
-import {assetKey,assetWork,equipmentExamples,taskAsset} from '@shared/maintenance'
+import {applyTemplate,septicHint,assetKey,assetWork,equipmentExamples,taskAsset} from '@shared/maintenance'
 import {PropertyAreaIcon} from '../property-network/area-icon'
 import {takeSeed} from './schedule'
 
@@ -71,6 +72,7 @@ function Assets({m}:{m:Model}){
   <button onClick={()=>m.openAsset()}><ChevronLeft size={16}/>All assets</button>
   <div><h3>{asset.label}</h3><small>{asset.subtitle}</small></div>
   {asset.saved&&<>
+   <ConnectedEquipment key={asset.saved.id} owner={m.owner} asset={asset.saved.id} label="My Business equipment" reload={()=>m.load()}/>
    {asset.saved.notes&&<p className="mt-note">{asset.saved.notes}</p>}
    <div className="mt-line"><button onClick={()=>m.assetForm('editAsset')}>Edit asset</button>
     {!active.length&&!history.length&&<button onClick={()=>m.assetForm('removeAsset')}>Remove asset</button>}</div>
@@ -180,7 +182,7 @@ function Sheet({m}:{m:Model}){
    </>}
   </>:<form className="mt-stack" onSubmit={e=>{e.preventDefault();if(panel==='create'||panel==='edit'||panel==='log'||panel==='record'||panel==='complete')void m.save(panel)}}>
    {panel==='complete'?<h3>{t?.name}</h3>:<>
-    {panel==='create'&&!d.checkMonths&&!!c?.templates.length&&<label>Suggestions from property areas<select value="" onChange={e=>{const v=c.templates[Number(e.target.value)];if(v)m.patch({provider:undefined,contact:undefined,...v})}}>
+    {panel==='create'&&!d.checkMonths&&!!c?.templates.length&&<label>Suggestions from property areas<select value="" onChange={e=>{const v=c.templates[Number(e.target.value)];if(v)m.patch(applyTemplate(d,v))}}>
      <option value="" disabled>Choose a service (optional)</option>{c.templates.map((a,i)=><option key={i} value={i}>{a.name}</option>)}
     </select></label>}
     {past&&<small>Private to you. This record does not change the original job or notify a contractor.</small>}
@@ -206,6 +208,7 @@ function Sheet({m}:{m:Model}){
    {!past&&<>
     {flexible&&<small>Due by the last day of the month.</small>}
     {!d.checkMonths&&choice('Repeat','repeat',repeatLabels)}
+    {!d.checkMonths&&d.area==='septic'&&<small>{septicHint}</small>}
     {d.repeat!=='once'&&choice('Calculate next date from','basis',basisLabels)}
     {choice(d.checkMonths?'Estimated date reminder':'Reminder','reminder',reminderLabels)}
    </>}
