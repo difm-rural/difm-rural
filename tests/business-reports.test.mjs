@@ -80,3 +80,13 @@ test('reports export only displayed data and escape formulas and quotes in CSV',
  assert.match(text,/,50\.1\r\n/)
  assert.doesNotMatch(text,/INV-2/)
 })
+
+test('no-charge work is distinct from missing prices in the to-invoice report',()=>{
+ const {all,report}=fixture()
+ const work=all.find(w=>w.id==='3')
+ work.invoice_amount=null
+ work.agreed_amount=0
+ assert.equal(report('To invoice').rows.length,0)
+ work.agreed_amount=null
+ assert.equal(report('To invoice').rows.length,1)
+})

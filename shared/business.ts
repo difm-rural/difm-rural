@@ -1,3 +1,4 @@
+import {formatMoney} from './formatting.js'
 import {readingError} from './connectedEquipment'
 import {canMove,moveConflicts,delayReview,pin,windows,visitTime,type RainPlan,type LivePoint} from './businessSchedule'
 import {startDocument,totals,updateDocuments,type Action,type Kind,type Editing} from './businessDocuments'
@@ -13,7 +14,7 @@ export type Customer={id:string;name:string;email:string;phone:string;location:s
 export type Connection={id:string;name:string;times:number;jobs_count:number;bookings_count:number;categories:string[];first_engaged_at:string;last_engaged_at:string}
 type Appointment={work_area?:string;id:string;title:string;day:string|null;start_time:string|null}
 type Manual=Appointment & Billing & {machine_use?:{hours:number|null;meter:number|null;asset:string|null}|null;timing?:string;week_of?:string|null;map_pin?:string;site_id?:string|null;source_job_id?:string|null;started_at?:string|null;actual_hours?:number|null;materials?:string|null;equipment_id:string|null;entry_type:string;connection_id:string|null;repeat_rule:string;previous_id:string|null;customer_id:string|null;location:string;notes:string;completed:boolean;revision:number}
-type Market=Appointment & {requester_id?:string;agreed?:number|null;kind:'job'|'booking';customer:string;requested:string|null;status:string}
+type Market=Appointment & {requester_id?:string;agreed?:number|null;final_total?:number|null;kind:'job'|'booking';customer:string;requested:string|null;status:string}
 export type Diary=Register & {sites?:Site[];past?:Market[];photoVisits?:string[];settings:Settings|null;customers:Customer[];connections:Connection[];work:Manual[];market:Market[]}
 export type Visit=Market | (Manual & {kind:'private';customer:string;machine?:string;unavailable?:string|null})
 export const tabs=['Today','Week','Month','Map','Rain delay','Follow-ups','My Customers','Completed','Billing','Operations'] as const
@@ -467,6 +468,10 @@ export function businessModel(client:unknown,owner:string,newId:()=>string,local
   if(s.busy||!s.data)return
   const form=s.form||edit('work',id||'','','')
   if(!form||form.kind!=='work'||form.quick||form.doc)return
+  if(kind==='invoice'&&!form.values.invoice_amount&&(jobCharge()?.total===0||form.values.agreed_amount==='0')){
+   set({notice:'No charge. No invoice is needed.'})
+   return
+  }
   set({form:startDocument(s.data,form,kind,s.today),error:'',notice:''})
   if(s.dirty)edited()
  }
@@ -481,6 +486,43 @@ export function businessModel(client:unknown,owner:string,newId:()=>string,local
   set({form:{...f,doc:edit,values},error:'',notice:''})
   edited()
  }
+ // Look up the completion on every edit, including direct Billing opens and
+ // restored drafts. Never silently change an existing record or a saved copy.
+ function jobCharge(){
+  const f=s.form
+  if(!f?.source||f.kind!=='work'||!s.data||f.previous)return
+  const job=s.data.past?.find(j=>j.kind==='job'&&j.id===f.source)
+  if(job?.final_total==null)return
+  const total=job.final_total
+  const row=s.data.work.find(w=>w.id===f.id)
+  const docs=row?.documents
+  const locked=!!(docs?.copies?.invoice?.length||docs?.payments?.length||row?.received_amount||
+   (row?.invoice_amount&&docs?.invoice?.status!=='Draft'))
+  const invoice=f.doc?.kind==='invoice'
+  const v=f.values
+  const different=!v.agreed_amount||Number(v.agreed_amount)!==total
+  const mismatch=!!v.invoice_amount&&Number(v.invoice_amount)!==total
+  const label=formatMoney(total)
+  const lines=['Final job total · '+label+' · Recorded by the provider']
+  if(different)lines.push('Business record · '+(v.agreed_amount?formatMoney(v.agreed_amount):'No charge entered yet'))
+  if(mismatch)lines.push((locked?'Issued invoice':'Invoice draft')+' · '+formatMoney(v.invoice_amount))
+  const simple=invoice&&!f.doc?.details.lines.length&&f.doc?.details.gst!=='Add GST'
+  const alignInvoice=invoice&&mismatch&&simple&&total>0
+  if(locked&&(different||mismatch))lines.push('Review the issued invoice separately. Saved copies and payments are unchanged.')
+  else if(!locked&&total===0)lines.push('No charge. No invoice is needed.')
+  else if(mismatch&&!locked&&!alignInvoice)lines.push(invoice?'Review the items and GST before issuing.':'Open the invoice draft to reconcile its total.')
+  const canApply=!locked&&(!f.doc||invoice)&&(!f.quick||f.quick==='Finish visit')&&(different||alignInvoice)
+  return {text:lines.join('\n'),total,locked,mismatch,different,alignInvoice,
+   action:canApply?'Use '+label+(alignInvoice?' for record and invoice draft':' for business record'):''}
+ }
+ function applyJobCharge(){
+  const f=s.form,price=jobCharge()
+  if(!f||s.busy||!price?.action)return
+  const amount=String(price.total)
+  if(price.alignInvoice&&f.doc){
+   modifyDocument({...f.doc,details:{...f.doc.details,base:amount}},{agreed_amount:amount})
+  }else change('agreed_amount',amount)
+ }
  function jobRecord(id:string){
   if(!s.data||s.busy||s.form)return false
   const saved=s.data.work.find(w=>w.source_job_id===id)
@@ -494,7 +536,7 @@ export function businessModel(client:unknown,owner:string,newId:()=>string,local
   if(!f)return false
   const completed=job.status==='completed'
   const values={...f.values,title:job.title.slice(0,120),work_area:(job.work_area||'').slice(0,100),
-   start_time:job.day?job.start_time?.slice(0,5)||'':'',work_date:completed?job.day||'':'',agreed_amount:job.agreed?String(job.agreed):''}
+   start_time:job.day?job.start_time?.slice(0,5)||'':'',work_date:completed?job.day||'':'',agreed_amount:String(job.final_total??job.agreed??'')}
   set({form:{...f,source:id,values,completed}})
   return true
  }
@@ -603,7 +645,14 @@ export function businessModel(client:unknown,owner:string,newId:()=>string,local
   const values=Object.fromEntries(Object.entries(f.values).map(([k,v])=>[k,v.trim()]))
   if(kind==='work'&&(documentAction==='Accepted'||f.quick==='Reschedule'||f.quick==='Rain delay')&&
      (values.start_time||!['morning','afternoon'].includes(values.timing)))values.timing='date'
+  const price=jobCharge()
+  if(price&&!price.locked&&f.doc?.kind==='invoice'&&documentAction==='issue'&&
+    (price.total===0||price.mismatch||price.different)){
+   set({error:'Review the business charge and invoice against the final job total before issuing.'})
+   return
+  }
   const document=f.doc?updateDocuments(s.data!,f,values,s.today,documentAction):undefined
+  if(documentAction==='Accepted'&&price)values.agreed_amount=f.values.agreed_amount
   if(document?.error){set({error:document.error});return}
   if(f.quote&&values.quote_ref&&s.data?.work.some(w=>w.id!==id&&w.quote_ref?.trim().toLowerCase()===values.quote_ref.toLowerCase())){
    set({error:'This quote number is already in use.'});return
@@ -735,6 +784,6 @@ export function businessModel(client:unknown,owner:string,newId:()=>string,local
   edited()
  }
  return {snapshot:()=>s,subscribe:(fn:()=>void)=>{listeners.add(fn);return ()=>{listeners.delete(fn)}},
-  owner,points,rain,documentFields,openDocument,modifyDocument,profile,property,customerAction,jobRecord,showPhotos,retry,reconnect,flushDraft,uploads,start,load,tab,quick,tick,operations,period,proposeDay,proposeMove,assign,edit,followUp,change,save,cancel,search:(search:string)=>set({search}),keep:()=>set({confirm:false})}
+  owner,points,rain,documentFields,openDocument,modifyDocument,profile,property,customerAction,jobRecord,jobCharge,applyJobCharge,showPhotos,retry,reconnect,flushDraft,uploads,start,load,tab,quick,tick,operations,period,proposeDay,proposeMove,assign,edit,followUp,change,save,cancel,search:(search:string)=>set({search}),keep:()=>set({confirm:false})}
 }
 export type BusinessModel=ReturnType<typeof businessModel>

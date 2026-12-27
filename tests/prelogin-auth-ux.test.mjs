@@ -36,8 +36,8 @@ test('booking and job handoffs reload only approved public views, never submit o
   const client={from:table=>{reads.push(table);return {select:fields=>{assert.equal(fields,'*');return {eq:(key,value)=>{assert.equal(key,'id');assert.equal(value,id);return {maybeSingle:async()=>({data:row,error:null})}}}}}}}
   const destination=await guestIntentDestination(client,{action,id})
   assert.deepEqual(reads,[action==='job'?'jobs_public':'services_public'])
-  assert.equal(destination[1].screen,action==='job'?'JobDetail':action==='booking'?'BookingConfirm':'ServiceDetail')
-  assert.deepEqual(destination[1].params,action==='job'?{job:row}:{service:row})
+  assert.equal(destination[1].screen,action==='job'?'JobDetail':'ServiceDetail')
+  assert.deepEqual(destination[1].params,action==='job'?{job:row}:action==='booking'?{service:row,resumeMessage:'Please choose your rate and quantity again.'}:{service:row})
  }
 })
 test('withdrawn listings return to details, missing records and lookup failures are safe',async()=>{
@@ -131,4 +131,29 @@ test('public Home retains approved discovery, guest details and location functio
  assert.match(source('src/screens/LandingScreen.js'),/navigation.navigate\('GuestJobDetail'/)
  assert.match(source('src/screens/LandingScreen.js'),/navigation.navigate\('ServiceDetail'/)
  assert.doesNotMatch(source('src/screens/LandingScreen.js'),/requestForegroundPermissionsAsync|getCurrentPosition/)
+})
+
+test('guest booking resumes fresh terms only in the same session and rechecks availability',async()=>{
+ const option={label:'Winter',pricing_type:'per_unit',rate:10,unit_label:'head/week'}
+ const service={id,is_active:true,kind:'grazing',provider_id:'p',max_units:10,pricing_variants:[option]}
+ let saved
+ await saveGuestIntent({multiRemove:async()=>{},setItem:async(_,value)=>{saved=value}},'booking',id,
+   {service,option,quantity:6,note:'private'})
+ const intent=parseGuestIntent(saved)
+ assert.deepEqual(Object.keys(JSON.parse(saved)).sort(),['action','id','savedAt'])
+ const resume=async(changes={},value=intent)=>{
+   const client={from:()=>({select:()=>({eq:()=>({maybeSingle:async()=>({data:{...service,...changes}})})})})}
+   return (await guestIntentDestination(client,value))[1]
+ }
+ const original=await resume()
+ assert.equal(original.screen,'BookingConfirm')
+ assert.equal(original.params.quantity,6)
+ const updated=await resume({pricing_variants:[{...option,rate:12}]})
+ assert.equal(updated.params.selectedOption.rate,12)
+ assert.match(updated.params.resumeMessage,/changed/)
+ for(const change of [{pricing_variants:[]},{max_units:4},{availability_enabled:true,availability_status:'paused'},
+   {pricing_variants:[option,option]},{website_url:'https://example.org'},{kind:'lease'}]){
+   assert.equal((await resume(change)).screen,'ServiceDetail')
+ }
+ assert.equal((await resume({},{...intent,savedAt:intent.savedAt-1})).screen,'ServiceDetail')
 })

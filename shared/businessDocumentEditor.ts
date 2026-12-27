@@ -30,6 +30,11 @@ export function documentEditor(m:BusinessModel,revise:boolean){
  function patch(changes:Partial<typeof d>){m.modifyDocument({...edit,details:{...d,...changes}})}
  const status=invoice?(row?.invoice_amount&&issued?(Number(v.received_amount)===Number(v.invoice_amount)?'Paid':v.invoice_due&&v.invoice_due<s.today?'Overdue':Number(v.received_amount)?'Partially paid':'Issued'):d.status):row&&quoteState(row,s.today)||d.status
  const balance=Math.round(Number(v.invoice_amount)*100)-Math.round(Number(v.received_amount)*100)
+ const charge=m.jobCharge()
+ if(charge){
+  note(charge.text)
+  if(charge.action)options({label:charge.action,run:m.applyJobCharge})
+ }
  if(locked){
   title([v[kind+'_ref'],status,formatMoney(v[amount])].filter(Boolean).join(' · '))
   note(v.title)
@@ -108,7 +113,9 @@ export function documentEditor(m:BusinessModel,revise:boolean){
  note('Save a version before sharing. Nothing is sent automatically.')
  const actions:Option[]=[]
  if(!issued)actions.push(save('Save draft','draft'))
- actions.push(save(issued?'Issue revision':invoice?'Issue invoice':'Finalise quote','issue',true))
+ if(invoice&&!issued&&charge&&(charge.total===0||charge.mismatch||charge.different)){
+  note(charge.total===0?'This job has no charge.':'Match the agreed amount and invoice to the final job total to issue it.')
+ }else actions.push(save(issued?'Issue revision':invoice?'Issue invoice':'Finalise quote','issue',true))
  options(...actions)
  return {controls,locked,issued}
 }

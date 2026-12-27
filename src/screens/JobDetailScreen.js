@@ -1133,7 +1133,7 @@ Accepting also shares your exact address with ${(bid.profiles?.full_name || 'the
               <Text style={styles.summaryLine}>Requester: <Text style={styles.summaryLinkText}>{requesterProfile?.full_name || 'Requester'}</Text></Text>
               <Icon name="chevron-forward" size={16} color={colors.textMuted} />
             </TouchableOpacity>
-            <Text style={styles.summaryLine}>Agreed: {formatOfferAmount(myBid.amount, myBid.pricing_type)}{isSeparateQuote(myBid.pricing_type) ? ` · ${offerQuoteLine(myBid)}` : ''}</Text>
+            <Text style={styles.summaryLine}>{completion?.final_total!=null?'Original offer: ':'Agreed: '}{formatOfferAmount(myBid.amount, myBid.pricing_type)}{isSeparateQuote(myBid.pricing_type) ? ` · ${offerQuoteLine(myBid)}` : ''}</Text>
             {workSchedule?.arrival_start_at && <Text style={styles.summaryLine}>Arrival: {formatArrivalWindow(workSchedule)}</Text>}
             {jobMapTarget(job) && !isCompleted
               ? <TouchableOpacity onPress={() => navigation.navigate('JobMap', { job, requesterName: requesterProfile?.full_name || 'Requester' })}
@@ -1203,7 +1203,7 @@ Accepting also shares your exact address with ${(bid.profiles?.full_name || 'the
             {detailsExpanded && <>
               <Text style={styles.description}>{job.description}</Text>
               <Text style={styles.detailValue}>Budget: {budgetText}</Text>
-              <Text style={styles.detailValue}>Agreed offer: {formatOfferAmount(myBid.amount, myBid.pricing_type)}</Text>
+              <Text style={styles.detailValue}>{completion?.final_total!=null?'Original offer: ':'Agreed offer: '}{formatOfferAmount(myBid.amount, myBid.pricing_type)}</Text>
               {isSeparateQuote(myBid.pricing_type) && <Text style={styles.detailValue}>{offerQuoteLine(myBid)}</Text>}
               {!!myBid.message && <Text style={styles.detailValue}>{myBid.message}</Text>}
               {myBid.line_items?.map((item, index) => <Text key={index} style={styles.detailValue}>{item.label}: {nzMoney(item.amount)}</Text>)}

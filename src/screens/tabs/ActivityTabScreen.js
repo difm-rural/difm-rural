@@ -28,7 +28,7 @@ import { colors } from '../../theme/tokens'
 import { useModeTheme } from '../../theme/modeTheme'
 import ModeStrip from '../../components/ModeStrip'
 import { useMode } from '../../context/ModeContext'
-import { homeRole } from '../../../shared/homeMode'
+import { HOME_MODES, homeRole } from '../../../shared/homeMode'
 import Icon from '../../components/Icon'
 import JobServiceCard, { CARD_WIDTH } from '../../components/JobServiceCard'
 import ReviewModal from '../../components/ReviewModal'
@@ -195,7 +195,7 @@ export default function ActivityTabScreen({ navigation,route }) {
   // jobs you posted and bookings you made; Work = your offers, jobs you're doing
   // and requests on your listings. Sections are hidden, not removed; the header,
   // bell, Active/History switch, Messages and My jobs always show.
-  const { mode } = useMode()
+  const { mode, setMode } = useMode()
   const propertyMode = mode === 'property'
   // Focused views (from Home's My Work summary, or Listings' "Booking requests")
   // are Work-only. 'requests' = received requests and bookings on your listings.
@@ -636,6 +636,21 @@ export default function ActivityTabScreen({ navigation,route }) {
           )}
         </View>
 
+        <View style={styles.segment} accessibilityRole="radiogroup" accessibilityLabel="Activity for">
+          {HOME_MODES.map(({id,label}) => (
+            <TouchableOpacity key={id} accessibilityRole="radio" accessibilityState={{checked: mode === id}}
+              style={[styles.segmentBtn, mode === id && {backgroundColor: theme.primary}]}
+              onPress={() => {
+                if (mode === id) return
+                setLoading(true)
+                setHistoryFilter('all')
+                if (requestedFocus) navigation.setParams({homeFocus:null})
+                setMode(id, 'entry')
+              }}>
+              <Text style={[styles.segmentText, mode === id && {color: theme.onPrimary}]}>{label}</Text>
+            </TouchableOpacity>
+          ))}
+        </View>
         <View style={styles.segment}>
           {[['progress', 'Active'], ['history', 'History']].map(([id, label]) => (
             <TouchableOpacity

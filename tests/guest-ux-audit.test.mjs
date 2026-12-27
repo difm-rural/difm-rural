@@ -16,7 +16,12 @@ test('Home: side colours on Find help / Find work, a Sign in button, no repeated
 
 test('Near you: one line when no location is chosen', () => {
   const nearby = read('src/components/NearbyControls.js')
-  assert.match(nearby, /'Showing all New Zealand · choose a location'/)
+  assert.match(nearby, /nearby.point && nearby.radius !== null .*: 'All New Zealand'/)
+  assert.match(nearby, /nearby.point .*'Change' : 'Choose town'/)
+  const web = read('public-web/src/components/nearby-controls.tsx')
+  assert.ok(web.includes("location.point?location.label:'All New Zealand'"))
+  assert.ok(web.includes("location.point&&<label>"))
+  assert.ok(web.includes("location.point?'Change':'Choose town'"))
   assert.doesNotMatch(nearby, /Choose a location to see nearby results/)
 })
 
@@ -100,4 +105,13 @@ test('guest jobs feed: fixed JOBS · WANTED strip; title, search, chips and Post
 test('post a job wizard uses colour tokens only', () => {
   for (const file of ['PostJobHeader', 'PostJobStep1JobType', 'PostJobStep2Location', 'PostJobStep3Details', 'PostJobStep4Budget', 'PostJobStep5Review'])
     assert.doesNotMatch(read(`src/screens/postjob/${file}.js`), /'#[0-9a-fA-F]{3,8}'|"#[0-9a-fA-F]{3,8}"|rgba\(/, file)
+})
+
+test('public listing contact comes before photos and written reviews with all reviews reachable',()=>{
+ const detail=read('public-web/src/components/public-listing-detail.tsx')
+ const action=detail.indexOf('Sign in to enquire')
+ assert.ok(action>0 && action<detail.indexOf('className="public-photos"'))
+ assert.ok(detail.indexOf('Sign in to request a booking')<detail.indexOf('id="reviews"'))
+ assert.match(detail,/neq\('comment',''\).limit\(2\)/)
+ assert.ok(detail.includes('All reviews ('))
 })

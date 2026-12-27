@@ -13,6 +13,8 @@ async function ready({invite=false,property=true,wrongOwner=false}={}){
 for(const invite of [false,true])test('successful '+(invite?'invited':'public')+' posting retains the property origin and links the created job privately',async()=>{
  const wizard=await ready({invite});assert.deepEqual(wizard.context().jobData.propertyOrigin,origin)
  await wizard.press(invite?'Send invitation':'Post job');assert.equal(wizard.step(),'JobPosted')
+ const metadata=wizard.log.events.find(e=>e.event==='job_posted').metadata
+ assert.deepEqual(Object.keys(metadata).sort(),['category','invited','price_type','repeated'])
  assert.equal(wizard.log.links.length,1);assert.deepEqual(wizard.log.links[0],{table:'property_network_jobs',value:{owner_id:'me',area:'water',job_id:'new'},options:{ignoreDuplicates:true}})
  assert.deepEqual(wizard.params().propertyOrigin,origin);assert.equal(wizard.context().jobData.propertyOrigin,null)
  const payload=invite?wizard.log.rpc.find(([name])=>name==='create_invited_job')[1].p_details:wizard.log.inserts[0]

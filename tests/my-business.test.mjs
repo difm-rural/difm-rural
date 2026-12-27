@@ -1158,3 +1158,96 @@ test('directions prefer a valid field entrance and keep it out of calls and mess
  assert.deepEqual(links.slice(1).map(l=>l.url),['tel:021222333','sms:021222333'])
  assert.ok(fieldLinks({...v,map_pin:'unknown'},data)[0].url.endsWith('Orchard'))
 })
+
+function jobPricingFixture(total, original=120){
+ const fixture=billingFixture()
+ const job={kind:'job',id:'repair',requester_id:'customer',customer:'Pat',title:'Trough repair',status:'completed',
+  day:nzToday(),agreed:original,final_total:total}
+ fixture.rows.past.push(job)
+ return {...fixture,job}
+}
+test('job completion totals survive the business handoff including waived charges and unknown rates',async()=>{
+ for(const [final,offer,expected] of [[110,120,110],[0,120,0],[null,120,120],[null,null,null],[18.75,null,18.75]]){
+  const {rows,m,job}=jobPricingFixture(final,offer)
+  await m.load()
+  m.jobRecord(job.id)
+  assert.equal(m.snapshot().form.values.agreed_amount,String(expected??''))
+  await m.save()
+  const w=rows.business_work[0]
+  assert.equal(w.agreed_amount,expected)
+  assert.equal(w.received_amount,null)
+  m.openDocument('invoice',w.id)
+  if(expected===0){
+   assert.equal(m.snapshot().form.doc,undefined)
+   const agenda=schedule(m.snapshot().data,nzToday(),'Billing',nzToday())
+   assert.equal(agenda.billing.filter('To invoice','').length,0)
+  }else assert.equal(m.snapshot().form.values.invoice_amount,String(expected??''))
+ }
+})
+test('a revised charge requires an explicit choice on an existing record and unsent invoice',async()=>{
+ const {m,rows,job,controls}=jobPricingFixture(null)
+ await m.load()
+ m.jobRecord(job.id)
+ await m.save()
+ const w=rows.business_work[0]
+ m.openDocument('invoice',w.id)
+ await m.save()
+ job.final_total=110
+ await m.load()
+ m.jobRecord(job.id)
+ assert.equal(m.snapshot().form.values.agreed_amount,'120')
+ assert.match(m.jobCharge().text,/110/)
+ m.openDocument('invoice')
+ await m.save('save',undefined,'issue')
+ assert.match(m.snapshot().error,/final job total/)
+ assert.equal(w.documents.invoice.status,'Draft')
+ controls().flatMap(c=>c.items||[]).find(i=>i.label.includes('Use $110')).run()
+ assert.equal(w.invoice_amount,120)
+ assert.equal(m.snapshot().form.values.invoice_amount,'110')
+ await m.save()
+ assert.equal(w.agreed_amount,110)
+ assert.equal(w.invoice_amount,110)
+ assert.equal(rows.business_work.length,1)
+})
+test('a later job completion leaves issued versions and payments untouched',async()=>{
+ const {m,rows,job,input}=jobPricingFixture(null)
+ await m.load()
+ m.jobRecord(job.id)
+ await m.save()
+ const w=rows.business_work[0]
+ m.openDocument('invoice',w.id)
+ await m.save('save',undefined,'issue')
+ input('Amount received (NZD)','25')
+ await m.save('save',undefined,'payment')
+ const before=structuredClone(w)
+ job.final_total=80
+ const other=jobPricingFixture(80)
+ other.rows.business_work.push(w)
+ await other.m.load()
+ other.m.jobRecord(job.id)
+ assert.equal(other.m.jobCharge().action,'')
+ assert.match(other.m.jobCharge().text,/issued invoice/i)
+ other.m.applyJobCharge()
+ assert.equal(other.m.snapshot().form.values.agreed_amount,'120')
+ assert.equal(w.received_amount,25)
+ assert.deepEqual(w,before)
+})
+
+test('applying the agreed job amount leaves itemised GST draft lines intact',async()=>{
+ const {m,rows,job,controls}=jobPricingFixture(null)
+ await m.load()
+ m.jobRecord(job.id)
+ await m.save()
+ const w=rows.business_work[0]
+ const lines=[{category:'Materials',description:'Pipe',quantity:'2',rate:'50',hourly:false}]
+ w.documents={invoice:{lines,gst:'Add GST',status:'Draft',valid:'',contact:'',logo:''}}
+ w.invoice_amount=115
+ job.final_total=110
+ await m.load()
+ m.openDocument('invoice',w.id)
+ m.applyJobCharge()
+ assert.equal(m.snapshot().form.values.agreed_amount,'110')
+ assert.equal(m.snapshot().form.values.invoice_amount,'115')
+ assert.deepEqual(m.snapshot().form.doc.details.lines,lines)
+ assert.equal(controls().some(c=>c.items?.some(i=>i.label==='Issue invoice')),false)
+})

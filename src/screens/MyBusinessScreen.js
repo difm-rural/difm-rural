@@ -212,10 +212,15 @@ function Editor({m,navigation}){
     </View>}
    </View>
  }
+ const charge=m.jobCharge()
  if(f.doc)return <DocumentForm key={f.revision} m={m} renderField={renderField}/>
  return <View style={css.card}>
   <Text style={css.heading}>{editorTitle(f)}</Text>
   <Text style={css.detail}>{editorHelp(data,f)}</Text>
+  {charge&&<View style={css.card}>
+   <Text style={css.detail}>{charge.text}</Text>
+   {!!charge.action&&<Button disabled={busy} label={charge.action} onPress={m.applyJobCharge}/>}
+  </View>}
   {!!f.source&&<Button label="Original job" onPress={()=>navigation.navigate('JobDetail',{job:{id:f.source,title:f.values.title,_viewerRole:'provider'}})}/>}
   {m.documentFields(f).map(renderField)}
   {work&&!!f.revision&&!f.invoice&&f.values.entry_type==='work'&&(!f.quick||f.quick==='Finish visit'||f.quick==='Field notes')&&
