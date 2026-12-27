@@ -1,3 +1,4 @@
+import {ActivityMode} from './activity-mode'
 import {historyFilter, outcomeLabel, pastOffers, workFilters} from '@shared/workHistory'
 import {formatDate,formatMoney as nzMoney,formatDateTime as nzDateTime} from '@shared/formatting'
 import {formatOfferAmount,isSeparateQuote,offerQuoteLine} from '@shared/offers'
@@ -111,6 +112,7 @@ export default async function ActivityPage({searchParams}:{searchParams:Promise<
     ?<><Link className="card-link" href="/jobs">Find jobs</Link> · <Link className="card-link" href="/listings/new">Add an offering</Link></>
     :<><Link className="card-link" href="/jobs/new">Post a job</Link> · <Link className="card-link" href="/browse">Find local help</Link></>
   return <AppShell providerName={profile?.full_name || 'Member'}><section className="page work-page mode-tab"><header className="home-heading"><div><h1>Activity</h1></div><LiveRefresh/></header>
+    <ActivityMode history={history}/>
     <nav className="activity-segments" aria-label="Activity view"><Link href="/activity" aria-current={!history?'page':undefined}>Active {!hasError && <span>{activeCount}</span>}</Link><Link href="/activity?view=history" aria-current={history?'page':undefined}>History {!hasError && <span>{historyCount}</span>}</Link></nav>
     {focus?<div className="lform-actions"><h2>{focus==='requests'?'Booking requests':homeWorkLabel(focus)}</h2><Link href="/activity" className="card-link">Show all activity</Link></div>:
      <p className="muted">{history

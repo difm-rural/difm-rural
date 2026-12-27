@@ -149,6 +149,10 @@ export default function ServiceDetailScreen({ route, navigation }) {
   }
 
   useEffect(() => {
+    if (route.params.resumeMessage) {
+      Alert.alert('Review this offering', route.params.resumeMessage)
+      navigation.setParams({resumeMessage:undefined})
+    }
     fetchService()
     if (!profile) fetchProfile()
     fetchProviderExtras()
@@ -192,7 +196,8 @@ export default function ServiceDetailScreen({ route, navigation }) {
       .eq('reviewee_role', 'provider')
       .not('comment', 'is', null)
       .order('created_at', { ascending: false })
-      .limit(3)
+      .neq('comment', '')
+      .limit(2)
     setRecentReviews(data || [])
   }
 
@@ -255,7 +260,7 @@ export default function ServiceDetailScreen({ route, navigation }) {
       setSignIn({
         title: 'Sign in to request a booking',
         message: 'Create a free account or sign in, then review and send your request.',
-        save: () => saveGuestIntent(AsyncStorage, 'booking', service.id),
+        save: () => saveGuestIntent(AsyncStorage, 'booking', service.id, {service, quantity:estimate.quantity, option:selectedOption}),
       })
     } catch { Alert.alert('Could not continue','Check your connection and try again.') }
   }
@@ -503,13 +508,6 @@ export default function ServiceDetailScreen({ route, navigation }) {
           </TouchableOpacity>
         </View>
 
-        {recentReviews.length > 0 && (
-          <View style={styles.card}>
-            <Text style={styles.cardLabel}>Recent reviews</Text>
-            <TouchableOpacity onPress={()=>navigation.navigate('ReviewsList',{revieweeId:service.provider_id,revieweeRole:'provider',revieweeName:profile?.full_name})} accessibilityRole="button"><Text style={styles.providerMeta}>★ {providerStats?.ratingAvg?.toFixed(1) || '—'} · {providerStats?.ratingCount || 0} reviews · Read all reviews →</Text></TouchableOpacity>
-          </View>
-        )}
-
         {['for_sale','lease'].includes(service.kind)&&<View style={styles.card}><Text style={styles.cardLabel}>Location arrangements</Text><Text style={[styles.providerMeta,{paddingHorizontal:16,paddingBottom:14}]}>{bookingLocationPolicy(service.kind).help}</Text></View>}
         <ListingAvailabilityCard listing={service} />
         {/* Service details */}
@@ -696,6 +694,16 @@ export default function ServiceDetailScreen({ route, navigation }) {
             {!!websiteUrl && <Text style={styles.descText}>Book and pay on {websiteDomain(websiteUrl)}.</Text>}
           </View>
         )}
+        {(recentReviews.length > 0 || providerStats?.ratingCount > 0) && (
+          <View style={styles.card}>
+            <Text style={styles.cardLabel}>Recent reviews</Text>
+            {recentReviews.map((item,index) => (
+              <Text key={index} style={styles.descText} numberOfLines={4}>★ {item.rating} · {item.comment}</Text>
+            ))}
+            <TouchableOpacity onPress={()=>navigation.navigate('ReviewsList',{revieweeId:service.provider_id,revieweeRole:'provider',revieweeName:profile?.full_name})} accessibilityRole="button"><Text style={styles.providerMeta}>★ {providerStats?.ratingAvg?.toFixed(1) || '—'} · {providerStats?.ratingCount || 0} reviews · Read all reviews →</Text></TouchableOpacity>
+          </View>
+        )}
+
       </ScrollView>
 
       {/* Book button */}

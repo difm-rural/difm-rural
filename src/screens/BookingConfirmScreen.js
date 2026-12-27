@@ -210,7 +210,7 @@ export default function BookingConfirmScreen({ route, navigation }) {
     if (problem) { Alert.alert('Check quantity', problem); return false }
     try{bookingLocationFields(service.kind,{location,latitude,longitude,note:locationNote})}
     catch(error){Alert.alert('Check location',error.message);return false}
-    await saveGuestIntent(AsyncStorage, 'booking', service.id)
+    await saveGuestIntent(AsyncStorage, 'booking', service.id, {service, quantity:estimate.quantity, option})
     return true
   }
 
@@ -309,6 +309,7 @@ export default function BookingConfirmScreen({ route, navigation }) {
         keyboardDismissMode="interactive"
         automaticallyAdjustKeyboardInsets={true}>
 
+        {!!route.params?.resumeMessage && <Text accessibilityRole="alert" style={styles.centerBody}>{route.params.resumeMessage}</Text>}
         {/* Booking summary */}
         <View style={styles.card}>
           <Text style={styles.cardLabel}>Request summary</Text>

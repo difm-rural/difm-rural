@@ -73,6 +73,7 @@ function baseMocks(mode,supabase,extra={}){
   '@/lib/mode':{viewerMode:async()=>({owner:'me',mode})},
   '@/components/navigation-link':{default:'Link'},
   '@/components/app-shell':{AppShell:'AppShell'},
+  './activity-mode':component,
   ...extra,
  }
 }
@@ -309,4 +310,20 @@ test('work history counts withdrawals once, links to the job and filters both of
  }
  assert.ok(!(await render('all','property')).tables.includes('job_withdrawals'))
  assert.ok(!hrefs((await render('withdrawn','work','active')).all).includes('/jobs/fence'))
+})
+
+test('Activity role switch keeps History or Active and clears previous role filters',async()=>{
+ for (const history of [true,false]) {
+  const switches=[],urls=[]
+  const {ActivityMode}=await loadPage('provider-web/src/app/activity/activity-mode.tsx',{
+   '@/components/mode-provider':{useMode:()=>({mode:'property',setMode:(...args)=>{switches.push(args);return true}})},
+   'next/navigation':{useRouter:()=>({replace:url=>urls.push(url)})}
+  })
+  const buttons=flat(ActivityMode({history})).filter(node=>node.type==='button')
+  assert.deepEqual(buttons.map(text),['My Property','My Work'])
+  assert.equal(buttons[0].props['aria-pressed'],true)
+  buttons[1].props.onClick()
+  assert.deepEqual(switches,[['work','entry']])
+  assert.deepEqual(urls,[history?'/activity?view=history':'/activity'])
+ }
 })

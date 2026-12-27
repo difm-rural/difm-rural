@@ -1,6 +1,6 @@
 import {LISTING_CATEGORIES} from './categories'
 import {formatRate} from './listingPricing'
-export const HELP_FILTERS=[['','All'],['service','Services'],['grazing','Grazing'],['hire','Equipment'],['for_sale','Goods']] as const
+export const HELP_FILTERS=[['','All'],['service','Services'],['grazing','Grazing'],['hire','Equipment'],['lease','Lease'],['for_sale','Goods']] as const
 // Stored kinds/categories stay unchanged; land leases appear with grazing, storage with services.
 export function matchesHelpFilter(item:{kind?:string|null;category?:string|null},filter:string){
  const kind=item.kind || (['grazing','hire','lease','for_sale'].find(key=>LISTING_CATEGORIES[key as keyof typeof LISTING_CATEGORIES].includes(item.category || '')) ?? 'service')
