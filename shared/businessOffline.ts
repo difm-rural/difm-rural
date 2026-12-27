@@ -47,6 +47,12 @@ function equal(k:string,a:unknown,b:unknown){
 }
 export type Conflict={skipUsage?:boolean;title:string;details:string;replace:boolean}
 export type SyncInfo={pending:number;offline:boolean;conflict?:Conflict;storageError?:boolean;lastSync?:number;uploadError?:boolean}
+export function syncExplanation(info:SyncInfo){
+ if(info.storageError)return 'Check your connection before leaving. Changes may not be saved on this device.'
+ if(info.conflict)return 'Resolve the conflict below before relying on the diary on another device.'
+ if(info.pending||info.offline)return 'Only saved diary details are available offline. Sync updates your diary. It does not message customers, send invoices or complete linked jobs.'
+ return ''
+}
 export function syncLabel(info:SyncInfo,busy:boolean){
  const n=info.pending
  const count=n?' · '+n+(n===1?' change':' changes')+' waiting to sync':''

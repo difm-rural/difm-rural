@@ -123,7 +123,7 @@ test('Work Home keeps two action cards and opens listing management rather than 
 
 test('Work Home distinguishes first listings, paused offerings and configured businesses',async()=>{
  const casual=await dashboard({business:{listings:0,live:0}})
- assert.match(casual.html,/href="\/listings\/new"[^>]*>[\s\S]*Create a listing/)
+ assert.match(casual.html,/href="\/listings\/new"[^>]*>[\s\S]*Add an offering/)
  assert.match(casual.html,/Advertise grazing, house sitting/)
  assert.match(casual.html,/Optional tools for regular providers/)
  const regular=await dashboard({business:{name:'Farm Care',listings:1,live:0,today:2,due:1,outstanding:2,invoice_amount:250.55}})

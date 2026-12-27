@@ -48,7 +48,7 @@ export function fieldLinks(v:Visit,d:Diary){
 type Form='site'|'equipment'|'compliance'|'settings'|'work'|'customer'
 type Values=Record<string,string>
 export type Draft={machine?:{name:string;asset:string|null};doc?:Editing;quote?:boolean;photos?:boolean;source?:string;invoice?:boolean;previous?:string;quick?:Quick;kind:Form;id:string;revision:number;values:Values;completed:boolean}
-type State={rainId?:string;person?:string;dirty?:boolean;draftSaved?:boolean;sync?:SyncInfo;panel:Panel;data:Diary|null;today:string;tab:Tab;anchor:string;busy:boolean;error:string;notice:string;search:string;form?:Draft;parent?:Draft;confirm:boolean}
+type State={permissionStart?:boolean;rainId?:string;person?:string;dirty?:boolean;draftSaved?:boolean;sync?:SyncInfo;panel:Panel;data:Diary|null;today:string;tab:Tab;anchor:string;busy:boolean;error:string;notice:string;search:string;form?:Draft;parent?:Draft;confirm:boolean}
 export type Field={key:string;label:string;size:number;type?:'site'|'equipment'|'money'|'text'|'choice'|'date'|'time'|'customer'|'notes'|'email'|'tel'}
 export const choices:Record<string,Record<string,string>>={
  timing:windows,
@@ -138,7 +138,7 @@ export function editorHelp(d:Diary,f:Draft){
   const window=!f.values.start_time&&['morning','afternoon'].includes(f.values.timing)?' · '+windows[f.values.timing]:''
   return 'From '+from+' → '+(f.values.day?dayLabel(f.values.day):'Choose a day')+window+'. Confirm directly with the customer.'+(f.values.repeat_rule!=='once'?' Future repeats will use the new date.':'')
  }
- if(f.quick==='Finish visit')return 'All three options finish this visit. Review the invoice or next visit separately. Nothing is sent.'+(f.values.repeat_rule!=='once'?' Completing this visit schedules the next one.':'')
+ if(f.quick==='Finish visit')return (f.source?'This finishes your private visit. Open the original job to complete it with the customer. ':'This finishes your private visit. ')+'Nothing is sent or marked paid.'+(f.values.repeat_rule!=='once'?' Completing this visit schedules the next one.':'')
  if(f.quick==='Rain delay')return 'Choose a later date for this private visit. Confirm it with the customer separately.'+(f.values.repeat_rule!=='once'?' Future repeats will use the new date when completed.':'')
  if(f.kind==='site')return 'Private to your business. Access details stay out of quotes and invoices.'
  if(f.kind==='equipment')return 'Private equipment register. Update the next service date after servicing.'
@@ -375,7 +375,7 @@ export function businessModel(client:unknown,owner:string,newId:()=>string,local
   finally{set({busy:false})}
  }
  function tab(tab:Tab,anchor=nzToday(),rainId?:string){
-  if(!s.busy&&!s.form)set({tab,anchor,rainId,person:undefined,today:nzToday(),search:'',notice:'',error:''})
+  if(!s.busy&&!s.form)set({tab,anchor,rainId,permissionStart:false,person:undefined,today:nzToday(),search:'',notice:'',error:''})
  }
  async function points():Promise<LivePoint[]>{
   const api=client as {rpc:(name:string)=>PromiseLike<{data:LivePoint[]|null;error:unknown}>}
@@ -409,8 +409,8 @@ export function businessModel(client:unknown,owner:string,newId:()=>string,local
   finally{set({busy:false})}
   return moved
  }
- function operations(panel:Panel,anchor=nzToday()){
-  if(!s.busy&&!s.form)set({person:undefined,tab:'Operations',panel,anchor,today:nzToday(),search:'',notice:'',error:''})
+ function operations(panel:Panel,anchor=nzToday(),permissionStart=false){
+  if(!s.busy&&!s.form)set({person:undefined,tab:'Operations',panel,permissionStart,anchor,today:nzToday(),search:'',notice:'',error:''})
  }
  function edit(kind:Form,id='',customerId='',day?:string,connectionId=''){
   if(s.busy||!s.data)return

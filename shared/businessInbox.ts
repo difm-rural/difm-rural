@@ -96,8 +96,9 @@ export function inboxCards(m:ReturnType<typeof businessInbox>,diary:Diary){
     card(app(client),['Confirm access · Read '+(access.read?'on':'off')+' · Suggestions '+(access.suggest?'on':'off'),
      'Applies to currently connected sessions for this assistant.'],[
      {label:'Save permissions',primary:true,run:m.confirm},{label:'Cancel',run:()=>m.preview()}])
-   }else card(app(client),[],(['read','suggest'] as const).filter(key=>enabled||previous[key]).map(key=>({
-    label:(key==='read'?'Read summaries':'Suggest updates')+' · '+(previous[key]?'On':'Off'),selected:previous[key],run:()=>choose(key)})))
+   }else card(app(client),[],[...(['read','suggest'] as const).filter(key=>enabled||previous[key]).map(key=>({
+    label:(key==='read'?'Read summaries':'Suggest updates')+' · '+(previous[key]?'On':'Off'),selected:previous[key],run:()=>choose(key)})),
+    ...(enabled&&(previous.read||previous.suggest)?[{label:'Review after reconnecting',run:()=>m.preview({client,previous,...previous})}]:[])])
   }
   return cards
  }

@@ -76,7 +76,7 @@ test('web discovery in My Property has no management row (My Work only; icon row
 test('first-time mobile advertiser can create a listing directly and business tools stay optional',async()=>{
  const business=await summary.businessHome({rpc:async()=>({data:{listings:0,live:0}})})
  const screen=native('tabs/HomeTabScreen.js',{business})
- const create=screen.all.find(n=>n.props?.title==='Create a listing')
+ const create=screen.all.find(n=>n.props?.title==='Add an offering')
  assert.match(create.props.subtitle,/grazing, house sitting/)
  create.props.onPress()
  assert.equal(screen.calls.pop()[0],'CreateService')
