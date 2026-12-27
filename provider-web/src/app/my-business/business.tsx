@@ -65,11 +65,16 @@ function Editor({m}:{m:BusinessModel}){
       :<input {...input} type={field.type==='money'?'text':field.type||'text'} inputMode={field.type==='money'?'decimal':undefined} maxLength={field.size} required={field.label.endsWith('*')}/>}
     </div>
  }
+ const charge=m.jobCharge()
  if(f.doc)return <DocumentForm key={f.revision} m={m} renderField={renderField}/>
  const doc=showRecord?preview(data,f.values,'Work record'):null
  return <form className="biz-editor card" onSubmit={event=>{event.preventDefault();void m.save()}}>
   <h2 tabIndex={-1} ref={node=>{if(node&&f.quick==='Reschedule'&&!node.parentElement?.contains(document.activeElement))node.focus()}}>{title}</h2>
   <p className="muted">{editorHelp(data,f)}</p>
+  {charge&&<div className="biz-preview">
+   <p style={{whiteSpace:'pre-line'}}>{charge.text}</p>
+   {charge.action&&<button type="button" disabled={busy} onClick={m.applyJobCharge}>{charge.action}</button>}
+  </div>}
   {f.source&&<Link className="card-link" href={'/jobs/'+f.source}>Original job →</Link>}
   <fieldset disabled={busy}>
    {m.documentFields(f).map(renderField)}

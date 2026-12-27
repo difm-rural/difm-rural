@@ -45,7 +45,7 @@ export function billingError(v:Values){
  if(v.entry_type==='followup')return 'Clear the billing details before changing this to a follow-up.'
  for(const f of billingFields){
   if(f.type!=='money')continue
-  const error=moneyInputError(v[f.key],f.label,f.key==='received_amount',true)
+  const error=moneyInputError(v[f.key],f.label,f.key==='received_amount'||f.key==='agreed_amount',true,f.key==='agreed_amount'?99999999.99:undefined)
   if(error)return error
  }
  for(const f of billingFields){
@@ -107,6 +107,8 @@ export function bill(v:Visit,today:string){
  const draft=v.documents?.invoice?.status==='Draft'
  const total=draft?0:cents(v.invoice_amount),received=draft?0:cents(v.received_amount),balance=total-received
  const quote=quoteState(v,today)
+ // A waived fee must not fall back to a previous quote.
+ if(v.agreed_amount===0&&!v.invoice_amount)return null
  const price=cents(v.invoice_amount)||cents(v.agreed_amount)||cents(v.quote_amount)
  if(!price)return null
  const overdue=balance>0&&!!v.invoice_due&&v.invoice_due<today

@@ -241,7 +241,7 @@ export function offlineDiary(db:DB,owner:string,local:LocalStore){
       if(!result.data){
        if(result.error&&!result.error.code)throw Error('Offline')
        data=await fetchDiary()
-       const reason=result.error?.code==='P0801'?'Equipment link changed. Save the visit without this reading and log it against the correct machine.':result.error?.code==='23505'&&c.body.source_job_id?'This job already has a record. Discard the duplicate and reopen the job.':result.error?.code==='23505'?'A matching entry or invoice already exists.':result.error?'The server rejected this change. Check linked records and required details.':'This entry changed during sync.'
+       const reason=result.error?.code==='P0802'?'The invoice differs from the final job total. Review the completed job and update your invoice before issuing.':result.error?.code==='P0801'?'Equipment link changed. Save the visit without this reading and log it against the correct machine.':result.error?.code==='23505'&&c.body.source_job_id?'This job already has a record. Discard the duplicate and reopen the job.':result.error?.code==='23505'?'A matching entry or invoice already exists.':result.error?'The server rejected this change. Check linked records and required details.':'This entry changed during sync.'
        review(data,c,reason,!result.error&&!!find(data,c)&&!!c.revision,result.error?.code==='P0801'&&!!c.body.machine_use)
        break
       }

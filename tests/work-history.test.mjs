@@ -47,6 +47,8 @@ test('history uses work dates and does not invent prices or accept invalid follo
  const {recordWork}=historySeed(workSeed('booking','b','Service'),null,'2025-02-14')
  assert.equal(recordWork.day,'2025-02-14')
  assert.equal(recordWork.cost,'')
+ const waived=historySeed(workSeed('job','j','Fence repair'),0,'2025-02-14').recordWork
+ assert.equal(waived.cost,'0')
  for(const followUp of ['2025-02-14','2024-12-01','2025-02-30']){
   assert.match(validate(fresh({...recordWork,followUp}),true,'2025-03-01'),/follow-up/)
  }

@@ -420,7 +420,7 @@ export default function PostJobStep5Review({ navigation, route }) {
       try{await linkPostedPropertyJob(supabase,jobData.propertyOrigin,user.id,newJob.id)}
       catch{propertyLinkFailed=true}
     }
-    trackEvent('job_posted', { category: resolvedCategory, price_type: priceType, location: jobAddress, invited: isInvite, repeated: isRepeatMode })
+    trackEvent('job_posted', { category: resolvedCategory, price_type: priceType, invited: isInvite, repeated: isRepeatMode })
     if (isRepeatMode) trackEvent('job_repeated', { source_job_id: repeatedFromJobId, category: resolvedCategory })
     trackCategoryInterest(resolvedCategory)
     setUploadStatus('Posted')
@@ -595,7 +595,7 @@ export default function PostJobStep5Review({ navigation, route }) {
         <View style={styles.infoBox}>
           <Icon name="information-circle-outline" size={18} color={colors.info} />
           <Text style={styles.infoText}>
-            {publicationMessage}
+            {publicationMessage}{'\n'}People who can view the job can see its description, access conditions and photos. Keep addresses and gate codes out of them. Only the accepted provider gets your access note and exact map details.
           </Text>
         </View>
 
