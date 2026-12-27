@@ -46,3 +46,17 @@ test('Android: chips are Views around one-line Text, and the Home heading never 
   const home = readFileSync(new URL('../src/screens/tabs/HomeTabScreen.js', import.meta.url), 'utf8')
   assert.match(home, /homeHeading: \{[^}]*flexShrink: 0/)
 })
+
+test('Web Home shows the same summary last, in both modes', () => {
+  const home = read('provider-web/src/app/page.tsx'), summary = read('provider-web/src/components/filled-nearby.tsx')
+  assert.ok(home.indexOf('<FilledNearby ') > home.indexOf('<SeasonalReminders '))
+  assert.match(summary, /rpc\('filled_jobs_by_category', \{\.\.\.geo, p_days: 30\}\)/)
+  assert.match(summary, /if \(!rows\.length\) return null/)
+  assert.match(summary, /rows\.reduce\(\(sum, r\) => sum \+ Number\(r\.filled\), 0\)/)
+  assert.match(summary, /in the last 30 days/)
+  // Same distance as the app's default, and not tappable.
+  const radius = read('src/lib/nearbyBrowsing.js').match(/DEFAULT_RADIUS = (\d+)/)[1]
+  assert.match(summary, new RegExp('RADIUS_KM = ' + radius + '\\b'))
+  assert.doesNotMatch(summary, /<Link|<button|href=/)
+  assert.match(read('provider-web/src/app/globals.css'), /\.filled-home \.filled-tile \{ background: white; \}/)
+})

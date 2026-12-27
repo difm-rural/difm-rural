@@ -63,6 +63,7 @@ async function dashboard({mode='work',business=null,tile=null,viewError=false,aw
   '@/components/home-modes':{HomeModes:panels=>panels[mode]},
   // Your patch this week: streamed in a Suspense boundary; stubbed (it reads its own RPC).
   'react':{Suspense:'Suspense'},'@/components/patch-summary':{PatchSummary:'PatchSummary',PatchSummarySkeleton:'PatchSummarySkeleton'},
+  '@/components/filled-nearby':{FilledNearby:'FilledNearby'},
   '@/components/seasonal-reminders':{SeasonalReminders:()=>null},
   '@/lib/seasonal-reminders':{loadSeasonalReminders:()=>[]},
   '@/components/navigation-link':{default:'a'},

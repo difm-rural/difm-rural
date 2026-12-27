@@ -374,6 +374,12 @@ a.row:hover { background: var(--sage); }
 .filled-tiles { display: flex; flex-wrap: wrap; gap: 8px; }
 .filled-tile { font-size: 12px; color: var(--muted); background: var(--sage); border: 1px solid var(--line); border-radius: 999px; padding: 6px 12px; }
 .filled-strip > .muted { margin-top: 10px; font-size: 13px; }
+/* Home's per-category summary. White chips: they aren't pressable (docs/UI_PATTERNS.md). */
+.filled-home { margin: 24px 0; }
+.filled-home h2 { margin: 0; font-size: 16px; color: var(--ink); }
+.filled-home > .muted { margin: 4px 0 10px; font-size: 13px; }
+.filled-home .filled-tiles { margin: 0; padding: 0; list-style: none; }
+.filled-home .filled-tile { background: white; }
 .work-result h2 { margin: 0; font-size: 19px; }
 .work-search { margin: 24px 0; display: grid; gap: 10px; }
 .work-search label { font-size: 13px; font-weight: 700; }

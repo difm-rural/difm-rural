@@ -21,6 +21,7 @@ import { LiveRefresh } from '@/components/live-refresh'
 import { ACTIVE_JOBS, ACTIVE_BOOKINGS } from '@/lib/work'
 import { Suspense } from 'react'
 import { PatchSummary, PatchSummarySkeleton } from '@/components/patch-summary'
+import { FilledNearby } from '@/components/filled-nearby'
 export const dynamic = 'force-dynamic'
 
 export default async function HomePage() {
@@ -178,5 +179,7 @@ export default async function HomePage() {
     <Suspense fallback={<PatchSummarySkeleton/>}><PatchSummary supabase={supabase} userId={user.id}/></Suspense>
    </>}/>
    <SeasonalReminders campaigns={seasonal}/>
+   {/* Last section, as on the phone: recently filled jobs, one chip per category. */}
+   <Suspense fallback={null}><FilledNearby supabase={supabase} userId={user.id}/></Suspense>
   </section></AppShell>
 }
