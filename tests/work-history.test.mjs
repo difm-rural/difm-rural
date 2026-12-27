@@ -1,3 +1,5 @@
+import {repeatBooking} from '../shared/repeatWork.ts'
+import {originalWork,linkedReminder} from '../shared/maintenance.ts'
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import {applyTemplate,nzToday,plusMonths,serviceSeed,fresh,historySeed,workSeed,maintenanceModel,view,validate} from '../shared/maintenance.ts'
@@ -42,6 +44,11 @@ test('completed RC work opens as a private draft and repeated imports open the s
  m.followUp(row)
  assert.equal(m.snapshot().panel,'detail')
  assert.equal(view(m.snapshot()).active.length,1)
+ m.close()
+ await m.load(workSeed('job','job-id','Repair fence','p','West Fencing'))
+ assert.equal(m.snapshot().panel,'detail')
+ assert.equal(m.snapshot().entry.source,'follow:'+row.id)
+ assert.equal(calls.length,3)
 })
 test('history uses work dates and does not invent prices or accept invalid follow-ups',()=>{
  const {recordWork}=historySeed(workSeed('booking','b','Service'),null,'2025-02-14')
@@ -97,4 +104,39 @@ test('septic pump-outs start at every 3 years; other work and suggestions keep t
  assert.equal({...draft,...applyTemplate(draft,delivery)}.repeat,'once')
  const monthly=fresh({...delivery,repeat:'monthly'})
  assert.equal({...monthly,...applyTemplate(monthly,seed('water','suggested-2','Pump repairs'))}.repeat,'monthly')
+})
+
+test('history links accept only original record IDs and recognise existing reminders',()=>{
+ const id='12345678-1234-1234-1234-123456789abc'
+ for(const kind of ['job','booking']){
+  const source=kind+':'+id
+  assert.deepEqual(originalWork('record:'+source),{kind,id})
+  assert.deepEqual(originalWork(source),{kind,id})
+  const task={id:'task',source,completed:false}
+  assert.equal(linkedReminder([task],{id:'saved',source:'record:'+source}),task)
+ }
+ for(const invalid of ['job:../login','network:water','record:job:'+id+'?invite=oops','follow:'+id])assert.equal(originalWork(invalid),null)
+})
+
+const oldBooking={status:'completed',requester_id:'customer',provider_id:'p',service_id:'s',option_label:'Winter',
+ quantity:6,expected_duration:4,expected_duration_unit:'week',pricing_snapshot:{pricing_type:'per_unit',unit_label:'head/week',rate:12},
+ location_note:'gate code',notes:'private',scheduled_date:'2020-02-01',payment_method:'cash'}
+const winter={label:'Winter',pricing_type:'per_unit',unit_label:'head/week',rate:14}
+const current={id:'s',provider_id:'p',kind:'grazing',is_active:true,max_units:10,pricing_variants:[{...winter,label:'Spring'},winter]}
+test('Book again matches a reordered option and keeps only valid quantity and duration',()=>{
+ const result=repeatBooking(oldBooking,current,'customer')
+ assert.match(result.message,/rate has changed/)
+ assert.deepEqual(result,{ok:true,index:1,quantity:6,duration:'4',message:result.message})
+ const standard=repeatBooking({...oldBooking,option_label:'Standard rate'}, {...current,...winter},'customer')
+ assert.equal(standard.index,null)
+ assert.equal(standard.quantity,6)
+})
+test('Book again rejects stale or ambiguous terms and other members',()=>{
+ for(const change of [{id:'other'},{provider_id:'other'},{is_active:false},{closed_at:'today'},{website_url:'https://example.org'},
+   {kind:'lease'},{availability_enabled:true,availability_status:'paused'},{max_units:5},{pricing_variants:[]},
+   {pricing_variants:[winter,winter]},{pricing_variants:[{...winter,unit_label:'head/month'}]}]){
+  assert.equal(repeatBooking(oldBooking,{...current,...change},'customer').ok,false)
+ }
+ assert.equal(repeatBooking(oldBooking,current,'other').ok,false)
+ assert.equal(repeatBooking({...oldBooking,status:'pending'},current,'customer').ok,false)
 })

@@ -264,12 +264,12 @@ export default function HomeTabScreen({ navigation }) {
           <View style={styles.actionsGrid}>
             <PrimaryAction title="Find local jobs" subtitle="Browse jobs nearby."
               onPress={()=>navigation.getParent()?.navigate('Jobs',{screen:'JobsBoard'})}/>
-            <PrimaryAction title={businessLine?.firstListing?'Create a listing':'Manage my offerings'}
+            <PrimaryAction title={businessLine?.firstListing?'Add an offering':'Manage my offerings'}
               subtitle={businessLine?.offerings||'Advertise grazing, services and more'} variant="secondary"
               onPress={()=>businessLine?.firstListing?navigation.navigate('CreateService',{newListing:Date.now()}):navigation.navigate('MyServices')}/>
           </View>
           <NavRow theme={theme} style={[{marginBottom:15},!businessLine?.name&&{backgroundColor:'transparent'}]} icon="calendar-outline" title="Manage my business"
-            subtitle={[businessLine?.name,businessLine?.detail||'Schedule, customers and billing'].filter(Boolean).join('\n')} onPress={()=>navigation.navigate('MyBusiness')}/>
+            subtitle={[businessLine?.name,businessLine?.detail||'Optional tools for regular providers'].filter(Boolean).join('\n')} onPress={()=>navigation.navigate('MyBusiness')}/>
           {!!actionSummary.text&&<Text style={styles.workEmpty}>{actionSummary.text}</Text>}
           {invitationCount>0&&<TouchableOpacity onPress={()=>navigation.navigate('InvitedJobs')} accessibilityRole="button"
             accessibilityLabel={invitationCount+' invitations to review'} style={{marginBottom:12}}>

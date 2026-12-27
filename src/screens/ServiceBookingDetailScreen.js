@@ -1,3 +1,5 @@
+import {repeatBooking} from '../../shared/repeatWork'
+import SaveWork from '../components/SaveWork'
 import {BOOKING_PRICING_EXPLANATION,BOOKING_ACCEPTED,GRAZING_COMPLETION,grazingCompletionFeedback,bookingAcceptanceMessage,savedBookingSummary} from '../../shared/bookingLifecycleUx'
 import {durationPolicy} from '../../shared/bookingDuration'
 import {bookingJobLocation,bookingLocationHelp,bookingPublicArea} from '../../shared/bookingLocation'
@@ -23,7 +25,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context'
 import { supabase } from '../lib/supabase'
 import { fetchBookingDetail } from '../lib/bookingDetail'
 import { bookingPricingType } from '../lib/listingEstimate'
-import { bookingStatusLabel, BOOKING_STATUS, BOOKING_UNDERWAY_STATUSES, isBookingUnderway, isBookingDismissable, isBookingWithdrawable } from '../lib/lifecycle'
+import { BOOKING_ACTIVE_STATUSES, bookingStatusLabel, BOOKING_STATUS, BOOKING_UNDERWAY_STATUSES, isBookingUnderway, isBookingDismissable, isBookingWithdrawable } from '../lib/lifecycle'
 import { colors } from '../theme/tokens'
 import CancelModal from '../components/CancelModal'
 import ReviewModal from '../components/ReviewModal'
@@ -126,6 +128,43 @@ export default function ServiceBookingDetailScreen({ route, navigation }) {
   const [completing, setCompleting] = useState(false)
   const [completeError, setCompleteError] = useState('')
 
+  const [rebooking,setRebooking]=useState(false)
+  const repeatLock=useRef(false)
+  async function bookAgain(){
+    if(repeatLock.current||!signedInId||!booking?.service_id)return
+    repeatLock.current=true
+    setRebooking(true)
+    try{
+      const [current,active]=await Promise.all([
+        supabase.from('services_public').select('*').eq('id',booking.service_id).maybeSingle(),
+        supabase.from('bookings').select('id').eq('requester_id',signedInId).eq('service_id',booking.service_id)
+          .in('status',BOOKING_ACTIVE_STATUSES).limit(1),
+      ])
+      if(current.error||active.error)throw new Error()
+      if(active.data?.length){
+        Alert.alert('You already have an active request','Check it before requesting another booking.',[
+          {text:'Close',style:'cancel'},
+          {text:'View request',onPress:()=>navigation.push('ServiceBookingDetail',{booking:active.data[0],viewerRole:'requester'})},
+        ])
+        return
+      }
+      const listing=current.data
+      const next=repeatBooking(booking,listing,signedInId)
+      if(!next.ok){
+        if(!listing?.is_active||listing.closed_at)Alert.alert('Booking unavailable',next.message)
+        else if(navigation.getState().routeNames.includes('ServiceDetail'))navigation.push('ServiceDetail',{service:listing,resumeMessage:next.message})
+        else navigation.getParent()?.navigate('Browse',{screen:'ServiceDetail',params:{service:listing,resumeMessage:next.message}})
+        return
+      }
+      const params={service:listing,quantity:next.quantity,initialDuration:next.duration,
+        selectedOption:next.index===null?null:listing.pricing_variants[next.index],
+        previousAddress:booking.location_exact?booking.location_name||'':'',resumeMessage:next.message}
+      if(navigation.getState().routeNames.includes('BookingConfirm'))navigation.push('BookingConfirm',params)
+      else navigation.getParent()?.navigate('Browse',{screen:'BookingConfirm',params})
+    }catch{Alert.alert('Could not check the offering','Check your connection and try again.')}
+    finally{repeatLock.current=false;setRebooking(false)}
+  }
+
   // Refetch whenever the screen comes back into view (e.g. from the chat or a
   // notification), so an arrival time the provider just set shows here.
   useFocusEffect(useCallback(() => {
@@ -223,6 +262,7 @@ export default function ServiceBookingDetailScreen({ route, navigation }) {
   const requester = booking.requester || { full_name: booking.requesterName }
   const provider = booking.provider || { full_name: booking.providerName }
   const otherUser = viewerRole === 'provider' ? requester : provider
+  const reminder=viewerRole==='requester'&&booking.status==='completed'&&workSeed('booking',booking.id,service.title||'Service',booking.provider_id,provider?.full_name,service.category)
   const otherRoleLabel = viewerRole === 'provider' ? 'Requester' : 'Provider'
   const durationSummary=savedBookingSummary(booking)
   const showDuration=durationPolicy({...service,...booking.pricing_snapshot}).enabled||booking.expected_duration!=null
@@ -639,18 +679,22 @@ Complete & Close: ${GRAZING_COMPLETION.close}`, [
           <Text style={styles.blindHint}>Their review will appear once you've posted yours.</Text>
         )}
 
-        {viewerRole==='requester'&&booking.status==='completed'&&<Button title="Save to work history" variant="secondary" onPress={()=>navigation.getParent()?.navigate('Home',{screen:'MyProperty',params:{seed:historySeed(workSeed('booking',booking.id,service.title||'Service',booking.provider_id,provider?.full_name,service.category),booking.agreed_price??(booking.quote_accepted_at?booking.quote_amount:null),booking.work_done_on||booking.completed_at)}})}/>}
-        {viewerRole==='requester'&&booking.status==='completed'&&<Button title="Set maintenance reminder" variant="secondary" onPress={()=>navigation.getParent()?.navigate('Home',{screen:'MyProperty',params:{seed:workSeed('booking',booking.id,service.title||'Service',booking.provider_id,provider?.full_name,service.category)}})}/>}
-        {/* After the review: offer to add the provider to My Property Network. */}
-        {viewerRole === 'requester' && booking.status === 'completed' && !!myReview && !!booking.provider_id && (
-          <PropertyNetworkSuggestion
-            providerId={booking.provider_id}
-            workKey={'booking:' + booking.id}
-            providerName={provider?.full_name}
-            work={{ category: service.category, kind: service.kind, title: service.title }}
-            onOpenNetwork={area => navigation.getParent()?.navigate('Home', { screen: 'PropertyNetwork', params: { area } })}
-          />
-        )}
+        {viewerRole==='requester'&&booking.status==='completed'&&signedInId===booking.requester_id&&<>
+          {!!booking.service_id&&<Button title="Book again" loading={rebooking} onPress={bookAgain}/>}
+          <SaveWork owner={signedInId} provider={booking.provider_id} navigation={navigation}
+            reminder={reminder} history={historySeed(reminder,booking.agreed_price??(booking.quote_accepted_at?booking.quote_amount:null),booking.work_done_on||booking.completed_at)}>
+            {/* After the review: offer to add the provider to My Property Network. */}
+            {viewerRole === 'requester' && booking.status === 'completed' && !!myReview && !!booking.provider_id && (
+              <PropertyNetworkSuggestion
+                providerId={booking.provider_id}
+                workKey={'booking:' + booking.id}
+                providerName={provider?.full_name}
+                work={{ category: service.category, kind: service.kind, title: service.title }}
+                onOpenNetwork={area => navigation.getParent()?.navigate('Home', { screen: 'PropertyNetwork', params: { area } })}
+              />
+            )}
+          </SaveWork>
+        </>}
 
         {jobLocation ? (
         <View style={styles.card}>

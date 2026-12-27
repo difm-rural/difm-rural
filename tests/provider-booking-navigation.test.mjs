@@ -1,3 +1,5 @@
+import * as repeatWork from '../shared/repeatWork.ts'
+import * as maintenance from '../shared/maintenance.ts'
 import * as displayLocation from '../shared/displayLocation.ts'
 import * as bookingPayment from '../shared/bookingPayment.ts'
 import * as bookingCompletion from '../shared/bookingCompletion.ts'
@@ -25,10 +27,10 @@ const require=createRequire(import.meta.url),jsx=(type,props)=>({type,props})
 const source=f=>readFileSync(new URL('../'+f,import.meta.url),'utf8')
 const nodes=n=>!n||typeof n!=='object'?[]:Array.isArray(n)?n.flatMap(nodes):[n,...nodes(n.props?.children)]
 const booking={id:'booking',provider_id:'provider',requester_id:'requester',status:'pending',service:{title:'Grazing for winter cattle',kind:'grazing',pricing_type:'fixed'}}
-function screen(file,{states={},route={},record=booking,platform='android'}={}){
+function screen(file,{states={},route={},record=booking,platform='android',client}={}){
  let index=0;const calls=[],writes=[],alerts=[]
  const react={useState(v){const at=index++;return [at in states?states[at]:typeof v==='function'?v():v,()=>{}]},useEffect(){},useCallback:f=>f,useRef:v=>({current:v})};react.default=react
- const mods={'../../shared/bookingCompletion':bookingCompletion,'../../shared/agreedPrice':agreedPrice,'../../shared/paymentAcknowledgement':paymentAcknowledgement,'../../shared/bookingLifecycleUx':lifecycleUx,'../../shared/bookingDuration':bookingDuration,react:{...react,__esModule:true},'react/jsx-runtime':{jsx,jsxs:jsx,Fragment:'Fragment'},
+ const mods={'../../shared/repeatWork':repeatWork,'../../shared/maintenance':maintenance,'../../shared/bookingCompletion':bookingCompletion,'../../shared/agreedPrice':agreedPrice,'../../shared/paymentAcknowledgement':paymentAcknowledgement,'../../shared/bookingLifecycleUx':lifecycleUx,'../../shared/bookingDuration':bookingDuration,react:{...react,__esModule:true},'react/jsx-runtime':{jsx,jsxs:jsx,Fragment:'Fragment'},
   'react-native':{Platform:{OS:platform},StyleSheet:{create:v=>v},Alert:{alert:(...v)=>alerts.push(v)},...Object.fromEntries(['View','Text','TextInput','TouchableOpacity','ScrollView','RefreshControl','FlatList','KeyboardAvoidingView'].map(n=>[n,n]))},
   '@react-navigation/native':{useFocusEffect(){}},'react-native-safe-area-context':{useSafeAreaInsets:()=>({top:0,bottom:0})},
   '@react-native-async-storage/async-storage':{__esModule:true,default:{}},
@@ -43,7 +45,7 @@ function screen(file,{states={},route={},record=booking,platform='android'}={}){
   if(name.endsWith('/listingEstimate'))return estimate
   if(name.endsWith('/nextMove'))return {bookingNextMove,jobNextMove}
   if(name.endsWith('/roles'))return {canProvide:()=>true}
-  if(name.endsWith('/supabase'))return {supabase:{auth:{getUser:async()=>({data:{user:{id:'provider'}}})},rpc:async(...v)=>{writes.push(['rpc',...v]);return {error:null}}}}
+  if(name.endsWith('/supabase'))return {supabase:client||{auth:{getUser:async()=>({data:{user:{id:'provider'}}})},rpc:async(...v)=>{writes.push(['rpc',...v]);return {error:null}}}}
   if(name.endsWith('/bookingActions'))return new Proxy({},{get:(_,action)=>async(...v)=>{writes.push([action,...v]);return action==='saveBookingReview'?{id:'saved-review',rating:5}:{error:null}}})
   if(name.endsWith('/useAreaSummary'))return {__esModule:true,default:()=>({})}
   if(name.endsWith('/shared/patchSummary'))return {patchKind:()=>null,PATCH_FILTER_LABELS:{},PATCH_KINDS:[]}
@@ -58,7 +60,7 @@ function screen(file,{states={},route={},record=booking,platform='android'}={}){
   if(name.endsWith('/context/ModeContext'))return {useMode:()=>({mode:'work',setMode(){}})}
   throw Error('Missing '+name)
  })
- const navigation={navigate:(...v)=>calls.push(v),getParent:()=>({navigate:(...v)=>calls.push(v)}),setParams(){}}
+ const navigation={push:(...v)=>calls.push(v),getState:()=>({routeNames:['ServiceDetail','BookingConfirm']}),navigate:(...v)=>calls.push(v),getParent:()=>({navigate:(...v)=>calls.push(v)}),setParams(){}}
  const tree=exports.default({route:{params:{booking:record,viewerRole:'provider',...route}},navigation})
  return {tree,all:nodes(tree),calls,writes,alerts,card:props=>exports.BookingWorkCard(props)}
 }
@@ -186,4 +188,55 @@ for(const platform of ['android','ios'])for(const status of ['confirmed','in_pro
  assert.equal(flattenStyle(rendered.props.style).backgroundColor,tokens.colors.primary)
  assert.equal(flattenStyle(label.props.style).color,tokens.colors.white);assert.equal(rendered.props.accessibilityLabel,'Chat')
  rendered.props.onPress();assert.equal(detail.calls[0][0],'Chat');assert.equal(detail.calls[0][1].bookingId,booking.id);assert.deepEqual(detail.writes,[])
+})
+
+test('completed customer can review a fresh booking without sending or copying private notes',async()=>{
+ const current={id:'s',provider_id:'provider',is_active:true,kind:'grazing',pricing_type:'per_unit',unit_label:'head/week',rate:20}
+ const record={...booking,service_id:'s',status:'completed',quantity:5,location_exact:true,location_name:'Previous farm',location_note:'Private access'}
+ const run=async active=>{
+  const client={from:()=>({select(){return this},eq(){return this},in(){return this},
+   maybeSingle:async()=>({data:current}),limit:async()=>({data:active})})}
+  const result=screen('ServiceBookingDetailScreen.js',{client,record,states:{1:'requester'}})
+  const actions=result.all.find(n=>n.type==='SaveWork')
+  assert.equal(actions.props.history.recordWork.source,'record:booking:booking')
+  await result.all.find(n=>n.props.title==='Book again').props.onPress()
+  return result
+ }
+ const result=await run([])
+ assert.equal(result.calls[0][0],'BookingConfirm')
+ const params=result.calls[0][1]
+ assert.equal(params.quantity,5)
+ assert.equal(params.service.rate,20)
+ assert.equal(params.previousAddress,'Previous farm')
+ assert.ok(!JSON.stringify(params).includes('Private access'))
+ assert.deepEqual(result.writes,[])
+ const duplicate=await run([{id:'active'}])
+ assert.deepEqual(duplicate.calls,[])
+ assert.match(duplicate.alerts[0][0],/active request/)
+})
+
+test('Save this work opens optional choices, with no writes from opening either draft',async()=>{
+ const calls=[],writes=[],values=[]
+ let at=0
+ const react={useState(initial){const i=at++;return [values[i]??initial,value=>{values[i]=value}]}}
+ const mods={'react/jsx-runtime':{jsx,jsxs:jsx,Fragment:'Fragment'},react,'react-native':{Text:'Text',View:'View'},
+   './Button':{__esModule:true,default:'Button'},'../lib/supabase':{supabase:{}},
+   '../../shared/trustedLocals':{setProviderSaved:async(_,owner,id)=>writes.push([owner,id])}}
+ const code=require('@babel/core').transformSync(source('src/components/SaveWork.js'),{configFile:false,babelrc:false,presets:[['@babel/preset-react',{runtime:'automatic'}]],plugins:['@babel/plugin-transform-modules-commonjs']}).code
+ const mod={}
+ new Function('exports','require',code)(mod,name=>mods[name])
+ const props={owner:'owner',provider:'p',navigation:{getParent:()=>({navigate:(...args)=>calls.push(args)})},
+  history:{recordWork:{name:'Firewood'}},reminder:{name:'Firewood'}}
+ function buttons(){
+  at=0
+  return nodes(mod.default(props)).filter(node=>node.type==='Button').map(node=>node.props)
+ }
+ assert.deepEqual(buttons().map(b=>b.title),['Save this work'])
+ buttons()[0].onPress()
+ for(const title of ['Save to work history','Set maintenance reminder'])buttons().find(b=>b.title===title).onPress()
+ assert.deepEqual(calls.map(c=>c[1].params.seed),[props.history,props.reminder])
+ assert.deepEqual(writes,[])
+ await buttons().find(b=>b.title==='Save provider to My People').onPress()
+ assert.deepEqual(writes,[['owner','p']])
+ assert.equal(buttons().find(b=>b.title==='Saved to My People').disabled,true)
 })

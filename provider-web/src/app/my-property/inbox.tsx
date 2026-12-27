@@ -53,13 +53,25 @@ export function InboxDialog({model}:{model:InboxModel}){
   </fieldset>
  </dialog>
 }
-export function InboxButton({m,suppliers=false,addSupplier=false,activity,quick=false}:{m:Model;quick?:boolean;activity?:ActivityPreview;suppliers?:boolean;addSupplier?:boolean}){
- const [model,setModel]=useState<InboxModel>()
+type InboxProps={m:Model;quick?:boolean;activity?:ActivityPreview;suppliers?:boolean;addSupplier?:boolean}
+function OpenInbox({m,suppliers,quick,addSupplier,activity,permissions,dismiss}:InboxProps&{permissions:boolean;dismiss:()=>void}){
  const c=m.snapshot().context!
- const close=()=>{setModel(undefined);void m.load()}
- const open=()=>setModel(inboxModel(createClient(),{openSuppliers:suppliers,quick,addSupplier,activityId:activity?.id,contacts:c.contacts,assets:c.saved||[],title:c.title,owner:m.owner,history:m.snapshot().rows,domain:process.env.NEXT_PUBLIC_PROPERTY_MAIL_DOMAIN||'',newId:()=>crypto.randomUUID(),close,
-  plan:async seed=>{setModel(undefined);await m.load();m.start(seed)},
-  work:async id=>{setModel(undefined);await m.load();const entry=m.snapshot().rows.find(t=>t.id===id);if(entry)m.show(entry)}}))
+ const close=()=>{dismiss();void m.load()}
+ const [model]=useState(()=>inboxModel(createClient(),{permissions,openSuppliers:suppliers,quick,addSupplier,activityId:activity?.id,contacts:c.contacts,assets:c.saved||[],title:c.title,owner:m.owner,history:m.snapshot().rows,domain:process.env.NEXT_PUBLIC_PROPERTY_MAIL_DOMAIN||'',newId:()=>crypto.randomUUID(),close,
+  plan:async seed=>{dismiss();await m.load();m.start(seed)},
+  work:async id=>{dismiss();await m.load();const entry=m.snapshot().rows.find(t=>t.id===id);if(entry)m.show(entry)}}))
+ return <InboxDialog model={model}/>
+}
+export function InboxButton(props:InboxProps){
+ const {m,activity,suppliers,addSupplier,quick}=props
+ const c=m.snapshot().context!
+ const [mode,setMode]=useState(()=>!activity&&!suppliers&&!quick&&typeof window!=='undefined'&&new URLSearchParams(window.location.search).get('permissions')==='1'?'permissions':'')
+ useEffect(()=>{
+  if(mode!=='permissions')return
+  const url=new URL(window.location.href)
+  if(url.searchParams.has('permissions')){url.searchParams.delete('permissions');window.history.replaceState(window.history.state,'',url)}
+ },[mode])
+ const open=()=>setMode('open')
  return <><button onClick={open} className={activity?'mt-row':undefined}>{quick?'Quick entry':activity?<><span className="mt-grow">{activity.title}<small>{activity.kind} · {displayDate(activity.day)}</small></span><ChevronRight size={16}/></>:suppliers?<><Store size={17}/>{addSupplier?'Add supplier':'My Suppliers'}</>:<><Inbox size={17}/>Property Inbox {c.inboxCount!=null?'('+c.inboxCount+')':''}</>}</button>
- {model&&<InboxDialog model={model}/>}</>
+ {mode&&<OpenInbox {...props} permissions={mode==='permissions'} dismiss={()=>setMode('')}/>}</>
 }

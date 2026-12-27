@@ -130,7 +130,7 @@ export default async function HomePage() {
   function actions(work:boolean){
    const items=work?[
     {title:'Find local jobs',text:'Browse jobs nearby.',href:'/jobs',icon:Search},
-    {title:firstListing?'Create a listing':'Manage my offerings',text:businessLine?.offerings||'Advertise grazing, services and more',href:firstListing?'/listings/new':'/listings',icon:firstListing?Plus:ListChecks},
+    {title:firstListing?'Add an offering':'Manage my offerings',text:businessLine?.offerings||'Advertise grazing, services and more',href:firstListing?'/listings/new':'/listings',icon:firstListing?Plus:ListChecks},
    ]:[
     {title:'Post a job',text:'Tell locals what you need',href:'/jobs/new',icon:Plus},
     {title:'Find local help',text:'Browse local services',href:'/browse',icon:Search},
@@ -174,7 +174,7 @@ export default async function HomePage() {
     <Link href="/my-business" className={'home-network-row business-link'+(businessLine?.name?' configured':'')}><CalendarDays size={20} aria-hidden="true"/>
      <span>Manage my business
       {businessLine?.name&&<small className="business-name">{businessLine.name}</small>}
-      <small>{businessLine?.detail||'Schedule, customers and billing'}</small></span><ArrowRight size={18} aria-hidden="true"/></Link>
+      <small>{businessLine?.detail||'Optional tools for regular providers'}</small></span><ArrowRight size={18} aria-hidden="true"/></Link>
     {activity('provider')}
     <Suspense fallback={<PatchSummarySkeleton/>}><PatchSummary supabase={supabase} userId={user.id}/></Suspense>
    </>}/>

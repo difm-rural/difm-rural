@@ -1,3 +1,4 @@
+import SaveWork from '../components/SaveWork'
 import {JobArrangementSummary,JobStatusNotice} from '../components/JobArrangementSummary'
 import { formatOfferAvailability } from '../../shared/offers'
 import {formatDate as nzDate,formatMoney as nzMoney} from '../../shared/formatting.js'
@@ -671,13 +672,18 @@ Accepting also shares your exact address with ${provName.split(' ')[0]}.` : ''}`
     Alert.alert('Update sent', `The other party has been told you are about ${minutes} minutes late.`)
   }
 
-  function handleRepeat() {
+  function handleRepeat(invite = false) {
     if (!ensureTaskOwner()) return
-    navigation.navigate('PostJob', {
+    const params = {
       mode: 'repeat',
       repeatJob: job,
+      ...(invite === true && acceptedBid?.providerId ? {
+        inviteProviderId:acceptedBid.providerId, inviteProviderName:acceptedBid.providerName,
+      } : {}),
       origin: 'Activity',
-    })
+    }
+    if(navigation.getState().routeNames.includes('PostJob'))navigation.push('PostJob',params)
+    else navigation.getParent()?.navigate('Home',{screen:'PostJob',params})
   }
 
   // ─── Shared header JSX ────────────────────────────────────────────
@@ -909,6 +915,7 @@ Accepting also shares your exact address with ${provName.split(' ')[0]}.` : ''}`
   const showDelete     = (job.status === 'open' && bidCount === 0) || job.status === 'cancelled'
   const showRepeat     = job.status === 'completed' || job.status === 'cancelled'
   const showCompletedActions = job.status === 'completed'
+  const reminder=showCompletedActions&&isTaskOwner&&workSeed('job',job.id,job.title,acceptedBid?.providerId,acceptedBid?.providerName,job.category)
 
   const actionItems = [
     showCompletedActions && {
@@ -1247,18 +1254,22 @@ Accepting also shares your exact address with ${provName.split(' ')[0]}.` : ''}`
         </View>
 
         </>}
-        {showCompletedActions&&isTaskOwner&&completion&&!completion.error&&<Button title="Save to work history" variant="secondary" onPress={()=>navigation.getParent()?.navigate('Home',{screen:'MyProperty',params:{seed:historySeed(workSeed('job',job.id,job.title,acceptedBid?.providerId,acceptedBid?.providerName,job.category),completion?.final_total??(acceptedBid?.pricingType==='fixed'?acceptedBid.bidAmount:null),job.completed_at,completion?.note||job.description)}})}/>}
-        {showCompletedActions&&isTaskOwner&&<Button title="Set maintenance reminder" variant="secondary" onPress={()=>navigation.getParent()?.navigate('Home',{screen:'MyProperty',params:{seed:workSeed('job',job.id,job.title,acceptedBid?.providerId,acceptedBid?.providerName,job.category)}})}/>}
-        {/* After the review: offer to add the provider to My Property Network. */}
-        {showCompletedActions && isTaskOwner && !!providerReview && !!acceptedBid?.providerId && (
-          <PropertyNetworkSuggestion
-            providerId={acceptedBid.providerId}
-            workKey={'job:' + job.id}
-            providerName={acceptedBid.providerName}
-            work={{ category: job.category, title: job.title }}
-            onOpenNetwork={area => navigation.getParent()?.navigate('Home', { screen: 'PropertyNetwork', params: { area } })}
-          />
-        )}
+        {showCompletedActions&&isTaskOwner&&<>
+          {!!acceptedBid?.providerId&&<Button title="Ask again" onPress={()=>handleRepeat(true)}/>}
+          <SaveWork owner={currentUserId} provider={acceptedBid?.providerId} navigation={navigation}
+            reminder={reminder} history={completion&&!completion.error&&historySeed(reminder,completion?.final_total??(acceptedBid?.pricingType==='fixed'?acceptedBid.bidAmount:null),job.completed_at,completion?.note||job.description)}>
+            {/* After the review: offer to add the provider to My Property Network. */}
+            {showCompletedActions && isTaskOwner && !!providerReview && !!acceptedBid?.providerId && (
+              <PropertyNetworkSuggestion
+                providerId={acceptedBid.providerId}
+                workKey={'job:' + job.id}
+                providerName={acceptedBid.providerName}
+                work={{ category: job.category, title: job.title }}
+                onOpenNetwork={area => navigation.getParent()?.navigate('Home', { screen: 'PropertyNetwork', params: { area } })}
+              />
+            )}
+          </SaveWork>
+        </>}
 
         {/* Offered to — providers this job was privately offered to */}
         {invites.length > 0 && (

@@ -1,5 +1,5 @@
 import {allRows} from './relationshipHistory'
-import {displayDate} from './maintenance'
+import {displayDate} from './propertyDate'
 import {propertyContactPhoneHref} from './propertyNetwork'
 
 type Details=Record<string,string>

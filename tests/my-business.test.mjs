@@ -450,6 +450,9 @@ test('next visit is a separate confirmed draft without private notes, hours or m
  m.change('day','2099-01-15')
  await m.save()
  assert.equal(rows.business_work[1].previous_id,w.id)
+ m.nextVisit(w.id)
+ assert.equal(m.snapshot().form.id,rows.business_work[1].id)
+ assert.equal(rows.business_work.length,2)
  assert.equal(rows.business_work[1].completed,false)
 })
 
@@ -1250,4 +1253,21 @@ test('applying the agreed job amount leaves itemised GST draft lines intact',asy
  assert.equal(m.snapshot().form.values.invoice_amount,'115')
  assert.deepEqual(m.snapshot().form.doc.details.lines,lines)
  assert.equal(controls().some(c=>c.items?.some(i=>i.label==='Issue invoice')),false)
+})
+
+test('Completed can plan a repeat visit later without copying the charge or private notes',async()=>{
+ const {rows,m}=fixture()
+ rows.business_work.push({id:'first',title:'Topping',customer_id:'customer',location:'Kamo',site_id:'field',
+  completed:true,entry_type:'work',repeat_rule:'once',notes:'Gate code',agreed_amount:120,invoice_amount:120,source_job_id:'job'})
+ await m.load()
+ m.nextVisit('first')
+ const draft=m.snapshot().form
+ assert.equal(draft.previous,'first')
+ assert.equal(draft.source,undefined)
+ assert.equal(draft.values.customer_id,'customer')
+ assert.equal(draft.values.site_id,'field')
+ assert.equal(draft.values.location,'Kamo')
+ assert.equal(draft.values.title,'Topping')
+ for(const key of ['day','notes','agreed_amount','invoice_amount'])assert.equal(draft.values[key],'')
+ assert.equal(rows.business_work.length,1)
 })

@@ -65,16 +65,16 @@ export async function businessHome(client:unknown){
   const {name,today,upcoming,waiting,due,outstanding}=data
   const summary=[
    today&&today+(today===1?' job today':' jobs today'),
-   upcoming&&upcoming+' in the next 7 days',
    due&&due+(due===1?' follow-up due':' follow-ups due'),
    outstanding&&outstanding+(outstanding===1?' invoice outstanding':' invoices outstanding'),
    waiting&&waiting+' to arrange',
+   upcoming&&upcoming+' in the next 7 days',
   ].filter(Boolean).join(' · ')
   return {
    firstListing:data.listings===0,
    offerings:data.listings===0?'Advertise grazing, house sitting and more':'Grazing, services and more · '+data.live+' live',
    name:name||null,
-   detail:name?summary||'Schedule, customers and billing':'Optional tools for regular providers · Schedule, customers, quotes and invoices',
+   detail:name?summary||'Schedule, customers and billing':'Optional tools for regular providers',
   }
  }catch{return null}
 }

@@ -11,7 +11,7 @@ import {documentEditor} from '../../shared/businessDocumentEditor'
 import {shareBusinessFile,shareBusinessPdf} from '../lib/shareBusinessPdf'
 import {workFiles} from '../../shared/workFiles'
 import {directory,customerProfile,sitesFor,siteDetails,mapsLink} from '../../shared/businessCustomers'
-import {syncLabel} from '../../shared/businessOffline'
+import {syncLabel,syncExplanation} from '../../shared/businessOffline'
 import {phoneDiary} from '../lib/businessStorage'
 import {Alert,AppState,Linking,Share,Image,BackHandler,KeyboardAvoidingView,Platform,RefreshControl,ScrollView,StyleSheet,Text,TextInput,TouchableOpacity,View} from 'react-native'
 import {useFocusEffect} from '@react-navigation/native'
@@ -262,11 +262,11 @@ function Editor({m,navigation}){
  </View>
 }
 
-function Inbox({m,local}){
+function Inbox({m,local,permissions}){
  const [box]=useState(()=>businessInbox(supabase,m.owner,()=>m.load()))
  const state=useSyncExternalStore(box.subscribe,box.snapshot,box.snapshot)
  const diary=m.snapshot().data
- useEffect(()=>{void box.load()},[box])
+  useEffect(()=>{void box.load(permissions?'Permissions':'Pending')},[box,permissions])
  if(!diary)return null
  return <>
   <Button label={state.busy?'Checking inbox…':'Refresh inbox'} disabled={state.busy} onPress={()=>box.load()}/>
@@ -283,10 +283,18 @@ function Inbox({m,local}){
  </>
 }
 
-function Business({owner,navigation,account,sourceJob}){
+function Business({owner,navigation,account,sourceJob,permissions}){
  const [m]=useState(()=>businessModel(supabase,owner,newJobId,phoneDiary(owner,()=>account.current===owner)))
  const s=useSyncExternalStore(m.subscribe,m.snapshot,m.snapshot)
  const {data:d,tab,form}=s
+ const handledPermissions=useRef(false)
+ useEffect(()=>{
+  if(!permissions){handledPermissions.current=false;return}
+  if(!d||s.busy||form||handledPermissions.current)return
+  handledPermissions.current=true
+  m.operations('Business Inbox',undefined,true)
+  navigation.setParams({permissions:undefined})
+ },[permissions,d,s.busy,form,m,navigation])
  const scroll=useRef(null)
  const handledJob=useRef(null)
  useEffect(()=>{
@@ -365,7 +373,7 @@ function Business({owner,navigation,account,sourceJob}){
     {!!v.notes&&<Fold label="Private notes"><Text style={css.detail}>{v.notes}</Text></Fold>}
     <View style={css.line}>
      {!v.started_at&&<Button field wide primary label="Start work" disabled={s.busy||!!s.sync?.conflict} onPress={()=>m.start(v.id)}/>}
-     <Button field wide primary={!!v.started_at} label="Finish work" onPress={()=>m.quick(v.id,'Finish visit')}/>
+     <Button field wide primary={!!v.started_at} label="Finish visit" onPress={()=>m.quick(v.id,'Finish visit')}/>
      <Button field wide label="Photos, notes & hours" onPress={()=>m.quick(v.id,'Field notes')}/>
      {!v.started_at&&!v.source_job_id&&<><Button field wide label="Reschedule" onPress={()=>m.quick(v.id,'Reschedule')}/>
      <Button field wide label="Rain delay" onPress={()=>s.sync?.offline?m.quick(v.id,'Rain delay'):m.tab('Rain delay',s.today,v.id)}/></>}
@@ -402,6 +410,7 @@ function Business({owner,navigation,account,sourceJob}){
    {s.sync&&<View style={css.sync}>
     <View style={css.between}><Text accessibilityLiveRegion="polite" style={[css.bold,{flex:1},(s.sync.offline||s.sync.pending>0)&&css.warn]}>{syncLabel(s.sync,s.busy)}</Text>
      {(s.sync.offline||s.sync.pending>0)&&<Button label="Sync now" disabled={s.busy} onPress={()=>m.load()}/>}</View>
+    {!!syncExplanation(s.sync)&&<Text style={css.detail}>{syncExplanation(s.sync)}</Text>}
     {!!s.dirty&&<Text style={css.detail}>{s.draftSaved?'Draft saved on this device':'Saving draft…'}</Text>}
     {!!s.sync.conflict&&<>
      <Text style={css.bold}>{s.sync.conflict.title}</Text><Text style={css.detail}>{s.sync.conflict.details}</Text>
@@ -457,7 +466,7 @@ function Business({owner,navigation,account,sourceJob}){
      {!d.settings&&<Button label="Set up my business" onPress={()=>m.edit('settings')}/>}
     </>:tab==='Operations'?<>
      <View style={css.line}>{panels.map(p=><Button wide key={p} primary={s.panel===p} selected={s.panel===p} label={p} onPress={()=>m.operations(p)}/>)}</View>
-     {s.panel==='Business Inbox'?<Inbox m={m} local={local}/>:report?<View style={css.card}>
+     {s.panel==='Business Inbox'?<Inbox m={m} local={local} permissions={s.permissionStart}/>:report?<View style={css.card}>
       <Text style={css.heading}>{report.name} · {report.period}</Text>
       <Fold label="Choose report">
        {reportGroups.map(group=><View key={group.title} style={{gap:8}}><Text style={css.bold}>{group.title}</Text>
@@ -594,6 +603,7 @@ function Business({owner,navigation,account,sourceJob}){
      </View>}
     </>:tab==='Completed'?<View style={css.card}><Text style={css.heading}>Completed private work</Text>
      {agenda.completed.map(v=><View key={v.id} style={{gap:6}}>{rows([v],true)}
+      {v.entry_type==='work'&&<Button label={s.data?.work.some(w=>w.previous_id===v.id)?'View next visit':'Schedule next visit'} onPress={()=>m.nextVisit(v.id)}/>}
       <Button label="+ Follow-up" onPress={()=>m.followUp(v.customer_id||'',v.connection_id||'','Follow up · '+v.title)}/></View>)}{!agenda.completed.length&&<Text style={css.detail}>No completed private work yet.</Text>}
      <Button label="Rural Connections history" onPress={()=>navigation.getParent()?.navigate('Activity',{screen:'ActivityMain',params:{showHistory:true,homeFocus:null}})}/>
     </View>:<>
@@ -640,7 +650,7 @@ export default function MyBusinessScreen({navigation,route}){
   const {data}=supabase.auth.onAuthStateChange((_,session)=>{account.current=session?.user.id||'';setOwner(account.current)})
   return ()=>data.subscription.unsubscribe()
  },[])
- return owner?<Business key={owner} sourceJob={route?.params?.sourceJob} account={account} owner={owner} navigation={navigation}/>:<View style={[css.screen,{justifyContent:'center',padding:24}]}>
+ return owner?<Business key={owner} permissions={route?.params?.permissions} sourceJob={route?.params?.sourceJob} account={account} owner={owner} navigation={navigation}/>:<View style={[css.screen,{justifyContent:'center',padding:24}]}>
   <Text>{owner===null?'Loading…':'Sign in to view My Business.'}</Text><Button label="Back" onPress={()=>navigation.goBack()}/></View>
 }
 const css=StyleSheet.create({
