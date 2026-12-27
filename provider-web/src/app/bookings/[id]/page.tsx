@@ -1,4 +1,4 @@
-import {Schedule} from '../../my-property/schedule'
+import {SaveWork} from '../../my-property/schedule'
 import {historySeed,workSeed} from '@shared/maintenance'
 import {EnsureMode} from '@/components/ensure-mode'
 import {grazingCompletionFeedback} from '@shared/bookingLifecycleUx'
@@ -116,9 +116,14 @@ export default async function BookingWorkspace({params,searchParams}:{params:Pro
     <ManageActions kind="booking" id={id} actions={actions} otherFirst={otherFirst} embedded arrivalStart={agreedStartAt(arrival?.arrival_start_at,b)} paidUpfront={!!b.payment_details_sent_at} workDate={actions.includes('complete')?workDatePrefill(arrival?.arrival_start_at,b):null}/>
     {work.status==='completed'&&<ReviewsSection kind="booking" id={id} actions={actions} personName={person?.full_name || null} personId={other} received={received} ownReview={ownReview} reviewError={reviewError} justReviewed={reviewed==='1'} viewerRole={role} dismissed={!!reviewDismissal} forTitle={work.title} embedded/>}
     </section>
-    {work.status==='completed'&&role==='requester'&&<Schedule owner={user.id} seed={historySeed(workSeed('booking',id,work.title,other,person?.full_name,(b.service as {category?:string|null}|null)?.category),b.agreed_price??(b.quote_accepted_at?b.quote_amount:null),b.work_done_on||b.completed_at)}/>}
-    {work.status==='completed'&&role==='requester'&&<Schedule owner={user.id} seed={workSeed('booking',id,work.title,other,person?.full_name,(b.service as {category?:string|null}|null)?.category)}/>}
-    {work.status==='completed'&&role==='requester'&&ownReview&&other&&<PropertyNetworkSuggestion owner={user.id} workKey={'booking:'+id} providerId={other} providerName={person?.full_name||null} category={(b.service as {category?:string|null}|null)?.category} kind={work.listingKind} title={work.title}/>}
+    {work.status==='completed'&&role==='requester'&&<>
+    {work.serviceId&&<Link className="lform-save" href={'/browse/'+work.serviceId+'/request?again='+id}>Book again</Link>}
+    <SaveWork owner={user.id} provider={other}
+      reminder={workSeed('booking',id,work.title,other,person?.full_name,(b.service as {category?:string|null}|null)?.category)}
+      history={historySeed(workSeed('booking',id,work.title,other,person?.full_name,(b.service as {category?:string|null}|null)?.category),b.agreed_price??(b.quote_accepted_at?b.quote_amount:null),b.work_done_on||b.completed_at)}>
+      {work.status==='completed'&&role==='requester'&&ownReview&&other&&<PropertyNetworkSuggestion owner={user.id} workKey={'booking:'+id} providerId={other} providerName={person?.full_name||null} category={(b.service as {category?:string|null}|null)?.category} kind={work.listingKind} title={work.title}/>}
+    </SaveWork>
+  </>}
   </>
 
   return <AppShell providerName={profile?.full_name || 'Member'}><EnsureMode mode={role==='provider'?'work':'property'}/><section className="page work-page">

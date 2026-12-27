@@ -594,6 +594,7 @@ function Business({owner,navigation,account,sourceJob}){
      </View>}
     </>:tab==='Completed'?<View style={css.card}><Text style={css.heading}>Completed private work</Text>
      {agenda.completed.map(v=><View key={v.id} style={{gap:6}}>{rows([v],true)}
+      {v.entry_type==='work'&&<Button label={s.data?.work.some(w=>w.previous_id===v.id)?'View next visit':'Schedule next visit'} onPress={()=>m.nextVisit(v.id)}/>}
       <Button label="+ Follow-up" onPress={()=>m.followUp(v.customer_id||'',v.connection_id||'','Follow up · '+v.title)}/></View>)}{!agenda.completed.length&&<Text style={css.detail}>No completed private work yet.</Text>}
      <Button label="Rural Connections history" onPress={()=>navigation.getParent()?.navigate('Activity',{screen:'ActivityMain',params:{showHistory:true,homeFocus:null}})}/>
     </View>:<>

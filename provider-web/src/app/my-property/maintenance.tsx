@@ -1,4 +1,5 @@
 'use client'
+import {originalWork,linkedReminder} from '@shared/maintenance'
 import {ConnectedEquipment} from '@/components/connected-equipment'
 import {useEffect,useState,useSyncExternalStore,useRef} from 'react'
 import {WorkFiles} from './work-files'
@@ -98,6 +99,7 @@ function Sheet({m}:{m:Model}){
  const ref=useRef<HTMLDialogElement>(null)
  const s=m.snapshot(),{panel,entry:t,draft:d,context:c}=s,{past,active,related}=view(s)
  useEffect(()=>{const el=ref.current;el?.showModal();return ()=>el?.close()},[])
+ const original=originalWork(t?.source)
  const contact=c?.contacts.find(v=>v.id===t?.contact)
  const choice=(label:string,k:keyof Draft,options:Record<string,string>)=><label>{label}
   <select value={d[k]||''} onChange={e=>m.patch({[k]:e.target.value,snooze:undefined})}>
@@ -154,12 +156,12 @@ function Sheet({m}:{m:Model}){
     <button type="button" onClick={()=>m.updateHours()}>Update hours</button>
    </>}
    {t.notes&&<p className="mt-note">{t.notes}</p>}
+   {original&&<Link className="card-link" href={'/'+original.kind+'s/'+original.id}>View original {original.kind} →</Link>}
    {t.completed&&<>
-    {t.source?.startsWith('record:')&&<small>Saved from a Rural Connections {t.source.startsWith('record:job:')?'job':'booking'}</small>}
     {t.description&&<p style={{whiteSpace:'pre-wrap'}}>{t.description}</p>}
     {t.warranty&&<p><strong>Warranty</strong> · {t.warranty}</p>}
     {t.followUp&&<button className="mt-primary" onClick={()=>m.followUp(t)}>
-     {s.rows.some(row=>row.source==='follow:'+t.id)?'View follow-up':'Plan follow-up'} · {displayDate(t.followUp)}
+     {linkedReminder(s.rows,t)?'View follow-up':'Plan follow-up'} · {displayDate(t.followUp)}
     </button>}
     <button onClick={()=>m.show(t,'record')}>Edit work record</button>
     <WorkFiles key={t.id} owner={m.owner} id={t.id}/>

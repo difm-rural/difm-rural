@@ -1,3 +1,6 @@
+import {JOB_COLUMNS} from '../../shared/selectColumns'
+import {fetchBookingDetail} from '../lib/bookingDetail'
+import {originalWork,linkedReminder} from '../../shared/maintenance'
 import {ConnectedEquipment} from '../components/ConnectedEquipment'
 import React,{useCallback,useEffect,useRef,useState,useSyncExternalStore} from 'react'
 import * as ImagePicker from 'expo-image-picker'
@@ -228,6 +231,23 @@ function WorkFiles({owner,id}){
 
 function Detail({m,navigation}){
  const s=m.snapshot(),t=s.entry,{active,related}=view(s)
+ const original=originalWork(t.source)
+ async function openOriginal(){
+  if(!original)return
+  try{
+   if(original.kind==='job'){
+    const {data:job,error}=await supabase.from('jobs').select(JOB_COLUMNS).eq('id',original.id).eq('requester_id',m.owner).single()
+    if(error||!job)throw new Error()
+    m.close()
+    navigation.push('ManageTask',{job})
+   }else{
+    const booking=await fetchBookingDetail(supabase,original.id)
+    if(booking.requester_id!==m.owner)throw new Error()
+    m.close()
+    navigation.push('ServiceBookingDetail',{booking,viewerRole:'requester'})
+   }
+  }catch{Alert.alert('Could not open the original '+original.kind,'Check your connection or look in Activity history.')}
+ }
  const current=active.find(a=>a.series_id===t.series_id)
  const contact=s.context.contacts.find(p=>p.id===t.contact)
  return <>
@@ -242,11 +262,11 @@ function Detail({m,navigation}){
    <Action label="Update hours" disabled={s.busy} onPress={()=>m.updateHours()}/>
   </>}
   {!!t.notes&&<Text style={css.note}>{t.notes}</Text>}
+  {!!original&&<Action label={'View original '+original.kind} onPress={openOriginal}/>}
   {t.completed&&<>
-   {!!t.source?.startsWith('record:')&&<Text style={css.small}>Saved from a Rural Connections {t.source.startsWith('record:job:')?'job':'booking'}</Text>}
    {!!t.description&&<Text>{t.description}</Text>}
    {!!t.warranty&&<Text>Warranty · {t.warranty}</Text>}
-   {!!t.followUp&&<Action primary label={(s.rows.some(row=>row.source==='follow:'+t.id)?'View follow-up':'Plan follow-up')+' · '+displayDate(t.followUp)} onPress={()=>m.followUp(t)}/>}
+   {!!t.followUp&&<Action primary label={(linkedReminder(s.rows,t)?'View follow-up':'Plan follow-up')+' · '+displayDate(t.followUp)} onPress={()=>m.followUp(t)}/>}
    <Action label="Edit work record" onPress={()=>m.show(t,'record')}/>
    <WorkFiles key={t.id} owner={m.owner} id={t.id}/>
   </>}

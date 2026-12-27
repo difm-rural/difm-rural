@@ -1,3 +1,4 @@
+import * as maintenance from '../shared/maintenance.ts'
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import {readFileSync} from 'node:fs'
@@ -18,10 +19,10 @@ function screen(overrides={}) {
  const log={navigate:[],alerts:[],share:[],updates:[],reads:[],badge:0,scroll:[]}
  const supabase={from(table){const q=new Proxy({},{get:(_,key)=>key==='then'?(resolve)=>resolve({data:[{id:'q1'}],error:null}):(...args)=>{if(key==='update')log.updates.push({table,write:args[0]});return q}});return q}}
  const react={createElement:(type,props,...children)=>{if(type==='ScrollView'&&props?.ref)props.ref.current={scrollTo:v=>log.scroll.push(v)};return typeof type==='function'?type({...props,children}):({type,props:{...props,children}})},useState:init=>{const name=stateNames[at++];return [name in values?values[name]:init,next=>values[name]=typeof next==='function'?next(values[name]):next]},useRef:init=>({current:init}),useEffect(){},useCallback:fn=>fn}
- const mocks={'../components/JobCompletion':{useJobCompletion:job=>job.status==='completed'?{}:null,JobCompletion:'JobCompletion'},react,'react-native':{StyleSheet:{create:v=>v},Alert:{alert:(...v)=>log.alerts.push(v)},Share:{share:v=>log.share.push(v)},Platform:{OS:'android'},...Object.fromEntries(['Text','View','ScrollView','Image','TouchableOpacity','TextInput','KeyboardAvoidingView'].map(v=>[v,v]))},'../lib/supabase':{supabase},'../lib/notifications':{markNotificationsReadFor:(...v)=>log.reads.push(v)},'../lib/contactWarning':{confirmContactDetails:async()=>true},'../lib/badgeEvents':{requestBadgeRefresh:()=>log.badge++},'@react-navigation/native':{useIsFocused:()=>true,useFocusEffect(){}},'react-native-safe-area-context':{useSafeAreaInsets:()=>({top:0,bottom:0})},'../lib/lifecycle':{isJobAwarded:status=>['accepted','in_progress','awaiting_completion'].includes(status),isJobActive:status=>['open','accepted','in_progress'].includes(status),jobStatusLabel:status=>status},'../lib/nextMove':{jobNextMove},'../theme/tokens':{colors:{},typography:{}},'../../shared/formatting.js':{formatMoney:v=>`$${v}`,formatDate:v=>v},'../lib/offers':{formatOfferAmount:(v,t)=>offers.isSeparateQuote(t)?offers.formatOfferAmount(v,t):`$${v}`,isSeparateQuote:offers.isSeparateQuote,offerQuoteLine:offers.offerQuoteLine},'../../shared/jobReviewStatus':{jobReviewStatus:()=>[]},'../../shared/jobQuestions':jobQuestions,'../../shared/notSelected':notSelected,'../../shared/paymentAcknowledgement':{paymentAcknowledgementAvailable:()=>true}}
+ const mocks={'../../shared/maintenance':maintenance,'../components/JobCompletion':{useJobCompletion:job=>job.status==='completed'?{}:null,JobCompletion:'JobCompletion'},react,'react-native':{StyleSheet:{create:v=>v},Alert:{alert:(...v)=>log.alerts.push(v)},Share:{share:v=>log.share.push(v)},Platform:{OS:'android'},...Object.fromEntries(['Text','View','ScrollView','Image','TouchableOpacity','TextInput','KeyboardAvoidingView'].map(v=>[v,v]))},'../lib/supabase':{supabase},'../lib/notifications':{markNotificationsReadFor:(...v)=>log.reads.push(v)},'../lib/contactWarning':{confirmContactDetails:async()=>true},'../lib/badgeEvents':{requestBadgeRefresh:()=>log.badge++},'@react-navigation/native':{useIsFocused:()=>true,useFocusEffect(){}},'react-native-safe-area-context':{useSafeAreaInsets:()=>({top:0,bottom:0})},'../lib/lifecycle':{isJobAwarded:status=>['accepted','in_progress','awaiting_completion'].includes(status),isJobActive:status=>['open','accepted','in_progress'].includes(status),jobStatusLabel:status=>status},'../lib/nextMove':{jobNextMove},'../theme/tokens':{colors:{},typography:{}},'../../shared/formatting.js':{formatMoney:v=>`$${v}`,formatDate:v=>v},'../lib/offers':{formatOfferAmount:(v,t)=>offers.isSeparateQuote(t)?offers.formatOfferAmount(v,t):`$${v}`,isSeparateQuote:offers.isSeparateQuote,offerQuoteLine:offers.offerQuoteLine},'../../shared/jobReviewStatus':{jobReviewStatus:()=>[]},'../../shared/jobQuestions':jobQuestions,'../../shared/notSelected':notSelected,'../../shared/paymentAcknowledgement':{paymentAcknowledgementAvailable:()=>true}}
  const module={exports:{}}
  new Function('require','module','exports',code)(name=>mocks[name]??(name.includes('components/')?{__esModule:true,default:name.split('/').at(-1),JobArrangementSummary:'JobArrangementSummary',JobStatusNotice:'JobStatusNotice'}:{}),module,module.exports)
- const render=()=>{at=0;tree=module.exports.default({route:{params:{job:values.job,bidCount:values.bids.length,...overrides.params}},navigation:{navigate:(...v)=>log.navigate.push(v),goBack(){}}});return nodes(tree)}
+ const render=()=>{at=0;tree=module.exports.default({route:{params:{job:values.job,bidCount:values.bids.length,...overrides.params}},navigation:{getState:()=>({routeNames:['PostJob']}),push:(...v)=>log.navigate.push(v),navigate:(...v)=>log.navigate.push(v),goBack(){}}});return nodes(tree)}
  return {render,values,log,press(label){const node=render().find(n=>(n.props?.accessibilityLabel===label||n.props?.label===label));assert.ok(node,label);node.props.onPress()},text(){return render().filter(n=>n.type==='Text').flatMap(n=>n.props.children).join(' ')}}
 }
 test('open without offers: one status, compact performance, accessible edit/share and collapsed details',()=>{
@@ -175,4 +176,19 @@ test('Agreed line for an accepted separate quote, with and without a total',()=>
   const s=screen({job:{status:'accepted'},detailsExpanded:true,acceptedBid:{providerId:'a',providerName:'Sam',bidAmount:amount,pricingType:'separate_quote',quoteSentVia:'message'}})
   assert.ok(s.text().includes(`${price} · Quote provided separately · Message`),s.text())
  }
+})
+
+test('Ask again starts a repeat draft for the original provider without posting',()=>{
+ const task=screen({job:{status:'completed'},acceptedBid:{providerId:'p',providerName:'Pat',pricingType:'fixed',bidAmount:135}})
+ const items=task.render()
+ const save=items.find(v=>v.type==='SaveWork')
+ assert.equal(save.props.history.recordWork.cost,'135')
+ assert.equal(save.props.reminder.source,'job:j')
+ items.find(v=>v.props?.title==='Ask again').props.onPress()
+ const [route,params]=task.log.navigate[0]
+ assert.equal(route,'PostJob')
+ assert.equal(params.mode,'repeat')
+ assert.equal(params.inviteProviderId,'p')
+ assert.equal(params.repeatJob.id,'j')
+ assert.deepEqual(task.log.updates,[])
 })

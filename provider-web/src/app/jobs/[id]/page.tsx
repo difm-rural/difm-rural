@@ -1,4 +1,4 @@
-import {Schedule} from '../../my-property/schedule'
+import {SaveWork} from '../../my-property/schedule'
 import {historySeed,workSeed} from '@shared/maintenance'
 import {EnsureMode} from '@/components/ensure-mode'
 import {agreedJobDetails} from '@shared/agreedJobDetails'
@@ -329,9 +329,15 @@ export default async function JobPage({params,searchParams}:{params:Promise<{id:
     {qaSection}{recommendedSection}{offersSection}{invitedSection}</>:notSelected?<>{offersSection}<details className="card work-earlier"><summary>Earlier questions</summary>{qaSection}{invitedSection}</details></>:<details className="card work-earlier"><summary>Earlier questions &amp; offers</summary>{qaSection}{offersSection}{invitedSection}</details>}
   {!actions.includes('complete')&&<ManageActions kind="job" id={id} actions={actions} otherFirst={otherFirst}/>}
   {job.status==='completed'&&manageRole&&<ReviewsSection kind="job" id={id} actions={actions} personName={(otherId?names.get(otherId):null) || null} personId={otherId} received={received} ownReview={ownReview} reviewError={reviewError} justReviewed={reviewed==='1'&&!!ownReview} otherReviewRole={manageRole==='requester'?'Provider':'Requester'} viewerRole={manageRole} dismissed={!!reviewDismissal} forTitle={job.title}/>}
-  {job.status==='completed'&&manageRole==='requester'&&!completionError&&<Schedule owner={user.id} seed={historySeed(workSeed('job',id,job.title,otherId,otherId?names.get(otherId):null,job.category),completion?.final_total??(acceptedOffer?.pricing_type==='fixed'?acceptedOffer.amount:null),completedWork?.completed_at,completion?.note||job.description)}/>}
-  {job.status==='completed'&&manageRole==='requester'&&<Schedule owner={user.id} seed={workSeed('job',id,job.title,otherId,otherId?names.get(otherId):null,job.category)}/>}
-  {job.status==='completed'&&manageRole==='requester'&&ownReview&&otherId&&<PropertyNetworkSuggestion owner={user.id} workKey={'job:'+id} providerId={otherId} providerName={names.get(otherId)||null} category={job.category} title={job.title}/>}
+  {job.status==='completed'&&manageRole==='requester'&&<>
+    {otherId&&<Link className="lform-save" href={'/jobs/new?repeat='+id+'&invite='+otherId}>Ask again</Link>}
+    {otherId&&<p className="muted">Review a copy and invite the same provider. Check who can see the job before posting.</p>}
+    <SaveWork owner={user.id} provider={otherId}
+      reminder={workSeed('job',id,job.title,otherId,otherId?names.get(otherId):null,job.category)}
+      history={completionError?undefined:historySeed(workSeed('job',id,job.title,otherId,otherId?names.get(otherId):null,job.category),completion?.final_total??(acceptedOffer?.pricing_type==='fixed'?acceptedOffer.amount:null),completedWork?.completed_at,completion?.note||job.description)}>
+      {job.status==='completed'&&manageRole==='requester'&&ownReview&&otherId&&<PropertyNetworkSuggestion owner={user.id} workKey={'job:'+id} providerId={otherId} providerName={names.get(otherId)||null} category={job.category} title={job.title}/>}
+    </SaveWork>
+  </>}
   {own&&ownerActions.delete&&<details className="card activity-action"><summary>Delete job</summary><ActionForm action={removeJob} label="Permanently delete job"><input type="hidden" name="job_id" value={id}/><p>This permanently deletes the job and its offers, messages, questions and associated records. It cannot be undone.</p><label className="account-setting"><input type="checkbox" name="confirmed" required/>I want to permanently delete this job.</label></ActionForm></details>}
  </>
 

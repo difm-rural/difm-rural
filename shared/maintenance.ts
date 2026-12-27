@@ -121,6 +121,15 @@ export function serviceSeed(data:NetworkData,s:PropertyService):Seed{
   ...(s.area==='septic'&&s.service_key==='suggested-1'?{repeat:'three' as const}:{}),
   ...(person?{who:propertyProviderName(person),provider:person.id}:contact?{who:contact.name,contact:contact.id}:{who:s.status==='self'?diy:'To arrange'})}
 }
+export function originalWork(source?:string){
+ const match=/^(?:record:)?(job|booking):([0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})$/i.exec(source||'')
+ return match?{kind:match[1].toLowerCase(),id:match[2]}:null
+}
+export function linkedReminder(rows:Entry[],record:Entry){
+ const original=record.source?.startsWith('record:')?record.source.slice(7):null
+ return rows.find(row=>!row.completed&&(row.source==='follow:'+record.id||row.source===original))
+   ||rows.find(row=>row.source==='follow:'+record.id)
+}
 export function workSeed(kind:'job'|'booking',id:string,name:string|null,provider?:string|null,who?:string|null,category?:string|null):Seed{
  const target=propertyWorkTarget({category,title:name}),septic=target?.area==='septic',pumpOut=septic&&target?.service_key==='suggested-1'
  return {name:(name||'').slice(0,100),provider:provider||undefined,who:who||'To arrange',
@@ -499,8 +508,11 @@ export function maintenanceModel(client:unknown,owner:string,newId:()=>string){
     }
     else if('openAsset' in target)openAsset('map:'+target.openAsset)
     else{
-     const match=rows.find(t=>!t.completed&&target.source&&t.source===target.source)
-     if(match)show(match);else start(target)
+     const record=target.source?rows.find(t=>t.completed&&t.source==='record:'+target.source):undefined
+     const match=record?linkedReminder(rows,record):rows.find(t=>!t.completed&&target.source&&t.source===target.source)
+     if(match)show(match)
+     else if(record?.followUp)start({...target,day:record.followUp,repeat:'once'})
+     else start(target)
     }
    }
   }catch{if(version===generation)set({failed:true,error:'Could not load maintenance. Refresh and try again.'})}
@@ -592,7 +604,7 @@ export function maintenanceModel(client:unknown,owner:string,newId:()=>string){
  return {
   followUp:(t:Entry)=>{
    const source='follow:'+t.id
-   const existing=state.rows.find(row=>row.source===source)
+   const existing=linkedReminder(state.rows,t)
    if(existing)show(existing)
    else start({name:('Follow up · '+t.name).slice(0,100),day:t.followUp,area:t.area,asset:t.asset,assetId:t.assetId,savedAssetId:t.savedAssetId,who:t.who,contact:t.contact,provider:t.provider,source})
   },

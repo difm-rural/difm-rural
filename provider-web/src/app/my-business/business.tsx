@@ -489,6 +489,7 @@ export function Business({owner,job}:{owner:string;job?:string}){
     </section>}
    </>:tab==='Completed'?<section className="card"><h2>Completed private work</h2>
     {agenda.completed.map(v=>v.kind==='private'&&<div key={v.id} className="biz-line">{rows([v],true)}
+     {v.entry_type==='work'&&<button onClick={()=>m.nextVisit(v.id)}>{d?.work.some(w=>w.previous_id===v.id)?'View next visit':'Schedule next visit'}</button>}
      <button onClick={()=>m.followUp(v.customer_id||'',v.connection_id||'','Follow up · '+v.title)}>+ Follow-up</button></div>)}{!agenda.completed.length&&<p>No completed private work yet.</p>}
     <Link className="card-link" href="/activity?view=history&filter=completed">Rural Connections history →</Link></section>:
     tab==='Week'?<WeekBoard m={m} agenda={agenda}/>:<>
