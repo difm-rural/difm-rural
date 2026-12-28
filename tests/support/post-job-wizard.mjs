@@ -66,7 +66,7 @@ export function openWizard({row,params,savedDraft}){
   '../../lib/categorize':{inferJobCategory:async()=>({category:'General Rural Help'})},
   '../../lib/jobPhotos':{uploadJobPhotos:async(_id,photos)=>photos.filter(photo=>typeof photo==='string'),toStorablePhoto:photo=>photo},
   '../../lib/jobPrimaryPhoto':{photoToJobEnabled:false,jobPrimaryPhotoRequest:async()=>({checksum:'c'})},
-  '../../lib/photoThumbs':{removeThumbnails:async()=>{}},'../../lib/publishingLocation':{confirmPublishingLocation:async()=>true},'../../lib/shrinkPhoto':{},
+  '../../lib/photoThumbs':{removeThumbnails:async()=>{}},'../../lib/publishingLocation':{confirmPublishingLocation:async()=>true},'../../lib/pickJobPhoto':{pickJobPhoto:async()=>({uri:'local.jpg'})},
   '../../components/AiJobAssistant':{...stub('AiJobAssistant'),JobAiChoice:'JobAiChoice'},
   '../../components/JobPrimaryImage':{JobPrivateGallery:'JobPrivateGallery'},
   '../../components/NativeDateTimePicker':{...stub('NativeDateTimePicker'),openDateTimePicker(){}},

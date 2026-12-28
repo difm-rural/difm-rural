@@ -1,5 +1,5 @@
 'use client'
-import {pipeFields,pipePhotoHint,pipeJob,pipeValue,changePipeValue} from '@shared/pipeQuote'
+import {splitJobDetails,changeJobDetails,pipeFields,pipePhotoHint,pipeJob,pipeValue,changePipeValue} from '@shared/pipeQuote'
 import {linkPostedPropertyJob,type PropertyJobOrigin} from '@shared/propertyNetworkJobs'
 import {JobPhotoDraft,type PhotoSuggestion} from '@/components/job-photo-draft'
 import {JobEditPhotoImage,JobEditPhotos,type JobEditablePhoto,type JobPrivatePhoto} from '@/components/job-edit-photos'
@@ -45,9 +45,11 @@ export function JobForm({userId,seed,mode='new',offerCount=0,inviteProvider,priv
  const [attempted,setAttempted]=useState(false),[furthest,setFurthest]=useState(0)
  const initial:Draft={primary_photo_required:false,also_public:false,category:seed?.category || initialCategory || '',title:seed?.title || initialTitle || '',description:seed?.description || '',price_type:seed?.price_type || 'open',price:seed?.price==null?'':String(seed.price),location:place?.location_name || '',area:place?.location_area || '',location_note:place?.location_note || '',hide_exact_location:place?.hide_exact_location ?? true,latitude:place?.latitude==null?'':String(place.latitude),longitude:place?.longitude==null?'':String(place.longitude),schedule_type:editorScheduleType(seed||{}),scheduled_date:nzCalendarDay(seed?.scheduled_date) || '',date_from:seed?.date_from || '',date_to:seed?.date_to || '',materials_type:seed?.materials_type || 'none',access_conditions:seed?.access_conditions || [],photos:seed?.photos || []}
  const [baseline]=useState(initial)
- const [draft,setDraft]=useState(initial),[step,setStep]=useState(0),[error,setError]=useState(''),[busy,setBusy]=useState(false),[jobId,setJobId]=useState(mode==='edit'?seed!.id:''),[saved,setSaved]=useState<{draft:Draft;id:string}|null>(null),[ready,setReady]=useState(false),[postedDraft,setPostedDraft]=useState('')
+ const [draft,setDraft]=useState(initial),[step,setStep]=useState(0),[error,setError]=useState(''),[busy,setBusy]=useState(false),[jobId,setJobId]=useState(mode==='edit'?seed!.id:''),[saved,setSaved]=useState<{draft:Draft;id:string;step:number}|null>(null),[ready,setReady]=useState(false),[postedDraft,setPostedDraft]=useState('')
  const [suggestion,setSuggestion]=useState<{title:string;description:string;category:string;fromDescription:boolean}|null>(null)
+ const [storageFailed,setStorageFailed]=useState(false)
  const {title,description,category}=draft
+ const details=splitJobDetails(description).body
  const suggestedCategory=suggestion?.title===title&&suggestion.description===description?suggestion.category:''
  const selectedCategory=category||suggestedCategory
  const detailsDone=step>2   // title and description are both in after 'Details & photos'
@@ -113,11 +115,11 @@ export function JobForm({userId,seed,mode='new',offerCount=0,inviteProvider,priv
  useEffect(()=>{
   if(!ready||saved||!jobId||state.jobId)return
   try{
-   if(hasJobDraftChanges(draft,baseline))sessionStorage.setItem(key,JSON.stringify({draft,id:jobId}))
+   if(hasJobDraftChanges(draft,baseline))sessionStorage.setItem(key,JSON.stringify({draft,id:jobId,step}))
    else sessionStorage.removeItem(key)
-  }catch{}
- },[draft,jobId,key,ready,saved,baseline,state.jobId])
- useEffect(()=>{if(state.error){submissionLock.current=false;try{if(hasJobDraftChanges(draft,baseline))sessionStorage.setItem(key,JSON.stringify({draft,id:jobId}))}catch{}}if(state.jobId){try{sessionStorage.removeItem(key)}catch{}router.push('/jobs/'+state.jobId+(mode==='edit'?'?edited=1':'?posted=1'))}},[state,key,router,mode])  // eslint-disable-line react-hooks/exhaustive-deps -- draft/jobId are re-saved only at the moment a failure arrives
+  }catch{queueMicrotask(()=>setStorageFailed(true))}
+ },[draft,jobId,key,ready,saved,baseline,state.jobId,step])
+ useEffect(()=>{if(state.error){submissionLock.current=false;try{if(hasJobDraftChanges(draft,baseline))sessionStorage.setItem(key,JSON.stringify({draft,id:jobId,step}))}catch{}}if(state.jobId){try{sessionStorage.removeItem(key)}catch{}router.push('/jobs/'+state.jobId+(mode==='edit'?'?edited=1':'?posted=1'))}},[state,key,router,mode])  // eslint-disable-line react-hooks/exhaustive-deps -- draft/jobId are re-saved only at the moment a failure arrives
  useEffect(()=>{heading.current?.focus();heading.current?.scrollIntoView({block:'start'})},[step])
  const [suggestionFeedback,setSuggestionFeedback]=useState('')
  function applySuggestion(value:Pick<PhotoSuggestion,'title'|'description'|'category'>&{area?:string|null;stated_budget?:number|null}){
@@ -133,7 +135,7 @@ export function JobForm({userId,seed,mode='new',offerCount=0,inviteProvider,priv
   setSuggestionFeedback(result.changed?'Suggestion applied. Review and edit the details as needed.':'Your existing job details were kept.')
   return true
  }
- const canUsePhoto=mode==='new'&&!draft.photos.length&&(draft.primary_photo_required||process.env.NEXT_PUBLIC_PHOTO_TO_JOB==='true')
+ const canUsePhoto=mode==='new'&&!editPhotos.length&&!draft.photos.length&&(draft.primary_photo_required||process.env.NEXT_PUBLIC_PHOTO_TO_JOB==='true')
  const photoEditor=(allowSuggestion:boolean)=>canUsePhoto
   ? <><JobPhotoDraft allowSuggestion={allowSuggestion} file={primaryPhoto} onFile={file=>{setPrimaryPhoto(file);setDraft(current=>({...current,primary_photo_required:true}))}} onSuggestion={applySuggestion}/>
     {draft.primary_photo_required&&<button type="button" className="lform-cancel" onClick={()=>{setPrimaryPhoto(null);setDraft(current=>({...current,primary_photo_required:false}))}}>Continue without a photo</button>}</>:null
@@ -161,6 +163,7 @@ export function JobForm({userId,seed,mode='new',offerCount=0,inviteProvider,priv
  function validStep(index:number){return Object.values(stepIssues(index))[0]||''}
  const issues=attempted?stepIssues(step):{}
  const field=(name:string)=>invalidField('job-'+name,issues[name])
+ const firstPhoto=mode==='new'&&!draft.primary_photo_required&&!draft.photos.length&&!editPhotos.length
  const issue=(name:string)=><FieldFeedback name={'job-'+name} message={issues[name]}/>
  useEffect(()=>{if(error)document.querySelector<HTMLElement>('[aria-invalid="true"]')?.focus()},[error,step])
  function next(){setAttempted(true);const e=validStep(step);if(e){setError(e);return}setError('');setAttempted(false);setFurthest(value=>Math.max(value,step+1));setStep(s=>s+1)}
@@ -240,18 +243,26 @@ export function JobForm({userId,seed,mode='new',offerCount=0,inviteProvider,priv
   {locationWarning.prompt}
   {propertyOrigin&&postedDraft&&<Link href={'/property-network?area='+propertyOrigin.area}>Back to maintenance area</Link>}
   {postedDraft&&<div className="card"><h2>Draft already posted</h2><p>The draft saved in this tab was already published as a job — you don&apos;t need to post it again.</p><div className="lform-actions"><Link className="lform-save" href={'/jobs/'+postedDraft}>Open the job</Link><button type="button" className="lform-cancel" onClick={()=>setPostedDraft('')}>Start a new job</button></div></div>}
-  {saved&&<div className="card"><h2>Resume your draft?</h2><p>A draft is saved in this browser tab. It has not been published.</p><div className="lform-actions"><button type="button" className="lform-save" onClick={()=>{setDraft({...initial,...saved.draft});setJobId(mode==='edit'?seed!.id:saved.id);setSaved(null)}}>Resume draft</button><button type="button" className="lform-cancel" onClick={()=>{setSaved(null);try{sessionStorage.removeItem(key)}catch{}}}>Discard saved draft</button></div></div>}
+  {saved&&<div className="card"><h2>Resume your draft?</h2><p>Continue at {steps[saved.step]} in this tab. Check any photos before posting.</p><div className="lform-actions"><button type="button" className="lform-save" onClick={()=>{setDraft({...initial,...saved.draft});setStep(saved.step);setFurthest(saved.step);setJobId(mode==='edit'?seed!.id:saved.id);setSaved(null)}}>Resume draft</button><button type="button" className="lform-cancel" onClick={()=>{setSaved(null);try{sessionStorage.removeItem(key)}catch{}}}>Discard saved draft</button></div></div>}
   {inviteProvider&&<section className="card work-detail"><h2>Invite {inviteProvider.name}</h2><p>This job will be visible only to you and this provider unless you choose the public board.</p><label className="account-setting"><input type="checkbox" disabled={pending||busy||submitting} checked={draft.also_public} onChange={e=>set('also_public',e.target.checked)}/>Also put this job on the public Jobs board</label></section>}
   {mode==='repeat'&&<p className="account-current">This is a new copy. Choose fresh dates before posting. The original job, offers, messages and reviews stay unchanged.</p>}
   {mode==='edit'&&offerCount>0&&<p className="home-load-error">This job has {offerCount} offer{offerCount===1?'':'s'}. Changes may affect those offers; discuss material changes before accepting.</p>}
   {/* Always shown so step 1 matches the others; steps not reached yet stay disabled. */}
-  {<nav className="job-steps" aria-label="Job posting steps">{steps.map((label,i)=><button type="button" key={label} aria-current={step===i?'step':undefined} disabled={pending||busy||submitting||i>furthest} onClick={()=>{setError('');setAttempted(false);setStep(i)}}>{i+1}. {label}</button>)}</nav>}
+  {<nav className="job-steps" aria-label="Job posting steps">{steps.map((label,i)=><button type="button" key={label} aria-current={step===i?'step':undefined} disabled={pending||busy||submitting||!!saved||i>furthest} onClick={()=>{setError('');setAttempted(false);setStep(i)}}>{i+1}. {label}</button>)}</nav>}
   <div className="job-progress"><p className="eyebrow">Step {step+1} of {steps.length} · {steps[step]}</p><progress aria-label="Job posting progress" value={step+1} max={steps.length}/></div><h2 tabIndex={-1} ref={heading}>{step===0?"What do you need done?":steps[step]}</h2>
   {mode==='new'&&propertyOrigin&&<><input type="hidden" name="property_owner" value={propertyOrigin.ownerId}/><input type="hidden" name="property_area" value={propertyOrigin.area}/></>}
   <input type="hidden" name="job_id" value={jobId}/>{inviteProvider&&<input type="hidden" name="invite_provider_id" value={inviteProvider.id}/>}{mode==='repeat'&&<input type="hidden" name="repeated_from_job_id" value={seed?.id}/>}
   {Object.entries(draft).map(([name,value])=>(name==='category'||step===0&&(name==='schedule_type'||name==='title'))?null:Array.isArray(value)?value.map((v,i)=><input type="hidden" name={name} value={v} key={name+i}/>):typeof value==='boolean'?<input type="hidden" key={name} name={name} value={value?'on':'off'}/>:<input type="hidden" key={name} name={name} value={value}/>)}
   <fieldset disabled={pending||busy||submitting||!ready||!!saved} aria-busy={submitting||pending} className="work-fieldset">
-  {step===0&&<div className="lform-step job-basics"><label className="lform-field">Job title *<input name="title" maxLength={POSTING_TITLE_MAX} {...field('title')} value={draft.title} onChange={e=>set('title',e.target.value)} placeholder="e.g. Repair the back paddock fence"/>{issue('title')}<small className="muted">{draft.title.length} / {POSTING_TITLE_MAX} characters</small></label>
+  {step===0&&<div className="lform-step job-basics">
+   {firstPhoto&&<details className="job-photo-start card">
+    <summary style={{cursor:'pointer'}}><strong>Start with a photo</strong> (optional)</summary>
+    <p className="muted">Keep addresses, codes and identifying details out of photos.</p>
+    {privateGallery?<JobEditPhotos jobId={jobId} photos={editPhotos} legacyCount={0} onChange={setEditPhotos} onError={setError}/>:
+     <label className="lform-field">Upload photo · Anyone with the link can open it<input type="file" accept="image/jpeg,image/png,image/webp" onChange={e=>{void upload(e.target.files);e.target.value=''}}/></label>}
+   </details>}
+   {mode==='new'&&(draft.photos.length>0||editPhotos.length>0)&&<p role="status">Photo added · Review or remove it in Details &amp; photos.</p>}
+   <label className="lform-field">Job title *<small>A short sentence is enough to get started.</small><input name="title" maxLength={POSTING_TITLE_MAX} {...field('title')} value={draft.title} onChange={e=>set('title',e.target.value)} placeholder="e.g. Repair the back paddock fence"/>{issue('title')}<small className="muted">{draft.title.length} / {POSTING_TITLE_MAX} characters</small></label>
    {suggestionFeedback&&<p role="status" className="status-banner">{suggestionFeedback}</p>}
    {mode==='new'&&<details className="job-ai-helper">
     <summary><span><strong>Use AI to help create my job</strong><small>{canUsePhoto?'Use a photo, speak or describe what you need.':'Speak or describe what you need.'}</small></span></summary>
@@ -267,6 +278,7 @@ export function JobForm({userId,seed,mode='new',offerCount=0,inviteProvider,priv
    </details>}
    <fieldset className="job-timing">
     <legend>When do you need it done?</legend>
+    <small>Choose flexible if you can agree a date later.</small>
     {!Object.hasOwn(SCHEDULES,draft.schedule_type)&&draft.schedule_type&&<p className="muted">Saved timing needs review.</p>}
     {Object.entries(SCHEDULES).map(([value,label],index)=><label key={value}>
      <input {...(index===0?field('schedule_type'):{'aria-describedby':attempted&&stepIssues(0).schedule_type?'job-schedule_type-error':undefined})} type="radio" name="schedule_type" value={value}
@@ -286,10 +298,12 @@ export function JobForm({userId,seed,mode='new',offerCount=0,inviteProvider,priv
    <p className="muted">You can continue without a location. Adding a town or area helps people nearby find your job.</p>
    <label className="lform-field">Location note (optional)<textarea maxLength={2000} value={draft.location_note} onChange={e=>set('location_note',e.target.value)} placeholder="Gate, entrance or arrival directions"/></label>
   </div>}
-  {step===2&&<div className="lform-step"><label className="lform-field">What needs doing? *<textarea rows={6} maxLength={POSTING_DESCRIPTION_MAX} {...field('description')} value={draft.description} onChange={e=>set('description',e.target.value)} placeholder="Describe the work, size, access and anything people should know."/>{issue('description')}<small className="muted">{draft.description.length} / {POSTING_DESCRIPTION_MAX} characters</small></label>
+  {step===2&&<div className="lform-step">
+   {!details.trim()&&title.trim().length>=8&&<button className="lform-cancel" type="button" onClick={()=>set('description',changeJobDetails(description,title.trim()))}>Use job title as description</button>}
+   <label className="lform-field">Work description *<textarea rows={6} maxLength={POSTING_DESCRIPTION_MAX} {...field('description')} value={details} onChange={e=>set('description',changeJobDetails(description,e.target.value))} placeholder="Describe the work, size, access and anything people should know."/>{issue('description')}<small className="muted">{draft.description.length} / {POSTING_DESCRIPTION_MAX} characters</small></label>
    {pipeJob(title,description)&&<>
     <h3>Pipe and leak details (optional)</h3>
-    <p className="muted">These answers appear in the job description. {pipePhotoHint}</p>
+    <p className="muted">These answers are included in your description at review. {pipePhotoHint}</p>
     {pipeFields.map(({label,hint})=><label key={label} className="lform-field">{label}
       <input placeholder={hint} maxLength={150} value={pipeValue(description,label)} onChange={e=>set('description',changePipeValue(description,label,e.target.value))}/>
     </label>)}
@@ -301,19 +315,20 @@ export function JobForm({userId,seed,mode='new',offerCount=0,inviteProvider,priv
    {!privateGallery&&!draft.primary_photo_required&&draft.photos.length<6&&<label className="lform-field">Add photos<input type="file" accept="image/jpeg,image/png,image/webp" multiple onChange={e=>{void upload(e.target.files);e.target.value=''}}/></label>}
    <h3>Site access (optional)</h3><div className="account-checkboxes">{Object.entries({...ACCESS,...Object.fromEntries(draft.access_conditions.filter(c=>!(c in ACCESS)).map(c=>[c,c]))}).map(([value,label])=><label key={value}><input type="checkbox" checked={draft.access_conditions.includes(value)} onChange={e=>set('access_conditions',e.target.checked?[...draft.access_conditions,value]:draft.access_conditions.filter(c=>c!==value))}/>{label}</label>)}</div>
   </div>}
-  {step===3&&<div className="lform-step"><label className="lform-field">Budget<select value={draft.price_type} onChange={e=>set('price_type',e.target.value)}><option value="open">Open to offers</option><option value="fixed">Fixed price</option></select></label>{draft.price_type==='fixed'&&<label className="lform-field">Fixed price budget ($) *<input type="number" inputMode="decimal" min="0.01" max={MAX_POSTING_AMOUNT} step="0.01" {...field('price')} value={draft.price} onChange={e=>set('price',e.target.value)}/>{issue('price')}</label>}<label className="lform-field">Materials<select value={draft.materials_type} onChange={e=>set('materials_type',e.target.value)}>{Object.entries(MATERIALS).map(([value,label])=><option key={value} value={value}>{label}</option>)}</select></label><p className="muted">Agree the final scope, timing and payment directly with the provider. Rural Connections does not handle payments.</p></div>}
+  {step===3&&<div className="lform-step"><p>Unsure of the cost? Leave your budget open and compare offers.</p><label className="lform-field">Budget<select value={draft.price_type} onChange={e=>set('price_type',e.target.value)}><option value="open">Open to offers</option><option value="fixed">Fixed price</option></select></label>{draft.price_type==='fixed'&&<label className="lform-field">Fixed price budget ($) *<input type="number" inputMode="decimal" min="0.01" max={MAX_POSTING_AMOUNT} step="0.01" {...field('price')} value={draft.price} onChange={e=>set('price',e.target.value)}/>{issue('price')}</label>}<label className="lform-field">Materials<select value={draft.materials_type} onChange={e=>set('materials_type',e.target.value)}>{Object.entries(MATERIALS).map(([value,label])=><option key={value} value={value}>{label}</option>)}</select></label><p className="muted">Agree the final scope, timing and payment directly with the provider. Rural Connections does not handle payments.</p></div>}
   <input type="hidden" name="category" value={CATEGORIES.includes(selectedCategory)?selectedCategory:''}/>
-  {step===4&&<article className="card work-detail"><h3>{draft.title}</h3>{draft.primary_photo_required&&photoEditor(false)}
+  {step===4&&<article className="card work-detail"><h3>{draft.title}</h3>
+   <p><strong>{scheduleLabel} · {draft.price_type==='open'?'Open to offers':'Fixed price: '+nzMoney(draft.price)}</strong></p>{draft.primary_photo_required&&photoEditor(false)}
    {editPhotos.length>0&&<div className="lform-photos">{editPhotos.map(photo=><div className="lform-photo" key={photo.id}><JobEditPhotoImage jobId={jobId} photo={photo}/></div>)}</div>}
    <label className="lform-field">Category<select value={selectedCategory} onChange={e=>set('category',e.target.value)}>
     {!selectedCategory&&<option value="" disabled>Choosing a category…</option>}
     {selectedCategory&&!CATEGORIES.includes(selectedCategory)&&<option value={selectedCategory}>{selectedCategory}</option>}
     {CATEGORIES.map(value=><option key={value} value={value}>{value}</option>)}
    </select></label>{!category&&suggestion?.fromDescription&&suggestedCategory&&<p className="muted">Suggested from your description. Change if needed.</p>}<p><strong>Job area · {draft.area || 'No public area added'}</strong></p>
-   <p className="muted">People who can view the job can see its description, access conditions and photos. Keep addresses and gate codes out of them.</p><p className="work-description">{draft.description}</p><p>{draft.price_type==='open'?'Open to offers':'Fixed price: '+nzMoney(draft.price)}</p><p>{scheduleLabel}</p><p>{MATERIALS[draft.materials_type as keyof typeof MATERIALS]}</p>{draft.access_conditions.length>0&&<p>Site access: {draft.access_conditions.map(a=>ACCESS[a as keyof typeof ACCESS] || a).join(', ')}</p>}<p>Exact location (shared only with the provider you accept): {draft.location || 'To be arranged'}{draft.latitude?' · GPS included':''}</p>{draft.location_note&&<p className="work-description">Private location note for the accepted provider · {draft.location_note}</p>}<div className="lform-photos">{draft.photos.map((url,i)=><div className="lform-photo" key={url}><img src={url} alt={'Job photo '+(i+1)}/></div>)}</div><p>{mode==='edit'?'Your changes update the existing job.':inviteProvider?'This invites '+inviteProvider.name+(draft.also_public?' and publishes the job on the public board.':' to a private job. Only you and this provider can view it.'):'Your job will be published to the Jobs board. Review offers before choosing who does the work.'}</p>{mode==='edit'&&<p className="muted">Existing visibility and recurrence settings are preserved. Moving the job location clears its previous mapped area.</p>}</article>}
+   <p className="muted">People who can view the job can see its description, access conditions and photos. Keep addresses and gate codes out of them.</p>{draft.description.trim()!==title.trim()&&<p className="work-description">{draft.description}</p>}<p>{MATERIALS[draft.materials_type as keyof typeof MATERIALS]}</p>{draft.access_conditions.length>0&&<p>Site access: {draft.access_conditions.map(a=>ACCESS[a as keyof typeof ACCESS] || a).join(', ')}</p>}<p>Exact location (shared only with the provider you accept): {draft.location || 'To be arranged'}{draft.latitude?' · GPS included':''}</p>{draft.location_note&&<p className="work-description">Private location note for the accepted provider · {draft.location_note}</p>}<div className="lform-photos">{draft.photos.map((url,i)=><div className="lform-photo" key={url}><img src={url} alt={'Job photo '+(i+1)}/></div>)}</div><p>{mode==='edit'?'Your changes update the existing job.':inviteProvider?'This invites '+inviteProvider.name+(draft.also_public?' and publishes the job on the public board.':' to a private job. Only you and this provider can view it.'):'Your job will be published to the Jobs board. Review offers before choosing who does the work.'}</p>{mode==='edit'&&<p className="muted">Existing visibility and recurrence settings are preserved. Moving the job location clears its previous mapped area.</p>}</article>}
   </fieldset>
   {(error||(!submitting&&state.error))&&<p role="alert" className="form-error">{error||state.error}</p>}{busy&&<p role="status">Working… Please wait.</p>}
   <p className="muted" role="status">{submitting||pending?postingStatus:null}</p>
-  <div className="lform-actions lform-wizard-actions"><Link href={seed?'/jobs/'+seed.id:'/jobs'} className="lform-cancel" aria-disabled={submitting||pending} onClick={e=>{if(submitting||pending)e.preventDefault()}}>{mode==='edit'?'Cancel editing':'Cancel'}</Link>{step>0&&<button type="button" className="lform-cancel" disabled={pending||busy||submitting||!!saved} onClick={()=>{setError('');setStep(s=>s-1)}}>Back</button>}{step<4?<button type="button" className="lform-save" disabled={pending||busy||submitting||!ready||!!saved} key="next" onClick={next}>{step===0?'Next — Location':'Next'}</button>:<button key="review-submit" id="job-review-submit" type="submit" className="lform-save" disabled={pending||busy||submitting||!ready||!!saved||!selectedCategory}>{(pending||submitting||!selectedCategory)&&<LoaderCircle size={16} className="spin" aria-hidden="true"/>}{!selectedCategory&&!pending&&!submitting?'Choosing a category…':pending||submitting?(mode==='edit'?'Saving changes…':'Posting job…'):mode==='edit'?'Save changes':inviteProvider?'Post job & send invitation':mode==='repeat'?'Post repeated job':'Post job'}</button>}</div><p className="muted">Drafts are stored in this tab when browser storage is available. Closing the tab may remove them.</p>
+  <div className="lform-actions lform-wizard-actions"><Link href={seed?'/jobs/'+seed.id:'/jobs'} className="lform-cancel" aria-disabled={submitting||pending} onClick={e=>{if(submitting||pending)e.preventDefault()}}>{mode==='edit'? 'Cancel editing':!storageFailed&&hasJobDraftChanges(draft,baseline)?'Save & exit':'Cancel'}</Link>{step>0&&<button type="button" className="lform-cancel" disabled={pending||busy||submitting||!!saved} onClick={()=>{setError('');setStep(s=>s-1)}}>Back</button>}{step<4?<button type="button" className="lform-save" disabled={pending||busy||submitting||!ready||!!saved} key="next" onClick={next}>{step===0?'Next — Location':'Next'}</button>:<button key="review-submit" id="job-review-submit" type="submit" className="lform-save" disabled={pending||busy||submitting||!ready||!!saved||!selectedCategory}>{(pending||submitting||!selectedCategory)&&<LoaderCircle size={16} className="spin" aria-hidden="true"/>}{!selectedCategory&&!pending&&!submitting?'Choosing a category…':pending||submitting?(mode==='edit'?'Saving changes…':'Posting job…'):mode==='edit'?'Save changes':inviteProvider?'Post job & send invitation':mode==='repeat'?'Post repeated job':'Post job'}</button>}</div><p className="muted">{storageFailed?'Could not save your draft. Keep this tab open.':'Drafts stay in this tab only. Select local photos again after resuming.'}</p>
  </form>
 }

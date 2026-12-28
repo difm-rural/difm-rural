@@ -1,18 +1,17 @@
 import { JobPrivateGallery } from '../../components/JobPrimaryImage'
 import {POSTING_TITLE_MAX,POSTING_DESCRIPTION_MAX,postingTextError} from '../../../shared/postingText'
 import {addGuidanceToDescription,jobDescriptionGuidance,JOB_PHOTO_HINT,JOB_PHOTO_LIMIT_LABEL} from '../../../shared/jobGuidance'
-import {pipeFields,pipePhotoHint,pipeJob,pipeValue,changePipeValue} from '../../../shared/pipeQuote'
+import {splitJobDetails,changeJobDetails,pipeFields,pipePhotoHint,pipeJob,pipeValue,changePipeValue} from '../../../shared/pipeQuote'
 import {finishJobDescription} from '../../../shared/jobAnswers'
 import React, { useEffect, useState } from 'react'
 import {
   Alert, Image, Keyboard, KeyboardAvoidingView, Platform,
   ScrollView, StyleSheet, Text, TextInput, TouchableOpacity, View,
 } from 'react-native'
-import * as ImagePicker from 'expo-image-picker'
+import {pickJobPhoto} from '../../lib/pickJobPhoto'
 import { useSafeAreaInsets } from 'react-native-safe-area-context'
 import PostJobHeader from './PostJobHeader'
 import { usePostJob } from '../../context/PostJobContext'
-import { shrinkPhoto } from '../../lib/shrinkPhoto'
 import { supabase } from '../../lib/supabase'
 import { colors } from '../../theme/tokens'
 import Icon from '../../components/Icon'
@@ -20,16 +19,7 @@ import Button from '../../components/Button'
 
 function getPhotoUri(photo) { return typeof photo === 'string' ? photo : photo?.uri }
 
-function normalizeAsset(asset) {
-  return {
-    uri:      asset.uri,
-    base64:   asset.base64 || null,
-    mimeType: asset.mimeType || 'image/jpeg',
-    fileName: asset.fileName || `job-photo-${Date.now()}.jpg`,
-    width:    asset.width || null,
-    height:   asset.height || null,
-  }
-}
+
 
 function SummaryBar({ items }) {
   const visible = items.filter(it => it && it.value)
@@ -89,6 +79,7 @@ export default function PostJobStep3Details({ navigation, route }) {
   const posted = route.params?.mode === 'edit' ? route.params?.job?.description || '' : ''
   const finalDescription = posted && description === posted ? posted
     : finishJobDescription(description, { service, title: jobData.title, skip: posted })
+  const [showPrompts,setShowPrompts]=useState(false)
   const guidanceAdded = guidance.prompts.every(prompt => description.includes(prompt + ':'))
   const charsLeft = 8 - finalDescription.length
 
@@ -111,31 +102,14 @@ export default function PostJobStep3Details({ navigation, route }) {
     navigation.navigate('PostJobStep4Budget', { ...route.params })
   }
 
-  async function handleAddPhoto() {
+  async function addPhoto(camera) {
     if (photos.length + (privateCount ?? 0) >= 6) return
-    const { status } = await ImagePicker.requestMediaLibraryPermissionsAsync()
-    if (status !== 'granted') { Alert.alert('Permission needed', 'Please allow photo access.'); return }
-    try {
-      const result = await ImagePicker.launchImageLibraryAsync({ mediaTypes: ['images'], base64: true, quality: 0.7 })
-      if (!result.canceled) {
-        const picked = await shrinkPhoto(result.assets[0])
-        setPhotos(prev => [...prev, normalizeAsset(picked)])
-      }
-    } catch { Alert.alert('Photo library unavailable', 'Could not open photos.') }
+    const picked=await pickJobPhoto(camera)
+    if(picked)setPhotos(prev=>[...prev,picked])
   }
-
-  async function handleTakePhoto() {
-    if (photos.length + (privateCount ?? 0) >= 6) return
-    const { status } = await ImagePicker.requestCameraPermissionsAsync()
-    if (status !== 'granted') { Alert.alert('Permission needed', 'Please allow camera access.'); return }
-    try {
-      const result = await ImagePicker.launchCameraAsync({ mediaTypes: ['images'], base64: true, quality: 0.7 })
-      if (!result.canceled) {
-        const taken = await shrinkPhoto(result.assets[0])
-        setPhotos(prev => [...prev, normalizeAsset(taken)])
-      }
-    } catch { Alert.alert('Camera unavailable', 'Could not open the camera.') }
-  }
+  const handleAddPhoto=()=>addPhoto(false)
+  const handleTakePhoto=()=>addPhoto(true)
+  const details=splitJobDetails(description).body
 
   return (
     <View style={styles.screen}>
@@ -163,7 +137,11 @@ export default function PostJobStep3Details({ navigation, route }) {
           <View style={styles.card}>
             <Text style={styles.cardQuestion}>Describe the job</Text>
             {/* Optional prompts. Before they're added: what to mention. After: where to answer. */}
-            {!guidanceAdded ? (
+            {!guidanceAdded&&!showPrompts?(
+              <TouchableOpacity accessibilityRole="button" style={styles.guideButton} onPress={()=>setShowPrompts(true)}>
+                <Text style={styles.guideButtonText}>What details should I include?</Text>
+              </TouchableOpacity>
+            ):!guidanceAdded ? (
               <View style={styles.guide} accessibilityLabel={'Optional. ' + guidance.heading + ': ' + guidance.prompts.join('; ')}>
                 <View style={[styles.cardQuestionRow, {marginBottom: 2}]}>
                   <Text style={styles.guideHeading}>{guidance.heading}</Text>
@@ -182,13 +160,18 @@ export default function PostJobStep3Details({ navigation, route }) {
                 <Text style={[styles.guideItem, {flex: 1}]}>Type your answers after each colon in the box below. When you continue, they become sentences and blank lines are removed.</Text>
               </View>
             )}
+            {!details.trim()&&jobData.title.trim().length>=8&&
+              <TouchableOpacity accessibilityRole="button" style={styles.guideButton}
+                onPress={()=>setDescription(value=>changeJobDetails(value,jobData.title.trim()))}>
+                <Text style={styles.guideButtonText}>Use job title as description</Text>
+              </TouchableOpacity>}
             <TextInput
               style={[styles.textarea, attempted && !canProceed() && {borderColor:colors.danger,borderWidth:2}]}
               placeholder="What needs doing? Include any special requirements..."
               placeholderTextColor={colors.textMuted}
               maxLength={POSTING_DESCRIPTION_MAX}
-              value={description}
-              onChangeText={setDescription}
+              value={details}
+              onChangeText={text=>setDescription(value=>changeJobDetails(value,text))}
               multiline
               numberOfLines={6}
               textAlignVertical="top"
@@ -207,7 +190,7 @@ export default function PostJobStep3Details({ navigation, route }) {
 
           {pipeJob(jobData.title,description,service) && <View style={styles.card}>
             <Text style={styles.cardQuestion}>Pipe and leak details (optional)</Text>
-            <Text style={styles.hintText}>These answers appear in the job description. {pipePhotoHint}</Text>
+            <Text style={styles.hintText}>These answers are included in your description at review. {pipePhotoHint}</Text>
             {pipeFields.map(({label,hint}) => <View key={label}>
               <Text style={styles.guideHeading}>{label}</Text>
               <TextInput style={[styles.textarea,{minHeight:48,height:48}]} placeholder={hint} accessibilityLabel={label}

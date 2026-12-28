@@ -21,7 +21,7 @@ async function dropPendingGuestJob(draftJobId) {
 // `extraChanges`: something typed on the screen that is not in the draft yet.
 export function usePostJobCancel({ currentStep, busy = false, extraChanges = false }) {
   const navigation = useNavigation()
-  const { jobData, jobChanged, resetJobData } = usePostJob()
+  const { jobData, jobChanged, resetJobData, pauseJob, savedJob } = usePostJob()
   const changed = jobChanged || extraChanges
   const leaving = useRef(false)
 
@@ -49,8 +49,10 @@ export function usePostJobCancel({ currentStep, busy = false, extraChanges = fal
     Keyboard.dismiss()
     if (!changed) { leave(); return }
     const prompt = cancelPrompt(wizardIsEdit(navigation.getState()))
-    Alert.alert(prompt.title, prompt.message, [
+    const canPause=pauseJob && jobChanged && !extraChanges && !savedJob && jobData.canPause
+    Alert.alert(canPause?'Leave this job?':prompt.title, canPause?'Save this job for this session or discard it. Photos and details stay in memory until you close the app.':prompt.message, [
       { text: prompt.keep, style: 'cancel' },
+      ...(canPause?[{text:'Save & exit',onPress:()=>{pauseJob();leave()}}]:[]),
       { text: prompt.discard, style: 'destructive', onPress: () => { void discard() } },
     ], { cancelable: true })
   }

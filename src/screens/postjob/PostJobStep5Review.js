@@ -205,18 +205,18 @@ export default function PostJobStep5Review({ navigation, route }) {
   // Step order: 1=JobType, 2=Location, 3=Details, 4=Budget, 5=Review
   // popCount = screens to pop from Step5 to reach that step
   const rows = [
-    { label: 'Location',    value: locationSummary, popCount: 3 },
     { label: 'Category', value: shownCategory || 'Choosing from your title and details…',
       onEdit: () => { if (!submittingRef.current) setCategoryPicker(true) }, editLabel: 'Change' },
     { label: 'Title',       value: title,           popCount: 4 },
     { label: 'When',        value: scheduleDisplay, popCount: 4 },
     { label: 'Budget',      value: budgetDisplay,   popCount: 1 },
+    { label: 'Location',    value: locationSummary, popCount: 3 },
     photos.length > 0
       ? { label: 'Photos', value: `${photos.length} photo${photos.length !== 1 ? 's' : ''} attached`, popCount: 2 }
       : null,
     // The access note is entered on Details (step 3).
-    locationNote ? { label: 'Access note', value: locationNote, popCount: 2 } : null,
-    { label: 'Description', value: description,     popCount: 2 },
+    locationNote ? { label: 'Private access note', value: locationNote, popCount: 2 } : null,
+    description.trim()!==title.trim() ? { label: 'Description', value: description, popCount: 2 } : null,
     // Materials are chosen on Budget (step 4).
     materialsType ? { label: 'Materials', value: MATERIALS_LABELS[materialsType] || materialsType, popCount: 1 } : null,
     accessConditions.length > 0
