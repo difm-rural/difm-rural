@@ -65,11 +65,15 @@ function OpenInbox({m,suppliers,quick,addSupplier,activity,permissions,dismiss}:
 export function InboxButton(props:InboxProps){
  const {m,activity,suppliers,addSupplier,quick}=props
  const c=m.snapshot().context!
- const [mode,setMode]=useState(()=>!activity&&!suppliers&&!quick&&typeof window!=='undefined'&&new URLSearchParams(window.location.search).get('permissions')==='1'?'permissions':'')
+ const [mode,setMode]=useState(()=>{
+  if(activity||suppliers||quick||typeof window==='undefined')return ''
+  const query=new URLSearchParams(window.location.search)
+  return query.get('permissions')==='1'?'permissions':query.get('inbox')==='1'?'inbox':''
+ })
  useEffect(()=>{
-  if(mode!=='permissions')return
+  if(mode!=='permissions'&&mode!=='inbox')return
   const url=new URL(window.location.href)
-  if(url.searchParams.has('permissions')){url.searchParams.delete('permissions');window.history.replaceState(window.history.state,'',url)}
+  if(url.searchParams.has(mode)){url.searchParams.delete(mode);window.history.replaceState(window.history.state,'',url)}
  },[mode])
  const open=()=>setMode('open')
  return <><button onClick={open} className={activity?'mt-row':undefined}>{quick?'Quick entry':activity?<><span className="mt-grow">{activity.title}<small>{activity.kind} · {displayDate(activity.day)}</small></span><ChevronRight size={16}/></>:suppliers?<><Store size={17}/>{addSupplier?'Add supplier':'My Suppliers'}</>:<><Inbox size={17}/>Property Inbox {c.inboxCount!=null?'('+c.inboxCount+')':''}</>}</button>

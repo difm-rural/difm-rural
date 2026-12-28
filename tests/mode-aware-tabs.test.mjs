@@ -300,3 +300,12 @@ test('My Work history filters past offers and opens withdrawal details by id',()
  const property=renderTab('ActivityTabScreen.js',{mode:'property',states})
  assert.ok(!property.text.includes('Withdrawn')&&!property.text.includes('Hill fence'))
 })
+
+test('mobile Activity separates upcoming confirmed work from a pending decision',()=>{
+ const states=activityStates({4:[{id:'dj',status:'accepted',_bidStatus:'accepted',_arrivalAt:'2099-01-12T10:00:00Z'}],17:'scheduled'})
+ const s=renderTab('ActivityTabScreen.js',{mode:'work',states})
+ assert.ok(s.text.includes('Scheduled (1)'))
+ assert.ok(s.text.includes('Your turn (2)'))
+ assert.ok(!s.text.includes('Received requests and bookings'))
+ assert.ok(s.text.includes('Your jobs and offers'))
+})

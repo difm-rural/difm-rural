@@ -326,9 +326,9 @@ export default async function JobPage({params,searchParams}:{params:Promise<{id:
   {((own&&(ownerActions.edit||ownerActions.repeat))||canAskQuestion||job.status==='open')&&<div className="lform-actions">{own&&ownerActions.edit&&<Link className="lform-cancel" href={'/jobs/'+id+'/edit'}>Edit job</Link>}{own&&ownerActions.repeat&&<Link className="lform-cancel" href={'/jobs/new?repeat='+id}>Repeat this job</Link>}{canAskQuestion&&<a className="lform-cancel" href="#questions">{askNew?(job.visibility==='invite_only'?'Ask a question':'Ask publicly'):'Questions'}</a>}{job.status==='open'&&<ShareJob title={job.title} publicJob={job.visibility==='public'&&job.status==='open'}/>}</div>}
   {job.status==='open'?<> {receivedSection}
     {convPlacement==='inline'&&!conversation&&<p role="alert">Private messages could not be loaded. Refresh to try again. Keep private details out of questions.</p>}
-    {convPlacement==='inline'&&conversation&&<details className="card" id="quote-chat" open={own||undefined}>
+    {convPlacement==='inline'&&conversation&&<details className="card" id="quote-chat" open={own||threadParam===convPerson||undefined}>
       <summary>{own?chatHeading:'Message privately · Ask the requester for quote details'}</summary>
-      <Conversation key={conversation.person} compact context={conversation} heading={chatHeading} quoteHelp={!own}/>
+      <div id="conversation"><Conversation key={conversation.person} compact context={conversation} heading={chatHeading} quoteHelp={!own}/></div>
     </details>}
     {qaSection}{recommendedSection}{offersSection}{invitedSection}</>:notSelected?<>{offersSection}<details className="card work-earlier"><summary>Earlier questions</summary>{qaSection}{invitedSection}</details></>:<details className="card work-earlier"><summary>Earlier questions &amp; offers</summary>{qaSection}{offersSection}{invitedSection}</details>}
   {!actions.includes('complete')&&<ManageActions kind="job" id={id} actions={actions} otherFirst={otherFirst}/>}

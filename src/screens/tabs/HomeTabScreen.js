@@ -270,13 +270,17 @@ export default function HomeTabScreen({ navigation }) {
           </View>
           <NavRow theme={theme} style={[{marginBottom:15},!businessLine?.name&&{backgroundColor:'transparent'}]} icon="calendar-outline" title="Manage my business"
             subtitle={[businessLine?.name,businessLine?.detail||'Optional tools for regular providers'].filter(Boolean).join('\n')} onPress={()=>navigation.navigate('MyBusiness')}/>
-          {!!actionSummary.text&&<Text style={styles.workEmpty}>{actionSummary.text}</Text>}
+          {!unreadMessages&&!!actionSummary.text&&<Text style={styles.workEmpty}>{actionSummary.text}</Text>}
           {invitationCount>0&&<TouchableOpacity onPress={()=>navigation.navigate('InvitedJobs')} accessibilityRole="button"
             accessibilityLabel={invitationCount+' invitations to review'} style={{marginBottom:12}}>
             <Text style={styles.sectionLink}>{invitationCount} {invitationCount===1?'invitation':'invitations'} to review ›</Text>
           </TouchableOpacity>}
         </>}
 
+        {unreadMessages>0&&<TouchableOpacity accessibilityRole="button" style={{paddingVertical:12}}
+          onPress={()=>navigation.getParent()?.navigate('Activity',{screen:'Messages',initial:false,params:{unread:true}})}>
+          <Text style={styles.sectionLink}>Messages · {unreadMessages} unread ›</Text>
+        </TouchableOpacity>}
         {propertyMode && <>
           {/* Needs attention: same label and rows as On the go (NavRow); the
               title is the job or listing, the subtitle the action needed. */}

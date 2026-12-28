@@ -327,3 +327,31 @@ test('Activity role switch keeps History or Active and clears previous role filt
   assert.deepEqual(urls,[history?'/activity?view=history':'/activity'])
  }
 })
+
+test('active work filters use confirmed arrival rather than payment details',async()=>{
+ const tables={...activityTables,jobs_public:[
+  {id:'a',title:'Repair fence',status:'accepted',requester_id:'owner'},
+  {id:'b',title:'Cut hay',status:'accepted',requester_id:'owner'}],
+  bids:[{id:'a1',job_id:'a',status:'accepted',payment_method:'cash'},{id:'b1',job_id:'b',status:'accepted'}],
+  work_schedules:[{job_id:'b',arrival_start_at:'2099-01-12T10:00:00Z'}],bookings:[]}
+ const render=async filter=>(await renderPage('provider-web/src/app/activity/page.tsx','work',{tables,params:{filter}})).all
+ const action=await render('action')
+ assert.ok(action.some(n=>n.props?.href==='/jobs/a#manage'))
+ assert.ok(!action.some(n=>n.props?.href==='/jobs/b#manage'))
+ const scheduled=await render('scheduled')
+ assert.ok(!scheduled.some(n=>n.props?.href==='/jobs/a#manage'))
+ assert.ok(scheduled.some(n=>n.props?.href==='/jobs/b#manage'))
+})
+test('resolved and removed questions no longer prompt another reply in Activity',async()=>{
+ const question=activityTables.job_questions[0]
+ const tables={...activityTables,job_questions:[{...question,answer:'Done'},{...question,removed_at:'2026-12-01'}]}
+ const view=await renderPage('provider-web/src/app/activity/page.tsx','property',{tables})
+ assert.ok(!headings(view.all).includes('Questions from providers'))
+})
+test('unread messages use the correct thread and skip fetching active work',async()=>{
+ const tables={__threads:[...activityTables.__threads,{kind:'job',id:'gate',key:'j',person:'pat',title:'Gate repair',name:'Pat',unread:2,updatedAt:'2026-12-01T00:00:00Z'}]}
+ const view=await renderPage('provider-web/src/app/activity/page.tsx','property',{tables,params:{view:'messages',filter:'unread'}})
+ assert.ok(view.all.some(n=>n.props?.href==='/jobs/gate?thread=pat#conversation'))
+ assert.ok(!view.all.some(n=>n.props?.href?.includes('/listings/')))
+ assert.ok(!view.tables.includes('jobs'))
+})
