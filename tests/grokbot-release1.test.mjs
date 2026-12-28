@@ -56,7 +56,7 @@ test('the initial login hint distinguishes email, password and email-code steps'
  assert.match(signInMethodHint('user@example.invalid'),/email you a sign-in code/)
 })
 
-test('offer form keeps entered values and shows pricing guidance only for hourly',async()=>{
+test('offer form keeps entered values and shows hourly guidance only for hourly',async()=>{
  const slots=[]
  let cursor=0,state={error:''}
  const {OfferForm}=compile(await source('../provider-web/src/app/jobs/[id]/offer-form.tsx'),{
@@ -452,4 +452,40 @@ test('offer submission navigates to a persistent job banner only after database 
  existing=false;writeError=false
  await assert.rejects(sendOffer({error:''},data),/redirect/)
  assert.equal(destination,'/jobs/job?offered=1')
+})
+
+test('private quote shortcuts draft editable text only for enabled open job conversations',async()=>{
+ const slots=[]
+ let cursor=0,sends=0
+ const react={
+  useCallback:f=>f,useMemo:f=>f(),useEffect:()=>{},useRef:current=>({current}),
+  useState(initial){
+   const slot=cursor++
+   if(!(slot in slots))slots[slot]=typeof initial==='function'?initial():initial
+   return [slots[slot],value=>{slots[slot]=typeof value==='function'?value(slots[slot]):value}]
+  }
+ }
+ const {Conversation}=compile(await source('../provider-web/src/components/conversation/conversation.tsx'),{
+  react,'@shared/formatting':formatting,'@shared/chatEvents':{},'@shared/offers':offers,
+  '@/components/navigation-link':{},'next/navigation':{useRouter:()=>({})},
+  '@/lib/supabase/client':{},'@/lib/messaging':{},'@/lib/realtime':{},'@/lib/photo-thumbs':{},
+  './actions':{sendChatMessage:()=>{sends++}},'lucide-react':{ImagePlus:'img',Send:'span'}
+ })
+ function render(quoteHelp=true,kind='job',closed=false){
+  cursor=0
+  return nodes(Conversation({compact:true,quoteHelp,context:{messages:[],person:'requester',id:'work',kind,closed}}))
+ }
+ const photo=tree=>tree.find(n=>n.props.children==='Request photos')
+ assert.equal(photo(render(false)),undefined)
+ assert.equal(photo(render(true,'booking')),undefined)
+ assert.equal(photo(render(true,'job',true)),undefined)
+ const button=photo(render())
+ assert.equal(button.props.type,'button')
+ button.props.onClick({currentTarget:{}})
+ const field=()=>render().find(n=>n.type==='textarea')
+ assert.match(field().props.value,/close-up/)
+ field().props.onChange({target:{value:'My own wording'}})
+ assert.equal(photo(render()),undefined)
+ assert.equal(field().props.value,'My own wording')
+ assert.equal(sends,0)
 })

@@ -132,3 +132,44 @@ export function updateOfferPricingDescription(lines: OfferPriceLine[], pricingTy
 export function editOfferPriceDescription(line: OfferPriceLine, label: string): OfferPriceLine {
   return { ...line, label, automaticLabel: false }
 }
+
+
+// Use the same wording when composing, accepting and reviewing an offer.
+export function pricingGuidance(type:string){
+  switch(type){
+    case 'fixed': return 'Enter the total for the work described. Say what is included.'
+    case 'hourly': return HOURLY_OFFER_GUIDANCE
+    case 'per_unit': return 'Enter the price for one unit. Name the unit, for example a metre of fencing.'
+    case 'quote': return 'Give your best estimate. Explain what could change the final price.'
+    default: return ''
+  }
+}
+
+type Terms = {amount?:number|string|null;pricing_type?:string|null;quote_sent_via?:string|null;
+  available_from?:string|null;available_time?:string|null;estimated_duration?:string|null;materials?:string|null}
+export function offerTerms(bid:Terms){
+  const type=bid.pricing_type
+  const amount=Number.isFinite(Number(bid.amount))&&Number(bid.amount)>0?formatOfferAmount(bid.amount,type):''
+  if(isSeparateQuote(type))return [offerQuoteLine(bid),amount||'See quote'].filter(Boolean).join(' · ')
+  const label=OFFER_PRICING_TYPES.find(t=>t.id===type)?.label
+  if(!amount)return 'Price to confirm'
+  return label?label+' · '+(type==='quote'?nzMoney(bid.amount):amount):amount
+}
+
+export function acceptanceDetails(bid:Terms){
+  const start=bid.available_from?formatOfferAvailability(bid.available_from,bid.available_time):''
+  const materials=OFFER_MATERIALS_OPTIONS.find(o=>o.id===bid.materials)
+  const terms=bid.pricing_type==='quote'?'Agree the final price together.':
+    bid.pricing_type==='hourly'?'The final cost depends on hours worked.':
+    bid.pricing_type==='per_unit'?'The final cost depends on the quantity.':
+    isSeparateQuote(bid.pricing_type)?'Check the separate quote or estimate before accepting.':''
+  return [offerTerms(bid),terms,materials&&OFFER_MATERIALS_LABELS[materials.id as keyof typeof OFFER_MATERIALS_LABELS],
+    start&&start!=='—'?'Available from '+start:'',bid.estimated_duration?.trim()?'Estimated duration: '+bid.estimated_duration.trim():'',
+    'The provider confirms arrival after acceptance.'].filter(Boolean).join('\n')
+}
+
+export const quoteRequests=[
+  {label:'Request photos',draft:'Could you add a close-up and a wider photo of the work to the job? Please leave out people, addresses, gate codes and identifying landmarks.'},
+  {label:'Ask for measurements',draft:'Could you share the approximate measurements or quantity so I can price the work? A rough estimate is fine.'},
+  {label:'Ask about access',draft:'Are there any access limits for equipment, such as a narrow gate or steep ground? Please leave out addresses and gate codes.'},
+]

@@ -9,10 +9,11 @@ import { createClient, refreshRealtimeAuth } from '@/lib/supabase/client'
 import { attachment, canReadConversation, matchesConversation, workManageHref, type ChatMessage, type ConversationRef } from '@/lib/messaging'
 import { liveChannel, showThreadLive } from '@/lib/realtime'
 import { uploadPhoto } from '@/lib/photo-thumbs'
+import {quoteRequests} from '@shared/offers'
 import type { ConversationContext } from '@/lib/messaging-data'
 import { readConversation, sendChatMessage } from './actions'
 
-export function Conversation({context,compact=false,heading}:{context:ConversationContext;compact?:boolean;heading?:string}){
+export function Conversation({context,compact=false,heading,quoteHelp=false}:{context:ConversationContext;quoteHelp?:boolean;compact?:boolean;heading?:string}){
   const [text,setText]=useState(''),[sending,setSending]=useState(false),[error,setError]=useState(''),[readError,setReadError]=useState('')
   const [local,setLocal]=useState<ChatMessage[]>([]),[file,setFile]=useState<File|null>(null)
   const [location,setLocation]=useState<{latitude:number;longitude:number}|null>(null),[locating,setLocating]=useState(false)
@@ -135,6 +136,14 @@ export function Conversation({context,compact=false,heading}:{context:Conversati
     </div>
     {context.closed?<p className="message-closed">This arrangement has ended. You can still read its messages.</p>:<form className="reply message-compose" onSubmit={send}>
       {(file || location) && <div className="message-preview">{file?<>{photoPreview && <img src={photoPreview} alt="Photo ready to send"/>}<span>{file.name}</span></>:<span>Share current location: {location?.latitude.toFixed(6)}, {location?.longitude.toFixed(6)}</span>}<button type="button" onClick={()=>{setFile(null);setLocation(null);uploaded.current=null}} disabled={sending} aria-label="Remove attachment"><X size={16}/></button></div>}
+      {quoteHelp&&context.kind==='job'&&!sending&&!text&&!file&&!location&&<div>
+        <small>Start a private draft. Edit it before sending.</small>
+        <div className="message-tools">{quoteRequests.map(request=>
+          <button key={request.label} type="button" className="message-attach" onClick={event=>{
+            setText(request.draft)
+            event.currentTarget.form?.querySelector('textarea')?.focus()
+          }}>{request.label}</button>)}</div>
+      </div>}
       <textarea value={text} onChange={e=>setText(e.target.value)} maxLength={1000} disabled={sending} placeholder={file?'Add a photo caption (optional)…':'Write a message…'} rows={3} aria-label="Message"/>
       <div className="message-tools">{context.privateJob?<small>Photos can be added in the private job gallery.</small>:<label className="message-attach"><ImagePlus size={18}/> Photo<input type="file" accept="image/jpeg,image/png,image/webp" disabled={sending} onChange={e=>{choosePhoto(e.target.files?.[0] || null);e.target.value=''}}/></label>}
         <button type="button" className="message-attach" onClick={chooseLocation} disabled={sending || locating}><MapPin size={18}/>{locating?'Finding location…':'Share location'}</button>
