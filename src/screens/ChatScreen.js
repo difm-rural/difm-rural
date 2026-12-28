@@ -1,3 +1,4 @@
+import {quoteRequests} from '../../shared/offers'
 import React, { useCallback, useRef, useState } from 'react'
 import { useFocusEffect } from '@react-navigation/native'
 import {
@@ -51,6 +52,9 @@ export default function ChatScreen({ route, navigation }) {
   const [chatWindow, setChatWindow] = useState({ paymentReceivedAt: null, completedAt: null })
   const [jobInfo, setJobInfo] = useState(null)
   const flatListRef = useRef(null)
+  const composer = useRef(null)
+  const quoteHelp=route.params.quoteHelp && jobId && !isServiceBookingChat && !isListingChat &&
+    jobStatus==='open' && currentUserId && currentUserId!==otherUserId && jobInfo?.requester_id===otherUserId
 
   const markChatNotificationsRead = () => markNotificationsReadFor({
     bookingId,
@@ -435,6 +439,15 @@ export default function ChatScreen({ route, navigation }) {
           </View>
         ) : (
           <>
+          {quoteHelp&&!text&&<View style={{paddingHorizontal:14,paddingVertical:6}}>
+            <Text style={{color:colors.textMuted,fontSize:13}}>Start a private draft. Edit it before sending.</Text>
+            <View style={{flexDirection:'row',flexWrap:'wrap',columnGap:14}}>
+              {quoteRequests.map(request=><TouchableOpacity key={request.label} accessibilityRole="button"
+                style={{paddingVertical:12}} onPress={()=>{setText(current=>current||request.draft);composer.current?.focus()}}>
+                <Text style={{color:colors.primary,fontWeight:'600'}}>{request.label}</Text>
+              </TouchableOpacity>)}
+            </View>
+          </View>}
           {/* No "share your address" bar: accepting an offer already reveals the exact
               address to that provider, and posting it to anyone else would leak it. */}
           <View style={[styles.inputBar, { paddingBottom: insets.bottom + 10 }]}>
@@ -447,6 +460,7 @@ export default function ChatScreen({ route, navigation }) {
             </TouchableOpacity>
             <TextInput
               style={styles.input}
+              ref={composer}
               placeholder="Type a message..."
               placeholderTextColor={colors.textMuted}
               value={text}
