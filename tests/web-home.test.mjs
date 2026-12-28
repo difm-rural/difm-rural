@@ -24,3 +24,13 @@ test('pending requests and attachment messages use truthful readable text',()=>{
   assert.equal(messagePreview('{"type":"location","latitude":1}'),'Shared location')
   assert.equal(messagePreview('Can we start Monday?'),'Can we start Monday?')
 })
+
+test('active work notices take people to the specific action without changing approval settings',()=>{
+ const href=(type,metadata={})=>notificationHref({type,metadata})
+ assert.equal(href('new_question',{job_id:'fence',question_id:'q1'}),'/jobs/fence#question-q1')
+ assert.equal(href('question_answered',{job_id:'fence'}),'/jobs/fence#questions')
+ assert.equal(href('bid_updated',{job_id:'fence'}),'/jobs/fence#offer')
+ assert.equal(href('referral_suggested',{job_id:'fence'}),'/jobs/fence#recommended')
+ assert.equal(href('maintenance_reminder'),'/my-property?reminders=1')
+ assert.equal(href('property_inbox'),'/my-property?inbox=1')
+})

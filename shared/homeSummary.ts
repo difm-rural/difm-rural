@@ -78,3 +78,26 @@ export async function businessHome(client:unknown){
   }
  }catch{return null}
 }
+
+
+// Group by the same next move shown on each card. An unread conversation
+// is separate from a decision about the work.
+export function activeBucket(move:{needsAction:boolean;tone:string}|null,status:string){
+ if(move?.needsAction)return 'action'
+ if(status==='in_progress'||status==='awaiting_completion')return 'ongoing'
+ if(move?.tone==='scheduled')return 'scheduled'
+ if(move?.tone==='active'||status==='accepted'||status==='confirmed'){
+  if(status==='accepted'&&move?.tone==='waiting')return 'waiting'
+  return 'ongoing'
+ }
+ return 'waiting'
+}
+
+export function activeFilters(buckets:string[]){
+ return [
+  {key:'all',label:'All',count:buckets.length},
+  ...Object.entries({action:'Your turn',waiting:'Waiting',scheduled:'Scheduled',ongoing:'Ongoing'})
+    .map(([key,label])=>({key,label,count:buckets.filter(value=>value===key).length}))
+    .filter(item=>item.count>0)
+ ]
+}

@@ -28,7 +28,9 @@ export function Conversation({context,compact=false,heading,quoteHelp=false}:{co
   },[context.messages,local])
   const latestIncoming=[...messages].reverse().find(m=>m.sender_id===context.person)
   const latestIncomingId=latestIncoming?.id
+  const container=useRef<HTMLElement>(null)
   const markRead=useCallback(()=>{
+    if(container.current?.closest('details:not([open])'))return
     if(!canReadConversation(document.visibilityState,document.hasFocus(),latestIncomingId))return
     void readConversation(ref,latestIncomingId!).then(result=>{
       setReadError(result.error || '')
@@ -36,8 +38,10 @@ export function Conversation({context,compact=false,heading,quoteHelp=false}:{co
     }).catch(()=>setReadError('Could not update the read status. Return to Messages and reopen this conversation to retry.'))
   },[ref,latestIncomingId])
   useEffect(()=>{
+    const disclosure=container.current?.closest('details')
+    disclosure?.addEventListener('toggle',markRead)
     markRead();window.addEventListener('focus',markRead);document.addEventListener('visibilitychange',markRead)
-    return ()=>{window.removeEventListener('focus',markRead);document.removeEventListener('visibilitychange',markRead)}
+    return ()=>{disclosure?.removeEventListener('toggle',markRead);window.removeEventListener('focus',markRead);document.removeEventListener('visibilitychange',markRead)}
   },[markRead])
   useEffect(()=>{if(nearBottom.current)endRef.current?.scrollIntoView({block:'nearest'})},[messages.length])
   const router=useRouter()
@@ -115,7 +119,7 @@ export function Conversation({context,compact=false,heading,quoteHelp=false}:{co
     navigator.geolocation.getCurrentPosition(p=>{setLocation({latitude:p.coords.latitude,longitude:p.coords.longitude});setFile(null);setLocating(false)},e=>{setLocating(false);setError(e.code===1?'Location permission was denied. Allow it in your browser settings or type the location in a message.':'Could not get your location. Try again or type the location in a message.')},{enableHighAccuracy:true,timeout:15000,maximumAge:30000})
   }
   const counterpartFirst=context.name && context.name!=='Community member'?context.name.trim().split(/\s+/)[0]:'the other person'
-  return <section className={'message-conversation'+(compact?' compact':'')} aria-label={'Conversation with '+context.name}>
+  return <section ref={container} className={'message-conversation'+(compact?' compact':'')} aria-label={'Conversation with '+context.name}>
     {compact && heading && <header className="conversation-compact-head"><h2>{heading}</h2><p className="muted">Only you and {counterpartFirst} can see these messages.</p></header>}
     {!compact && <header className="enq-thread-head"><Link href="/activity" className="card-link">← Activity</Link><h2>{context.name} <span className={'lcard-sidetag '+(context.kind==='job'?'job':'listing')}>{context.kind==='job'?'Job':'Offering'}</span></h2><span>{context.title} · {context.kind==='listing'?'Enquiry':context.kind==='job'?'Job':'Booking'}</span>
       <Link href={'/people/'+context.person} className="card-link">Profile & reviews →</Link>

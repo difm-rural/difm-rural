@@ -25,7 +25,8 @@ export function notificationHref(notification: {type:string;metadata?:Record<str
   const m=notification.metadata || {}
   if(notification.type==='business_daily')return '/my-business'
   if(notification.type==='property_weekly')return '/my-property?week=1'
-  if(notification.type==='maintenance_reminder'||notification.type==='property_inbox')return '/my-property'
+  if(notification.type==='maintenance_reminder')return '/my-property?reminders=1'
+  if(notification.type==='property_inbox')return '/my-property?inbox=1'
   if(notification.type==='availability_check' || m.availability_prompt)return '/account/availability'
   if(notification.type==='new_message' && m.sender_id){
     const kind=m.booking_id?'booking':m.job_id?'job':m.service_id?'listing':null
@@ -41,8 +42,9 @@ export function notificationHref(notification: {type:string;metadata?:Record<str
   if(m.booking_id)return '/bookings/'+encodeURIComponent(String(m.booking_id))+(['booking_completed','review_received'].includes(notification.type)?'#reviews':'#manage')
   if(m.job_id){
     const job='/jobs/'+encodeURIComponent(String(m.job_id))
-    if(['new_question','question_asked','question_answered'].includes(notification.type))return job+'#questions'
-    if(notification.type==='new_bid')return job+'#offer'
+    if(['new_question','question_asked','question_answered'].includes(notification.type))return job+(m.question_id?'#question-'+encodeURIComponent(String(m.question_id)):'#questions')
+    if(['new_bid','bid_updated'].includes(notification.type))return job+'#offer'
+    if(['referral_joined','referral_suggested'].includes(notification.type))return job+'#recommended'
     if(['job_completed','review_received'].includes(notification.type))return job+'#reviews'
     return job
   }

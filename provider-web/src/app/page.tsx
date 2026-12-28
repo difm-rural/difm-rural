@@ -28,7 +28,7 @@ export default async function HomePage() {
   const { supabase, user, profile } = await requireProvider()
   const [jobs, bookings, offers, notifications, seasonal, network, invitations, businessLine, reviewPrompts, propertyJobs, unreadMessages, maintenance] = await Promise.all([
     supabase.from('jobs').select('id,title,status,created_at,accepted_at,scheduled_date,date_from').eq('requester_id', user.id).in('status', ACTIVE_JOBS),
-    supabase.from('bookings').select('id,status,provider_id,requester_id,created_at,quote_sent_at,quote_accepted_at,scheduled_date,service:services_public(title,kind,pricing_type)').or('requester_id.eq.' + user.id + ',provider_id.eq.' + user.id).in('status', ACTIVE_BOOKINGS),
+    supabase.from('bookings').select('id,status,provider_id,requester_id,created_at,quote_sent_at,quote_accepted_at,scheduled_date,payment_timing,payment_details_sent_at,requester_paid_at,delivery_date,delivery_window,pricing_snapshot,service:services_public(title,kind,pricing_type)').or('requester_id.eq.' + user.id + ',provider_id.eq.' + user.id).in('status', ACTIVE_BOOKINGS),
     supabase.from('bids').select('id,job_id,status,created_at,payment_method,payment_sorted_at,payment_details_sent_at').eq('provider_id', user.id).in('status', ['pending','accepted']),
     supabase.from('notifications').select('id',{count:'exact',head:true}).eq('user_id', user.id).eq('read',false),
     loadSeasonalReminders(supabase),
@@ -53,7 +53,7 @@ export default async function HomePage() {
   const scheduledIds=[...new Set([...awardedJobIds,...ownJobs.filter(job=>job.status==='accepted').map(job=>job.id)])]
   const [ownBids, ownQuestions, awardTimes, schedules, recommended] = await Promise.all([
     ownIds.length ? supabase.from('bids').select('job_id,provider_id,status,created_at,payment_method,payment_sorted_at,payment_details_sent_at').in('job_id', ownIds).in('status', ['pending','accepted']) : Promise.resolve({data:[],error:null}),
-    ownOpenIds.length ? supabase.from('job_questions').select('job_id').in('job_id', ownOpenIds).is('answer', null) : Promise.resolve({data:[],error:null}),
+    ownOpenIds.length ? supabase.from('job_questions').select('job_id').in('job_id', ownOpenIds).is('answer', null).is('removed_at',null) : Promise.resolve({data:[],error:null}),
     // Keep all job display data on the masked view. Only the winning provider
     // needs the base job's acceptance timestamp for activity ordering.
     awardedJobIds.length ? supabase.from('bids').select('job_id,job:jobs(accepted_at)')
@@ -83,7 +83,7 @@ export default async function HomePage() {
   for (const job of ownJobs) {
     const accepted = acceptedOnOwn.get(job.id)
     const next = jobNextMove(job, 'requester', {...confirmation(job.id),otherName: accepted ? names.get(accepted.provider_id) : null, bidCount: pendingCount.get(job.id) || 0, unansweredQuestionCount: questionCount.get(job.id) || 0, recommendationCount: recommended.get(job.id) || 0, paymentMethod: accepted?.payment_method, paymentSortedAt: accepted?.payment_sorted_at})
-    if (next) goItems.push({viewerRole:'requester',arrivalAt:arrivals.get(job.id),key: 'job:' + job.id, side: 'job', own: true, title: job.title, href: '/jobs/' + job.id, next, needsAction: next.needsAction, updatedAt: [job.created_at, job.accepted_at, accepted?.payment_details_sent_at, accepted?.payment_sorted_at]})
+    if (next) goItems.push({viewerRole:'requester',arrivalAt:arrivals.get(job.id),key: 'job:' + job.id, side: 'job', own: true, title: job.title, href: '/jobs/' + job.id+(job.status!=='open'?'':questionCount.get(job.id)?'#questions':pendingCount.get(job.id)?'#offer':recommended.get(job.id)?'#recommended':''), next, needsAction: next.needsAction, updatedAt: [job.created_at, job.accepted_at, accepted?.payment_details_sent_at, accepted?.payment_sorted_at]})
   }
   for (const offer of offers.data || []) {
     const job = offerJobById.get(offer.job_id)
@@ -110,8 +110,12 @@ export default async function HomePage() {
    ...needs.map(need=>({key:need.key,group:'need' as const,line:need.text,href:'/property-network?area='+need.area.id,updatedAt:undefined,review:undefined,title:need.service.name,need})),
   ])
   const propertyGo=rankRecent(requesterItems.filter(item=>!item.review&&!item.needsAction).map(item=>({key:item.key,href:item.href,updatedAt:item.updatedAt,line:goLine(item.title,item.next,item.arrivalAt)})))
+  const messageLink=!unreadMessages.error&&!!unreadMessages.count&&<Link className="card-link" href="/activity?view=messages&filter=unread">
+    Messages · {unreadMessages.count} unread →
+  </Link>
   function propertyActivity(){
    return <>
+    {messageLink}
     {propertyAttention.total>0&&<section className="card home-attention home-compact"><div className="card-head"><h2>Needs attention</h2>{propertyAttention.more>0&&<Link href="/activity" className="card-link">See all</Link>}</div>
      <ul className="list">{propertyAttention.shown.map(item=><li key={item.key} className="compact-row">
       <Link href={item.href} className="compact-line">{item.line}</Link>
@@ -140,13 +144,14 @@ export default async function HomePage() {
   }
   function activity(role:'requester'|'provider'){
    // Review prompts live in Needs attention only; On the go is work still in flight.
-   const onTheGo=rankOnTheGo(goItems.filter(item=>item.viewerRole===role&&!item.review))
+   const onTheGo=rankOnTheGo(goItems.filter(item=>item.viewerRole===role&&!item.review&&!item.needsAction))
    const activityUnavailable=[jobs,bookings,offers,offerJobs,ownBids,ownQuestions,awardTimes,schedules].some(result=>result.error)
    const attentionSummary=homeAttentionSummary(activityUnavailable?null:goItems.filter(item=>item.viewerRole===role),role==='provider'?invitations.count??null:0,notifications.count,
     role==='provider'?{label:'My Property',count:goItems.filter(item=>item.viewerRole==='requester'&&item.needsAction).length}:{label:'My Work',count:goItems.filter(item=>item.viewerRole==='provider'&&item.needsAction).length+(invitations.count||0)},unreadMessages.error?0:unreadMessages.count,role==='provider'&&!!businessLine?.name)
    const attention=attentionSummary.items
    return <>
-      {attentionSummary.text&&<p className="home-work-empty">{attentionSummary.text}</p>}
+      {messageLink}
+      {!messageLink&&attentionSummary.text&&<p className="home-work-empty">{attentionSummary.text}</p>}
       {attention.length>0 && <section className="card home-attention"><div className="card-head"><h2>Needs attention ({attention.length})</h2><Link href="/activity" className="card-link">View activity <ArrowRight size={14}/></Link></div>
         <ul className="list">{attention.slice(0,5).map(item=><li key={item.key}><Link className="row" href={item.href}>
           <span className={'attention-icon '+item.side}>{item.side==='job'?<Briefcase size={18}/>:<Tag size={18}/>}</span>

@@ -39,6 +39,11 @@ test('attachment previews do not expose raw JSON', () => {
 test('inbox uses participant filters and privacy-safe job reads; sent messages open the right chat', async () => {
   const queries = []
   const tables = { messages: [sent, { ...sent, id: 'job-message', service_id: null, job_id: 'job1' }],
+    notifications:[
+      {metadata:{sender_id:'owner',service_id:'listing1'}},
+      {metadata:{sender_id:'owner',service_id:'listing1',booking_id:'booking1'}},
+      {metadata:{sender_id:'other',service_id:'listing1'}},
+    ],
     service_booking_messages: [], jobs_public: [{ id: 'job1', title: 'Fencing' }],
     profiles_public: [{ id: 'owner', full_name: 'Sam' }], services_public: [{ id: 'listing1', title: 'Grazing' }] }
   Object.assign(globalThis.threadTestClient, {
@@ -46,7 +51,7 @@ test('inbox uses participant filters and privacy-safe job reads; sent messages o
     from(table) {
       const query = { table }; queries.push(query)
       const chain = {
-        select() { return chain }, or(value) { query.filter = value; return chain },
+        eq() { return chain }, select() { return chain }, or(value) { query.filter = value; return chain },
         order() { return chain }, range() { return chain }, in() { return chain },
         then(resolve) { return Promise.resolve({ data: tables[table] || [], error: null }).then(resolve) },
       }
@@ -56,6 +61,8 @@ test('inbox uses participant filters and privacy-safe job reads; sent messages o
   const rows = await fetchMessageThreads()
   assert.deepEqual(rows[0].chatParams, { serviceId: 'listing1', otherUserId: 'owner', otherUserName: 'Sam', jobTitle: 'Grazing' })
   assert.equal(rows[0].preview, 'You: Is it available?')
+  assert.equal(rows[0].unread,1,'booking and other participant notices do not inflate the listing thread')
+  assert.equal(rows[1].unread,0)
   assert.ok(queries.filter(query => query.table.endsWith('messages')).every(query => query.filter === 'sender_id.eq.me,receiver_id.eq.me'))
   assert.ok(!queries.some(query => query.table === 'jobs'))
   assert.ok(queries.some(query => query.table === 'jobs_public'))

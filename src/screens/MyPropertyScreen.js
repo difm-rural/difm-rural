@@ -397,7 +397,7 @@ function PropertySetup({m,d}){
  </Modal>
 }
 
-function Dashboard({m,navigation,seed,permissions}){
+function Dashboard({m,navigation,seed,permissions,inboxRequested}){
  const s=useSyncExternalStore(m.subscribe,m.snapshot),{context:c,tab,panel}=s
  const [inbox,setInbox]=useState(null)
  const [diagram,setDiagram]=useState(false)
@@ -415,11 +415,11 @@ function Dashboard({m,navigation,seed,permissions}){
  const {active,visible,counts,total,attention,focusTask:first,overview:coming,suppliers,recent,week,idea,timeline}=view(s)
  const step=first&&nextAction(first,s.today)
  useEffect(()=>{
-  if(permissions&&c&&!s.failed&&!inbox&&!panel){
-   navigation.setParams({permissions:undefined})
-   openInbox(false,false,undefined,false,true)
+  if((permissions||inboxRequested)&&c&&!s.failed&&!inbox&&!panel){
+   navigation.setParams({permissions:undefined,openInbox:undefined})
+   openInbox(false,false,undefined,false,!!permissions)
   }
- },[permissions,c,inbox,panel,s.failed])
+ },[permissions,inboxRequested,c,inbox,panel,s.failed])
  const lastSeed=useRef(null),scroll=useRef(null)
  const insets=useSafeAreaInsets()
  useFocusEffect(useCallback(()=>{
@@ -622,7 +622,7 @@ export default function MyPropertyScreen({navigation,route}){
   return ()=>{current=false}
  },[])
  return <View style={[css.grow,{paddingTop:insets.top,backgroundColor:theme.page}]}>
-  {m?<Dashboard navigation={navigation} m={m} seed={route.params?.seed} permissions={route.params?.permissions}/>:<>
+  {m?<Dashboard navigation={navigation} m={m} seed={route.params?.seed} permissions={route.params?.permissions} inboxRequested={route.params?.openInbox}/>:<>
    <Action label="Back" onPress={()=>navigation.goBack()}/><Text style={css.pad}>{error?'Check your connection and sign in again.':'Loading My Property…'}</Text></>}
  </View>
 }
