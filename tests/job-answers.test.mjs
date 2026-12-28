@@ -89,7 +89,7 @@ test('Step 3 converts only on Next, validates what it saves, and adds no AI or w
  assert.match(step3,/const posted = route\.params\?\.mode === 'edit' \?/)
  assert.match(step3,/postingTextError\(finalDescription,'description'\)/)
  assert.equal((step3.match(/setDescription\(finalDescription\)/g)||[]).length,1)
- assert.match(step3,/onChangeText=\{setDescription\}/)
+ assert.match(step3,/onChangeText=\{text=>setDescription\(value=>changeJobDetails\(value,text\)\)\}/)
  assert.match(step3,/When you continue, they become sentences and blank lines are removed\./)
  assert.doesNotMatch(readFileSync(new URL('../shared/jobAnswers.ts',import.meta.url),'utf8'),/fetch\(|invoke\(|supabase|await /)
 })

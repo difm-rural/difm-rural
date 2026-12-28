@@ -55,7 +55,7 @@ export default function PostJobStep4Budget({ navigation, route }) {
   const insets = useSafeAreaInsets()
   const { jobData, updateJobData } = usePostJob()
 
-  const [priceType,     setPriceType]     = useState(jobData.priceType || 'fixed')
+  const [priceType,     setPriceType]     = useState(jobData.priceType || 'open')
   const [price,         setPrice]         = useState(jobData.price)
   // A new job starts on "No materials needed". An edit shows only what was saved, so
   // a job without a choice isn't given one.
@@ -125,7 +125,7 @@ export default function PostJobStep4Budget({ navigation, route }) {
           ]} />
 
           <View style={styles.card}>
-            <Text style={styles.cardQuestion}>How do you want to set the budget?</Text>
+            <Text style={styles.cardQuestion}>Unsure of the cost? Leave it open to offers.</Text>
             {attempted && !priceType && <Text accessibilityRole="alert" style={{color:colors.danger}}>Choose how to set the budget.</Text>}
             <View style={[styles.priceOptions, attempted && !priceType && {borderColor:colors.danger,borderWidth:2}]}>
               {PRICE_OPTIONS.map(opt => (

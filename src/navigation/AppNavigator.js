@@ -790,7 +790,7 @@ export default function AppNavigator() {
   }
 
   return (
-    <PostJobProvider>
+    <PostJobProvider memberId={session?.user?.id}>
       <NavigationContainer ref={navigationRef}
         onReady={() => setCurrentScreen(navigationRef.getCurrentRoute()?.name)}
         onStateChange={() => setCurrentScreen(navigationRef.getCurrentRoute()?.name)}>

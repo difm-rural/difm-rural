@@ -7,7 +7,7 @@ const PostJobContext = createContext({})
 const INITIAL_STATE = {
   category:         '',
   title:            '',
-  scheduleType:     '',
+  scheduleType:     'flexible',
   scheduledDate:    null,
   latitude:         null,
   longitude:        null,
@@ -19,7 +19,7 @@ const INITIAL_STATE = {
   photos:           [],
   primaryPhoto:     null,
   primaryPhotoRequired: false,
-  priceType:        'fixed',
+  priceType:        'open',
   price:            '',
   _editJobId:       null,
   materialsType:    '',
@@ -44,11 +44,16 @@ const INITIAL_STATE = {
 // duplicate (see lib/draftId).
 const freshState = () => ({ ...INITIAL_STATE, draftJobId: newJobId() })
 
-export function PostJobProvider({ children }) {
+export function PostJobProvider({ children, memberId }) {
   const [jobData, setJobData] = useState(freshState)
   // What the wizard opened with, to tell whether Cancel would lose anything.
   // Null when no wizard is open, or once its job has been saved.
   const baseline = useRef(null)
+  // Never persist private notes, coordinates or photo bytes to device storage.
+  const [paused,setPaused] = useState(null)
+  const savedJob = memberId && paused?.owner === memberId ? paused.data : null
+  function pauseJob() { setPaused({owner:memberId,data:jobData}) }
+  function clearPausedJob() { setPaused(null) }
 
   function startJobBaseline(values = {}) {
     baseline.current = { ...INITIAL_STATE, ...values }
@@ -69,7 +74,7 @@ export function PostJobProvider({ children }) {
   }
 
   return (
-    <PostJobContext.Provider value={{ jobData, updateJobData, resetJobData, startJobBaseline, markAutomatic,
+    <PostJobContext.Provider value={{ jobData, savedJob, clearPausedJob, pauseJob:memberId?pauseJob:null, updateJobData, resetJobData, startJobBaseline, markAutomatic,
       jobChanged: jobDraftChanged(baseline.current, jobData) }}>
       {children}
     </PostJobContext.Provider>
