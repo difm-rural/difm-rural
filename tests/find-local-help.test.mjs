@@ -6,7 +6,7 @@ import {bookingNextMove} from '../shared/nextMove.ts'
 import {openBooking} from './support/booking-confirm-screen.mjs'
 const service={id:'listing',provider_id:'provider',kind:'grazing',title:'Grazing with water',pricing_type:'per_unit',rate:50,unit_label:'head/week',minimum_units:2,max_units:10,location_name:'PRIVATE STREET ADDRESS',latitude:-41.12345,longitude:174.12345,profile:{full_name:'Peter'}}
 test('one marketplace filters existing kinds and legacy categories without modifying stored values',()=>{
- assert.deepEqual(HELP_FILTERS.map(f=>f[1]),['All','Services','Grazing','Equipment','Goods'])
+ assert.deepEqual(HELP_FILTERS.map(f=>f[1]),['All','Services','Grazing','Equipment','Lease','Goods'])
  for(const [kind,filter] of [['service','service'],['grazing','grazing'],['hire','hire'],['for_sale','for_sale']]){assert.ok(matchesHelpFilter({kind},''));assert.ok(matchesHelpFilter({kind},filter));assert.ok(!matchesHelpFilter({kind},filter==='hire'?'service':'hire'))}
  assert.ok(matchesHelpFilter({kind:'lease',category:'Paddock/land'},'grazing'));assert.ok(matchesHelpFilter({kind:'lease',category:'Storage'},'service'));assert.ok(matchesHelpFilter({category:'Grazing'},'grazing'));assert.ok(matchesHelpFilter({category:'Machinery'},'hire'));assert.ok(matchesHelpFilter({category:'Water & Drainage'},'service'))
  assert.ok(matchesListingSearch(service,'  GRAZING '));assert.ok(!matchesListingSearch(service,'fencing'))

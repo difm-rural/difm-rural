@@ -3,7 +3,7 @@ import { Alert, FlatList, StyleSheet, Text, TouchableOpacity, View } from 'react
 import { useFocusEffect } from '@react-navigation/native'
 import { useSafeAreaInsets } from 'react-native-safe-area-context'
 import { supabase } from '../lib/supabase'
-import { CONSENT_SUMMARY, connectedAssistants, connectedSince } from '../../shared/connectedAssistants'
+import { CONSENT_SUMMARY, connectedAssistants, connectedSince, permissionLines } from '../../shared/connectedAssistants'
 import { colors } from '../theme/tokens'
 import Icon from '../components/Icon'
 import Loading from '../components/Loading'
@@ -14,6 +14,7 @@ import EmptyState from '../components/EmptyState'
 // which ends the assistant's sessions; rc-mcp then refuses its tokens.
 export default function ConnectedAssistantsScreen({ navigation }) {
   const insets = useSafeAreaInsets()
+  const [account,setAccount]=useState('')
   const [items, setItems] = useState([])
   const [status, setStatus] = useState(null)
   const [loading, setLoading] = useState(true)
@@ -22,13 +23,22 @@ export default function ConnectedAssistantsScreen({ navigation }) {
   useFocusEffect(useCallback(() => { load() }, []))
 
   async function load() {
+    setLoading(true)
+    setItems([])
+    setAccount('')
+    setStatus(null)
     try {
-      const [grants, state] = await Promise.all([
+      const [grants, state, summary, auth] = await Promise.all([
         supabase.auth.oauth.listGrants(),
         supabase.rpc('ai_connector_status'),
+        supabase.rpc('assistant_permission_summary'),
+        supabase.auth.getUser(),
       ])
       if (grants.error) throw grants.error
-      setItems(connectedAssistants(grants.data))
+      const user=auth.data?.user
+      if(!user)throw new Error('Sign in again to check access.')
+      setAccount(user.email||user.id)
+      setItems(connectedAssistants(grants.data).map(item=>({...item,lines:permissionLines(summary.error?null:summary.data,user.id,item.clientId)})))
       setStatus(state.error ? null : state.data)
     } catch (error) {
       Alert.alert('Could not load connected assistants', error.message)
@@ -61,9 +71,16 @@ export default function ConnectedAssistantsScreen({ navigation }) {
     return (
       <View style={styles.card}>
         <View style={styles.iconWrap}><Icon name="sparkles-outline" size={20} color={colors.primary} /></View>
-        <View style={{ flex: 1 }}>
+        <View>
           <Text style={styles.name}>{item.name}</Text>
           <Text style={styles.description}>{connectedSince(item.connectedAt)}{item.website ? ` · ${item.website}` : ''}</Text>
+          <Text style={styles.description}>Connection · {item.clientId.slice(-8)}</Text>
+          {item.lines.map(line=><Text key={line} style={styles.description}>{line}</Text>)}
+          {['Property','Business'].map(scope=><TouchableOpacity key={scope} accessibilityRole="button"
+            style={{minHeight:44,justifyContent:'center'}}
+            onPress={()=>navigation.getParent()?.navigate('Home',{screen:'My'+scope,params:{permissions:true}})}>
+            <Text style={styles.backText}>{scope} permissions →</Text>
+          </TouchableOpacity>)}
         </View>
         <TouchableOpacity
           style={styles.disconnect}
@@ -86,7 +103,8 @@ export default function ConnectedAssistantsScreen({ navigation }) {
         </TouchableOpacity>
         <Text style={styles.kicker}>Account</Text>
         <Text style={styles.title}>Connected assistants</Text>
-        <Text style={styles.subtitle}>AI assistants you’ve allowed to {CONSENT_SUMMARY}. They can’t post, offer, book or send messages, and never see exact addresses.</Text>
+        {!!account&&<Text style={styles.subtitle}>Signed in as {account}</Text>}
+        <Text style={styles.subtitle}>AI assistants you’ve allowed to {CONSENT_SUMMARY}. They can’t post, offer, book or send messages, and location searches use general areas. Match the connection code in each inbox.</Text>
         {status?.paused && <Text style={styles.notice}>Rural Connections has paused assistant access for your account.</Text>}
         {status && status.ai_enabled === false && <Text style={styles.notice}>Assistant access is turned off for everyone at the moment.</Text>}
       </View>
@@ -119,7 +137,7 @@ const styles = StyleSheet.create({
   title: { color: colors.textPrimary, fontSize: 26, fontWeight: '700' },
   subtitle: { color: colors.textSecondary, fontSize: 14, lineHeight: 20, marginTop: 4 },
   notice: { color: colors.textSecondary, fontSize: 13, lineHeight: 18, marginTop: 10, backgroundColor: colors.warningLight, borderRadius: 8, padding: 9 },
-  card: { flexDirection: 'row', alignItems: 'center', gap: 10, backgroundColor: colors.white, borderWidth: 1, borderColor: colors.border, borderRadius: 12, padding: 14, marginBottom: 12 },
+  card: { alignItems: 'stretch', gap: 10, backgroundColor: colors.white, borderWidth: 1, borderColor: colors.border, borderRadius: 12, padding: 14, marginBottom: 12 },
   iconWrap: { width: 38, height: 38, borderRadius: 10, backgroundColor: colors.primaryLight, alignItems: 'center', justifyContent: 'center' },
   name: { color: colors.textPrimary, fontSize: 16, fontWeight: '700', marginBottom: 3 },
   description: { color: colors.textSecondary, fontSize: 13, lineHeight: 18 },

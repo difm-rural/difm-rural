@@ -1,3 +1,6 @@
+import {displayDate,parseDay as parse} from './propertyDate'
+export {displayDate} from './propertyDate'
+import {loadSuppliers,supplierMatches,supplierLinks,type Supplier} from './propertySuppliers'
 import {propertyPreferences,seasonalIdea,searchHistory,type Activity,type Preferences} from './propertyWeek'
 import {propertyNetworkRow} from './homeCompact'
 import {SUPPORT_AREAS,propertyWorkTarget,propertyNetworkPeopleCount,loadPropertyNetwork,propertyAreas,propertyProviderName,linkedPropertyContacts,linkedPropertyProviders,type NetworkData,type PropertyService} from './propertyNetwork'
@@ -35,7 +38,7 @@ export function nzToday(now=new Date()){
  const parts=new Intl.DateTimeFormat('en-NZ',{timeZone:'Pacific/Auckland',year:'numeric',month:'2-digit',day:'2-digit'}).formatToParts(now)
  return ['year','month','day'].map(k=>parts.find(p=>p.type===k)?.value).join('-')
 }
-function parse(s:string){return new Date(s+'T00:00:00Z')}
+
 function iso(d:Date){return d.toISOString().slice(0,10)}
 export function plusDays(s:string,n:number){return iso(new Date(parse(s).getTime()+n*86400000))}
 export function monthStart(s:string){return s.slice(0,7)+'-01'}
@@ -49,9 +52,6 @@ export function calendarDays(month:string){
  const start=monthStart(month)
  return [...Array<string>((parse(start).getUTCDay()+6)%7).fill(''),
   ...Array.from({length:parse(plusMonths(start,0,true)).getUTCDate()},(_,i)=>plusDays(start,i))]
-}
-export function displayDate(s:string,monthOnly=false){
- return parse(s).toLocaleDateString('en-NZ',{timeZone:'UTC',day:monthOnly?undefined:'numeric',month:monthOnly?'long':'short',year:'numeric'})
 }
 export function dueLabel(t:Draft){return displayDate(t.day,t.timing==='month')+(t.timing==='month'?' · flexible':'')}
 export function nextDate(t:Draft,done:string){
@@ -75,7 +75,7 @@ export function meterText(t:Draft){
  const reading=t.hours+' h'+(t.readOn?' on '+displayDate(t.readOn):'')
  if(!t.checkMonths)return reading
  const left=Math.round((Number(t.targetHours)-Number(t.hours))*100)/100
- return reading+' · Service at '+t.targetHours+' h · '+(left>0?left+' h remaining':'Target reached')
+ return 'Last reading '+reading+' · Next service '+t.targetHours+' h · '+(left>0?left+' h remaining':'Target reached')
 }
 function checkDay(t:Draft){
  return t.checkMonths&&Object.hasOwn(checks,t.checkMonths)&&t.readOn&&Number.isFinite(+parse(t.readOn))?plusMonths(t.readOn,Number(t.checkMonths)):''
@@ -120,6 +120,15 @@ export function serviceSeed(data:NetworkData,s:PropertyService):Seed{
  return {area:s.area,name:s.name,source:'network:'+s.area+':'+s.service_key,
   ...(s.area==='septic'&&s.service_key==='suggested-1'?{repeat:'three' as const}:{}),
   ...(person?{who:propertyProviderName(person),provider:person.id}:contact?{who:contact.name,contact:contact.id}:{who:s.status==='self'?diy:'To arrange'})}
+}
+export function originalWork(source?:string){
+ const match=/^(?:record:)?(job|booking):([0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})$/i.exec(source||'')
+ return match?{kind:match[1].toLowerCase(),id:match[2]}:null
+}
+export function linkedReminder(rows:Entry[],record:Entry){
+ const original=record.source?.startsWith('record:')?record.source.slice(7):null
+ return rows.find(row=>!row.completed&&(row.source==='follow:'+record.id||row.source===original))
+   ||rows.find(row=>row.source==='follow:'+record.id)
 }
 export function workSeed(kind:'job'|'booking',id:string,name:string|null,provider?:string|null,who?:string|null,category?:string|null):Seed{
  const target=propertyWorkTarget({category,title:name}),septic=target?.area==='septic',pumpOut=septic&&target?.service_key==='suggested-1'
@@ -294,7 +303,7 @@ async function pendingCount(client:unknown,owner:string){
 export type Context=Awaited<ReturnType<typeof loadContext>>
 export type Panel=Action|'week'|'quickDone'|'reschedule'|'attention'|'areaWork'|'detail'|'day'|'alerts'|'assets'|'asset'|'newAsset'|'editAsset'|'removeAsset'|''
 type State={
- historyQuery:string;historyFilter:string;activities?:Activity[]|null;preferenceBusy?:boolean;preferenceError?:string
+ historyQuery:string;historyFilter:string;activities?:Activity[]|null;suppliers?:Supplier[]|null;preferenceBusy?:boolean;preferenceError?:string
  setup?:Setup
  assetDraft?:SavedAsset
  rows:Entry[];context?:Context;today:string;month:string;selected:string;tab:typeof tabs[number]|'Home'
@@ -303,6 +312,12 @@ type State={
 
 // One next action per task. A meter check can precede the estimated service
 // by years. Snoozing a check never postpones a service date or a reached target.
+export function lastService(task:Entry|undefined,rows:Entry[]){
+ if(!task?.checkMonths||task.completed)return
+ const key=assetKey(task)
+ return rows.filter(t=>t.completed&&((task.series_id&&task.series_id===t.series_id)||
+   (key&&!key.startsWith('name:')&&key===assetKey(t)&&task.name===t.name))).sort((a,b)=>b.day.localeCompare(a.day))[0]
+}
 export function nextAction(task:Entry,today:string,soon=plusDays(today,14)){
  const reached=serviceReached(task)
  const day=actionDay(task,today)
@@ -366,15 +381,20 @@ export function view(s:State){
  const visible=s.tab==='History'?history:s.tab==='Calendar'?active.filter(t=>monthStart(actionDay(t,s.today))===s.month):s.filter<0?active:active.filter(t=>status(t,s.today)===s.filter)
  const alerts=active.filter(t=>reminderDay(t)&&reminderDay(t)<=s.today)
  const needsAttention=new Set([...alerts,...active.filter(t=>actionDay(t,s.today)<=s.today)])
- const attention=active.filter(t=>needsAttention.has(t))
+ const attention=active.filter(t=>needsAttention.has(t)).sort((a,b)=>Number(serviceReached(b))-Number(serviceReached(a)))
  const coming=active.filter(t=>!needsAttention.has(t)).slice(0,4)
+ const focusTask=attention[0]||coming[0]
+ const overview=[...attention,...coming].slice(1,5)
  const recent=[...history.slice(0,3),...(s.context?.activities||[])]
   .sort((a,b)=>b.day.localeCompare(a.day)).slice(0,3)
  const end=plusDays(s.today,6)
  const week=active.filter(t=>actionDay(t,s.today)<=end)
  const idea=seasonalIdea(s.today,s.context?.areas||[],s.rows,s.context?.preferences?.dismissed_season)
- const timeline=s.tab==='History'?searchHistory(history,s.activities||[],s.historyQuery,s.historyFilter):[]
- return {active,history,visible,alerts,attention,coming,recent,week,idea,timeline,
+ const matches=s.tab==='History'&&s.historyQuery.trim()&&['All','Supplies'].includes(s.historyFilter)
+  ?(s.suppliers||[]).filter(v=>supplierMatches(v,s.historyQuery)):[]
+ const suppliers=matches.map(v=>({id:v.id,name:v.details.provider,links:supplierLinks(v.details).filter(l=>l.label==='Call'||l.label==='Email')}))
+ const timeline=s.tab==='History'?searchHistory(history,s.activities||[],s.historyQuery,s.historyFilter,new Set(matches.map(v=>v.id))):[]
+ return {focusTask,overview,suppliers,active,history,visible,alerts,attention,coming,recent,week,idea,timeline,
   counts:statusLabels.map((_,i)=>active.filter(t=>status(t,s.today)===i).length),
   total:money(history.reduce((sum,t)=>sum+Number(t.cost||0),0)),
   related:history.filter(t=>t.series_id===s.entry?.series_id),
@@ -395,10 +415,10 @@ export function maintenanceModel(client:unknown,owner:string,newId:()=>string){
  let historyVersion=0
  async function loadHistory(){
   const version=++historyVersion
-  set({activities:undefined})
-  const activities=await allRows<Activity>(()=>(client as Client).from<Activity>('property_inbox')
-   .select('id,work_id,details').eq('owner_id',owner).eq('status','accepted').order('id')).catch(()=>null)
-  if(version===historyVersion)set({activities})
+  set({activities:undefined,suppliers:undefined})
+  const [suppliers,activities]=await Promise.all([loadSuppliers(client,owner).catch(()=>null),allRows<Activity>(()=>(client as Client).from<Activity>('property_inbox')
+   .select('id,work_id,contact_id,details').eq('owner_id',owner).eq('status','accepted').order('id')).catch(()=>null)])
+  if(version===historyVersion)set({activities,suppliers})
  }
  async function preferences(change:Partial<Preferences>){
   if(state.preferenceBusy||!state.context)return
@@ -499,8 +519,11 @@ export function maintenanceModel(client:unknown,owner:string,newId:()=>string){
     }
     else if('openAsset' in target)openAsset('map:'+target.openAsset)
     else{
-     const match=rows.find(t=>!t.completed&&target.source&&t.source===target.source)
-     if(match)show(match);else start(target)
+     const record=target.source?rows.find(t=>t.completed&&t.source==='record:'+target.source):undefined
+     const match=record?linkedReminder(rows,record):rows.find(t=>!t.completed&&target.source&&t.source===target.source)
+     if(match)show(match)
+     else if(record?.followUp)start({...target,day:record.followUp,repeat:'once'})
+     else start(target)
     }
    }
   }catch{if(version===generation)set({failed:true,error:'Could not load maintenance. Refresh and try again.'})}
@@ -592,7 +615,7 @@ export function maintenanceModel(client:unknown,owner:string,newId:()=>string){
  return {
   followUp:(t:Entry)=>{
    const source='follow:'+t.id
-   const existing=state.rows.find(row=>row.source===source)
+   const existing=linkedReminder(state.rows,t)
    if(existing)show(existing)
    else start({name:('Follow up · '+t.name).slice(0,100),day:t.followUp,area:t.area,asset:t.asset,assetId:t.assetId,savedAssetId:t.savedAssetId,who:t.who,contact:t.contact,provider:t.provider,source})
   },

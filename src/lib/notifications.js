@@ -78,7 +78,7 @@ export async function markNotificationsReadFor({ bookingId, jobId, serviceId, ty
       .eq('read', false)
     if (bookingId) q = q.eq('metadata->>booking_id', bookingId)
     else if (jobId) q = q.eq('metadata->>job_id', jobId)
-    else if (serviceId) q = q.eq('metadata->>service_id', serviceId)
+    else if (serviceId) q = q.eq('metadata->>service_id', serviceId).is('metadata->>booking_id',null).is('metadata->>job_id',null)
     else return
     if (type) q = q.eq('type', type)
     if (senderId) q = q.eq('metadata->>sender_id', senderId)
@@ -149,7 +149,7 @@ export async function openNotificationTarget(navigation, userId, notification) {
     if (notification.type === 'property_inbox') {
       const tabs = navigation.getParent?.()
       if (!tabs) return false
-      tabs.navigate('Home', { screen: 'MyProperty' })
+      tabs.navigate('Home', { screen: 'MyProperty', params:{openInbox:true} })
       markRead()
       return true
     }

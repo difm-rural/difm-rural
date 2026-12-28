@@ -181,11 +181,11 @@ export function ListingForm({
     }
     return issues
   }
-  function nextStep() {
+  function nextStep(skipPhotos=false) {
     setAttempted(true)
     const message=Object.values(stepIssues(step))[0]
     if(message){setError(message);return}
-    goToStep(step+1)
+    goToStep(skipPhotos&&step===1?3:step+1)
   }
   const [supabase] = useState(() => createClient())
 
@@ -842,10 +842,11 @@ export function ListingForm({
         </div>}
       </div>}
       {!choosingStart && <>
-      {businessPrompt && <div className="lform-business-prompt">
+      {mode!=='edit'&&<p className="muted">You can advertise in your own name. No business setup is required.</p>}
+      {businessPrompt && <details className="lform-card-details"><summary>Business details (optional)</summary><div className="lform-business-prompt">
         <span>Advertising as a business? <a href={BUSINESS_NAME_HREF} onClick={openBusinessName}>Add your business name</a></span>
         <button type="button" className="lform-business-dismiss" onClick={dismissBusinessPrompt} aria-label="Dismiss business name suggestion"><X size={16} aria-hidden /></button>
-      </div>}
+      </div></details>}
       {draftNotes && <div className="lform-note" role="status">
         <strong>Draft created from your website</strong>
         <span>Check each pre-filled step before publishing.{draftNotes.missing.length ? ' Still to do: ' + draftNotes.missing.join(', ') + '.' : ''}</span>
@@ -1008,6 +1009,7 @@ export function ListingForm({
             </>
           )}
 
+          {kind==='grazing'&&<p className="lform-help">Mention the grazing period in your description or availability. For a per-head rate, add how many animals you can take.</p>}
           {/* Minimum / capacity */}
           {isGrazingHeadCapacity ? (
             <div className="lform-field">
@@ -1510,7 +1512,8 @@ export function ListingForm({
       <div className="lform-actions lform-wizard-actions">
         <button type="button" className="lform-cancel" onClick={() => { if (!unsaved || window.confirm('Leave without saving? Your offering hasn’t been published.')) router.push('/listings') }} disabled={busy}>Cancel</button>
         {step > 0 && <button type="button" className="lform-cancel" onClick={() => goToStep(step - 1)} disabled={busy}>Back</button>}
-        {step < 4 ? !choosingStart && <button type="button" className="lform-save" onClick={nextStep} disabled={busy}>{step === 3 ? 'Review' : 'Next'}</button>
+        {step===1&&mode!=='edit'&&!cardHeadline&&!photos.length&&<button type="button" className="lform-cancel" disabled={busy} onClick={()=>nextStep(true)}>Skip photos and card</button>}
+        {step < 4 ? !choosingStart && <button type="button" className="lform-save" onClick={()=>nextStep()} disabled={busy}>{step === 3 ? 'Review' : 'Next'}</button>
         : <button type="button" className="lform-save" onClick={onSave} disabled={busy}>
           {busy && <LoaderCircle className="spin" size={15} />}{busy?saveStatus:mode === 'edit' || savedId ? 'Save changes' : 'Publish'}
         </button>}

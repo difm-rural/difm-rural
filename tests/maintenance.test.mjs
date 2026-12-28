@@ -272,6 +272,8 @@ test('overview, diagram and calendar use the meter check before the estimate',()
  const s={today,rows:[history,todayTask,future,meter],month:'2027-03-01',tab:'Calendar',context:{activities:[delivery]}}
  const v=view(s)
  assert.deepEqual(v.attention,[todayTask,meter])
+ assert.equal(v.focusTask,todayTask)
+ assert.deepEqual(v.overview,[meter,future])
  assert.deepEqual(v.coming,[future])
  assert.deepEqual(v.visible,[todayTask,meter])
  assert.deepEqual(v.recent,[delivery,history])

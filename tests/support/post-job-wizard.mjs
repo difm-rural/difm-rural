@@ -25,7 +25,7 @@ const nodes=node=>!node||typeof node!=='object'?[]:Array.isArray(node)?node.flat
 export const flush=async()=>{for(let i=0;i<30;i++)await new Promise(resolve=>setImmediate(resolve))}
 
 export function openWizard({row,params,savedDraft}){
- const log={updates:[],inserts:[],rpc:[],alerts:[],gps:0,areaFails:false,links:[],postFails:false,linkFails:false,userId:'me'}
+ const log={events:[],updates:[],inserts:[],rpc:[],alerts:[],gps:0,areaFails:false,links:[],postFails:false,linkFails:false,userId:'me'}
  const local=new Map(savedDraft?[['pendingJob',JSON.stringify(savedDraft)]]:[])
  log.local=local
  let current=null,dirty=false
@@ -60,13 +60,13 @@ export function openWizard({row,params,savedDraft}){
   'expo-image-picker':{},'../../lib/draftJob':{},'@react-native-async-storage/async-storage':stub({getItem:async k=>local.get(k)??null,setItem:async(k,v)=>local.set(k,v),removeItem:async k=>local.delete(k),multiRemove:async keys=>keys.forEach(k=>local.delete(k))}),
   '../../theme/tokens':{colors:{}},'../theme/tokens':{colors:{}},
   '../../lib/featureFlags':{SHOW_JOB_POSTED_SCREEN:globalThis.__showJobPosted??true},
-  '../../lib/supabase':{supabase},'../../lib/analytics':{trackEvent(){}},'../../lib/preferences':{trackCategoryInterest(){}},
+  '../../lib/supabase':{supabase},'../../lib/analytics':{trackEvent(event,metadata){log.events.push({event,metadata})}},'../../lib/preferences':{trackCategoryInterest(){}},
   '../../lib/location':{reverseGeocode:async()=>'9 New Road, Elsewhere 0999, New Zealand',coarseSuburb:address=>address?address.split(',').map(part=>part.trim()).filter(part=>part!=='New Zealand').at(-1):''},
   '../lib/location':{haversineDistance:()=>0},'../../lib/maps':{staticMapUrl:()=>'',staticMapPolygonUrl:()=>''},
   '../../lib/categorize':{inferJobCategory:async()=>({category:'General Rural Help'})},
   '../../lib/jobPhotos':{uploadJobPhotos:async(_id,photos)=>photos.filter(photo=>typeof photo==='string'),toStorablePhoto:photo=>photo},
   '../../lib/jobPrimaryPhoto':{photoToJobEnabled:false,jobPrimaryPhotoRequest:async()=>({checksum:'c'})},
-  '../../lib/photoThumbs':{removeThumbnails:async()=>{}},'../../lib/publishingLocation':{confirmPublishingLocation:async()=>true},'../../lib/shrinkPhoto':{},
+  '../../lib/photoThumbs':{removeThumbnails:async()=>{}},'../../lib/publishingLocation':{confirmPublishingLocation:async()=>true},'../../lib/pickJobPhoto':{pickJobPhoto:async()=>({uri:'local.jpg'})},
   '../../components/AiJobAssistant':{...stub('AiJobAssistant'),JobAiChoice:'JobAiChoice'},
   '../../components/JobPrimaryImage':{JobPrivateGallery:'JobPrivateGallery'},
   '../../components/NativeDateTimePicker':{...stub('NativeDateTimePicker'),openDateTimePicker(){}},

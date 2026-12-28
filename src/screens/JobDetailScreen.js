@@ -1,7 +1,7 @@
 import {JobArrangementSummary,JobStatusNotice} from '../components/JobArrangementSummary'
 import {JobPrivateGallery} from '../components/JobPrimaryImage'
 import {jobGpsLine,jobLocationNote,jobMapTarget} from '../../shared/jobMapTarget'
-import {formatOfferAvailability} from '../../shared/offers'
+import {acceptanceDetails,pricingGuidance,formatOfferAvailability} from '../../shared/offers'
 import {formatDate as nzDate,formatMoney as nzMoney} from '../../shared/formatting.js'
 import {toLocalIsoDate} from '../../shared/dates'
 import { NOT_INTERESTED, PASSED_CHOICE, canPassOnJob, hasPassed } from '../../shared/notInterested'
@@ -27,7 +27,7 @@ import { loadOwnProfile } from '../lib/ownProfile'
 import { jobStatusLabel } from '../lib/lifecycle'
 import { jobNextMove } from '../lib/nextMove'
 import { markJobComplete, acceptBid } from '../lib/jobActions'
-import { HOURLY_OFFER_GUIDANCE, initialOfferLines, updateOfferPricingDescription, editOfferPriceDescription, OFFER_PRICING_TYPES, OFFER_MATERIALS_OPTIONS, QUOTE_SENT_VIA_OPTIONS, SEPARATE_QUOTE, SEPARATE_QUOTE_HELP, SEPARATE_QUOTE_MESSAGE_PLACEHOLDER, isSeparateQuote, offerQuoteLine, separateQuoteInput, OFFER_MATERIALS_LABELS, formatOfferAmount, offerStatusLabel } from '../lib/offers'
+import { initialOfferLines, updateOfferPricingDescription, editOfferPriceDescription, OFFER_PRICING_TYPES, OFFER_MATERIALS_OPTIONS, QUOTE_SENT_VIA_OPTIONS, SEPARATE_QUOTE, SEPARATE_QUOTE_HELP, SEPARATE_QUOTE_MESSAGE_PLACEHOLDER, isSeparateQuote, offerQuoteLine, separateQuoteInput, OFFER_MATERIALS_LABELS, formatOfferAmount, offerStatusLabel } from '../lib/offers'
 import { jobReviewStatus } from '../../shared/jobReviewStatus'
 import ReceivedReview from '../components/ReceivedReview'
 import Icon from '../components/Icon'
@@ -703,9 +703,7 @@ export default function JobDetailScreen({ route, navigation }) {
 
   async function handleAcceptBid(bid) {
     if (acceptingOfferRef.current) return
-    Alert.alert('Accept Offer', `Accept offer of ${formatOfferAmount(bid.amount, bid.pricing_type)} from ${bid.profiles?.full_name}?${job.location_name ? `
-
-Accepting also shares your exact address with ${(bid.profiles?.full_name || 'them').split(' ')[0]}.` : ''}`, [
+    Alert.alert('Accept Offer', `Accept the offer from ${bid.profiles?.full_name || 'this provider'}?\n\n${acceptanceDetails(bid)}\n\nOther pending offers will be declined. The accepted provider can see your exact job location.`, [
       { text: 'Cancel', style: 'cancel' },
       {
         text: 'Accept',
@@ -1134,8 +1132,12 @@ Accepting also shares your exact address with ${(bid.profiles?.full_name || 'the
               <Text style={styles.summaryLine}>Requester: <Text style={styles.summaryLinkText}>{requesterProfile?.full_name || 'Requester'}</Text></Text>
               <Icon name="chevron-forward" size={16} color={colors.textMuted} />
             </TouchableOpacity>
-            <Text style={styles.summaryLine}>Agreed: {formatOfferAmount(myBid.amount, myBid.pricing_type)}{isSeparateQuote(myBid.pricing_type) ? ` · ${offerQuoteLine(myBid)}` : ''}</Text>
-            {workSchedule?.arrival_start_at && <Text style={styles.summaryLine}>Arrival: {formatArrivalWindow(workSchedule)}</Text>}
+            <Text style={styles.summaryLine}>{completion?.final_total!=null?'Original offer: ':'Agreed: '}{formatOfferAmount(myBid.amount, myBid.pricing_type)}{isSeparateQuote(myBid.pricing_type) ? ` · ${offerQuoteLine(myBid)}` : ''}</Text>
+            {workSchedule?.arrival_start_at
+              ? <Text style={styles.summaryLine}>Arrival: {formatArrivalWindow(workSchedule)}</Text>
+              : !isCompleted&&myBid.available_from&&<Text style={styles.summaryLine}>Proposed start: {formatOfferAvailability(myBid.available_from,myBid.available_time)}</Text>}
+            {!!myBid.estimated_duration&&<Text style={styles.summaryLine}>Estimated duration: {myBid.estimated_duration}</Text>}
+            {!isCompleted&&jobConfirmed&&providerMove?.detail&&<Text style={styles.summaryLine}>Next · Complete the work, then mark it complete.</Text>}
             {jobMapTarget(job) && !isCompleted
               ? <TouchableOpacity onPress={() => navigation.navigate('JobMap', { job, requesterName: requesterProfile?.full_name || 'Requester' })}
                   accessibilityRole="button" accessibilityLabel={`Directions to ${jobLocation(job)}`} style={styles.summaryLink}>
@@ -1204,7 +1206,7 @@ Accepting also shares your exact address with ${(bid.profiles?.full_name || 'the
             {detailsExpanded && <>
               <Text style={styles.description}>{job.description}</Text>
               <Text style={styles.detailValue}>Budget: {budgetText}</Text>
-              <Text style={styles.detailValue}>Agreed offer: {formatOfferAmount(myBid.amount, myBid.pricing_type)}</Text>
+              <Text style={styles.detailValue}>{completion?.final_total!=null?'Original offer: ':'Agreed offer: '}{formatOfferAmount(myBid.amount, myBid.pricing_type)}</Text>
               {isSeparateQuote(myBid.pricing_type) && <Text style={styles.detailValue}>{offerQuoteLine(myBid)}</Text>}
               {!!myBid.message && <Text style={styles.detailValue}>{myBid.message}</Text>}
               {myBid.line_items?.map((item, index) => <Text key={index} style={styles.detailValue}>{item.label}: {nzMoney(item.amount)}</Text>)}
@@ -1229,7 +1231,7 @@ Accepting also shares your exact address with ${(bid.profiles?.full_name || 'the
           </View>
           </> : <>
           <JobPrivateGallery key={job.id} jobId={job.id} revision={focused} style={{width:'100%',height:200}}/>
-          {!isCancelled&&<JobArrangementSummary arrival={workSchedule?.arrival_start_at} duration={myBid?.estimated_duration}/>}
+          {!isCancelled&&<JobArrangementSummary arrival={workSchedule?.arrival_start_at} duration={myBid?.estimated_duration} offer={myBid}/>}
           <View style={styles.acceptedCard}>
             <View style={styles.acceptedCardHeader}>
               <Text style={[styles.category, styles.acceptedCategory]}>Category: {job.category}</Text>
@@ -1464,11 +1466,11 @@ Accepting also shares your exact address with ${(bid.profiles?.full_name || 'the
       <View style={styles.privacyNote}>
         <Icon name="lock-closed-outline" size={14} color={colors.primary} />
         <Text style={styles.privacyNoteText}>
-          Your offer is private — only you and the requester see it. Other offers stay private too, so send your best availability and approach.
+          Only you and the requester see your offer. If they accept, you confirm your arrival time. Agree any changes in private messages.
         </Text>
       </View>
 
-      <Text style={styles.offerLabel}>How is your price based?</Text>
+      <Text style={styles.offerLabel}>How do you charge?</Text>
       <View style={styles.offerSegRow}>
         {OFFER_PRICING_TYPES.map(o => (
           <TouchableOpacity
@@ -1482,7 +1484,7 @@ Accepting also shares your exact address with ${(bid.profiles?.full_name || 'the
         ))}
       </View>
 
-      {bidPricingType === 'hourly' && <Text style={styles.offersHint}>{HOURLY_OFFER_GUIDANCE}</Text>}
+      {!!pricingGuidance(bidPricingType) && <Text style={styles.offersHint}>{pricingGuidance(bidPricingType)}</Text>}
       {/* Quote provided separately: no price lines or materials; optional total, how it was sent. */}
       {isSeparateQuote(bidPricingType) ? <>
         <Text style={styles.offersHint}>{SEPARATE_QUOTE_HELP}</Text>
@@ -1539,10 +1541,10 @@ Accepting also shares your exact address with ${(bid.profiles?.full_name || 'the
       <TouchableOpacity onPress={addLineItem} style={styles.addLineItemBtn}>
         <Text style={styles.addLineItemText}>+ Add line item</Text>
       </TouchableOpacity>
-      {lineItems.length > 1 && (
+      {bidTotal > 0 && (
         <View style={styles.bidTotalRow}>
-          <Text style={styles.bidTotalLabel}>Offer total</Text>
-          <Text style={styles.bidTotalAmount}>{nzMoney(bidTotal.toFixed(2))}</Text>
+          <Text style={styles.bidTotalLabel}>Your offer</Text>
+          <Text style={styles.bidTotalAmount}>{formatOfferAmount(bidTotal.toFixed(2),bidPricingType)}</Text>
         </View>
       )}
       </>}
@@ -1654,7 +1656,7 @@ Accepting also shares your exact address with ${(bid.profiles?.full_name || 'the
                       autoFocus
                       accessibilityLabel="Edit your question"
                     />
-                    <Text style={styles.questionPublicHint}>Questions and answers are public. Keep phone numbers, exact addresses and other private details out of them.</Text>
+                    <Text style={styles.questionPublicHint}>{job.visibility==='invite_only'?'Anyone who can view this job can see questions and answers.':'Questions and answers are public.'} Keep phone numbers, exact addresses and other private details out of them.</Text>
                     <View style={styles.qaActionRow}>
                       <Button
                         size="sm"
@@ -1766,7 +1768,7 @@ Accepting also shares your exact address with ${(bid.profiles?.full_name || 'the
               autoFocus
               accessibilityLabel={FOLLOW_UP_FIELD_LABEL}
             />
-            <Text style={styles.questionPublicHint}>Questions and answers are public. Keep phone numbers, exact addresses and other private details out of them.</Text>
+            <Text style={styles.questionPublicHint}>{job.visibility==='invite_only'?'Anyone who can view this job can see questions and answers.':'Questions and answers are public.'} Keep phone numbers, exact addresses and other private details out of them.</Text>
             <View style={styles.qaActionRow}>
               <Button size="sm" title="Post follow-up" onPress={() => handleFollowUp(thread.question.id)}
                 loading={submittingQ} disabled={!!questionTextError(followUpText)} accessibilityLabel="Post follow-up" />
@@ -1793,10 +1795,11 @@ Accepting also shares your exact address with ${(bid.profiles?.full_name || 'the
             <Text style={styles.sectionTitle}>Questions & Answers</Text>
             {!isJobOwner && currentUser && job.status === 'open' && (
               myBid || myInvite || questions.some(q => q.asker_id === currentUser.id && !q.removed_at)
-                ? <Button title="Message requester privately" variant="secondary" onPress={() => navigation.navigate('Chat', {
-                    jobId:job.id, jobTitle:job.title, otherUserId:job.requester_id, otherUserName:requesterProfile?.full_name || 'Requester',
-                  })}/>
-                : <Text style={styles.questionPublicHint}>Once invited, or after a public question or offer, you can message privately.</Text>
+                ? <><Text style={styles.questionPublicHint}>Need photos, measurements or access details? Ask the requester in a private message.</Text>
+                  <Button title="Message privately" variant="secondary" onPress={() => navigation.navigate('Chat', {
+                    quoteHelp:true, jobId:job.id, jobTitle:job.title, otherUserId:job.requester_id, otherUserName:requesterProfile?.full_name || 'Requester',
+                  })}/></>
+                : <Text style={styles.questionPublicHint}>You can message privately once invited or after posting a question or making an offer.</Text>
             )}
             {questions.length === 0 && (
               <EmptyState
@@ -1821,7 +1824,7 @@ Accepting also shares your exact address with ${(bid.profiles?.full_name || 'the
                     autoFocus
                     accessibilityLabel="Your question"
                   />
-                  <Text style={styles.questionPublicHint}>Questions and answers are public. Keep phone numbers, exact addresses and other private details out of them.</Text>
+                  <Text style={styles.questionPublicHint}>{job.visibility==='invite_only'?'Anyone who can view this job can see questions and answers.':'Questions and answers are public.'} Keep phone numbers, exact addresses and other private details out of them.</Text>
                   <View style={styles.qaActionRow}>
                     <Button
                       size="sm"
@@ -1839,7 +1842,7 @@ Accepting also shares your exact address with ${(bid.profiles?.full_name || 'the
                 <Button
                   variant="secondary"
                   icon="help-circle-outline"
-                  title="Ask a question"
+                  title={job.visibility==='invite_only'?'Ask a question':'Ask publicly'}
                   onPress={() => setShowAskInput(true)}
                   style={{ marginTop: 8 }}
                 />
@@ -1865,7 +1868,7 @@ Accepting also shares your exact address with ${(bid.profiles?.full_name || 'the
                 )}
                 {bid.message ? <Text style={styles.bidMessage}>{bid.message}</Text> : null}
                 {bid.available_from && (
-                  <Text style={styles.bidMeta}><Icon name="calendar-outline" size={12} color={colors.textMuted} /> Available: {formatOfferAvailability(bid.available_from)}</Text>
+                  <Text style={styles.bidMeta}><Icon name="calendar-outline" size={12} color={colors.textMuted} /> Available: {formatOfferAvailability(bid.available_from,bid.available_time)}</Text>
                 )}
                 {!requesterAccepted && bid.estimated_duration && (
                   <Text style={styles.bidMeta}><Icon name="time-outline" size={12} color={colors.textMuted} /> Est. duration: {bid.estimated_duration}</Text>
@@ -1922,7 +1925,7 @@ Accepting also shares your exact address with ${(bid.profiles?.full_name || 'the
                       </Text>
                     </View>
                   </TouchableOpacity>
-                  <Text style={styles.bidAmount}>{requesterAccepted ? 'Agreed price: ' : ''}{formatOfferAmount(bid.amount, bid.pricing_type)}</Text>
+                  <Text style={styles.bidAmount}>{requesterAccepted ? (bid.pricing_type==='fixed'?'Agreed price: ':'Accepted offer: ') : ''}{formatOfferAmount(bid.amount, bid.pricing_type)}</Text>
                 </View>
                 {!requesterAccepted && offerDetails(bid)}
                 {bid.status === 'pending' && job.status === 'open' && (
@@ -2125,7 +2128,7 @@ Accepting also shares your exact address with ${(bid.profiles?.full_name || 'the
           <JobRecommendations job={job} ownerId={currentUser?.id} navigation={navigation} focused={focused}
             sectionStyle={styles.section} titleStyle={styles.sectionTitle} />
           {requesterAccepted && <>
-            <JobArrangementSummary arrival={workSchedule?.arrival_start_at} duration={acceptedBid?.estimated_duration} />
+            <JobArrangementSummary arrival={workSchedule?.arrival_start_at} duration={acceptedBid?.estimated_duration} offer={acceptedBid} />
             <JobCompletion record={completion} />
             {paymentJSX}
           </>}
@@ -2164,7 +2167,7 @@ Accepting also shares your exact address with ${(bid.profiles?.full_name || 'the
         {isJobOwner && acceptedBid && ['in_progress', 'awaiting_completion', 'completed'].includes(job.status) && (
           <>
             <JobArrangementSummary arrival={workSchedule?.arrival_start_at}
-              duration={acceptedBid.estimated_duration}/>
+              duration={acceptedBid.estimated_duration} offer={acceptedBid}/>
             <JobCompletion record={completion} />
             {paymentJSX}
           </>
@@ -2207,7 +2210,7 @@ Accepting also shares your exact address with ${(bid.profiles?.full_name || 'the
                   )}
                   {myBid?.message ? <Text style={styles.myBidMessage}>{myBid.message}</Text> : null}
                   {myBid?.available_from && (
-                    <Text style={styles.myBidMeta}><Icon name="calendar-outline" size={12} color={colors.textMuted} /> Available from: {formatOfferAvailability(myBid.available_from)}</Text>
+                    <Text style={styles.myBidMeta}><Icon name="calendar-outline" size={12} color={colors.textMuted} /> Available from: {formatOfferAvailability(myBid.available_from,myBid.available_time)}</Text>
                   )}
                   {myBid?.estimated_duration && (
                     <Text style={styles.myBidMeta}><Icon name="time-outline" size={12} color={colors.textMuted} /> Est. duration: {myBid.estimated_duration}</Text>
@@ -2216,6 +2219,7 @@ Accepting also shares your exact address with ${(bid.profiles?.full_name || 'the
                     <Text style={styles.myBidMeta}><Icon name="construct-outline" size={12} color={colors.textMuted} /> {OFFER_MATERIALS_LABELS[myBid.materials] || myBid.materials}</Text>
                   )}
                   <Text style={styles.myBidStatus}>{offerStatusLabel(myBid?.status)}</Text>
+                  {myBid?.status==='pending'&&<Text style={styles.myBidMeta}>Waiting for the requester to choose. If accepted, you confirm arrival.</Text>}
                 </View>
                 {myBid?.status === 'pending' && answerNeedsCheck && (
                   <Text style={styles.answerCheckHint}>Your question was answered. Update your offer if anything changes.</Text>

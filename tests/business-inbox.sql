@@ -14,6 +14,13 @@ set local role authenticated;
 set local request.jwt.claim.sub='11111111-1111-4111-8111-111111111111';
 set local request.jwt.claims='{"sub":"11111111-1111-4111-8111-111111111111","role":"authenticated"}';
 select public.business_request('access','{"client":"44444444-4444-4444-8444-444444444444","suggest":true}');
+do $$ declare summary jsonb; begin
+ summary:=public.assistant_permission_summary();
+ assert summary#>>'{access,44444444-4444-4444-8444-444444444444,business_suggest}'='1';
+ assert summary#>>'{access,44444444-4444-4444-8444-444444444444,business_read}'='0';
+ assert summary#>>'{access,44444444-4444-4444-8444-444444444444,property_read}'='0';
+ assert not exists(select from public.maintenance_properties where owner_id=auth.uid());
+end $$;
 set local role service_role;
 do $$ declare
  req jsonb:='{"key":"c","details":{"kind":"Customer","name":"Jo","phone":"021999999"}}';
@@ -58,6 +65,7 @@ do $$ begin assert public.business_request('list','{}')->>'pending'='0';end $$;
 set local request.jwt.claim.sub='11111111-1111-4111-8111-111111111111';
 set local request.jwt.claims='{"sub":"11111111-1111-4111-8111-111111111111","role":"authenticated","client_id":"44444444-4444-4444-8444-444444444444"}';
 do $$ begin
+ begin perform public.assistant_permission_summary();raise exception 'Assistant permission summary';exception when insufficient_privilege then null;end;
  begin perform public.business_request('list','{}');raise exception 'Assistant inbox';exception when insufficient_privilege then null;end;
  begin perform pg_temp.bridge('visits');raise exception 'Direct RPC';exception when insufficient_privilege then null;end;
  begin perform 1 from public.business_inbox;raise exception 'Direct read';exception when insufficient_privilege then null;end;

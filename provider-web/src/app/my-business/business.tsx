@@ -3,7 +3,7 @@ import {reportGroups,reportView,loadUsage,rowText,reportValue,reportFile,exportH
 import {businessInbox,inboxCards} from '@shared/businessInbox'
 import {WeekBoard} from './week'
 import {ConnectedEquipment} from '@/components/connected-equipment'
-import {syncLabel} from '@shared/businessOffline'
+import {syncLabel,syncExplanation} from '@shared/businessOffline'
 import {browserDiary} from '@/lib/business-storage'
 import {directory,customerProfile,sitesFor,siteDetails,mapsLink} from '@shared/businessCustomers'
 import {useCallback,useEffect,useRef,useState,useSyncExternalStore} from 'react'
@@ -65,11 +65,16 @@ function Editor({m}:{m:BusinessModel}){
       :<input {...input} type={field.type==='money'?'text':field.type||'text'} inputMode={field.type==='money'?'decimal':undefined} maxLength={field.size} required={field.label.endsWith('*')}/>}
     </div>
  }
+ const charge=m.jobCharge()
  if(f.doc)return <DocumentForm key={f.revision} m={m} renderField={renderField}/>
  const doc=showRecord?preview(data,f.values,'Work record'):null
  return <form className="biz-editor card" onSubmit={event=>{event.preventDefault();void m.save()}}>
   <h2 tabIndex={-1} ref={node=>{if(node&&f.quick==='Reschedule'&&!node.parentElement?.contains(document.activeElement))node.focus()}}>{title}</h2>
   <p className="muted">{editorHelp(data,f)}</p>
+  {charge&&<div className="biz-preview">
+   <p style={{whiteSpace:'pre-line'}}>{charge.text}</p>
+   {charge.action&&<button type="button" disabled={busy} onClick={m.applyJobCharge}>{charge.action}</button>}
+  </div>}
   {f.source&&<Link className="card-link" href={'/jobs/'+f.source}>Original job →</Link>}
   <fieldset disabled={busy}>
    {m.documentFields(f).map(renderField)}
@@ -116,11 +121,11 @@ function Editor({m}:{m:BusinessModel}){
  </form>
 }
 
-function Inbox({m,local}:{m:BusinessModel;local:boolean}){
+function Inbox({m,local,permissions}:{m:BusinessModel;local:boolean;permissions?:boolean}){
  const [box]=useState(()=>businessInbox(createClient(),m.owner,()=>m.load()))
  const state=useSyncExternalStore(box.subscribe,box.snapshot,box.snapshot)
  const diary=m.snapshot().data
- useEffect(()=>{void box.load()},[box])
+  useEffect(()=>{void box.load(permissions?'Permissions':'Pending')},[box,permissions])
  if(!diary)return null
  return <section className="biz-inbox">
   <div className="biz-line">
@@ -139,13 +144,23 @@ function Inbox({m,local}:{m:BusinessModel;local:boolean}){
   </section>)}
  </section>
 }
-export function Business({owner,job}:{owner:string;job?:string}){
+export function Business({owner,job,permissions}:{owner:string;job?:string;permissions?:boolean}){
  const [session]=useState(()=>({valid:true}))
  const [locked,lock]=useState(false)
  const [shellError,showShellError]=useState(false)
  const [m]=useState(()=>businessModel(createClient(),owner,()=>crypto.randomUUID(),browserDiary(owner,()=>session.valid)))
  const s=useSyncExternalStore(m.subscribe,m.snapshot,m.snapshot)
  const {data:d,tab,form}=s
+ const handledPermissions=useRef(false)
+ useEffect(()=>{
+  if(!permissions){handledPermissions.current=false;return}
+  if(!d||s.busy||form||handledPermissions.current)return
+  handledPermissions.current=true
+  m.operations('Business Inbox',undefined,true)
+  const url=new URL(window.location.href)
+  url.searchParams.delete('permissions')
+  window.history.replaceState(window.history.state,'',url)
+ },[permissions,d,s.busy,form,m])
  useEffect(()=>{
   const client=createClient()
   const {data}=client.auth.onAuthStateChange((event,current)=>{
@@ -237,7 +252,7 @@ export function Business({owner,job}:{owner:string;job?:string}){
     {v.notes&&<details><summary>Private notes</summary><p>{v.notes}</p></details>}
     <div className="biz-line">
      {!v.started_at&&<button disabled={s.busy||!!s.sync?.conflict} className="biz-main" onClick={()=>m.start(v.id)}>Start work</button>}
-     <button className={v.started_at?'biz-main':''} onClick={()=>m.quick(v.id,'Finish visit')}>Finish work</button>
+     <button className={v.started_at?'biz-main':''} onClick={()=>m.quick(v.id,'Finish visit')}>Finish visit</button>
      <button onClick={()=>m.quick(v.id,'Field notes')}>Photos, notes &amp; hours</button>
      {!v.started_at&&!v.source_job_id&&<><button onClick={()=>m.quick(v.id,'Reschedule')}>Reschedule</button>
      <button onClick={()=>s.sync?.offline?m.quick(v.id,'Rain delay'):m.tab('Rain delay',s.today,v.id)}>Rain delay</button></>}
@@ -282,6 +297,7 @@ export function Business({owner,job}:{owner:string;job?:string}){
     {s.dirty&&<small>{s.draftSaved?'Draft saved on this device':'Saving draft…'}</small>}
     {(s.sync.offline||s.sync.pending>0)&&<button disabled={s.busy} onClick={()=>m.load()}>Sync now</button>}
    </div>
+   {syncExplanation(s.sync)&&<p>{syncExplanation(s.sync)}</p>}
    {shellError&&<small>Keep this tab open. Offline reopening is unavailable in this browser.</small>}
    {s.sync.conflict&&<div className="card">
     <h2>{s.sync.conflict.title}</h2><p style={{whiteSpace:'pre-wrap'}}>{s.sync.conflict.details}</p>
@@ -340,7 +356,7 @@ export function Business({owner,job}:{owner:string;job?:string}){
     </aside>
    </div>:tab==='Operations'?<>
     <nav className="biz-line" aria-label="Operations">{panels.map(p=><button key={p} aria-pressed={p===s.panel} onClick={()=>m.operations(p)}>{p}</button>)}</nav>
-    {s.panel==='Business Inbox'?<Inbox m={m} local={local}/>:report?<section className="card">
+    {s.panel==='Business Inbox'?<Inbox m={m} local={local} permissions={s.permissionStart}/>:report?<section className="card">
      {reportGroups.map(group=><div key={group.title} className="biz-line"><strong>{group.title}</strong>
       {group.options.map(n=><button key={n} aria-pressed={n===reportName} onClick={()=>{if(n!==reportName)setSnapshot(undefined);selectReport(n)}}>{n}</button>)}
      </div>)}
@@ -484,6 +500,7 @@ export function Business({owner,job}:{owner:string;job?:string}){
     </section>}
    </>:tab==='Completed'?<section className="card"><h2>Completed private work</h2>
     {agenda.completed.map(v=>v.kind==='private'&&<div key={v.id} className="biz-line">{rows([v],true)}
+     {v.entry_type==='work'&&<button onClick={()=>m.nextVisit(v.id)}>{d?.work.some(w=>w.previous_id===v.id)?'View next visit':'Schedule next visit'}</button>}
      <button onClick={()=>m.followUp(v.customer_id||'',v.connection_id||'','Follow up · '+v.title)}>+ Follow-up</button></div>)}{!agenda.completed.length&&<p>No completed private work yet.</p>}
     <Link className="card-link" href="/activity?view=history&filter=completed">Rural Connections history →</Link></section>:
     tab==='Week'?<WeekBoard m={m} agenda={agenda}/>:<>

@@ -1,5 +1,6 @@
+import SaveWork from '../components/SaveWork'
 import {JobArrangementSummary,JobStatusNotice} from '../components/JobArrangementSummary'
-import { formatOfferAvailability } from '../../shared/offers'
+import { acceptanceDetails, formatOfferAvailability } from '../../shared/offers'
 import {formatDate as nzDate,formatMoney as nzMoney} from '../../shared/formatting.js'
 import React, { useCallback, useEffect, useRef, useState } from 'react'
 import {
@@ -260,7 +261,7 @@ export default function ManageTaskScreen({ navigation, route }) {
   async function fetchAcceptedBid() {
     const { data: bidData } = await supabase
       .from('bids')
-      .select('id, provider_id, amount, line_items, pricing_type, quote_sent_via, estimated_duration, materials, payment_method, payment_sorted_at, payment_sorted_by')
+      .select('id, provider_id, amount, line_items, pricing_type, quote_sent_via, available_from, available_time, estimated_duration, materials, payment_method, payment_sorted_at, payment_sorted_by')
       .eq('job_id', job.id)
       .eq('status', 'accepted')
       .single()
@@ -280,6 +281,8 @@ export default function ManageTaskScreen({ navigation, route }) {
         pricingType: bidData.pricing_type,
         quoteSentVia: bidData.quote_sent_via || null,
         duration: bidData.estimated_duration,
+        terms: {available_from:bidData.available_from,available_time:bidData.available_time,
+          amount:bidData.amount,pricing_type:bidData.pricing_type,quote_sent_via:bidData.quote_sent_via},
         materials: bidData.materials,
         paymentMethod: bidData.payment_method || null,
         paymentSortedAt: bidData.payment_sorted_at || null,
@@ -294,7 +297,7 @@ export default function ManageTaskScreen({ navigation, route }) {
     try {
       const { data: bidsData, error } = await supabase
         .from('bids')
-        .select('id, provider_id, amount, status, message, created_at, line_items, available_from, estimated_duration, pricing_type, quote_sent_via, materials, edited_at')
+        .select('id, provider_id, amount, status, message, created_at, line_items, available_from, available_time, estimated_duration, pricing_type, quote_sent_via, materials, edited_at')
         .eq('job_id', job.id)
         .not('status', 'eq', 'rejected')
         .order('created_at', { ascending: false })   // newest first, not cheapest — fit over price
@@ -336,9 +339,7 @@ export default function ManageTaskScreen({ navigation, route }) {
       'Accept offer?',
       // The exact address is revealed to the accepted provider by the database
       // (jobs_public / can_see_job_location) — say so before they accept.
-      `Accept ${provName}'s offer of ${formatOfferAmount(bid.amount, bid.pricing_type)}? All other offers will be declined.${job.location_name ? `
-
-Accepting also shares your exact address with ${provName.split(' ')[0]}.` : ''}`,
+      `Accept ${provName}'s offer?\n\n${acceptanceDetails(bid)}\n\nOther pending offers will be declined. The accepted provider can see your exact job location.`,
       [
         { text: 'Cancel', style: 'cancel' },
         {
@@ -673,13 +674,18 @@ Accepting also shares your exact address with ${provName.split(' ')[0]}.` : ''}`
     Alert.alert('Update sent', `The other party has been told you are about ${minutes} minutes late.`)
   }
 
-  function handleRepeat() {
+  function handleRepeat(invite = false) {
     if (!ensureTaskOwner()) return
-    navigation.navigate('PostJob', {
+    const params = {
       mode: 'repeat',
       repeatJob: job,
+      ...(invite === true && acceptedBid?.providerId ? {
+        inviteProviderId:acceptedBid.providerId, inviteProviderName:acceptedBid.providerName,
+      } : {}),
       origin: 'Activity',
-    })
+    }
+    if(navigation.getState().routeNames.includes('PostJob'))navigation.push('PostJob',params)
+    else navigation.getParent()?.navigate('Home',{screen:'PostJob',params})
   }
 
   // ─── Shared header JSX ────────────────────────────────────────────
@@ -788,7 +794,7 @@ Accepting also shares your exact address with ${provName.split(' ')[0]}.` : ''}`
           showsVerticalScrollIndicator={false}>
 
           <NextMoveBanner nextMove={nextMove} style={{ marginBottom: 12 }} />
-          {!focusedAccepted&&job.status!=='cancelled'&&<JobArrangementSummary arrival={workSchedule?.arrival_start_at} duration={acceptedBid?.duration}/>}
+          {!focusedAccepted&&job.status!=='cancelled'&&<JobArrangementSummary arrival={workSchedule?.arrival_start_at} duration={acceptedBid?.duration} offer={acceptedBid?.terms}/>}
 
           {job.status === 'accepted' ? (
             (isTaskOwner && !jobConfirmed) ? (
@@ -850,7 +856,7 @@ Accepting also shares your exact address with ${provName.split(' ')[0]}.` : ''}`
                   <Icon name="chevron-forward" size={18} color={colors.textMuted} />
                 </TouchableOpacity>
 
-                {focusedAccepted && <JobArrangementSummary duration={acceptedBid?.duration} />}
+                {focusedAccepted && <JobArrangementSummary arrival={workSchedule?.arrival_start_at} duration={acceptedBid?.duration} offer={acceptedBid?.terms} />}
               </>
             ) : null}
           </View>
@@ -911,6 +917,7 @@ Accepting also shares your exact address with ${provName.split(' ')[0]}.` : ''}`
   const showDelete     = (job.status === 'open' && bidCount === 0) || job.status === 'cancelled'
   const showRepeat     = job.status === 'completed' || job.status === 'cancelled'
   const showCompletedActions = job.status === 'completed'
+  const reminder=showCompletedActions&&isTaskOwner&&workSeed('job',job.id,job.title,acceptedBid?.providerId,acceptedBid?.providerName,job.category)
 
   const actionItems = [
     showCompletedActions && {
@@ -1153,7 +1160,7 @@ Accepting also shares your exact address with ${provName.split(' ')[0]}.` : ''}`
                     {!!bid.available_from && (
                       <View style={styles.bidMetaRow}>
                         <Icon name="calendar-outline" size={13} color={colors.textMuted} />
-                        <Text style={styles.bidMeta}>Available from: {formatOfferAvailability(bid.available_from)}</Text>
+                        <Text style={styles.bidMeta}>Available from: {formatOfferAvailability(bid.available_from,bid.available_time)}</Text>
                       </View>
                     )}
                     {!!bid.estimated_duration && (
@@ -1249,18 +1256,22 @@ Accepting also shares your exact address with ${provName.split(' ')[0]}.` : ''}`
         </View>
 
         </>}
-        {showCompletedActions&&isTaskOwner&&completion&&!completion.error&&<Button title="Save to work history" variant="secondary" onPress={()=>navigation.getParent()?.navigate('Home',{screen:'MyProperty',params:{seed:historySeed(workSeed('job',job.id,job.title,acceptedBid?.providerId,acceptedBid?.providerName,job.category),completion?.final_total??(acceptedBid?.pricingType==='fixed'?acceptedBid.bidAmount:null),job.completed_at,completion?.note||job.description)}})}/>}
-        {showCompletedActions&&isTaskOwner&&<Button title="Set maintenance reminder" variant="secondary" onPress={()=>navigation.getParent()?.navigate('Home',{screen:'MyProperty',params:{seed:workSeed('job',job.id,job.title,acceptedBid?.providerId,acceptedBid?.providerName,job.category)}})}/>}
-        {/* After the review: offer to add the provider to My Property Network. */}
-        {showCompletedActions && isTaskOwner && !!providerReview && !!acceptedBid?.providerId && (
-          <PropertyNetworkSuggestion
-            providerId={acceptedBid.providerId}
-            workKey={'job:' + job.id}
-            providerName={acceptedBid.providerName}
-            work={{ category: job.category, title: job.title }}
-            onOpenNetwork={area => navigation.getParent()?.navigate('Home', { screen: 'PropertyNetwork', params: { area } })}
-          />
-        )}
+        {showCompletedActions&&isTaskOwner&&<>
+          {!!acceptedBid?.providerId&&<Button title="Ask again" onPress={()=>handleRepeat(true)}/>}
+          <SaveWork owner={currentUserId} provider={acceptedBid?.providerId} navigation={navigation}
+            reminder={reminder} history={completion&&!completion.error&&historySeed(reminder,completion?.final_total??(acceptedBid?.pricingType==='fixed'?acceptedBid.bidAmount:null),job.completed_at,completion?.note||job.description)}>
+            {/* After the review: offer to add the provider to My Property Network. */}
+            {showCompletedActions && isTaskOwner && !!providerReview && !!acceptedBid?.providerId && (
+              <PropertyNetworkSuggestion
+                providerId={acceptedBid.providerId}
+                workKey={'job:' + job.id}
+                providerName={acceptedBid.providerName}
+                work={{ category: job.category, title: job.title }}
+                onOpenNetwork={area => navigation.getParent()?.navigate('Home', { screen: 'PropertyNetwork', params: { area } })}
+              />
+            )}
+          </SaveWork>
+        </>}
 
         {/* Offered to — providers this job was privately offered to */}
         {invites.length > 0 && (

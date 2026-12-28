@@ -2,7 +2,7 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 import {inboxModel} from '../shared/propertyInbox.ts'
 
-const fixture=()=>{
+const fixture=(permissions=false)=>{
  const calls=[],rows=[]
  const db={
   from(){return {select(){return this},eq(){return this},order(){return this},range(){return {data:rows}}}},
@@ -17,7 +17,7 @@ const fixture=()=>{
    return {data:null}
   }
  }
- const model=inboxModel(db,{owner:'owner',title:'Test farm',domain:'example.org',newId:()=> 'retry'})
+ const model=inboxModel(db,{permissions,owner:'owner',title:'Test farm',domain:'example.org',newId:()=> 'retry'})
  function actions(){return [...model.view().nav,...model.view().cards.flatMap(c=>c.actions||[])]}
  async function click(label){
   const action=actions().find(a=>a.label===label)
@@ -50,14 +50,25 @@ test('owner reviews a private provider, selects a registered match, and approves
 })
 test('granting suggestions does not grant reads and mail changes require saving',async()=>{
  const {click,calls,model,input}=fixture()
- await click('Settings')
+ await click('Permissions')
  await click('Suggest updates')
+ assert.equal(calls.length,1)
+ await click('Save permissions')
  assert.deepEqual(calls.at(-1).args,{client:'test',submit:true,read:false})
- assert.equal(model.view().cards[0].address,'property-example@example.org')
+ assert.equal(model.view().cards.find(c=>c.address).address,'property-example@example.org')
  input('Authorised sending addresses, separated by commas','owner@example.org')
  await click('Email off')
  await click('Replace address on save')
  assert.equal(calls.length,2)
  await click('Save settings')
  assert.deepEqual(calls.at(-1).args,{enabled:true,rotate:true,retention:30,senders:['owner@example.org']})
+})
+
+test('permissions shortcut and cancelling a preview never grant access',async()=>{
+ const {model,calls,click}=fixture(true)
+ await model.load()
+ assert.equal(model.snapshot().page,'Permissions')
+ await click('Read property records')
+ await click('Cancel')
+ assert.ok(!calls.some(c=>c.op==='grant'))
 })

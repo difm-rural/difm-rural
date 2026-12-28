@@ -18,12 +18,12 @@ type Db={
 export type Button={label:string;press:()=>void;primary?:boolean;selected?:boolean}
 export type Field={label:string;value:string;set:(v:string)=>void;choices?:readonly string[];date?:boolean;multiline?:boolean}
 export type Card={photo?:boolean;title?:string;tag?:string;text?:string;note?:string;actions?:Button[];fields?:Field[];address?:string;links?:SupplierLink[];openSupplier?:()=>void}
-type Options={choosePhoto?:()=>Promise<undefined|(()=>Promise<Fields>)>;assets?:{id:string;name:string;model?:string}[];owner:string;title:string;domain:string;newId:()=>string;close:()=>void;work:(id:string)=>void;history?:SupplierWork[];plan?:(seed:Seed)=>void;quick?:boolean;openSuppliers?:boolean;addSupplier?:boolean;activityId?:string;contacts?:{id:string;name:string;phone?:string|null;email?:string|null;note?:string|null}[]}
-type State={reviewed?:string[];page:string;busy:boolean;error:string;notice:string;rows:Item[];supplierRows?:Item[];selected:string[];settings?:Settings;clients:ConnectedAssistant[];
+type Options={permissions?:boolean;choosePhoto?:()=>Promise<undefined|(()=>Promise<Fields>)>;assets?:{id:string;name:string;model?:string}[];owner:string;title:string;domain:string;newId:()=>string;close:()=>void;work:(id:string)=>void;history?:SupplierWork[];plan?:(seed:Seed)=>void;quick?:boolean;openSuppliers?:boolean;addSupplier?:boolean;activityId?:string;contacts?:{id:string;name:string;phone?:string|null;email?:string|null;note?:string|null}[]}
+type State={change?:Grant&{client:string};reviewed?:string[];page:string;busy:boolean;error:string;notice:string;rows:Item[];supplierRows?:Item[];selected:string[];settings?:Settings;clients:ConnectedAssistant[];
  draft:Fields;item?:Item;key:string;profiles:Fields[];suppliers:Supplier[];supplier?:Supplier;fromSuppliers?:boolean;registered?:string;related?:string;search:string;assistantError:boolean}
 const labels:Fields={title:'Activity title',day:'Activity date',provider:'Provider or business name',description:'Description',reference:'Order or transaction reference',amount:'Amount',currency:'Currency',asset:'Asset name',model:'New model',category:'Service category',contact:'Contact name',method:'Preferred contact method',email:'Email',phone:'Phone',account:'Account reference',website:'Website',preferred:'Preferred supplier for',quantity:'Quantity',followUp:'Follow-up date',kind:'Activity type'}
 const sources:Fields={manual:'Manual',job:'Completed job',assistant:'AI assistant',email:'Email'}
-const tabs=['Review','Activities','Processed','Settings']
+const tabs=['Review','Activities','Processed','Permissions']
 function fields(d:Fields){
  const provider=['Provider','Provider update'].includes(d.kind)
  return ['kind','title',...(provider?['provider','contact','email','phone','website','method','category','preferred','account','asset']:
@@ -72,15 +72,16 @@ export function inboxModel(client:unknown,opt:Options){
   set({supplier:{...supplier,details},supplierRows:rows})
  }
  function page(name:string){
-  set({page:name,reviewed:undefined,item:undefined,settings:undefined,registered:undefined,related:undefined,profiles:[],draft:{},error:'',notice:'',selected:[],search:'',supplier:undefined,fromSuppliers:false})
-  if(name==='Settings')void run(async()=>{
+  set({page:name,change:undefined,reviewed:undefined,item:undefined,settings:undefined,registered:undefined,related:undefined,profiles:[],draft:{},error:'',notice:'',selected:[],search:'',supplier:undefined,fromSuppliers:false})
+  if(name==='Permissions')void run(loadPermissions)
+ }
+ async function loadPermissions(){
    const settings=await request('settings') as Settings
    set({settings,draft:{senders:settings.senders.join(', '),retention:String(settings.retention),enabled:String(settings.enabled)}})
    try{
     const {data,error}=await db.auth.oauth.listGrants()
     set({clients:connectedAssistants(data),assistantError:!!error})
    }catch{set({assistantError:true})}
-  })
  }
  function reviewDocument(details:Fields){
   page('Edit')
@@ -131,7 +132,7 @@ export function inboxModel(client:unknown,opt:Options){
  function settings(op:string,args:object){
   void run(async()=>{
    const settings=await request(op,args) as Settings
-   set({settings,notice:'Preferences saved.',draft:{...s.draft,rotate:''}})
+   set({settings,change:undefined,notice:'Preferences saved.',draft:{...s.draft,rotate:''}})
    if(op==='purge')await load()
   })
  }
@@ -349,22 +350,30 @@ export function inboxModel(client:unknown,opt:Options){
     tag:'Work history',title:work.name,text:displayDate(work.day),actions:[
      button('Link to work',()=>accept([r],'linked',{work:work.id})),button('Duplicate',()=>accept([r],'duplicate',{work:work.id}))]})
    if(cards.length===1)cards.push({text:'No matching records. Accept the original suggestion first.'})
-  }else if(s.page==='Settings'&&s.settings){
+  }else if(s.page==='Permissions'&&s.settings){
    const prefs=s.settings
    const address=opt.domain?'property-'+prefs.mailbox+'@'+opt.domain:''
-   cards.push({title:'Add to My Property by email',text:address?'Forward an email or BCC this address. Only authorised senders can suggest changes.':'Email receiving is not configured on this site.',
+   const mail:Card={title:'Add to My Property by email',text:address?'Forward an email or BCC this address. Only authorised senders can suggest changes.':'Email receiving is not configured on this site.',
     address,fields:[field('senders','Authorised sending addresses, separated by commas'),field('retention','Days to keep dismissed and linked details (1–365)')],
     actions:[...(address||prefs.enabled?[button(d.enabled==='true'?'Email on':'Email off',()=>field('enabled').set(String(d.enabled!=='true')),false,d.enabled==='true'),
      button('Replace address on save',()=>field('rotate').set(d.rotate?'':'yes'),false,!!d.rotate)]:[]),
      button('Save settings',()=>settings('mail',{enabled:d.enabled==='true',rotate:!!d.rotate,senders:d.senders.split(',').map(t=>t.trim()).filter(Boolean),retention:Number(d.retention)}),true),
-     button('Clear expired details',()=>settings('purge',{}))]})
-   cards.push({title:'Connected assistants',text:s.assistantError?'Unable to check connected assistants.':s.clients.length?'Read shares names, activities, costs and reminders. Suggestions go to this inbox. Only you can approve. Tap again to revoke.':'Connect an assistant in Account first. Your setup answers never grant access.'})
+     button('Clear expired details',()=>settings('purge',{}))]}
+   cards.push({title:'Connected assistants',text:s.assistantError?'Unable to check connected assistants.':s.clients.length?'Read shares names, activities, costs and reminders. Suggestions go to this inbox. Only you can approve. Review your changes before saving. Recheck after reconnecting.':'Connect an assistant in Account first. Your setup answers never grant access.'})
    for(const a of s.clients){
     const grant=prefs.grants[a.clientId]||{read:false,submit:false}
-    cards.push({title:a.name,text:(a.website||'Self-reported name')+' · '+a.clientId.slice(-8),
-     actions:(['read','submit'] as const).map(k=>button(k==='read'?'Read property records':'Suggest updates',()=>settings('grant',{...grant,client:a.clientId,[k]:!grant[k]}),false,grant[k]))})
+    if(s.change?.client===a.clientId){
+     const change=s.change
+     cards.push({title:a.name+' · '+a.clientId.slice(-8),text:'Confirm access for current sessions · Read '+(change.read?'on':'off')+' · Suggestions '+(change.submit?'on':'off'),
+      actions:[button('Save permissions',()=>settings('grant',change),true),button('Cancel',()=>set({change:undefined}))]})
+     continue
+    }
+    cards.push({title:a.name,text:(a.website||'Self-reported name')+' · '+a.clientId.slice(-8)+' · Read '+(grant.read?'on':'off')+' · Suggestions '+(grant.submit?'on':'off'),
+     actions:[...(['read','submit'] as const).map(k=>button(k==='read'?'Read property records':'Suggest updates',()=>set({change:{read:grant.read,submit:grant.submit,client:a.clientId,[k]:!grant[k]}}),false,grant[k])),
+      ...(grant.read||grant.submit?[button('Review after reconnecting',()=>set({change:{client:a.clientId,read:grant.read,submit:grant.submit}}))]:[])]})
    }
-  }else if(tabs.includes(s.page)&&s.page!=='Settings'){
+   cards.push(mail)
+  }else if(tabs.includes(s.page)&&s.page!=='Permissions'){
    const review=s.page==='Review',history=s.page==='Activities'
    const list=review?pending:history?[...accepted].sort((a,b)=>(b.details.day||'').localeCompare(a.details.day||'')):s.rows.filter(i=>i.status!=='pending')
    if(review)cards.push({text:'Check suggestions before they change your property records.',actions:[
@@ -428,6 +437,7 @@ export function inboxModel(client:unknown,opt:Options){
  async function initialLoad(){
   if(s.page==='Suppliers'||s.page==='Quick'||s.fromSuppliers)return directory()
   await load()
+  if(opt.permissions){set({page:'Permissions'});await loadPermissions();return}
   if(opt.activityId){
    const item=s.rows.find(r=>r.id===opt.activityId&&r.status==='accepted')
    page(item?'Transaction':'Activities')

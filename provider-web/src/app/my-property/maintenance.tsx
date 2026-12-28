@@ -1,4 +1,5 @@
 'use client'
+import {originalWork,linkedReminder,lastService} from '@shared/maintenance'
 import {ConnectedEquipment} from '@/components/connected-equipment'
 import {useEffect,useState,useSyncExternalStore,useRef} from 'react'
 import {WorkFiles} from './work-files'
@@ -98,6 +99,7 @@ function Sheet({m}:{m:Model}){
  const ref=useRef<HTMLDialogElement>(null)
  const s=m.snapshot(),{panel,entry:t,draft:d,context:c}=s,{past,active,related}=view(s)
  useEffect(()=>{const el=ref.current;el?.showModal();return ()=>el?.close()},[])
+ const original=originalWork(t?.source),last=lastService(t,s.rows)
  const contact=c?.contacts.find(v=>v.id===t?.contact)
  const choice=(label:string,k:keyof Draft,options:Record<string,string>)=><label>{label}
   <select value={d[k]||''} onChange={e=>m.patch({[k]:e.target.value,snooze:undefined})}>
@@ -149,17 +151,18 @@ function Sheet({m}:{m:Model}){
    {assetKey(t)&&<button onClick={()=>m.openAsset(assetKey(t))}>View asset history</button>}
    <p>{t.completed?'Completed '+displayDate(t.day)+(t.cost?' · '+money(Number(t.cost)):''):t.checkMonths?'Estimated service '+dueLabel(t):'Due '+dueLabel(t)+' · '+repeatLabels[t.repeat]}</p>
    {t.hours&&<p className="mt-note">{meterText(t)}</p>}
+   {last&&<button onClick={()=>m.show(last)}>Last service · {displayDate(last.day)} {last.who&&' · '+last.who} →</button>}
    {!t.completed&&t.checkMonths&&<>
     {field('Current meter hours','hours',11)}
     <button type="button" onClick={()=>m.updateHours()}>Update hours</button>
    </>}
    {t.notes&&<p className="mt-note">{t.notes}</p>}
+   {original&&<Link className="card-link" href={'/'+original.kind+'s/'+original.id}>View original {original.kind} →</Link>}
    {t.completed&&<>
-    {t.source?.startsWith('record:')&&<small>Saved from a Rural Connections {t.source.startsWith('record:job:')?'job':'booking'}</small>}
     {t.description&&<p style={{whiteSpace:'pre-wrap'}}>{t.description}</p>}
     {t.warranty&&<p><strong>Warranty</strong> · {t.warranty}</p>}
     {t.followUp&&<button className="mt-primary" onClick={()=>m.followUp(t)}>
-     {s.rows.some(row=>row.source==='follow:'+t.id)?'View follow-up':'Plan follow-up'} · {displayDate(t.followUp)}
+     {linkedReminder(s.rows,t)?'View follow-up':'Plan follow-up'} · {displayDate(t.followUp)}
     </button>}
     <button onClick={()=>m.show(t,'record')}>Edit work record</button>
     <WorkFiles key={t.id} owner={m.owner} id={t.id}/>
@@ -240,14 +243,16 @@ export function Maintenance({owner}:{owner:string}){
   const url=new URL(window.location.href)
   const weekly=url.searchParams.get('week')==='1'
   const setup=url.searchParams.get('setup')==='1'
-  void m.load(setup?{openSetup:true}:weekly?{openWeek:'weekly'}:takeSeed(owner))
+  const reminders=url.searchParams.get('reminders')==='1'
+  void m.load(reminders?{openReminders:'notification'}:setup?{openSetup:true}:weekly?{openWeek:'weekly'}:takeSeed(owner))
+  if(reminders){url.searchParams.delete('reminders');window.history.replaceState(window.history.state,'',url)}
   if(setup){url.searchParams.delete('setup');window.history.replaceState(window.history.state,'',url)}
   if(weekly){url.searchParams.delete('week');window.history.replaceState(window.history.state,'',url)}
   const timer=setInterval(m.tick,60000)
   return ()=>clearInterval(timer)
  },[m,owner])
- const {context:c,tab}=s,{active,visible,counts,total,attention,coming,recent,week,idea,timeline}=view(s)
- const first=attention[0],step=first&&nextAction(first,s.today)
+ const {context:c,tab}=s,{active,visible,counts,total,attention,focusTask:first,overview:coming,suppliers,recent,week,idea,timeline}=view(s)
+ const step=first&&nextAction(first,s.today)
  const home=tab==='Home',big=tab==='Calendar'
  if(!c||s.failed)return <section className="page mt">{s.failed?<><p role="alert">{s.error}</p><button onClick={()=>m.load()}>Refresh</button></>:'Loading My Property…'}</section>
  const work=home?diagramWork(c.areas,active,s.assets,s.today):undefined
@@ -305,17 +310,17 @@ export function Maintenance({owner}:{owner:string}){
   </div>}
   {s.preferenceError&&<p role="alert">{s.preferenceError}</p>}
   {home&&first&&<section className="mt-card mt-line mt-attention">
-   <div className="mt-grow"><small>Needs attention · {attention.length}</small>
-    <h2>{first.name}</h2><p>{step.detail}</p></div>
+   <div className="mt-grow"><small>{attention.length?'Needs attention · '+attention.length:'Next maintenance'}</small>
+    <h2>{first.name}</h2><p>{first.checkMonths&&!serviceReached(first)?step.label+' · '+step.date+' · '+meterText(first):step.detail}</p></div>
    {first.checkMonths&&!serviceReached(first)?
     <button className="mt-primary" onClick={()=>m.show(first)}>Update hours</button>:
-    <button className="mt-primary" onClick={()=>m.show(first,'quickDone')}>Mark done</button>}
+    attention.length>0&&<button className="mt-primary" onClick={()=>m.show(first,'quickDone')}>Mark done</button>}
    <button onClick={()=>m.show(first,first.checkMonths?'edit':'reschedule')}>{first.checkMonths?'Edit service':'Reschedule'}</button>
    <button onClick={()=>attention.length>1?m.attention():m.show(first)}>{attention.length>1?'View all':'Details'} <ChevronRight size={16}/></button>
   </section>}
   {tools}
   <div className="mt-line mt-tabs">{(['Home',...tabs] as const).map(k=><button key={k} aria-pressed={tab===k} onClick={()=>{setMenu('');m.tab(k)}}>{k==='Home'?'Overview':k}</button>)}
-   {home&&<button className="mt-week" onClick={m.week}>This week ({week.length})</button>}
+   {tab==='Upcoming'&&<button className="mt-week"  onClick={m.week}>This week ({week.length})</button>}
    {!home&&<button aria-label="Refresh maintenance"  onClick={()=>m.load()}><RefreshCw size={15}/></button>}</div>
   {s.message&&<p role="status">{s.message}</p>}
   {c.partial&&<p role="alert">Some map or property area suggestions could not load. Refresh to try again.</p>}
@@ -331,7 +336,7 @@ export function Maintenance({owner}:{owner:string}){
   </section>}
   <div className="mt-stack">
   {home?<><section className="mt-card">
-    <div className="mt-line mt-pad"><h2>Coming up</h2><button onClick={()=>m.tab('Upcoming')}>View all <ChevronRight size={16}/></button></div>
+    <div className="mt-line mt-pad"><h2>{attention.length>1?'More maintenance':'Coming up'}</h2><button onClick={()=>m.tab('Upcoming')}>View all <ChevronRight size={16}/></button></div>
     {coming.length?<Rows model={m} items={coming}/>:<div className="mt-pad">
      <p>{active.length?'No other maintenance scheduled.':'Start with one task you want to remember.'}</p>
      <button onClick={()=>m.start()}>Add maintenance</button></div>}
@@ -349,6 +354,9 @@ export function Maintenance({owner}:{owner:string}){
    {tab==='History'?<div className="mt-pad mt-stack">
     <div className="mt-line"><h2>Property history</h2><InboxButton m={m} quick/><button onClick={()=>m.start({},true)}>Log past work</button></div>
     <label>Search work, suppliers, items or notes<input type="search" value={s.historyQuery} onChange={e=>m.search(e.target.value)}/></label>
+    {suppliers.map(person=><div className="mt-line" key={person.id}><strong>{person.name}</strong>
+     {person.links.map(link=><a className="card-link" href={link.href} key={link.label}>{link.label}</a>)}</div>)}
+    {s.suppliers===null&&<button onClick={m.loadHistory}>Retry loading supplier contacts</button>}
     <div className="mt-line">{historyFilters.map(f=><button key={f} aria-pressed={s.historyFilter===f} onClick={()=>m.search(s.historyQuery,f)}>{f}</button>)}</div>
     {s.activities===undefined?<small>Loading activities…</small>:s.activities===null?<button onClick={m.loadHistory}>Only work loaded. Retry activities</button>:null}
    </div>:<>
@@ -357,7 +365,7 @@ export function Maintenance({owner}:{owner:string}){
    </>}
    {tab==='History'?timeline.length?timeline.map(item=>'completed' in item?<Rows key={item.id} items={[item]} model={m}/>:
     <InboxButton key={item.id} m={m} activity={{id:item.id,title:item.details.title,day:item.details.day,kind:[item.details.kind,item.details.provider,item.details.quantity].filter(Boolean).join(' · ')}}/>):
-    <p className="mt-pad">No matching records.</p>:<Rows items={visible} model={m}/>}
+    <p className="mt-pad">{suppliers.length?'No matching work or deliveries.':'No matching records.'}</p>:<Rows items={visible} model={m}/>}
   </section>}
   </div>
   {!home&&<div className="mt-stack">

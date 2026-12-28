@@ -101,7 +101,7 @@ export function businessReport(d:Diary,all:Visit[],today:string,anchor:string,an
  }else if(name==='To invoice'){
   note='Review completed work with no issued invoice, including drafts and jobs with no price. Open a job to prepare its invoice.'
   let amount=0
-  for(const w of work)if(w.completed&&(!w.invoice_amount||w.documents?.invoice?.status==='Draft')){
+  for(const w of work)if(w.completed&&w.agreed_amount!==0&&(!w.invoice_amount||w.documents?.invoice?.status==='Draft')){
    amount+=cents(w.agreed_amount)
    rows.push({visit:w,cells:{Date:worked(w),...identity(w),Status:w.invoice_amount?'Draft':'No invoice','Agreed NZD':w.agreed_amount??''}})
   }

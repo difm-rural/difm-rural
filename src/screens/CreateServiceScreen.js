@@ -177,6 +177,8 @@ export default function CreateServiceScreen({ navigation, route }) {
   // and any that failed to load.
   const [websiteImages, setWebsiteImages] = useState([])
   const [brokenWebsiteImages, setBrokenWebsiteImages] = useState([])
+  const [showBusiness,setShowBusiness]=useState(false)
+  const [showCard,setShowCard]=useState(!!editingService?.card_headline || !!editingService?.card_supporting_text)
   const [askBusinessName, setAskBusinessName] = useState(false)
   const [websiteCardOptions, setWebsiteCardOptions] = useState([])
   const [selectedWebsiteCard, setSelectedWebsiteCard] = useState(0)
@@ -327,6 +329,8 @@ export default function CreateServiceScreen({ navigation, route }) {
     setCategory('')
     setDescription('')
     setPhotos([])
+    setShowCard(false)
+    setShowBusiness(false)
     setCardHeadline('')
     setCardSupportingText('')
     setCardStyle(null)
@@ -399,11 +403,11 @@ export default function CreateServiceScreen({ navigation, route }) {
     return true
   }
 
-  function nextWithValidation(){
+  function nextWithValidation(skipOptional=false){
     setAttempted(true)
     if(!canProceed()){formScrollRef.current?.scrollTo({y:0,animated:true});return}
     setAttempted(false)
-    animateStep(step+1,'forward')
+    animateStep(skipOptional===true&&step===1&&!postingTextError(description,'description')?3:step+1,'forward')
   }
 
   // Thin wrapper over the shared pure formatRate — passes this component's state
@@ -1152,7 +1156,12 @@ export default function CreateServiceScreen({ navigation, route }) {
       <>
         <Text style={styles.stepHeading}>{step1Heading(kind)}</Text>
 
-        {askBusinessName && (
+        <Text style={styles.fieldHelp}>You can advertise in your own name. No business setup is required.</Text>
+        {askBusinessName && !showBusiness && <TouchableOpacity style={styles.advancedToggle}
+          accessibilityRole="button" onPress={()=>setShowBusiness(true)}>
+          <Text style={styles.advancedToggleText}>Business details (optional) ▸</Text>
+        </TouchableOpacity>}
+        {askBusinessName && showBusiness && (
           <View style={styles.businessPrompt}>
             <TouchableOpacity style={{ flex: 1 }} onPress={openBusinessNameEditor} accessibilityRole="link"
               accessibilityLabel="Advertising as a business? Add your business name">
@@ -1277,6 +1286,11 @@ export default function CreateServiceScreen({ navigation, route }) {
           )}
         </View>
 
+        <TouchableOpacity style={styles.advancedToggle} accessibilityRole="button"
+          accessibilityState={{expanded:showCard}} onPress={()=>setShowCard(v=>!v)}>
+          <Text style={styles.advancedToggleText}>Customise your card (optional) {showCard?'▾':'▸'}</Text>
+        </TouchableOpacity>
+        {showCard&&<>
         <Text style={styles.fieldLabel}>Tagline / card headline <Text style={styles.optional}>(optional)</Text></Text>
         <TextInput
           style={[styles.input, styles.cardHeadlineInput]}
@@ -1353,6 +1367,7 @@ export default function CreateServiceScreen({ navigation, route }) {
             </ScrollView>
           </>
         )}
+        </>}
       </>
     )
   }
@@ -1551,6 +1566,7 @@ export default function CreateServiceScreen({ navigation, route }) {
           </>
         )}
 
+        {kind==='grazing'&&<Text style={styles.fieldHelp}>Mention the grazing period in your description or availability. For a per-head rate, add how many animals you can take.</Text>}
         {isGrazingHeadCapacity ? (
           <>
             <Text style={styles.fieldLabel}>Capacity <Text style={styles.optional}>(optional)</Text></Text>
@@ -2083,14 +2099,16 @@ export default function CreateServiceScreen({ navigation, route }) {
 
   const stepActions = (
     <SafeAreaView edges={editingWithKeyboard ? [] : ['bottom']} style={styles.footer}>
-        {step === 1 ? (
+        {step === 1 ? (<>
+          {!isEditing&&!description&&!photos.length&&!cardHeadline&&<Button theme={WORK} variant="secondary"
+            title="Skip photos and description" onPress={()=>nextWithValidation(true)} disabled={submitting}/>}
           <Button theme={WORK}
             title="Next"
             onPress={nextWithValidation}
             disabled={locationSelecting||submitting}
             accessibilityLabel="Next step"
           />
-        ) : (
+        </>) : (
           <View style={styles.footerRow}>
             <Button theme={WORK}
               variant="secondary"
@@ -2140,13 +2158,13 @@ export default function CreateServiceScreen({ navigation, route }) {
         behavior={Platform.OS === 'ios' ? 'padding' : 'height'}
         keyboardVerticalOffset={0}>
         <Animated.View style={[{ flex: 1 }, { transform: [{ translateX: stepTranslateX }] }]}>
-          {step === 2 && !editingWithKeyboard && renderFloatingCardPreview()}
+          {step === 2 && showCard && !editingWithKeyboard && renderFloatingCardPreview()}
           <ScrollView
             ref={formScrollRef}
             style={styles.scroll}
             contentContainerStyle={[
               styles.scrollContent,
-              step === 2 && !editingWithKeyboard && styles.scrollContentWithFloatingPreview,
+              step === 2 && showCard && !editingWithKeyboard && styles.scrollContentWithFloatingPreview,
               { paddingBottom: insets.bottom + (editingWithKeyboard ? 24 : 150) },
             ]}
             keyboardShouldPersistTaps="handled"

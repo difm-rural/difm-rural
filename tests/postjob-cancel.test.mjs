@@ -161,7 +161,7 @@ function provider(){
  const {PostJobProvider}=load('context/PostJobContext.js',{react:{...react,default:react,__esModule:true},
   'react/jsx-runtime':{jsx:(type,props)=>({type,props}),jsxs:(type,props)=>({type,props})},
   '../lib/draftId':{newJobId:()=>'draft'},'../../shared/postJobCancel':cancelLogic})
- return ()=>{i=0;return PostJobProvider({children:null}).props.value}
+ return memberId=>{i=0;return PostJobProvider({children:null,memberId}).props.value}
 }
 test('each field the member can change counts; values the wizard fills in do not; saving clears it',()=>{
  const value=provider()
@@ -226,4 +226,22 @@ test('every step shows Back and Cancel correctly; saving disables leaving',()=>{
   assert.match(read('screens/postjob/'+file+'.js'),/<PostJobHeader/)
  assert.match(read('screens/postjob/PostJobStep5Review.js'),/busy=\{!!uploadStatus\}/)
  assert.equal((read('screens/postjob/PostJobStep1JobType.js').match(/startJobBaseline\(/g)||[]).length,3)
+})
+
+test('a signed-in member can pause a new job in memory without transferring it to another member',()=>{
+ const value=provider()
+ assert.equal(value().pauseJob,null)
+ const initial=value('owner').jobData
+ assert.equal(initial.scheduleType,'flexible')
+ assert.equal(initial.priceType,'open')
+ value('owner').updateJobData({title:'Repair leak',locationNote:'Private',scheduledDate:'2027-02-15'})
+ value('owner').pauseJob()
+ value('owner').resetJobData()
+ assert.equal(value('owner').jobData.title,'')
+ assert.equal(value('other').savedJob,null)
+ assert.equal(value('owner').savedJob.locationNote,'Private')
+ assert.equal(value('owner').savedJob.scheduledDate,'2027-02-15')
+ assert.equal(value('owner').savedJob.draftJobId,initial.draftJobId)
+ value('owner').clearPausedJob()
+ assert.equal(value('owner').savedJob,null)
 })

@@ -65,16 +65,39 @@ export async function businessHome(client:unknown){
   const {name,today,upcoming,waiting,due,outstanding}=data
   const summary=[
    today&&today+(today===1?' job today':' jobs today'),
-   upcoming&&upcoming+' in the next 7 days',
    due&&due+(due===1?' follow-up due':' follow-ups due'),
    outstanding&&outstanding+(outstanding===1?' invoice outstanding':' invoices outstanding'),
    waiting&&waiting+' to arrange',
+   upcoming&&upcoming+' in the next 7 days',
   ].filter(Boolean).join(' · ')
   return {
    firstListing:data.listings===0,
    offerings:data.listings===0?'Advertise grazing, house sitting and more':'Grazing, services and more · '+data.live+' live',
    name:name||null,
-   detail:name?summary||'Schedule, customers and billing':'Optional tools for regular providers · Schedule, customers, quotes and invoices',
+   detail:name?summary||'Schedule, customers and billing':'Optional tools for regular providers',
   }
  }catch{return null}
+}
+
+
+// Group by the same next move shown on each card. An unread conversation
+// is separate from a decision about the work.
+export function activeBucket(move:{needsAction:boolean;tone:string}|null,status:string){
+ if(move?.needsAction)return 'action'
+ if(status==='in_progress'||status==='awaiting_completion')return 'ongoing'
+ if(move?.tone==='scheduled')return 'scheduled'
+ if(move?.tone==='active'||status==='accepted'||status==='confirmed'){
+  if(status==='accepted'&&move?.tone==='waiting')return 'waiting'
+  return 'ongoing'
+ }
+ return 'waiting'
+}
+
+export function activeFilters(buckets:string[]){
+ return [
+  {key:'all',label:'All',count:buckets.length},
+  ...Object.entries({action:'Your turn',waiting:'Waiting',scheduled:'Scheduled',ongoing:'Ongoing'})
+    .map(([key,label])=>({key,label,count:buckets.filter(value=>value===key).length}))
+    .filter(item=>item.count>0)
+ ]
 }

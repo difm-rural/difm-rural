@@ -13,7 +13,7 @@ import {
   View,
 } from 'react-native'
 import { useFocusEffect } from '@react-navigation/native'
-import {homeUpcoming,homeWorkFocus,homeWorkLabel} from '../../../shared/homeSummary'
+import {activeBucket,activeFilters,homeUpcoming,homeWorkFocus,homeWorkLabel} from '../../../shared/homeSummary'
 import { useSafeAreaInsets } from 'react-native-safe-area-context'
 import { supabase } from '../../lib/supabase'
 import { recommendedCounts } from '../../../shared/referrals'
@@ -28,7 +28,7 @@ import { colors } from '../../theme/tokens'
 import { useModeTheme } from '../../theme/modeTheme'
 import ModeStrip from '../../components/ModeStrip'
 import { useMode } from '../../context/ModeContext'
-import { homeRole } from '../../../shared/homeMode'
+import { HOME_MODES, homeRole } from '../../../shared/homeMode'
 import Icon from '../../components/Icon'
 import JobServiceCard, { CARD_WIDTH } from '../../components/JobServiceCard'
 import ReviewModal from '../../components/ReviewModal'
@@ -195,7 +195,7 @@ export default function ActivityTabScreen({ navigation,route }) {
   // jobs you posted and bookings you made; Work = your offers, jobs you're doing
   // and requests on your listings. Sections are hidden, not removed; the header,
   // bell, Active/History switch, Messages and My jobs always show.
-  const { mode } = useMode()
+  const { mode, setMode } = useMode()
   const propertyMode = mode === 'property'
   // Focused views (from Home's My Work summary, or Listings' "Booking requests")
   // are Work-only. 'requests' = received requests and bookings on your listings.
@@ -211,6 +211,9 @@ export default function ActivityTabScreen({ navigation,route }) {
 
   const [historyError, setHistoryError] = useState(false)
   const historyRequest = useRef(0)
+  const [activeFilter,setActiveFilter]=useState('all')
+  const [requesterArrivalError,setRequesterArrivalError]=useState(false)
+  const [unreadMessages,setUnreadMessages]=useState(0)
 
   useFocusEffect(useCallback(() => {
     if(route.params?.showHistory){
@@ -238,6 +241,9 @@ export default function ActivityTabScreen({ navigation,route }) {
     const { data: { user } } = await supabase.auth.getUser()
     if (request !== historyRequest.current) return
     if (!user) { setLoading(false); return }
+    supabase.from('notifications').select('id',{count:'exact',head:true})
+      .eq('user_id',user.id).eq('read',false).eq('type','new_message')
+      .then(({count})=>{if(request===historyRequest.current)setUnreadMessages(count||0)})
     if (!focus && activityView === 'history') {
       try {
         await fetchHistory(user.id, request)
@@ -286,7 +292,7 @@ export default function ActivityTabScreen({ navigation,route }) {
       let acceptedProviderMap = {}
       let paymentMap = {}
 
-      const [bidsResult, questionsResult, acceptedResult, referralsResult] = await Promise.all([
+      const [bidsResult, questionsResult, acceptedResult, referralsResult, scheduleResult] = await Promise.all([
         openIds.length
           ? supabase.from('bids').select('job_id').in('job_id', openIds).eq('status', 'pending')
           : Promise.resolve({ data: [] }),
@@ -299,6 +305,9 @@ export default function ActivityTabScreen({ navigation,route }) {
         openIds.length
           ? supabase.from('referrals').select('job_id, referred_user_id, status').in('job_id', openIds).not('referred_user_id', 'is', null)
           : Promise.resolve({ data: [] }),
+        awardedIds.length
+          ? supabase.from('work_schedules').select('job_id,arrival_start_at').in('job_id',awardedIds)
+          : Promise.resolve({data:[]}),
       ])
       const recommendedMap = recommendedCounts(referralsResult?.data)
       ;(bidsResult.data || []).forEach(b => { bidCountMap[b.job_id] = (bidCountMap[b.job_id] || 0) + 1 })
@@ -314,16 +323,20 @@ export default function ActivityTabScreen({ navigation,route }) {
         acceptedBids.forEach(bid => { acceptedProviderMap[bid.job_id] = providerNames[bid.provider_id] || 'the provider' })
       }
 
+      setRequesterArrivalError(!!scheduleResult.error)
+      const arrivals=new Map((scheduleResult.data||[]).map(row=>[row.job_id,row.arrival_start_at]))
       setActiveJobs(rawJobs.map(j => ({
         ...j,
         bidCount: bidCountMap[j.id] || 0,
         unansweredQuestionCount: questionCountMap[j.id] || 0,
         recommendedCount: recommendedMap[j.id] || 0,
         providerName: acceptedProviderMap[j.id],
+        _arrivalAt: arrivals.get(j.id)||null,
         _paymentMethod: paymentMap[j.id]?.method || null,
         _paymentSortedAt: paymentMap[j.id]?.sorted || null,
       })))
     } else {
+      setRequesterArrivalError(false)
       setActiveJobs([])
     }
 
@@ -369,7 +382,7 @@ export default function ActivityTabScreen({ navigation,route }) {
         || (b.status === 'accepted' && isJobAwarded(b.jobs.status))
       )
     )
-    const scheduledIds=focus==='upcoming'?activeBids.filter(b=>b.status==='accepted').map(b=>b.job_id):[]
+    const scheduledIds=activeBids.filter(b=>b.status==='accepted').map(b=>b.job_id)
     const schedules=scheduledIds.length?await supabase.from('work_schedules').select('job_id,arrival_start_at').in('job_id',scheduledIds):{data:[]}
     setArrivalError(!!schedules.error)
     const arrivals=new Map((schedules.data||[]).map(row=>[row.job_id,row.arrival_start_at]))
@@ -576,14 +589,31 @@ export default function ActivityTabScreen({ navigation,route }) {
   const historyJobs = pastJobs.filter(job => job._viewerRole === homeRole(mode) && matchesHistory(job.outcome))
   const historyBookings = pastBookings.filter(b => b._viewerRole === homeRole(mode) && matchesHistory(b.status))
   const historyCount = historyJobs.length + historyBookings.length
+  const schedulesUnavailable=propertyMode?requesterArrivalError:arrivalError
+  const jobMove=job=>schedulesUnavailable&&isJobAwarded(job.status)?null:jobNextMove(job,homeRole(mode),{
+    otherName:propertyMode?job.providerName:job.requesterName,
+    bidCount:job.bidCount,unansweredQuestionCount:job.unansweredQuestionCount,
+    recommendationCount:propertyMode?job.recommendedCount:0,
+    hasPendingBid:job._bidStatus==='pending',hasArrival:!!job._arrivalAt,arrivalAt:job._arrivalAt,
+  })
+  const jobGroup=job=>activeBucket(jobMove(job),job.status)
+  const bookingGroup=b=>activeBucket(bookingNextMove(b,homeRole(mode)),b.status)
+  const filters=activeFilters([
+    ...(propertyMode?activeJobs:activeBidJobs).map(jobGroup),
+    ...(propertyMode?myBookings:providerBookings).map(bookingGroup),
+  ])
+  const chosen=!focus&&!schedulesUnavailable&&filters.some(f=>f.key===activeFilter)?activeFilter:'all'
+  const showJob=job=>chosen==='all'||jobGroup(job)===chosen
+  const showBooking=b=>chosen==='all'||bookingGroup(b)===chosen
+  const shownJobs=activeJobs.filter(showJob),shownBookings=myBookings.filter(showBooking)
   const shownProviderJobs=focus?activeBidJobs.filter(job=>{
     if(focus==='requests')return false
     if(focus==='offers')return job._bidStatus==='pending'
     if(job._bidStatus!=='accepted')return false
     return focus==='work'||(job._arrivalAt&&homeUpcoming(jobNextMove(job,'provider',{hasArrival:true,arrivalAt:job._arrivalAt})?.tone||'','job',job._arrivalAt))
-  }):activeBidJobs
+  }):activeBidJobs.filter(showJob)
   const shownProviderBookings=focus?providerBookings.filter(b=>focus!=='offers'&&BOOKING_ACTIVE_STATUSES.includes(b.status)&&
-    (focus!=='upcoming'||bookingNextMove(b,'provider')?.tone==='scheduled')):providerBookings
+    (focus!=='upcoming'||bookingNextMove(b,'provider')?.tone==='scheduled')):providerBookings.filter(showBooking)
 
   if (loading) {
     return (
@@ -636,12 +666,28 @@ export default function ActivityTabScreen({ navigation,route }) {
           )}
         </View>
 
+        <View style={styles.segment} accessibilityRole="radiogroup" accessibilityLabel="Activity for">
+          {HOME_MODES.map(({id,label}) => (
+            <TouchableOpacity key={id} accessibilityRole="radio" accessibilityState={{checked: mode === id}}
+              style={[styles.segmentBtn, mode === id && {backgroundColor: theme.primary}]}
+              onPress={() => {
+                if (mode === id) return
+                setLoading(true)
+                setHistoryFilter('all')
+                setActiveFilter('all')
+                if (requestedFocus) navigation.setParams({homeFocus:null})
+                setMode(id, 'entry')
+              }}>
+              <Text style={[styles.segmentText, mode === id && {color: theme.onPrimary}]}>{label}</Text>
+            </TouchableOpacity>
+          ))}
+        </View>
         <View style={styles.segment}>
           {[['progress', 'Active'], ['history', 'History']].map(([id, label]) => (
             <TouchableOpacity
               key={id}
               style={[styles.segmentBtn, activityView === id && [styles.segmentBtnActive, { backgroundColor: theme.tint }]]}
-              onPress={() => {if(focus)navigation.setParams({homeFocus:null});if(id!==activityView)setLoading(true);setActivityView(id)}}
+              onPress={() => {if(focus)navigation.setParams({homeFocus:null});if(id!==activityView)setLoading(true);setActiveFilter('all');setActivityView(id)}}
               accessibilityRole="button"
               accessibilityState={{ selected: activityView === id }}>
               <Text style={[styles.segmentText, activityView === id && [styles.segmentTextActive, chipText]]}>{label}</Text>
@@ -657,12 +703,20 @@ export default function ActivityTabScreen({ navigation,route }) {
         showsVerticalScrollIndicator={false}>
 
         <TouchableOpacity style={[styles.myJobsBtn, chip]} onPress={() => navigation.navigate('Messages')}
-          accessibilityRole="button" accessibilityLabel="Messages: jobs, bookings and enquiries">
+          accessibilityRole="button" accessibilityLabel={unreadMessages?'Messages, '+unreadMessages+' unread':'Messages: jobs, bookings and enquiries'}>
           <Icon name="chatbubbles-outline" size={20} color={theme.ink} />
-          <Text style={[styles.myJobsBtnText, chipText]}>Messages</Text>
+          <Text style={[styles.myJobsBtnText, chipText]}>Messages{unreadMessages>0?' · '+unreadMessages+' unread':''}</Text>
           <Icon name="chevron-forward" size={18} color={theme.ink} />
         </TouchableOpacity>
 
+        {!focus&&activityView==='progress'&&schedulesUnavailable&&<Text accessibilityRole="alert">Could not check confirmed arrivals. Pull down to refresh.</Text>}
+        {!focus&&activityView==='progress'&&!schedulesUnavailable&&filters.length>1&&<View style={styles.filters}>
+          {filters.map(({key,label,count})=><TouchableOpacity key={key} accessibilityRole="button"
+            accessibilityState={{selected:chosen===key}} onPress={()=>setActiveFilter(key)}
+            style={[styles.filter,chosen===key&&chip]}>
+            <Text style={[styles.segmentText,chosen===key&&chipText]}>{label} ({count})</Text>
+          </TouchableOpacity>)}
+        </View>}
         {/* Empty state */}
         {focus&&<View style={styles.cardSection}>
           <Text accessibilityRole="header" style={styles.sectionLabel}>{focusLabel}</Text>
@@ -691,31 +745,25 @@ export default function ActivityTabScreen({ navigation,route }) {
         {activityView === 'progress' && (
         <>
         {/* Requester: Posted tasks */}
-        {!focus&&propertyMode&&isRequester && activeJobs.length > 0 && (
+        {!focus&&propertyMode&&isRequester && shownJobs.length > 0 && (
           <View style={styles.cardSection}>
             <Text style={styles.sectionLabel}>Posted jobs</Text>
-            <View style={{paddingHorizontal:16,gap:12}}>{activeJobs.map(job=><View key={job.id} style={{width:'100%'}}>
+            <View style={{paddingHorizontal:16,gap:12}}>{shownJobs.map(job=><View key={job.id} style={{width:'100%'}}>
                 <JobServiceCard fullWidth
                   item={job}
                   showStatusBadge
                   status={job.status}
-                  nextMove={jobNextMove(job, 'requester', {
-                    otherName: job.providerName,
-                    bidCount: job.bidCount,
-                    unansweredQuestionCount: job.unansweredQuestionCount,
-                    paymentMethod: job._paymentMethod,
-                    paymentSortedAt: job._paymentSortedAt,
-                  })}
-                  onPress={() => navigation.navigate('ManageTask', { job, bidCount: job.bidCount || 0 })}
+                  nextMove={jobMove(job)}
+                  onPress={() => navigation.navigate('ManageTask', { job, bidCount: job.bidCount || 0, ...(job.status==='open'&&job.unansweredQuestionCount?{focus:'questions'}:job.status==='open'&&job.bidCount?{focus:'offers'}:{}) })}
                 /></View>)}</View>
           </View>
         )}
 
         {/* Requester: Booked services */}
-        {!focus&&propertyMode&&isRequester && myBookings.length > 0 && (
+        {!focus&&propertyMode&&isRequester && shownBookings.length > 0 && (
           <View style={styles.cardSection}>
             <Text style={styles.sectionLabel}>Your requests and bookings</Text>
-            <View style={{paddingHorizontal:16,gap:12}}>{myBookings.map(b=><View key={b.id} style={{width:'100%'}}>
+            <View style={{paddingHorizontal:16,gap:12}}>{shownBookings.map(b=><View key={b.id} style={{width:'100%'}}>
                 <BookingWorkCard
                   booking={b}
                   viewerRole="requester"
@@ -734,13 +782,7 @@ export default function ActivityTabScreen({ navigation,route }) {
                   item={job}
                   showStatusBadge
                   status={job.status}
-                  nextMove={jobNextMove(job, 'provider', {
-                    otherName: job.requesterName,
-                    hasPendingBid: job._bidStatus === 'pending',
-                    paymentMethod: job._paymentMethod,
-                    paymentSortedAt: job._paymentSortedAt,
-                    ...(focus==='upcoming'?{hasArrival:!!job._arrivalAt,arrivalAt:job._arrivalAt}:{}),
-                  })}
+                  nextMove={jobMove(job)}
                   onPress={() => navigation.navigate('JobDetail', { job })}
                 /></View>)}</View>
           </View>

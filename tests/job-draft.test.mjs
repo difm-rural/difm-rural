@@ -26,3 +26,10 @@ test('malformed storage cannot disable the form or introduce incorrectly typed f
  }
  assert.equal(readJobDraft(saved({title:'Work',unexpected:'ignored'}),initial).draft.unexpected,undefined)
 })
+
+test('draft recovery accepts known steps and resets malformed or legacy positions',()=>{
+ for(const step of [0,1,2,3,4,-1,8,1.5,'4',null,undefined]){
+  const raw=JSON.stringify({id:'job',draft:{title:'Fence repair'},step})
+  assert.equal(readJobDraft(raw,initial).step,[0,1,2,3,4].includes(step)?step:0)
+ }
+})

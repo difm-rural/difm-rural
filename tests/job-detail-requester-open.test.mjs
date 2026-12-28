@@ -124,7 +124,9 @@ test('provider open layout, questions workflow and hidden-location rules are pre
  assert.ok(!app.all().some(n=>n.props?.accessibilityLabel?.startsWith('Answer this question')))
  assert.ok(!app.all().some(n=>n.props?.accessibilityLabel?.startsWith('Accept offer from')))
  assert.ok(!app.all().some(n=>n.props?.accessibilityLabel==='View job location pin on map'))
- await app.press('Ask a question');assert.ok(app.all().some(n=>n.props?.accessibilityLabel==='Your question'))
+ assert.ok(!app.all().some(n=>n.props?.title==='Message privately'))
+ assert.match(app.text(),/once invited or after posting a question or making an offer/)
+ await app.press('Ask publicly');assert.ok(app.all().some(n=>n.props?.accessibilityLabel==='Your question'))
 })
 for(const status of ['in_progress','awaiting_completion','completed','cancelled'])test('requester '+status+' keeps the existing expanded layout',async()=>{
  const app=await openScreen({job:{status},bids:[]});assert.ok(app.text().includes(baseJob.description));assert.ok(!app.all().some(n=>n.props?.accessibilityLabel==='Job details'));assert.equal(app.log.scroll.length,0)
@@ -461,7 +463,7 @@ test('location map replaces the Location line; the line returns only when there 
 test('provider: follow-ups sit under your own question; "Add a follow-up" replaces "Ask a question"',async()=>{
  const followUp={...mine('fu','Second answer','2026-11-24T00:00:00Z'),parent_id:'mq',question:'And the gate?'}
  const app=await openScreen({userId:'p',params:{},bids:[],questions:[mine('mq','Yes','2026-11-23T00:00:00Z'),followUp]})
- assert.ok(!app.all().some(n=>n.props?.title==='Ask a question'),'one question per requester; the rest are follow-ups')
+ assert.ok(!app.all().some(n=>n.props?.title==='Ask publicly'),'one question per requester; the rest are follow-ups')
  assert.match(app.text(),/Follow-up · You · /)
  assert.ok(app.text().indexOf('Question mq')<app.text().indexOf('And the gate?'))
  await app.press('Add a follow-up')
@@ -502,7 +504,26 @@ test('single-line offers show the work and an engaged provider can ask privately
  assert.match(owner.text(),/Replace trough valve/)
  const provider=await openScreen({userId:'q',bids:[offer]})
  assert.match(provider.text(),/Replace trough valve/)
- await provider.press('Message requester privately')
+ await provider.press('Message privately')
  assert.equal(provider.log.navigate.at(-1)[0],'Chat')
  assert.equal(provider.log.navigate.at(-1)[1].otherUserId,'owner')
+ assert.equal(provider.log.navigate.at(-1)[1].quoteHelp,true)
+})
+
+test('quote acceptance previews estimates and availability without committing',async()=>{
+ const app=await openScreen({bids:[{...bid('q'),pricing_type:'quote',estimated_duration:'2 days',available_from:'2027-04-01'}]})
+ await app.press('Accept offer from Provider q')
+ const [,message]=app.log.alerts.at(-1)
+ assert.match(message,/Estimate.*\$200/)
+ assert.match(message,/Agree the final price together/)
+ assert.match(message,/Available from.*Apr 2027/)
+ assert.match(message,/Estimated duration: 2 days/)
+ assert.match(message,/exact job location/)
+ assert.equal(app.log.accept.length,0)
+})
+test('invite-only questions never claim to be public',async()=>{
+ const app=await openScreen({userId:'viewer',job:{visibility:'invite_only'},questions:[]})
+ await app.press('Ask a question')
+ assert.match(app.text(),/Anyone who can view this job/)
+ assert.doesNotMatch(app.text(),/Questions and answers are public/)
 })

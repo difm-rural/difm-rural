@@ -41,8 +41,8 @@ export function equipmentProgress(task:Entry,history:Entry[]){
   caption:last?'Since '+last.hours+' h recorded on '+last.day:'Hours towards target',last}
 }
 
-export type Activity={id:string;details:Record<string,string>;work_id?:string}
-export function searchHistory(work:Entry[],activities:Activity[],query:string,filter:string){
+export type Activity={id:string;contact_id?:string;details:Record<string,string>;work_id?:string}
+export function searchHistory(work:Entry[],activities:Activity[],query:string,filter:string,contacts:ReadonlySet<string>=new Set()){
  const words=query.toLowerCase().trim().split(/\s+/)
  const items=[
   ...work.map(t=>({record:t,day:t.day,type:'Work',text:[t.name,t.day,t.asset,t.who,t.notes,t.warranty,t.description,t.hours,t.cost].join(' ')})),
@@ -51,7 +51,8 @@ export function searchHistory(work:Entry[],activities:Activity[],query:string,fi
    text:Object.values(a.details).join(' ')
   }))
  ]
- return items.filter(i=>(filter==='All'||filter===i.type)&&words.every(w=>i.text.toLowerCase().includes(w)))
+ return items.filter(i=>(filter==='All'||filter===i.type)&&(words.every(w=>i.text.toLowerCase().includes(w))||
+    contacts.has(('completed' in i.record?i.record.contact:i.record.contact_id)||'')))
   .sort((a,b)=>b.day.localeCompare(a.day)).map(i=>i.record)
 }
 export const historyFilters=['All','Work','Supplies','Other']

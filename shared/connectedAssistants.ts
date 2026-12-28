@@ -49,3 +49,19 @@ export function connectedSince(iso: string | null): string {
 export function showConnectedAssistants(status: unknown): boolean {
   return !!status && typeof status === 'object' && (status as { show_connected_assistants?: unknown }).show_connected_assistants === true
 }
+
+// Counts are per currently connected session. An older grant may not cover a reconnect.
+type Coverage={sessions:number;property_read:number;property_suggest:number;business_read:number;business_suggest:number}
+export function permissionLines(summary:unknown,owner:string,clientId:string){
+ const data=summary as {owner:string;access:Record<string,Coverage>}|null
+ if(!owner||data?.owner!==owner||!data.access)return ['Permissions unavailable. Refresh to check access.']
+ const c=data.access[clientId]
+ if(!c?.sessions)return ['No active session. Reconnect and check permissions.']
+ function scope(name:string,read:number,suggest:number){
+  if(!read&&!suggest)return 'No '+name+' access'
+  const choices=[read?'read':'',suggest?'suggest':''].filter(Boolean).join(' and ')
+  const partial=[read,suggest].some(n=>n>0&&n<c.sessions)
+  return 'My '+name[0].toUpperCase()+name.slice(1)+' · '+choices+(partial?' · Some sessions only. Review after reconnecting.':'')
+ }
+ return [scope('property',c.property_read,c.property_suggest),scope('business',c.business_read,c.business_suggest)]
+}

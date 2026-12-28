@@ -81,7 +81,7 @@ export default function BookingConfirmScreen({ route, navigation }) {
   }, [service?.id])
   const isGrazing = service?.kind === 'grazing'
   const locationPolicy=bookingLocationPolicy(service?.kind)
-  const [duration,setDuration]=useState(()=>durationPolicy({...service,...option}).quantityIsTime&&initialQty!=null?String(listingEstimate(service,option,initialQty).quantity):'')
+  const [duration,setDuration]=useState(()=>durationPolicy({...service,...option}).quantityIsTime&&initialQty!=null?String(listingEstimate(service,option,initialQty).quantity):route.params?.initialDuration||'')
   const durationRate={...service,...(option?{...option,minimum_units:option.min_units}:{} )}
   const durationRules=durationPolicy(durationRate)
   const requestedQuantity=durationRules.quantityIsTime&&duration?Number(duration):initialQty
@@ -210,7 +210,7 @@ export default function BookingConfirmScreen({ route, navigation }) {
     if (problem) { Alert.alert('Check quantity', problem); return false }
     try{bookingLocationFields(service.kind,{location,latitude,longitude,note:locationNote})}
     catch(error){Alert.alert('Check location',error.message);return false}
-    await saveGuestIntent(AsyncStorage, 'booking', service.id)
+    await saveGuestIntent(AsyncStorage, 'booking', service.id, {service, quantity:estimate.quantity, option})
     return true
   }
 
@@ -309,6 +309,7 @@ export default function BookingConfirmScreen({ route, navigation }) {
         keyboardDismissMode="interactive"
         automaticallyAdjustKeyboardInsets={true}>
 
+        {!!route.params?.resumeMessage && <Text accessibilityRole="alert" style={styles.centerBody}>{route.params.resumeMessage}</Text>}
         {/* Booking summary */}
         <View style={styles.card}>
           <Text style={styles.cardLabel}>Request summary</Text>
@@ -417,6 +418,8 @@ export default function BookingConfirmScreen({ route, navigation }) {
         </View>}
         {/* Location */}
         {locationPolicy.collectRequesterLocation&&<View style={[styles.card, styles.locationCard]}>
+          {!!route.params?.previousAddress && <Button variant="secondary" title="Use previous booking address"
+            onPress={()=>{setLocation(route.params.previousAddress);setLatitude(null);setLongitude(null);setLocationNote('')}}/>}
           <Text style={styles.cardLabel}>{locationPolicy.required?'Where?':locationPolicy.inputLabel}</Text>
           {service.kind==='hire'&&<Text style={[styles.paymentInfoText,{paddingHorizontal:16,marginBottom:10}]}>{locationPolicy.help}</Text>}
           <Text style={[styles.paymentInfoText,{paddingHorizontal:16,marginBottom:10}]}>{BOOKING_LOCATION_PRIVACY}</Text>

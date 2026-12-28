@@ -4,7 +4,7 @@ import {POSTING_TITLE_MAX,POSTING_DESCRIPTION_MAX,postingTextError} from '../../
 import {editorScheduleType,jobScheduleError,nzCalendarDay,nzToday} from '../../../shared/postingDates'
 import React, { useEffect, useRef, useState } from 'react'
 import {
-  Keyboard, KeyboardAvoidingView, Platform, ScrollView,
+  Alert, Keyboard, KeyboardAvoidingView, Platform, ScrollView,
   StyleSheet, Text, TextInput, TouchableOpacity, View,
 } from 'react-native'
 import {toLocalIsoDate} from '../../../shared/dates'
@@ -18,6 +18,7 @@ import { photoToJobEnabled } from '../../lib/jobPrimaryPhoto'
 import { fillJobDraftFields } from '../../../shared/jobSuggestion'
 import { jobEditSeed } from '../../../shared/jobEdit'
 import PostJobHeader from './PostJobHeader'
+import {pickJobPhoto} from '../../lib/pickJobPhoto'
 import { usePostJob } from '../../context/PostJobContext'
 import { draftToJobData } from '../../lib/draftJob'
 import { repeatJobToJobData } from '../../lib/repeatJob'
@@ -44,7 +45,7 @@ function formatShort(d) {
 
 export default function PostJobStep1JobType({ navigation, route }) {
   const insets = useSafeAreaInsets()
-  const { jobData, updateJobData, resetJobData, startJobBaseline } = usePostJob()
+  const { jobData, updateJobData, resetJobData, startJobBaseline, savedJob, clearPausedJob } = usePostJob()
 
   const isEditMode = route.params?.mode === 'edit'
   const editJob    = route.params?.job || null
@@ -52,6 +53,12 @@ export default function PostJobStep1JobType({ navigation, route }) {
   const repeatJob  = route.params?.repeatJob || null
   const isRepeatMode = route.params?.mode === 'repeat' && !!repeatJob
 
+  const plainJob = !isEditMode && !isRepeatMode && !prefill && !route.params?.propertyOrigin &&
+    !route.params?.inviteProviderId && !route.params?.resumeGuestDraft && !route.params?.aiSeed && route.name==='PostJob'
+  async function startPhoto(camera) {
+    const photo=await pickJobPhoto(camera)
+    if(photo&&navigation.isFocused())updateJobData({photos:[photo]})
+  }
   const [title,          setTitle]          = useState(editJob?.title           || jobData.title || prefill?.title || '')
   const [scheduleType,   setScheduleType]   = useState(editJob ? editorScheduleType(editJob) : jobData.scheduleType)
   const [scheduledDate,  setScheduledDate]  = useState(() => {
@@ -156,17 +163,33 @@ export default function PostJobStep1JobType({ navigation, route }) {
       // New job — start clean. Clear both context AND local field state, since a
       // still-mounted Step 1 would otherwise re-sync stale values into context.
       resetJobData()
-      updateJobData({propertyOrigin:route.params?.propertyOrigin || null})
+      updateJobData({propertyOrigin:route.params?.propertyOrigin || null,canPause:plainJob})
       startJobBaseline({ title: prefill?.title || '', category: CATEGORIES.includes(prefill?.category) ? prefill.category : '' })
       setTitle(prefill?.title || '')
       if(CATEGORIES.includes(prefill?.category))updateJobData({category:prefill.category})
       if(prefill?.service)updateJobData({propertyService:String(prefill.service).slice(0,80),propertyServiceCategory:prefill.category||''})
-      setScheduleType('')
+      setScheduleType('flexible')
       setScheduledDate(null)
       setDateFrom(null)
       setDateTo(null)
     }
   }, [])
+
+  useEffect(()=>{
+    if(!plainJob||!savedJob)return
+    Alert.alert('Resume your job?',savedJob.title||'You have an unfinished job in this session.',[
+      {text:'Discard draft',style:'destructive',onPress:clearPausedJob},
+      {text:'Resume draft',onPress:()=>{
+        updateJobData(savedJob)
+        setTitle(savedJob.title)
+        setScheduleType(savedJob.scheduleType)
+        setScheduledDate(savedJob.scheduledDate?localDate(nzCalendarDay(savedJob.scheduledDate)):null)
+        setDateFrom(savedJob.dateFrom?localDate(nzCalendarDay(savedJob.dateFrom)):null)
+        setDateTo(savedJob.dateTo?localDate(nzCalendarDay(savedJob.dateTo)):null)
+        clearPausedJob()
+      }},
+    ],{cancelable:false})
+  },[])
 
   // Seed everything from an AI assistant draft. The assistant lands here so the
   // user sees the generated title first, then taps through the pre-filled steps.
@@ -257,6 +280,15 @@ export default function PostJobStep1JobType({ navigation, route }) {
 
           <View style={styles.card}>
             <Text accessibilityRole="header" style={styles.heading}>What do you need done?</Text>
+            {!isEditMode&&!isRepeatMode&&!jobData.primaryPhotoRequired&&(
+              jobData.photos?.length?<Text style={styles.hintText}>Review or remove photos in Details &amp; photos.</Text>:
+              <TouchableOpacity style={styles.aiToggle} accessibilityRole="button" onPress={()=>Alert.alert('Start with a photo','Leave out addresses, codes and identifying details.',[
+                {text:'Camera',onPress:()=>startPhoto(true)},{text:'Photo library',onPress:()=>startPhoto(false)},{text:'Cancel',style:'cancel'}
+              ])}>
+                <Icon name="camera-outline" size={20} color={colors.primary}/>
+                <Text style={styles.aiTitle}>Start with a photo (optional)</Text>
+              </TouchableOpacity>)}
+            <Text style={styles.hintText}>Write a short sentence for the job title.</Text>
             <TextInput
               style={[styles.input, attempted && (title.trim().length < 3 || !!postingTextError(title,'title')) && { borderColor: colors.danger, borderWidth: 2 }]}
               placeholder="e.g. Fix fence on north paddock"
@@ -316,6 +348,7 @@ export default function PostJobStep1JobType({ navigation, route }) {
 
           <View style={styles.card}>
             <Text style={styles.cardQuestion}>When do you need it done?</Text>
+            <Text style={styles.hintText}>Choose flexible if you can agree a date later.</Text>
             {attempted && !scheduleType && <Text accessibilityRole="alert" style={{color:colors.danger}}>Choose when you need the job done.</Text>}
             <View style={styles.scheduleList}>
               {SCHEDULE_OPTIONS.filter(opt => opt.id !== 'range' || isHouseSitting(title) || scheduleType==='range').map(opt => (

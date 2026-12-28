@@ -1,3 +1,4 @@
+import {formatMoney} from './formatting.js'
 import {readingError} from './connectedEquipment'
 import {canMove,moveConflicts,delayReview,pin,windows,visitTime,type RainPlan,type LivePoint} from './businessSchedule'
 import {startDocument,totals,updateDocuments,type Action,type Kind,type Editing} from './businessDocuments'
@@ -13,7 +14,7 @@ export type Customer={id:string;name:string;email:string;phone:string;location:s
 export type Connection={id:string;name:string;times:number;jobs_count:number;bookings_count:number;categories:string[];first_engaged_at:string;last_engaged_at:string}
 type Appointment={work_area?:string;id:string;title:string;day:string|null;start_time:string|null}
 type Manual=Appointment & Billing & {machine_use?:{hours:number|null;meter:number|null;asset:string|null}|null;timing?:string;week_of?:string|null;map_pin?:string;site_id?:string|null;source_job_id?:string|null;started_at?:string|null;actual_hours?:number|null;materials?:string|null;equipment_id:string|null;entry_type:string;connection_id:string|null;repeat_rule:string;previous_id:string|null;customer_id:string|null;location:string;notes:string;completed:boolean;revision:number}
-type Market=Appointment & {requester_id?:string;agreed?:number|null;kind:'job'|'booking';customer:string;requested:string|null;status:string}
+type Market=Appointment & {requester_id?:string;agreed?:number|null;final_total?:number|null;kind:'job'|'booking';customer:string;requested:string|null;status:string}
 export type Diary=Register & {sites?:Site[];past?:Market[];photoVisits?:string[];settings:Settings|null;customers:Customer[];connections:Connection[];work:Manual[];market:Market[]}
 export type Visit=Market | (Manual & {kind:'private';customer:string;machine?:string;unavailable?:string|null})
 export const tabs=['Today','Week','Month','Map','Rain delay','Follow-ups','My Customers','Completed','Billing','Operations'] as const
@@ -47,7 +48,7 @@ export function fieldLinks(v:Visit,d:Diary){
 type Form='site'|'equipment'|'compliance'|'settings'|'work'|'customer'
 type Values=Record<string,string>
 export type Draft={machine?:{name:string;asset:string|null};doc?:Editing;quote?:boolean;photos?:boolean;source?:string;invoice?:boolean;previous?:string;quick?:Quick;kind:Form;id:string;revision:number;values:Values;completed:boolean}
-type State={rainId?:string;person?:string;dirty?:boolean;draftSaved?:boolean;sync?:SyncInfo;panel:Panel;data:Diary|null;today:string;tab:Tab;anchor:string;busy:boolean;error:string;notice:string;search:string;form?:Draft;parent?:Draft;confirm:boolean}
+type State={permissionStart?:boolean;rainId?:string;person?:string;dirty?:boolean;draftSaved?:boolean;sync?:SyncInfo;panel:Panel;data:Diary|null;today:string;tab:Tab;anchor:string;busy:boolean;error:string;notice:string;search:string;form?:Draft;parent?:Draft;confirm:boolean}
 export type Field={key:string;label:string;size:number;type?:'site'|'equipment'|'money'|'text'|'choice'|'date'|'time'|'customer'|'notes'|'email'|'tel'}
 export const choices:Record<string,Record<string,string>>={
  timing:windows,
@@ -137,7 +138,7 @@ export function editorHelp(d:Diary,f:Draft){
   const window=!f.values.start_time&&['morning','afternoon'].includes(f.values.timing)?' · '+windows[f.values.timing]:''
   return 'From '+from+' → '+(f.values.day?dayLabel(f.values.day):'Choose a day')+window+'. Confirm directly with the customer.'+(f.values.repeat_rule!=='once'?' Future repeats will use the new date.':'')
  }
- if(f.quick==='Finish visit')return 'All three options finish this visit. Review the invoice or next visit separately. Nothing is sent.'+(f.values.repeat_rule!=='once'?' Completing this visit schedules the next one.':'')
+ if(f.quick==='Finish visit')return (f.source?'This finishes your private visit. Open the original job to complete it with the customer. ':'This finishes your private visit. ')+'Nothing is sent or marked paid.'+(f.values.repeat_rule!=='once'?' Completing this visit schedules the next one.':'')
  if(f.quick==='Rain delay')return 'Choose a later date for this private visit. Confirm it with the customer separately.'+(f.values.repeat_rule!=='once'?' Future repeats will use the new date when completed.':'')
  if(f.kind==='site')return 'Private to your business. Access details stay out of quotes and invoices.'
  if(f.kind==='equipment')return 'Private equipment register. Update the next service date after servicing.'
@@ -374,7 +375,7 @@ export function businessModel(client:unknown,owner:string,newId:()=>string,local
   finally{set({busy:false})}
  }
  function tab(tab:Tab,anchor=nzToday(),rainId?:string){
-  if(!s.busy&&!s.form)set({tab,anchor,rainId,person:undefined,today:nzToday(),search:'',notice:'',error:''})
+  if(!s.busy&&!s.form)set({tab,anchor,rainId,permissionStart:false,person:undefined,today:nzToday(),search:'',notice:'',error:''})
  }
  async function points():Promise<LivePoint[]>{
   const api=client as {rpc:(name:string)=>PromiseLike<{data:LivePoint[]|null;error:unknown}>}
@@ -408,8 +409,8 @@ export function businessModel(client:unknown,owner:string,newId:()=>string,local
   finally{set({busy:false})}
   return moved
  }
- function operations(panel:Panel,anchor=nzToday()){
-  if(!s.busy&&!s.form)set({person:undefined,tab:'Operations',panel,anchor,today:nzToday(),search:'',notice:'',error:''})
+ function operations(panel:Panel,anchor=nzToday(),permissionStart=false){
+  if(!s.busy&&!s.form)set({person:undefined,tab:'Operations',panel,permissionStart,anchor,today:nzToday(),search:'',notice:'',error:''})
  }
  function edit(kind:Form,id='',customerId='',day?:string,connectionId=''){
   if(s.busy||!s.data)return
@@ -467,6 +468,10 @@ export function businessModel(client:unknown,owner:string,newId:()=>string,local
   if(s.busy||!s.data)return
   const form=s.form||edit('work',id||'','','')
   if(!form||form.kind!=='work'||form.quick||form.doc)return
+  if(kind==='invoice'&&!form.values.invoice_amount&&(jobCharge()?.total===0||form.values.agreed_amount==='0')){
+   set({notice:'No charge. No invoice is needed.'})
+   return
+  }
   set({form:startDocument(s.data,form,kind,s.today),error:'',notice:''})
   if(s.dirty)edited()
  }
@@ -481,6 +486,43 @@ export function businessModel(client:unknown,owner:string,newId:()=>string,local
   set({form:{...f,doc:edit,values},error:'',notice:''})
   edited()
  }
+ // Look up the completion on every edit, including direct Billing opens and
+ // restored drafts. Never silently change an existing record or a saved copy.
+ function jobCharge(){
+  const f=s.form
+  if(!f?.source||f.kind!=='work'||!s.data||f.previous)return
+  const job=s.data.past?.find(j=>j.kind==='job'&&j.id===f.source)
+  if(job?.final_total==null)return
+  const total=job.final_total
+  const row=s.data.work.find(w=>w.id===f.id)
+  const docs=row?.documents
+  const locked=!!(docs?.copies?.invoice?.length||docs?.payments?.length||row?.received_amount||
+   (row?.invoice_amount&&docs?.invoice?.status!=='Draft'))
+  const invoice=f.doc?.kind==='invoice'
+  const v=f.values
+  const different=!v.agreed_amount||Number(v.agreed_amount)!==total
+  const mismatch=!!v.invoice_amount&&Number(v.invoice_amount)!==total
+  const label=formatMoney(total)
+  const lines=['Final job total · '+label+' · Recorded by the provider']
+  if(different)lines.push('Business record · '+(v.agreed_amount?formatMoney(v.agreed_amount):'No charge entered yet'))
+  if(mismatch)lines.push((locked?'Issued invoice':'Invoice draft')+' · '+formatMoney(v.invoice_amount))
+  const simple=invoice&&!f.doc?.details.lines.length&&f.doc?.details.gst!=='Add GST'
+  const alignInvoice=invoice&&mismatch&&simple&&total>0
+  if(locked&&(different||mismatch))lines.push('Review the issued invoice separately. Saved copies and payments are unchanged.')
+  else if(!locked&&total===0)lines.push('No charge. No invoice is needed.')
+  else if(mismatch&&!locked&&!alignInvoice)lines.push(invoice?'Review the items and GST before issuing.':'Open the invoice draft to reconcile its total.')
+  const canApply=!locked&&(!f.doc||invoice)&&(!f.quick||f.quick==='Finish visit')&&(different||alignInvoice)
+  return {text:lines.join('\n'),total,locked,mismatch,different,alignInvoice,
+   action:canApply?'Use '+label+(alignInvoice?' for record and invoice draft':' for business record'):''}
+ }
+ function applyJobCharge(){
+  const f=s.form,price=jobCharge()
+  if(!f||s.busy||!price?.action)return
+  const amount=String(price.total)
+  if(price.alignInvoice&&f.doc){
+   modifyDocument({...f.doc,details:{...f.doc.details,base:amount}},{agreed_amount:amount})
+  }else change('agreed_amount',amount)
+ }
  function jobRecord(id:string){
   if(!s.data||s.busy||s.form)return false
   const saved=s.data.work.find(w=>w.source_job_id===id)
@@ -494,7 +536,7 @@ export function businessModel(client:unknown,owner:string,newId:()=>string,local
   if(!f)return false
   const completed=job.status==='completed'
   const values={...f.values,title:job.title.slice(0,120),work_area:(job.work_area||'').slice(0,100),
-   start_time:job.day?job.start_time?.slice(0,5)||'':'',work_date:completed?job.day||'':'',agreed_amount:job.agreed?String(job.agreed):''}
+   start_time:job.day?job.start_time?.slice(0,5)||'':'',work_date:completed?job.day||'':'',agreed_amount:String(job.final_total??job.agreed??'')}
   set({form:{...f,source:id,values,completed}})
   return true
  }
@@ -557,6 +599,27 @@ export function businessModel(client:unknown,owner:string,newId:()=>string,local
  function period(step:number){
   operations(s.panel,s.panel==='Reports'?shiftMonth(s.anchor,step):addDays(s.anchor,step*7))
  }
+ // Available both at completion and later from Completed. Only carry
+ // scheduling details into a fresh draft. Keep the original billing separate.
+ function nextVisit(id:string){
+  if(!s.data||s.busy||s.form)return
+  const saved=s.data.work.find(w=>w.id===id)
+  if(!saved?.completed)return
+  const next=s.data.work.find(w=>w.previous_id===id)
+  if(next){
+   const existing=edit('work',next.id)
+   if(existing)set({form:next.completed?existing:{...existing,quick:'Reschedule'},notice:'Opened the existing next visit.'})
+  }else if(disk?.info().pending&&saved.repeat_rule!=='once'){
+   set({notice:'Completion saved on this device. The repeating visit will appear after sync.'})
+  }else{
+   const draft=edit('work','',saved.customer_id||'','',saved.connection_id||'')
+   if(!draft)return
+   const values={...draft.values,title:saved.title,location:saved.location||'',work_area:saved.work_area||'',
+    equipment_id:saved.equipment_id||'',site_id:saved.site_id||'',map_pin:saved.map_pin||'',start_time:saved.start_time?.slice(0,5)||''}
+   set({form:{...draft,values,previous:id},notice:'Choose a date and save the next visit.'})
+  }
+  if(s.form)edited()
+ }
  function followUp(customerId='',connectionId='',title='Follow up'){
   if(s.busy||!s.data)return
   edit('work','',customerId,addDays(s.today,7),connectionId)
@@ -603,7 +666,14 @@ export function businessModel(client:unknown,owner:string,newId:()=>string,local
   const values=Object.fromEntries(Object.entries(f.values).map(([k,v])=>[k,v.trim()]))
   if(kind==='work'&&(documentAction==='Accepted'||f.quick==='Reschedule'||f.quick==='Rain delay')&&
      (values.start_time||!['morning','afternoon'].includes(values.timing)))values.timing='date'
+  const price=jobCharge()
+  if(price&&!price.locked&&f.doc?.kind==='invoice'&&documentAction==='issue'&&
+    (price.total===0||price.mismatch||price.different)){
+   set({error:'Review the business charge and invoice against the final job total before issuing.'})
+   return
+  }
   const document=f.doc?updateDocuments(s.data!,f,values,s.today,documentAction):undefined
+  if(documentAction==='Accepted'&&price)values.agreed_amount=f.values.agreed_amount
   if(document?.error){set({error:document.error});return}
   if(f.quote&&values.quote_ref&&s.data?.work.some(w=>w.id!==id&&w.quote_ref?.trim().toLowerCase()===values.quote_ref.toLowerCase())){
    set({error:'This quote number is already in use.'});return
@@ -708,21 +778,8 @@ export function businessModel(client:unknown,owner:string,newId:()=>string,local
      if(after==='invoice'){
       openDocument('invoice',id)
       set({notice:'Work completed. Review the invoice before saving.'})
-     }else if(disk?.info().pending&&values.repeat_rule!=='once'){
-      set({notice:'Completion saved on this device. The repeating visit will appear after sync.'})
-     }else if(next){
-      if(next.completed){set({notice:'Visit completed. Its linked next visit is already complete.'});return}
-      const existing=edit('work',next.id)
-      if(existing)set({form:{...existing,quick:'Reschedule'},notice:'Visit completed. Review the existing next visit.'})
-     }else{
-      const draft=edit('work','',values.customer_id,'',values.connection_id)
-      if(draft){
-       const nextValues={...draft.values}
-       for(const k of ['title','equipment_id','location','work_area','start_time','site_id','map_pin'])nextValues[k]=values[k]
-       set({form:{...draft,values:nextValues,previous:id},notice:'Visit completed. Choose a date and save the next visit.'})
-      }
-     }
-     if(s.form)edited()
+      if(s.form)edited()
+     }else nextVisit(id)
      return
     }
     if(next?.day&&!next.completed)set({notice:'Completed. Next entry · '+dayLabel(next.day)+' '+next.day.slice(0,4)})
@@ -735,6 +792,6 @@ export function businessModel(client:unknown,owner:string,newId:()=>string,local
   edited()
  }
  return {snapshot:()=>s,subscribe:(fn:()=>void)=>{listeners.add(fn);return ()=>{listeners.delete(fn)}},
-  owner,points,rain,documentFields,openDocument,modifyDocument,profile,property,customerAction,jobRecord,showPhotos,retry,reconnect,flushDraft,uploads,start,load,tab,quick,tick,operations,period,proposeDay,proposeMove,assign,edit,followUp,change,save,cancel,search:(search:string)=>set({search}),keep:()=>set({confirm:false})}
+  owner,points,rain,documentFields,openDocument,modifyDocument,profile,property,customerAction,jobRecord,jobCharge,applyJobCharge,showPhotos,retry,reconnect,flushDraft,uploads,start,load,tab,quick,tick,operations,period,proposeDay,proposeMove,assign,edit,nextVisit,followUp,change,save,cancel,search:(search:string)=>set({search}),keep:()=>set({confirm:false})}
 }
 export type BusinessModel=ReturnType<typeof businessModel>

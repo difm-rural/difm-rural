@@ -1,5 +1,12 @@
 begin;
 insert into auth.users(id) values ('ace00000-0000-4000-8000-000000000001'),('ace00000-0000-4000-8000-000000000002'),('ace00000-0000-4000-8000-000000000003');
+insert into public.user_activity(user_id,event_type,metadata) values
+ ('ace00000-0000-4000-8000-000000000001','job_posted',
+ '{"location":"123 Example Road","latitude":-36,"location_note":"Gate","category":"Fencing","price_type":"open","invited":false,"repeated":true}');
+do $$ begin
+ assert (select metadata='{"category":"Fencing","price_type":"open","invited":false,"repeated":true}'::jsonb
+   from public.user_activity where user_id='ace00000-0000-4000-8000-000000000001' and event_type='job_posted');
+end $$;
 insert into public.profiles(id) select id from auth.users on conflict do nothing;
 insert into public.jobs(id, requester_id, title, description, category)
  values ('ace00000-0000-4000-8000-000000000004','ace00000-0000-4000-8000-000000000001','Fence','Fix fence','Fencing');
@@ -66,6 +73,19 @@ do $$ begin
 end $$;
 set local request.jwt.claim.sub='ace00000-0000-4000-8000-000000000003';
 select public.finish_job('ace00000-0000-4000-8000-000000000004','Fixed gate',110,true);
+do $$ begin
+ assert exists(select from jsonb_array_elements(public.business_diary(false)->'past') h
+   where h->>'id'='ace00000-0000-4000-8000-000000000004' and (h->>'agreed')::numeric=110 and (h->>'final_total')::numeric=110);
+ assert not (public.business_diary(true)::text like '%final_total%');
+ begin
+  insert into public.business_work(owner_id,connection_id,source_job_id,title,day,invoice_amount)
+   values(auth.uid(),'ace00000-0000-4000-8000-000000000001','ace00000-0000-4000-8000-000000000004','Stale invoice',current_date,120);
+  raise exception 'Stale invoice issued';
+ exception when sqlstate 'P0802' then null; end;
+ insert into public.business_work(owner_id,connection_id,source_job_id,title,day,invoice_amount)
+   values(auth.uid(),'ace00000-0000-4000-8000-000000000001','ace00000-0000-4000-8000-000000000004','Reconciled invoice',current_date,110);
+ insert into public.business_work(owner_id,title,day,agreed_amount) values(auth.uid(),'Waived fee',current_date,0);
+end $$;
 set local request.jwt.claim.sub='ace00000-0000-4000-8000-000000000001';
 do $$ begin
  assert not exists(select from public.previous_job_bank_details());
@@ -78,4 +98,7 @@ do $$ begin assert not exists(select from public.job_completions); end $$;
 set local request.jwt.claim.sub='ace00000-0000-4000-8000-000000000003';
 set local request.jwt.claims='{"sub":"ace00000-0000-4000-8000-000000000003","role":"authenticated","client_id":"test-client"}';
 do $$ begin assert public.is_assistant_token() and not exists(select from public.job_completions); end $$;
+set local request.jwt.claim.sub='ace00000-0000-4000-8000-000000000001';
+set local request.jwt.claims='{"sub":"ace00000-0000-4000-8000-000000000001","role":"authenticated","client_id":"test-client"}';
+do $$ begin assert public.is_assistant_token() and not exists(select from public.user_activity where event_type='job_posted'); end $$;
 rollback;
