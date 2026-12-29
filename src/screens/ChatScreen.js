@@ -2,6 +2,7 @@ import {quoteRequests} from '../../shared/offers'
 import React, { useCallback, useRef, useState } from 'react'
 import { useFocusEffect } from '@react-navigation/native'
 import {
+  AppState,
   Alert,
   FlatList,
   Image,
@@ -56,7 +57,8 @@ export default function ChatScreen({ route, navigation }) {
   const quoteHelp=route.params.quoteHelp && jobId && !isServiceBookingChat && !isListingChat &&
     jobStatus==='open' && currentUserId && currentUserId!==otherUserId && jobInfo?.requester_id===otherUserId
 
-  const markChatNotificationsRead = () => markNotificationsReadFor({
+  const markChatNotificationsRead = through => through && AppState.currentState === 'active' && markNotificationsReadFor({
+    through,
     bookingId,
     jobId,
     serviceId,
@@ -64,9 +66,23 @@ export default function ChatScreen({ route, navigation }) {
     type: 'new_message',
   })
 
+  // A loaded list may still be in the background or scrolled to older messages.
+  const visibleThrough = useRef(null)
+  const acknowledge = useRef(null)
+  const onVisible = useRef(({viewableItems}) => {
+    const incoming = viewableItems.map(v => v.item).filter(m => m.sender_id === otherUserId)
+    visibleThrough.current = incoming.map(m => m.created_at).sort().pop()
+    acknowledge.current?.()
+  }).current
+
   useFocusEffect(useCallback(() => {
     let channel
     let active = true
+
+    let lastRead
+    const foreground = AppState.addEventListener('change', state => {
+      if (active && state === 'active') acknowledge.current?.()
+    })
 
     async function setup() {
       const { data: { user }, error: authError } = await supabase.auth.getUser()
@@ -98,16 +114,17 @@ export default function ChatScreen({ route, navigation }) {
         setJobInfo(jobData || null)
         setChatWindow(chatTimes)
       }
+      if (!active) return
       // A listing (enquiry) chat has no job/booking lifecycle — nothing to fetch.
 
       // Stored newest-first to match the inverted FlatList (no per-render copy).
-      // A listing thread is one owner ↔ many enquirers, so service_id alone isn't
+      // Jobs and listings can have several private threads. The subject alone isn't
       // the thread identity — constrain to the (me, otherUserId) participant pair.
       let query = supabase
         .from(messageTable)
         .select('*')
         .eq(idColumn, chatId)
-      if (isListingChat) {
+      if (!isServiceBookingChat) {
         query = query.or(
           `and(sender_id.eq.${user.id},receiver_id.eq.${otherUserId}),and(sender_id.eq.${otherUserId},receiver_id.eq.${user.id})`
         )
@@ -116,9 +133,17 @@ export default function ChatScreen({ route, navigation }) {
       if (!active) return
       if (error) throw error
 
-      setMessages(data || [])
-      await markChatNotificationsRead()
-      if (!active) return
+      setMessages((data || []).filter(m =>
+        (m.sender_id === user.id && m.receiver_id === otherUserId) ||
+        (m.sender_id === otherUserId && m.receiver_id === user.id)
+      ))
+      acknowledge.current = () => {
+        const through = visibleThrough.current
+        if (!active || !through || AppState.currentState !== 'active' || (lastRead && through <= lastRead)) return
+        lastRead = through
+        markChatNotificationsRead(through)
+      }
+      acknowledge.current()
 
       channel = supabase
         .channel(`${messageTable}-${chatId}`)
@@ -128,9 +153,7 @@ export default function ChatScreen({ route, navigation }) {
           payload => {
             if (!active) return
             const m = payload.new
-            // postgres_changes can only filter on service_id, so drop any message
-            // outside the (me, otherUserId) pair for a one-to-many listing thread.
-            if (isListingChat && !(
+            if (!(
               (m.sender_id === user.id && m.receiver_id === otherUserId) ||
               (m.sender_id === otherUserId && m.receiver_id === user.id)
             )) return
@@ -138,7 +161,6 @@ export default function ChatScreen({ route, navigation }) {
               if (prev.some(x => x.id === m.id)) return prev
               return [m, ...prev]
             })
-            markChatNotificationsRead()
           }
         )
       if (isServiceBookingChat) {
@@ -172,6 +194,8 @@ export default function ChatScreen({ route, navigation }) {
 
     return () => {
       active = false
+      acknowledge.current = null
+      foreground.remove()
       if (channel) supabase.removeChannel(channel)
     }
   }, [chatId, messageTable, idColumn, isServiceBookingChat, isListingChat, otherUserId]))
@@ -408,6 +432,7 @@ export default function ChatScreen({ route, navigation }) {
           ref={flatListRef}
           style={{ flex: 1 }}
           data={messages}
+          onViewableItemsChanged={onVisible}
           renderItem={renderMessage}
           keyExtractor={item => item.id}
           inverted

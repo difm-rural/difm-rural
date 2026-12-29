@@ -1,3 +1,4 @@
+import { UnreadMessages, useUnreadThreads } from '../../components/UnreadMessages'
 import {rankOnTheGo} from '../../../shared/onTheGo'
 import DevelopmentBadge from '../../components/DevelopmentBadge'
 import React, { useCallback, useEffect, useRef, useState } from 'react'
@@ -57,6 +58,7 @@ function PrimaryAction({ title, subtitle, onPress, variant = 'primary' }) {
 }
 
 export default function HomeTabScreen({ navigation }) {
+  const threads = useUnreadThreads()
   const insets = useSafeAreaInsets()
   const nearby = useNearbyBrowsing()
   const {mode,setMode}=useMode()
@@ -79,7 +81,8 @@ export default function HomeTabScreen({ navigation }) {
   const [loading, setLoading]           = useState(true)
   const [loadError,setLoadError]=useState(false)
   const [refreshing, setRefreshing]     = useState(false)
-  const [unreadMessages, setUnreadMessages] = useState(0)
+  const [fallbackCount, setUnreadMessages] = useState(0)
+  const unreadMessages = threads?.reduce((sum,t)=>sum+t.count,0) ?? fallbackCount
 
   useFocusEffect(useCallback(() => { load() }, []))
   useFocusEffect(useCallback(() => {
@@ -249,6 +252,11 @@ export default function HomeTabScreen({ navigation }) {
         refreshControl={<RefreshControl refreshing={refreshing} onRefresh={onRefresh} tintColor={theme.primary} colors={[theme.primary]} />}
         showsVerticalScrollIndicator={false}>
 
+        <UnreadMessages threads={threads} navigation={navigation} home/>
+        {!threads && unreadMessages>0&&<TouchableOpacity accessibilityRole="button" style={{paddingVertical:12}}
+          onPress={()=>navigation.getParent()?.navigate('Activity',{screen:'Messages',initial:false,params:{unread:true}})}>
+          <Text style={styles.sectionLink}>Messages · {unreadMessages} unread ›</Text>
+        </TouchableOpacity>}
         <Text style={styles.workspaceHint}>{workspaceHint}</Text>
         <Text style={[styles.title, styles.homeHeading]} accessibilityRole="header">{HOME_MODES.find(item=>item.id===mode).heading}</Text>
         {(loadError||!activeMoves||!suggestions||unreadCount===null)&&<Text style={styles.subtitle} accessibilityRole="alert">Some activity could not be loaded. Pull down to try again.</Text>}
@@ -283,10 +291,6 @@ export default function HomeTabScreen({ navigation }) {
           </TouchableOpacity>}
         </>}
 
-        {unreadMessages>0&&<TouchableOpacity accessibilityRole="button" style={{paddingVertical:12}}
-          onPress={()=>navigation.getParent()?.navigate('Activity',{screen:'Messages',initial:false,params:{unread:true}})}>
-          <Text style={styles.sectionLink}>Messages · {unreadMessages} unread ›</Text>
-        </TouchableOpacity>}
         {propertyMode && <>
           {/* Needs attention: same label and rows as On the go (NavRow); the
               title is the job or listing, the subtitle the action needed. */}

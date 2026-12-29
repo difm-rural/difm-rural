@@ -53,7 +53,7 @@ test('row actions sit beside the stretched link, never inside it',()=>{
   const {tree}=render(n)
   const all=nodes(tree)
   assert.ok(all.some(x=>x.type==='a'))
-  assert.ok(all.some(x=>x.type==='button'))
+  assert.equal(all.some(x=>x.type==='button'), n.type!=='new_message')
   assert.deepEqual(all.filter(x=>x.type==='button'&&x.inside),[])
  }
  // Availability quick actions too.
@@ -65,10 +65,10 @@ test('middle-click marks read too; other buttons do not',()=>{
  link.props.onAuxClick({button:2});assert.equal(calls.length,0)
  link.props.onAuxClick({button:1});assert.equal(calls.length,1)
 })
-test('the Mark read button marks message notices too',()=>{
+test('a private message can only be acknowledged inside the conversation',()=>{
  const {mark,calls}=render({type:'new_message'})
- mark.props.onClick()
- assert.equal(JSON.stringify(calls),JSON.stringify([['n1',{includeMessages:true}]]))
+ assert.equal(mark,undefined)
+ assert.equal(calls.length,0)
 })
 
 const nativeSource=await readFile(new URL('../src/lib/notifications.js',import.meta.url),'utf8')

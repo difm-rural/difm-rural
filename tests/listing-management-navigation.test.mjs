@@ -22,6 +22,7 @@ function native(file,{viewer=true,rows=[],business=null}={}){
   if(name.endsWith('/theme/tokens'))return {colors:{},spacing:{sm:8,xl:20}}
   if(name.endsWith('/useAreaSummary'))return {__esModule:true,default:()=>({})}
   if(name.endsWith('/shared/patchSummary'))return {patchKind:()=>null,PATCH_FILTER_LABELS:{},PATCH_KINDS:[]}
+  if(name.endsWith('/UnreadMessages'))return {useUnreadThreads:()=>null,UnreadMessages:'UnreadMessages'}
   if(name.endsWith('/useNearbyBrowsing'))return {__esModule:true,default:()=>({})}
   if(name.endsWith('/nearbyBrowsing'))return {filterNearby:()=>({items:[],missingLocationCount:0})}
   if(name.includes('/components/'))return {__esModule:true,default:name.split('/').at(-1)}

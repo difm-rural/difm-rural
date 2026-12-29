@@ -1,3 +1,4 @@
+import { UnreadMessages, useUnreadThreads } from '../components/UnreadMessages'
 import {JobArrangementSummary,JobStatusNotice} from '../components/JobArrangementSummary'
 import {JobPrivateGallery} from '../components/JobPrimaryImage'
 import {jobGpsLine,jobLocationNote,jobMapTarget} from '../../shared/jobMapTarget'
@@ -99,6 +100,7 @@ function jobRequested(job) {
 }
 
 export default function JobDetailScreen({ route, navigation }) {
+  const threads = useUnreadThreads()
   const insets = useSafeAreaInsets()
   const { job: initialJob } = route.params
   // When the owner drilled in here from Manage job (to review offers / Q&A),
@@ -1108,6 +1110,7 @@ export default function JobDetailScreen({ route, navigation }) {
         {headerJSX}
         <KeyboardAvoidingView style={{ flex: 1 }} behavior={Platform.OS === 'ios' ? 'padding' : 'height'} enabled={Platform.OS === 'android'}>
         <ScrollView style={styles.container} keyboardShouldPersistTaps="handled" automaticallyAdjustKeyboardInsets={true}>
+          <UnreadMessages threads={threads} navigation={navigation} jobId={job.id} title={job.title}/>
 
           {['accepted', 'completed'].includes(job.status) ? <>
           {/* Finished work gets a clear banner rather than a small status chip. */}
@@ -2058,6 +2061,7 @@ export default function JobDetailScreen({ route, navigation }) {
       {headerJSX}
       <KeyboardAvoidingView style={{ flex: 1 }} behavior={Platform.OS === 'ios' ? 'padding' : 'height'} enabled={Platform.OS === 'android'}>
       <ScrollView ref={openJobScrollRef} style={styles.container} keyboardShouldPersistTaps="handled" automaticallyAdjustKeyboardInsets={true}>
+          <UnreadMessages threads={threads} navigation={navigation} jobId={job.id} title={job.title}/>
 
         {notSelected && <>
           <View style={styles.notSelectedBanner} accessibilityRole="summary">

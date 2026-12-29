@@ -1,3 +1,4 @@
+import { UnreadMessages, useUnreadThreads } from '../components/UnreadMessages'
 import SaveWork from '../components/SaveWork'
 import {JobArrangementSummary,JobStatusNotice} from '../components/JobArrangementSummary'
 import { acceptanceDetails, formatOfferAvailability } from '../../shared/offers'
@@ -105,6 +106,7 @@ function ActionRow({ emoji, iconBg, label, subtitle, onPress, last }) {
 }
 
 export default function ManageTaskScreen({ navigation, route }) {
+  const threads = useUnreadThreads()
   const insets = useSafeAreaInsets()
   const { job: initialJob, bidCount = 0, posted = null, focus: focusSection = null, questionId: focusQuestionId = null } = route.params
   // "Recommended": reloads on focus; a recommendation notification scrolls to it once.
@@ -614,8 +616,9 @@ export default function ManageTaskScreen({ navigation, route }) {
   }
 
   function quoteChat(person, name) {
+    const count = threads?.find(t => t.kind === 'job' && t.id === job.id && t.person === person)?.count
     return person && job.status === 'open' && isTaskOwner ? (
-      <Button title="Message privately" variant="secondary" size="sm" accessibilityLabel={'Message '+name+' privately'}
+      <Button title={count ? count+' unread · Read and reply' : 'Message privately'} variant="secondary" size="sm" accessibilityLabel={count ? count+' unread messages from '+name+'. Read and reply' : 'Message '+name+' privately'}
         onPress={() => navigation.navigate('Chat', { jobId:job.id, jobTitle:job.title, otherUserId:person, otherUserName:name })}/>
     ) : null
   }
@@ -791,6 +794,7 @@ export default function ManageTaskScreen({ navigation, route }) {
           contentContainerStyle={[styles.scrollContent, { paddingBottom: insets.bottom + 112 }]}
           showsVerticalScrollIndicator={false}>
 
+          <UnreadMessages threads={threads} navigation={navigation} jobId={job.id} title={job.title}/>
           <NextMoveBanner nextMove={nextMove} style={{ marginBottom: 12 }} />
           {!focusedAccepted&&job.status!=='cancelled'&&<JobArrangementSummary arrival={workSchedule?.arrival_start_at} duration={acceptedBid?.duration} offer={acceptedBid?.terms}/>}
 
@@ -1078,6 +1082,7 @@ export default function ManageTaskScreen({ navigation, route }) {
         keyboardShouldPersistTaps="handled"
         showsVerticalScrollIndicator={false}>
 
+        <UnreadMessages threads={threads} navigation={navigation} jobId={job.id} title={job.title}/>
         {needsAnswerJSX || <NextMoveBanner nextMove={nextMove} style={{ marginBottom: 12 }} />}
 
         {/* Offers received — inline on open jobs */}

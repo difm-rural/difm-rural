@@ -16,6 +16,7 @@ export async function updateNotification(_:ActionState,data:FormData):Promise<Ac
     if(n.read)return {error:'',success:'Already read.'}
   }
   let q=supabase.from('notifications').update({read:true}).eq('user_id',user.id).eq('read',false)
+  q=q.neq('type','new_message')
   q=all?q.lte('created_at',cutoff):q.eq('id',id)
   const {error}=await q
   if(error)return {error:'Could not update notifications. Check your connection and try again.'}
@@ -26,11 +27,11 @@ export async function updateNotification(_:ActionState,data:FormData):Promise<Ac
 // Fired in the background when a row is opened, and by the row's "Mark read"
 // button. Message notices are excluded here too: the conversation marks them
 // read once its messages have loaded.
-export async function markNotificationRead(id:string,options:{includeMessages?:boolean}={}):Promise<{ok:boolean}>{
+export async function markNotificationRead(id:string):Promise<{ok:boolean}>{
   const {supabase,user}=await requireProvider()
   if(!id)return {ok:false}
   let q=supabase.from('notifications').update({read:true}).eq('id',id).eq('user_id',user.id).eq('read',false)
-  if(!options.includeMessages)q=q.neq('type','new_message')
+  q=q.neq('type','new_message')
   const {error}=await q
   if(error)return {ok:false}
   refreshed()

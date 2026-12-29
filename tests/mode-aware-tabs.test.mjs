@@ -75,6 +75,7 @@ function renderTab(file,{mode,states={},params={},profile={primary_role:'both'},
   if(name.endsWith('/providerAvailability'))return {availabilityDisplay:()=>({tone:'unknown'})}
   if(name.endsWith('/useAreaSummary'))return {__esModule:true,default:()=>({})}
   if(name.endsWith('/shared/patchSummary'))return {patchKind:()=>null,PATCH_FILTER_LABELS:{},PATCH_KINDS:[]}
+  if(name.endsWith('/UnreadMessages'))return {useUnreadThreads:()=>null,UnreadMessages:'UnreadMessages'}
   if(name.endsWith('/useNearbyBrowsing'))return {__esModule:true,default:()=>({point:null,radius:null})}
   if(name.includes('/components/'))return {__esModule:true,default:name.split('/').at(-1)}
   if(name.includes('/lib/')||name.includes('/shared/'))return {}

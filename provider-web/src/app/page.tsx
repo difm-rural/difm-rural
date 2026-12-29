@@ -1,3 +1,4 @@
+import { UnreadMessages } from '@/components/unread-messages'
 import {homeMaintenance} from '@shared/maintenance'
 import {CalendarDays} from 'lucide-react'
 import {bookingNextMove,jobNextMove,type NextMove} from '@shared/nextMove'
@@ -125,7 +126,6 @@ export default async function HomePage() {
   </Link>
   function propertyActivity(){
    return <>
-    {messageLink}
     {propertyAttention.total>0&&<section className="card home-attention home-compact"><div className="card-head"><h2>Needs attention</h2>{propertyAttention.more>0&&<Link href="/activity" className="card-link">See all</Link>}</div>
      <ul className="list">{propertyAttention.shown.map(item=><li key={item.key} className="compact-row">
       <Link href={item.href} className="compact-line">{item.line}</Link>
@@ -159,8 +159,7 @@ export default async function HomePage() {
     role==='provider'?{label:'My Property',count:goItems.filter(item=>item.viewerRole==='requester'&&item.needsAction).length}:{label:'My Work',count:goItems.filter(item=>item.viewerRole==='provider'&&item.needsAction).length+(invitations.count||0)},unreadMessages.error?0:unreadMessages.count,role==='provider'&&!!(businessLine?.name||suggestions?.business||!suggestions||notifications.error||unreadMessages.error))
    const attention=attentionSummary.items
    return <>
-      {messageLink}
-      {!messageLink&&attentionSummary.text&&<p className="home-work-empty">{attentionSummary.text}</p>}
+        {!messageLink&&attentionSummary.text&&<p className="home-work-empty">{attentionSummary.text}</p>}
       {attention.length>0 && <section className="card home-attention"><div className="card-head"><h2>Needs attention ({attention.length})</h2><Link href="/activity" className="card-link">View activity <ArrowRight size={14}/></Link></div>
         <ul className="list">{attention.slice(0,5).map(item=><li key={item.key}><Link className="row" href={item.href}>
           <span className={'attention-icon '+item.side}>{item.side==='job'?<Briefcase size={18}/>:<Tag size={18}/>}</span>
@@ -178,12 +177,14 @@ export default async function HomePage() {
    {(!profile.full_name?.trim() || !profile.region?.trim()) && <section className="card account-form-section"><h2>Finish your profile</h2><p>Add your public name and town or region.</p><Link href="/setup" className="card-link">Finish your profile</Link></section>}
    {hasError&&<div className="home-load-error" role="alert">Some activity could not be loaded. Check your connection and use Refresh to try again.</div>}
    <HomeModes attention={{property:goItems.filter(item=>item.viewerRole==='requester'&&item.needsAction).length,work:goItems.filter(item=>item.viewerRole==='provider'&&item.needsAction).length+(invitations.count||0)}} refresh={<LiveRefresh/>} property={<>
+    <UnreadMessages fallback={messageLink}/>
     <header className="home-heading"><div><h1>{HOME_MODES[0].heading}</h1></div></header>
     {actions(false)}
     {suggestions?.property&&<Link className="home-network-row" href="/my-property?inbox=1">Property Inbox · {suggestions.property} →</Link>}
     {propertyActivity()}
     {optionalReviews('requester')}
    </>} work={<>
+    <UnreadMessages fallback={messageLink}/>
     <header className="home-heading"><div><h1>{HOME_MODES[1].heading}</h1></div></header>
     {invitationCount>0&&<p><Link href="/connections/invitations" className="card-link">{invitationCount} {invitationCount===1?'invitation':'invitations'} to review ›</Link></p>}
     {actions(true)}

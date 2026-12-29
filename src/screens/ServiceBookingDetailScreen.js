@@ -1,3 +1,4 @@
+import { UnreadMessages, useUnreadThreads } from '../components/UnreadMessages'
 import {repeatBooking} from '../../shared/repeatWork'
 import SaveWork from '../components/SaveWork'
 import {BOOKING_PRICING_EXPLANATION,BOOKING_ACCEPTED,GRAZING_COMPLETION,grazingCompletionFeedback,bookingAcceptanceMessage,savedBookingSummary} from '../../shared/bookingLifecycleUx'
@@ -87,6 +88,7 @@ function DetailRow({ label, value, muted = false }) {
 }
 
 export default function ServiceBookingDetailScreen({ route, navigation }) {
+  const threads = useUnreadThreads()
   const insets = useSafeAreaInsets()
   const initialBooking = route.params?.booking || null
   const [booking, setBooking] = useState(initialBooking)
@@ -604,6 +606,7 @@ Complete & Close: ${GRAZING_COMPLETION.close}`, [
         keyboardShouldPersistTaps="handled"
         keyboardDismissMode="interactive"
         automaticallyAdjustKeyboardInsets={true}>
+        <UnreadMessages threads={threads} navigation={navigation} bookingId={booking.id} title={service.title}/>
         {completedGrazing&&<View style={styles.card}>
           <Text style={styles.completionTitle}>Grazing booking completed</Text>
           <Text style={styles.detailValue}>{viewerRole==='requester'?'The provider has marked this arrangement complete.':grazingCompletionFeedback(!!service.is_active&&!service.closed_at).message}</Text>

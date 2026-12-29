@@ -466,7 +466,7 @@ test('private quote shortcuts draft editable text only for enabled open job conv
   }
  }
  const {Conversation}=compile(await source('../provider-web/src/components/conversation/conversation.tsx'),{
-  react,'@shared/formatting':formatting,'@shared/chatEvents':{},'@shared/offers':offers,
+  react:{...react,useContext:()=>[]},'../unread-messages':{},'@shared/formatting':formatting,'@shared/chatEvents':{},'@shared/offers':offers,
   '@/components/navigation-link':{},'next/navigation':{useRouter:()=>({})},
   '@/lib/supabase/client':{},'@/lib/messaging':{},'@/lib/realtime':{},'@/lib/photo-thumbs':{},
   './actions':{sendChatMessage:()=>{sends++}},'lucide-react':{ImagePlus:'img',Send:'span'}

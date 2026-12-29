@@ -1,4 +1,5 @@
 'use client'
+import { unreadThreads, type UnreadThread } from '@shared/unreadThreads'
 import { useEffect, useState } from 'react'
 import { usePathname, useRouter } from 'next/navigation'
 import { createClient, refreshRealtimeAuth } from '@/lib/supabase/client'
@@ -13,7 +14,7 @@ type Change = { table?: string; new?: Record<string, unknown> | null }
 export function useWebAlerts(enabled=true,refreshPage=true){
   const router=useRouter()
   const pathname=usePathname()
-  const [counts,setCounts]=useState<{messages:number;notifications:number}|null>(null)
+  const [counts,setCounts]=useState<{messages:number;notifications:number;threads?:UnreadThread[]}|null>(null)
   // Each job / booking page marks its notifications read while it renders, and
   // the shell isn't remounted on client navigation: recount once it has.
   useEffect(()=>{
@@ -47,11 +48,24 @@ export function useWebAlerts(enabled=true,refreshPage=true){
         if(!alive || authError || !user)return
         const [all,messages]=await Promise.all([
           client.from('notifications').select('id',{count:'exact',head:true}).eq('user_id',user.id).eq('read',false),
-          client.from('notifications').select('id',{count:'exact',head:true}).eq('user_id',user.id).eq('read',false).eq('type','new_message'),
+          client.from('notifications').select('body,metadata',{count:'exact'}).eq('user_id',user.id).eq('read',false).eq('type','new_message')
+            .order('created_at',{ascending:false}).order('id').range(0,249),
         ])
         if(alive && !all.error && !messages.error){
           const next={messages:messages.count || 0,notifications:all.count || 0}
-          setCounts(next)
+          // Cache only aggregate counts. Private sender/subject labels stay in memory.
+          const rows = [...(messages.data || [])]
+          for(let offset=250; alive && offset<next.messages; offset+=250){
+            const {data,error} = await client.from('notifications').select('body,metadata')
+              .eq('user_id',user.id).eq('read',false).eq('type','new_message')
+              .order('created_at',{ascending:false}).order('id').range(offset,offset+249)
+            if(error || !data)break
+            rows.push(...data)
+            if(data.length<250)break
+          }
+          if(!alive)return
+          const threads = unreadThreads(rows)
+          setCounts({...next,threads:next.messages && !threads.length ? undefined : threads})
           const key=countsKey(next)
           if(lastCounts!==null&&key!==lastCounts)countsMoved=true
           lastCounts=key

@@ -50,7 +50,7 @@ import { ensureMode }       from '../lib/modeSwitch'
 // ─── Shared screens pushed within tab stacks ──────────────────────────────────
 import ManageTaskScreen     from '../screens/ManageTaskScreen'
 import JobDetailScreen      from '../screens/JobDetailScreen'
-import ChatScreen           from '../screens/ChatScreen'
+import PrivateChat from '../screens/ChatScreen'
 import MessagesScreen from '../screens/MessagesScreen'
 import ServiceDetailScreen  from '../screens/ServiceDetailScreen'
 import ServiceBookingDetailScreen from '../screens/ServiceBookingDetailScreen'
@@ -286,7 +286,14 @@ function TabIcon({ name, active, avatarUrl, theme }) {
   return <Icon name={active ? filled : outline} size={24} color={c} />
 }
 
-function CustomTabBar({ state, navigation, activityBadge, jobsBadge, servicesBadge, clearJobsBadge, clearServicesBadge }) {
+// Changing the recipient on an existing Chat route must also reset the
+// message list, visible-message cursor and unsent draft.
+function ChatScreen(props) {
+  const { bookingId, jobId, serviceId, otherUserId } = props.route.params
+  return <PrivateChat key={[bookingId,jobId,serviceId,otherUserId].join(':')} {...props}/>
+}
+
+function CustomTabBar({ state, navigation, activityBadge, messageBadge, jobsBadge, servicesBadge, clearJobsBadge, clearServicesBadge }) {
   const insets = useSafeAreaInsets()
   const { avatarUrl } = useUser()
   const theme = useModeTheme()
@@ -326,11 +333,13 @@ function CustomTabBar({ state, navigation, activityBadge, jobsBadge, servicesBad
             }}
             activeOpacity={0.7}
             accessibilityRole="tab"
-            accessibilityLabel={tab.label}
+            accessibilityLabel={route.name === 'Activity' && messageBadge ? 'Activity, '+messageBadge+' unread messages' : tab.label}
             accessibilityState={{ selected: isFocused }}>
             <View style={tabStyles.iconWrap}>
               <TabIcon name={tab.name} active={isFocused} theme={theme} avatarUrl={tab.name === 'Account' ? avatarUrl : null} />
-              {badge > 0 && <View style={tabStyles.badge} />}
+              {route.name === 'Activity' && messageBadge > 0
+                ? <Text style={tabStyles.messageBadge}>{messageBadge > 99 ? '99+' : messageBadge}</Text>
+                : badge > 0 && <View style={tabStyles.badge} />}
             </View>
             <Text style={[tabStyles.label, isFocused && [tabStyles.labelActive, { color: theme.primary }]]}>
               {tab.label}
@@ -356,6 +365,8 @@ const tabStyles = StyleSheet.create({
     paddingTop: 10,
   },
   iconWrap: { position: 'relative', marginBottom: 4 },
+  messageBadge: { position:'absolute', top:-5, right:-14, minWidth:18, paddingHorizontal:4,
+    borderRadius:10, backgroundColor:'#ac2020', color:'white', fontWeight:'700', fontSize:12, textAlign:'center', lineHeight:18 },
   badge: {
     position: 'absolute',
     top: -2,
@@ -382,14 +393,14 @@ const tabStyles = StyleSheet.create({
 })
 
 // ─── Authenticated tab navigator ──────────────────────────────────────────────
-function AuthenticatedApp({ activityBadge, jobsBadge, servicesBadge, clearJobsBadge, clearServicesBadge }) {
+function AuthenticatedApp({ activityBadge, messageBadge, jobsBadge, servicesBadge, clearJobsBadge, clearServicesBadge }) {
   return (
     <Tab.Navigator
       backBehavior="history"
       tabBar={(props) => (
         <CustomTabBar
           {...props}
-          activityBadge={activityBadge}
+          activityBadge={activityBadge} messageBadge={messageBadge}
           jobsBadge={jobsBadge}
           servicesBadge={servicesBadge}
           clearJobsBadge={clearJobsBadge}
@@ -447,6 +458,7 @@ export default function AppNavigator() {
   const [profile,          setProfile]          = useState(null)
   const [loading,          setLoading]          = useState(true)
   const [showOnboarding,   setShowOnboarding]   = useState(false)
+  const [messageBadge, setMessageBadge] = useState(0)
   const [activityBadge,    setActivityBadge]    = useState(0)
   const [jobsBadge,        setJobsBadge]        = useState(0)
   const [servicesBadge,    setServicesBadge]    = useState(0)
@@ -534,6 +546,7 @@ export default function AppNavigator() {
         await clearSessionTokens()
         setSession(null)
         setProfile(null)
+        setMessageBadge(0)
         setActivityBadge(0)
         setJobsBadge(0)
         setServicesBadge(0)
@@ -762,8 +775,12 @@ export default function AppNavigator() {
           .eq('user_id', userId)
           .eq('read', false)
         activityCount += (notifCount || 0)
+        const {count,error} = await supabase.from('notifications').select('id',{count:'exact',head:true})
+          .eq('user_id',userId).eq('read',false).eq('type','new_message')
+        if (!error && sessionRef.current?.user.id === userId) setMessageBadge(count || 0)
       } catch { /* notifications table may not exist yet */ }
 
+      if (sessionRef.current?.user.id !== userId) return
       setActivityBadge(activityCount)
 
       // Tab badges: jobs and services posted in the last 24 hours by others
@@ -798,7 +815,7 @@ export default function AppNavigator() {
           ? <OnboardingApp profile={profile} onComplete={handleOnboardingComplete} />
           : session
             ? <AuthenticatedApp
-                activityBadge={activityBadge}
+                activityBadge={activityBadge} messageBadge={messageBadge}
                 jobsBadge={jobsBadge}
                 servicesBadge={servicesBadge}
                 clearJobsBadge={() => setJobsBadge(0)}

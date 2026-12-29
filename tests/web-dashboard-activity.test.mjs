@@ -69,6 +69,7 @@ async function dashboard({mode='work',suggestions={owner:'viewer',property:0,bus
   '@/components/navigation-link':{default:'a'},
   'lucide-react':new Proxy({}, {get:()=>()=>null}),
   '@/lib/auth':{requireProvider:async()=>({supabase:client,user:{id:'viewer'},profile:{full_name:'Fixture',region:'Test'}})},
+  '@/components/unread-messages':{UnreadMessages:({fallback})=>fallback,UnreadBadge:()=>null},
   '@/components/app-shell':{AppShell:({children})=>children},
   '@/components/live-refresh':{LiveRefresh:()=>null},
   '@/components/dismiss-review':{DismissReview:()=>null},
