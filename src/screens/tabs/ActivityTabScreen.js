@@ -20,7 +20,6 @@ import { recommendedCounts } from '../../../shared/referrals'
 import { JOB_ACTIVE_STATUSES, BOOKING_ACTIVE_STATUSES, BOOKING_TERMINAL_STATUSES, isJobAwarded, isBookingWithdrawable, isBookingUnderway } from '../../lib/lifecycle'
 import {
   declineBooking as apiDeclineBooking,
-  markBookingReady as apiMarkBookingReady,
   confirmBookingCancellation as apiConfirmBookingCancellation,
   cancelBookingByRequester as apiCancelBookingByRequester,
 } from '../../lib/bookingActions'
@@ -489,24 +488,6 @@ export default function ActivityTabScreen({ navigation,route }) {
     ])
   }
 
-  function completeBooking(bookingId, requesterName) {
-    Alert.alert(
-      'Mark this booking complete?',
-      `Marking complete closes this booking and invites ${String(requesterName || '').replace('—', '').trim().split(/\s+/)[0] || 'the requester'} to leave a review. Sort payment with them as agreed — cash, bank transfer or invoice.`,
-      [
-        { text: 'Not yet', style: 'cancel' },
-        {
-          text: 'Yes, mark complete',
-          onPress: async () => {
-            const { error } = await apiMarkBookingReady(bookingId)
-            if (error) Alert.alert('Could not mark complete', error.message)
-            load()
-          },
-        },
-      ]
-    )
-  }
-
   function cancelRequesterBooking(booking) {
     setCancelBookingTarget(booking)
   }
@@ -800,7 +781,7 @@ export default function ActivityTabScreen({ navigation,route }) {
                   viewerRole="provider"
                   onPress={() => navigation.navigate('ServiceBookingDetail', { booking: b, viewerRole: 'provider' })}
                   onDecline={() => declineBooking(b.id)}
-                  onReady={() => completeBooking(b.id, b.requesterName)}
+                  onReady={() => navigation.navigate('ServiceBookingDetail', { booking: b, viewerRole: 'provider', finish: true })}
                   onConfirmCancellation={() => confirmCancellation(b.id)}
                 /></View>)}</View>
           </View>

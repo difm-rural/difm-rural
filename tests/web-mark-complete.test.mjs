@@ -33,13 +33,17 @@ test('completion is offered without payment fields, regardless of acknowledgemen
   const html=render({kind:'job',actions:['complete'],paymentSortedAt})
   assert.equal(requiredTicks(html),0)
   assert.match(html,/Marking complete closes this job and invites Sam to leave a review/)
-  assert.doesNotMatch(html,/payment|name="bid_id"/i)
+  assert.doesNotMatch(html,/name="(?:payment[^"]*|bid_id)"/i)
   assert.match(html,/<button>Mark complete<\/button>/)
  }
 })
 
 test('marking a booking complete needs no required tick either',()=>{
  const html=render({kind:'booking',actions:['complete']})
+ assert.match(html,/name="completion_note"/)
+ assert.match(html,/name="final_total"/)
+ assert.match(html,/name="agreed_total"/)
+ assert.match(html,/Payment is separate/)
  assert.equal(requiredTicks(html),0)
  assert.match(html,/Marking complete closes this booking and invites Sam to leave a review/)
  assert.doesNotMatch(html,/name="payment_sorted"/)

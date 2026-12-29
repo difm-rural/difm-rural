@@ -29,12 +29,21 @@ export async function manageArrangement(_:ActionState,data:FormData):Promise<Act
     if(!work || intent==='review' || !workActions(work,user.id).includes(intent))return {error:'This arrangement has changed or this action is unavailable to you. Refresh and try again.'}
     const reason=value(data,'reason'),note=value(data,'note')
     if(['cancel','withdraw','request_cancel','withdraw_job'].includes(intent) && !reason)return {error:'Choose a reason before continuing.'}
-    if(kind==='job'&&intent==='complete'){
+    if(intent==='complete'){
       const total=value(data,'final_total'),agreed=data.get('agreed_total')==='on'
       if(total&&!/^\d{1,8}(?:\.\d{1,2})?$/.test(total))return {error:'Enter the full amount in dollars and cents.'}
       if(total&&!agreed)return {error:'Confirm the final total was agreed with the customer.'}
-      const {error}=await supabase.rpc('finish_job',{p_job:id,p_note:value(data,'completion_note'),p_total:total?Number(total):null,p_agreed:agreed})
+      const details={p_note:value(data,'completion_note'),p_total:total?Number(total):null,p_agreed:agreed}
+      const day=value(data,'work_date')
+      if(kind==='booking'){
+        if(!/^\d{4}-\d{2}-\d{2}$/.test(day))return {error:'Choose the day the work was done.'}
+        if(total&&(Number(total)<=0||Number(total)>=1000000))return {error:'Enter a booking total between $0.01 and $999,999.99.'}
+      }
+      const {error}=kind==='job'
+        ? await supabase.rpc('finish_job',{p_job:id,...details})
+        : await supabase.rpc('finish_booking',{p_booking:id,p_day:day,...details})
       if(error)throw error
+      completedBooking=kind==='booking'
     }else if(intent==='withdraw_job'){
       const {error}=await supabase.rpc('withdraw_from_accepted_job',{p_job_id:id,p_reason:note?reason+' ('+note.slice(0,300)+')':reason})
       if(error)throw error
@@ -47,15 +56,11 @@ export async function manageArrangement(_:ActionState,data:FormData):Promise<Act
       if(error)throw error
       if(!rows?.length)return {error:'This offering has already changed. Refresh to see its current state.'}
     }else{
-      const status=intent==='complete'?'completed':intent==='request_cancel'?'cancellation_requested':intent==='withdraw'?'withdrawn':'cancelled'
-      // Bookings record the day the work was done (required; the form prefills it).
-      const workDate=String(data.get('work_date')||'')
-      if(kind==='booking'&&intent==='complete'&&!/^\d{4}-\d{2}-\d{2}$/.test(workDate))return {error:'Choose the day the work was done.'}
-      const patch={status,...(['cancel','withdraw','request_cancel'].includes(intent)?{cancellation_reason:reason,cancellation_note:note || null}:{}),...(kind==='booking'&&intent==='complete'?{work_done_on:workDate}:{})}
+      const status=intent==='request_cancel'?'cancellation_requested':intent==='withdraw'?'withdrawn':'cancelled'
+      const patch={status,...(['cancel','withdraw','request_cancel'].includes(intent)?{cancellation_reason:reason,cancellation_note:note || null}:{})}
       const {data:rows,error}=await timed('manage.update '+kind+' '+intent,supabase.from(kind==='job'?'jobs':'bookings').update(patch).eq('id',id).eq('status',work.status).select('id'))
       if(error)throw error
       if(!rows?.length)return {error:'The arrangement has already changed. Refresh to see its current state.'}
-      completedBooking=kind==='booking'&&intent==='complete'
     }
     written=performance.now()
     revalidatePath('/');revalidatePath('/activity');revalidatePath('/listings');revalidatePath('/browse')

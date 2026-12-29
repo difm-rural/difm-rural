@@ -3,7 +3,7 @@ import { BOOKING_COLUMNS, BOOKING_PRIVATE_LOCATION_EMBED, withBookingPrivateLoca
 // only exposes the viewer's own private profile under RLS.
 export async function fetchBookingDetail(client, bookingId) {
   const { data: booking, error } = await client.from('bookings')
-    .select(`${BOOKING_COLUMNS}, service:services_public(*), ${BOOKING_PRIVATE_LOCATION_EMBED}`).eq('id', bookingId).single()
+    .select(`${BOOKING_COLUMNS}, service:services_public(*), completion:booking_completions(note), ${BOOKING_PRIVATE_LOCATION_EMBED}`).eq('id', bookingId).single()
   if (error) throw error
   if (!booking) throw new Error('This booking is unavailable.')
   const ids = [...new Set([booking.requester_id, booking.provider_id].filter(Boolean))]
