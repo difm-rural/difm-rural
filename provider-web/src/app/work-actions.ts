@@ -339,30 +339,46 @@ export async function acceptOffer(_: ActionState, data: FormData): Promise<Actio
   redirect('/jobs/'+jobId+'?accepted=1')
 }
 
-export async function requestBooking(_:ActionState,data:FormData):Promise<ActionState>{
+type RequestResult = ActionState & {sent?:string; saved?:import('@shared/bookingRecovery').SavedRequest; uncertain?:boolean}
+
+export async function checkBookingRequest(service:string, request:string, member:string):Promise<RequestResult>{
+  const auth=await requireProvider()
+  return lookupBookingRequest(auth,service,request,member)
+}
+
+async function lookupBookingRequest({supabase,user}:Awaited<ReturnType<typeof requireProvider>>,service:string,request:string,member:string):Promise<RequestResult>{
+  if(user.id!==member||!validId(service)||!validId(request))return {error:'Check your account and reload this page.',uncertain:true}
+  const {data,error}=await supabase.from('bookings').select('id,quantity,scheduled_date,option_label,status')
+    .eq('id',request).eq('requester_id',user.id).eq('service_id',service).maybeSingle()
+  if(error)return {error:'Could not check your request. Retry when connected.',uncertain:true}
+  return data?{error:'',saved:data}:{error:''}
+}
+
+export async function requestBooking(_:ActionState,data:FormData):Promise<RequestResult>{
   const {PAUSED_REQUEST_MESSAGE, isPausedRequestError, listingBookingsPaused}=await import('@shared/listingAvailability')
-  const {supabase,user}=await requireProvider(),id=text(data,'service_id'),requestId=text(data,'request_id'),location=text(data,'location'),quantity=Number(text(data,'quantity'))
+  const auth=await requireProvider()
+  const {supabase,user}=auth,id=text(data,'service_id'),requestId=text(data,'request_id'),location=text(data,'location'),quantity=Number(text(data,'quantity'))
   if(!validId(id)||!validId(requestId)||!Number.isFinite(quantity)||quantity<=0||quantity>10000000)return {error:'Choose a valid offering and a positive quantity.'}
+  if(text(data,'member_id')!==user.id)return {error:'Your account changed. Reload before sending.'}
+  const recover=()=>lookupBookingRequest(auth,id,requestId,user.id)
+  const existing=await recover()
+  if(existing.saved||existing.error)return existing
   const notes=text(data,'notes'),locationNote=text(data,'location_note'),schedule=text(data,'schedule_type'),date=text(data,'date'),lat=text(data,'latitude'),lng=text(data,'longitude')
   if(notes.length>5000)return {error:'Keep notes to 5,000 characters and arrival directions to 2,000.'}
   const isoDate=schedule==='specific'?parseNzDate(date):null
   if(!['asap','flexible','specific'].includes(schedule)||(schedule==='specific'&&!isoDate))return {error:'Choose a valid preferred date or flexible timing.'}
-  const {data:existing,error:existingError}=await supabase.from('bookings').select('id').eq('id',requestId).eq('requester_id',user.id).maybeSingle()
-  if(existingError)return failed()
-  if(existing)redirect('/activity/booking/'+existing.id+'/manage')
   const {data:s,error}=await supabase.from('services_public').select('*').eq('id',id).single()
   if(error)return failed()
   if(s && listingBookingsPaused(s)){
-    const {data:retry,error:retryError}=await supabase.from('bookings').select('id').eq('id',requestId).eq('requester_id',user.id).eq('service_id',id).maybeSingle()
-    if(retryError)return failed()
-    if(retry)redirect('/activity/booking/'+retry.id+'/manage')
+    const retry=await recover()
+    if(retry.saved||retry.error)return retry
     return {error:PAUSED_REQUEST_MESSAGE}
   }
   if(!s||!s.is_active||s.closed_at||s.provider_id===user.id||['for_sale','lease'].includes(s.kind))return {error:'This offering is unavailable for booking requests. Go back to the offering to check its status.'}
   let locationFields
   try{locationFields=bookingLocationFields(s.kind,{location,latitude:lat,longitude:lng,note:locationNote})}catch(error){return {error:error instanceof Error?error.message:'Check the booking location.'}}
   if(text(data,'pricing_revision')!==pricingRevision(s))return {error:'The pricing or terms changed. Go back to the offering and review the latest details before sending your request.'}
-  const active=await supabase.from('bookings').select('id').eq('service_id',id).eq('requester_id',user.id).in('status',['pending','quote_sent','confirmed','in_progress','cancellation_requested'])
+  const active=await supabase.from('bookings').select('id').eq('service_id',id).eq('requester_id',user.id).in('status',['pending','quote_sent','confirmed','in_progress','awaiting_completion','cancellation_requested'])
   if(active.error)return failed()
   if(active.data?.length)return {error:'You already have an active request for this offering. Open Activity to view it.'}
   let snapshot
@@ -382,15 +398,13 @@ export async function requestBooking(_:ActionState,data:FormData):Promise<Action
  try{const rate=selectedRate(s,text(data,'variant_index')).rate;validateGrazingQuantity(rate,quantity);expected=durationFields(rate,text(data,'expected_duration'),text(data,'expected_duration_unit'),snapshot.quantity)}catch(error){return {error:error instanceof Error?error.message:'Check expected duration.'}}
  const {error:saveError}=await supabase.from('bookings').insert({...expected,id:requestId,service_id:id,provider_id:s.provider_id,requester_id:user.id,status:'pending',quantity:snapshot.quantity,total_amount:snapshot.base_amount ?? 0,payment_timing:s.payment_timing,pricing_snapshot:snapshot,option_label:bookingOptionLabel(s,snapshot.option_label?{label:snapshot.option_label}:null),option_price:optionPrice(snapshot.rate),...locationFields,scheduled_date:schedule==='specific'?isoDate:schedule,notes:notes||null})
   if(saveError){
+    const retry=await recover()
+    if(retry.saved||retry.error)return retry
     if(isPausedRequestError(saveError))return {error:PAUSED_REQUEST_MESSAGE}
-    if(saveError.code==='23505'){
-      const {data:retry}=await supabase.from('bookings').select('id').eq('id',requestId).eq('requester_id',user.id).eq('service_id',id).maybeSingle()
-      if(retry)redirect('/activity/booking/'+retry.id+'/manage')
-    }
-    return failed()
+    return {error:'No saved request found. Check the details and try again.'}
   }
   revalidatePath('/');revalidatePath('/activity');revalidatePath('/browse/'+id)
-  redirect('/bookings/'+requestId+'?sent=1')
+  return {error:'',sent:requestId}
 }
 
 export async function respondBooking(_:ActionState,data:FormData):Promise<ActionState>{

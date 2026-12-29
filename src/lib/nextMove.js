@@ -1,8 +1,9 @@
+import {activityPages,activityRelated} from '../../shared/activityPages'
 import { supabase } from './supabase'
 import { BOOKING_ACTIVE_STATUSES, JOB_ACTIVE_STATUSES } from './lifecycle'
 import { jobNextMove, bookingNextMove } from '../../shared/nextMove'
 import { loadReviewPrompts } from '../../shared/reviewPrompts'
-import { BOOKING_COLUMNS, JOB_LIST_COLUMNS, JOB_PUBLIC_LIST_COLUMNS, LIST_LIMIT } from '../../shared/selectColumns'
+import { BOOKING_COLUMNS, JOB_LIST_COLUMNS, JOB_PUBLIC_LIST_COLUMNS } from '../../shared/selectColumns'
 import { uninvitedRecommendationCounts } from '../../shared/recommendationCounts'
 import { providerQuestionStates, questionNextMove, questionFocus } from '../../shared/providerQuestions'
 
@@ -24,35 +25,35 @@ export async function fetchActiveNextMoves(userId, isProvider, {strict=false}={}
   if (!userId) return []
 
   const [jobsResult, requesterBookingsResult, providerBookingsResult, providerJobBidsResult] = await Promise.all([
-    supabase
+    activityPages(supabase
       .from('jobs')
       .select(JOB_LIST_COLUMNS)
       .eq('requester_id', userId)
       .in('status', JOB_ACTIVE_STATUSES)
-      .order('created_at', { ascending: false }).limit(LIST_LIMIT),
-    supabase
+      .order('created_at', { ascending: false }).order('id')),
+    activityPages(supabase
       .from('bookings')
       .select(`${BOOKING_COLUMNS}, services:services_public(*)`)
       .eq('requester_id', userId)
       .in('status', BOOKING_ACTIVE_STATUSES)
-      .order('created_at', { ascending: false }).limit(LIST_LIMIT),
+      .order('created_at', { ascending: false }).order('id')),
     isProvider
-      ? supabase
+      ? activityPages(supabase
           .from('bookings')
           .select(`${BOOKING_COLUMNS}, services:services_public(*)`)
           .eq('provider_id', userId)
           .in('status', BOOKING_ACTIVE_STATUSES)
-          .order('created_at', { ascending: false }).limit(LIST_LIMIT)
+          .order('created_at', { ascending: false }).order('id'))
       : Promise.resolve({ data: [] }),
     // Jobs the user is the accepted provider on. The embed reads base jobs, which
     // is allowed here because it's filtered to the viewer's own accepted bids.
     // Anyone can make an offer, so this isn't limited to provider accounts.
-    supabase
+    activityPages(supabase
       .from('bids')
       .select(`id, job_id, created_at, payment_method, payment_sorted_at, payment_details_sent_at, jobs!inner(${JOB_LIST_COLUMNS})`)
       .eq('provider_id', userId)
       .eq('status', 'accepted')
-      .eq('jobs.status', 'accepted'),
+      .eq('jobs.status', 'accepted').order('id')),
   ])
 
   const jobs = jobsResult.data || []
@@ -61,23 +62,23 @@ export async function fetchActiveNextMoves(userId, isProvider, {strict=false}={}
   // Your own questions on jobs (best-effort): asked → On the go, answered after
   // your offer → Needs attention (shared/providerQuestions).
   const [{ data: pendingBids,error: pendingOffersError }, myQuestions] = await Promise.all([
-    supabase.from('bids').select('id, job_id, created_at, edited_at').eq('provider_id', userId).eq('status', 'pending'),
-    Promise.resolve(supabase.from('job_questions').select('id, job_id, answer, answered_at, created_at').eq('asker_id', userId))
+    activityPages(supabase.from('bids').select('id, job_id, created_at, edited_at').eq('provider_id', userId).eq('status', 'pending').order('id')),
+    activityPages(supabase.from('job_questions').select('id, job_id, answer, answered_at, created_at').eq('asker_id', userId).order('id'))
       .then(({ data, error }) => (error ? [] : data || []), () => []),
   ])
   const pendingJobIds = [...new Set((pendingBids || []).map(bid => bid.job_id).filter(Boolean))]
   const questionJobIds = [...new Set(myQuestions.map(q => q.job_id).filter(Boolean))]
   const openJobIds = [...new Set([...pendingJobIds, ...questionJobIds])]
   const { data: pendingJobsData,error: pendingJobsError } = openJobIds.length
-    ? await supabase.from('jobs_public').select(JOB_PUBLIC_LIST_COLUMNS).in('id', openJobIds).eq('status', 'open')
+    ? await activityRelated(openJobIds, ids=>supabase.from('jobs_public').select(JOB_PUBLIC_LIST_COLUMNS).in('id', ids).eq('status', 'open').order('id'))
     : { data: [] }
   const pendingJobs = new Map((pendingJobsData || []).map(job => [job.id, job]))
   const questionJobs = [...pendingJobs.values()].filter(job => job.requester_id !== userId && questionJobIds.includes(job.id))
   const [questionBids, answerChecks] = questionJobs.length ? await Promise.all([
-    Promise.resolve(supabase.from('bids').select('job_id, status, created_at, edited_at').eq('provider_id', userId).in('job_id', questionJobs.map(job => job.id)))
+    activityRelated(questionJobs.map(job => job.id), ids=>supabase.from('bids').select('id, job_id, status, created_at, edited_at').eq('provider_id', userId).in('job_id', ids).order('id'))
       .then(({ data, error }) => (error ? [] : data || []), () => []),
     // "No change needed" (job_answer_checks); none yet if the table isn't there.
-    Promise.resolve(supabase.from('job_answer_checks').select('job_id, checked_at, choice').eq('provider_id', userId))
+    activityPages(supabase.from('job_answer_checks').select('job_id, checked_at, choice').eq('provider_id', userId).order('job_id'),'job_id')
       .then(({ data, error }) => (error ? [] : data || []), () => []),
   ]) : [[], []]
   const questionStates = providerQuestionStates(myQuestions, questionJobs.map(job => job.id), questionBids, answerChecks)
@@ -91,7 +92,7 @@ export async function fetchActiveNextMoves(userId, isProvider, {strict=false}={}
   const awardedJobIds = jobs.filter(job => job.status === 'accepted').map(job => job.id)
   const scheduledIds=[...new Set([...awardedJobIds,...providerJobs.map(({job})=>job.id)])]
   const schedules=scheduledIds.length
-    ? await supabase.from('work_schedules').select('job_id,arrival_start_at').in('job_id',scheduledIds)
+    ? await activityRelated(scheduledIds, ids=>supabase.from('work_schedules').select('job_id,arrival_start_at').in('job_id',ids).order('job_id'), 'job_id')
     : {data:[]}
   if(strict&&([jobsResult,requesterBookingsResult,providerBookingsResult,providerJobBidsResult,schedules].some(result=>result.error)
     ||pendingOffersError||pendingJobsError))throw new Error('Could not load active work')
@@ -106,20 +107,20 @@ export async function fetchActiveNextMoves(userId, isProvider, {strict=false}={}
 
   // Requester side: who the accepted provider is, for their name in the badge.
   const { data: awardedBids } = awardedJobIds.length
-    ? await supabase.from('bids').select('job_id, provider_id, payment_method, payment_sorted_at, payment_details_sent_at').in('job_id', awardedJobIds).eq('status', 'accepted')
+    ? await activityRelated(awardedJobIds, ids=>supabase.from('bids').select('id, job_id, provider_id, payment_method, payment_sorted_at, payment_details_sent_at').in('job_id', ids).eq('status', 'accepted').order('id'))
     : { data: [] }
   otherIds.push(...(awardedBids || []).map(bid => bid.provider_id).filter(Boolean))
 
   const openIds = jobs.filter(job => job.status === 'open').map(job => job.id)
   const [bidsResult, questionsResult, profilesResult, recommended] = await Promise.all([
     jobIds.length
-      ? supabase.from('bids').select('job_id').in('job_id', jobIds).eq('status', 'pending')
+      ? activityRelated(jobIds, ids=>supabase.from('bids').select('id, job_id').in('job_id', ids).eq('status', 'pending').order('id'))
       : Promise.resolve({ data: [] }),
     jobIds.length
-      ? supabase.from('job_questions').select('job_id').in('job_id', jobIds).is('answer', null).is('removed_at',null)
+      ? activityRelated(jobIds, ids=>supabase.from('job_questions').select('id, job_id').in('job_id', ids).is('answer', null).is('removed_at',null).order('id'))
       : Promise.resolve({ data: [] }),
     otherIds.length
-      ? supabase.from('profiles_public').select('id, full_name').in('id', [...new Set(otherIds)])
+      ? activityRelated([...new Set(otherIds)], ids=>supabase.from('profiles_public').select('id, full_name').in('id', ids).order('id'))
       : Promise.resolve({ data: [] }),
     uninvitedRecommendationCounts(supabase, openIds),
   ])

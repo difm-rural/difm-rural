@@ -62,3 +62,29 @@ test('guest authentication never automatically posts jobs or bookings',()=>{
  assert.doesNotMatch(navigatorSource,/postPending(Job|Booking)IfAny|from\('bookings'\)\.upsert/)
  assert.match(navigatorSource,/guestIntentDestination\(supabase, intent\)/)
 })
+
+test('after restart a saved request takes precedence over the edited quantity and date',async()=>{
+ const stored={id:'saved',service_id:service.id,requester_id:'requester',quantity:2,status:'pending',scheduled_date:'2027-01-07'}
+ const local=new Map([['rc.booking.pending.requester.listing',stored.id]])
+ const s=located({stored,local,quantity:3})
+ await s.press('Send booking request')
+ assert.equal(s.log.writes.length,0)
+ assert.match(s.texts(),/Saved quantity 2.*2027-01-07.*change to 3 was not applied/)
+ await s.press('View saved request')
+ const actual=s.log.navigation[0][1].booking
+ assert.equal(actual.quantity,2)
+ assert.equal(actual.scheduled_date,stored.scheduled_date)
+ assert.equal(local.size,0)
+})
+
+test('a lost read after insert retries only the lookup and never sends a second request',async()=>{
+ const s=located({quantity:2,readFailures:2})
+ await s.press('Send booking request')
+ assert.match(s.texts(),/Could not check your request/)
+ assert.deepEqual([...s.log.local.values()],[s.log.writes[0].payload.id])
+ await s.press('Retry check')
+ assert.match(s.texts(),/Saved quantity 2/)
+ await s.press('View saved request')
+ assert.equal(s.log.writes.length,1)
+ assert.equal(s.log.navigation[0][1].booking.id,s.log.writes[0].payload.id)
+})

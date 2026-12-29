@@ -1,3 +1,4 @@
+import * as pages from '../shared/activityPages.ts'
 // fetchActiveNextMoves (src/lib/nextMove.js) against an in-memory database:
 // a provider's question / offer rows exist only while the job is open.
 import test from 'node:test'
@@ -21,7 +22,7 @@ function load(db){
    :(...args)=>{if(['eq','in','is'].includes(key))filters.push([key,...args]);return query}})
   return query
  }}
- const mods={'./supabase':{supabase},'./lifecycle':lifecycle,'../../shared/nextMove':nextMove,'../../shared/selectColumns':selectColumns,
+ const mods={'../../shared/activityPages':pages,'./supabase':{supabase},'./lifecycle':lifecycle,'../../shared/nextMove':nextMove,'../../shared/selectColumns':selectColumns,
   '../../shared/providerQuestions':providerQuestions,'../../shared/reviewPrompts':{loadReviewPrompts:async()=>[]},
   '../../shared/recommendationCounts':{uninvitedRecommendationCounts:async()=>new Map()}}
  const exports={}

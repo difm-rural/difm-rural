@@ -44,7 +44,7 @@ const notices = ['paid-long-ago', 'just-done', 'gone'].map(job_id => ({type: 'ne
 const closed = await closedJobChatIds(fake, [...notices, {type: 'new_bid', metadata: {job_id: 'x'}}], now)
 assert.deepEqual([...closed].sort(), ['gone', 'paid-long-ago'])
 assert.equal((await closedJobChatIds(fake, [{type: 'new_bid', metadata: {job_id: 'x'}}], now)).size, 0)
-// Bookings: the same window, keyed on "I've paid" (requester_paid_at).
+// Bookings: the same window, keyed on confirmed receipt.
 assert.equal(bookingChatClosed({status: 'completed', paymentReceivedAt: null}, now), false)
 assert.equal(bookingChatClosed({status: 'completed', paymentReceivedAt: daysAgo(13)}, now), false)
 assert.equal(bookingChatClosed({status: 'completed', paymentReceivedAt: daysAgo(14)}, now), true)
@@ -57,7 +57,7 @@ assert.equal(notificationHint('new_message', null), 'Reply in chat')
 {
   const rows: Record<string, unknown[]> = {
     ...tables,
-    bookings: [{id: 'bk-old', status: 'completed', requester_paid_at: daysAgo(20), completed_at: daysAgo(21)}, {id: 'bk-open', status: 'completed', requester_paid_at: null, completed_at: daysAgo(1)}],
+    bookings: [{id: 'bk-old', status: 'completed', payment_received_at: daysAgo(20), completed_at: daysAgo(21)}, {id: 'bk-open', status: 'completed', requester_paid_at: null, completed_at: daysAgo(1)}],
   }
   const client = {from: (table: string) => {
     const result = {data: rows[table]}

@@ -35,7 +35,7 @@ test('booking context derives both participants from the booking; completed chat
   const open=await loadConversation(clientFor({bookings:[{id:subject,requester_id:me,provider_id:provider,status:'completed',completed_at:new Date().toISOString(),requester_paid_at:null,service:{title:'Water delivery'}}],profiles_public:[{id:provider,full_name:'Peter'}]}),me,{kind:'booking',id:subject,person:provider})
   assert.equal(open.closed,false)
   const long=new Date(Date.now()-20*86400000).toISOString()
-  const client=clientFor({bookings:[{id:subject,requester_id:me,provider_id:provider,status:'completed',completed_at:long,requester_paid_at:long,service:{title:'Water delivery'}}],profiles_public:[{id:provider,full_name:'Peter'}]})
+  const client=clientFor({bookings:[{id:subject,requester_id:me,provider_id:provider,status:'completed',completed_at:long,payment_received_at:long,service:{title:'Water delivery'}}],profiles_public:[{id:provider,full_name:'Peter'}]})
   const context=await loadConversation(client,me,{kind:'booking',id:subject,person:provider})
   assert.equal(context.closed,true)
   assert.equal(await loadConversation(client,me,{kind:'booking',id:subject,person:other}),null)
