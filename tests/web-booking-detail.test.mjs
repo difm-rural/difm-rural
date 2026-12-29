@@ -51,7 +51,7 @@ source=source.replace("'@shared/propertyNetworkJobs'",JSON.stringify(new URL('..
 source=source.replace("import { redirect } from 'next/navigation'","const redirect=path=>{throw new Error('REDIRECT:'+path)}").replace("import { revalidatePath } from 'next/cache'","const revalidatePath=()=>{}").replace("import { requireProvider } from '@/lib/auth'","const requireProvider=async()=>globalThis.__bookingTestAuth").replace("'@/lib/job-input'",JSON.stringify(moduleUrl(jobSource))).replace("'@/lib/offer-input'",JSON.stringify(moduleUrl(offerSource))).replace("'@/lib/booking-detail'",JSON.stringify(bookingDetailUrl))
 const {requestBooking,respondBooking}=await import(moduleUrl(source))
 function client(tables,{beforeUpdate,insertError=null}={}){const calls=[];return {calls,from(table){let rows=[...(tables[table] || [])],patch=null;const q={select(){return q},eq(key,value){calls.push(['eq',table,key,value]);rows=rows.filter(row=>row[key]===value);return q},is(key,value){rows=rows.filter(row=>row[key]===value);return q},in(key,values){rows=rows.filter(row=>values.includes(row[key]));return q},single(){return {data:rows[0]?structuredClone(rows[0]):null,error:null}},maybeSingle(){return q.single()},insert(value){calls.push(['insert',table,value]);return {error:insertError}},update(value){beforeUpdate?.(tables,table);rows=[...(tables[table] || [])];patch=value;calls.push(['update',table,value]);return q},then(resolve){const result=rows.map(row=>({...row,...(patch || {})}));return Promise.resolve({data:result,error:null}).then(resolve)}};return q}}}
-const requestValues={service_id:listing.id,request_id:id,quantity:1,location:'Cambridge property',schedule_type:'flexible',pricing_revision:pricingRevision(listing),variant_index:'0'}
+const requestValues={member_id:requester,service_id:listing.id,request_id:id,quantity:1,location:'Cambridge property',schedule_type:'flexible',pricing_revision:pricingRevision(listing),variant_index:'0'}
 test('grazing booking creation rejects a quantity above capacity and stores the maximum quantity at its own price',async()=>{
  const grazing={...listing,kind:'grazing',pricing_type:'per_unit',unit_label:'head/week',rate:10,max_units:2,min_charge:0,minimum_units:1,pricing_variants:[],materials:null}
  const values={...requestValues,location:'',variant_index:'',pricing_revision:pricingRevision(grazing)}
@@ -66,13 +66,13 @@ test('grazing booking creation rejects a quantity above capacity and stores the 
   assert.ok((await requestBooking({error:''},form({...values,quantity}))).error);assert.equal(supabase.calls.some(c=>c[0]==='insert'),false)
  }
  supabase=client({services_public:[grazing],bookings:[]});globalThis.__bookingTestAuth={supabase,user:{id:requester}}
- await assert.rejects(requestBooking({error:''},form({...values,quantity:2})),{message:'REDIRECT:/bookings/'+id+'?sent=1'})
+ assert.equal((await requestBooking({error:''},form({...values,quantity:2}))).sent,id)
  const payload=supabase.calls.find(c=>c[0]==='insert')[2]
  assert.equal(payload.quantity,2);assert.equal(payload.total_amount,20);assert.equal(payload.pricing_snapshot.quantity,2);assert.equal(payload.pricing_snapshot.base_amount,20);assert.equal(payload.status,'pending')
 })
 test('request submission stores minimum-adjusted variant pricing and opens that exact request',async()=>{
  const supabase=client({services_public:[listing],bookings:[]});globalThis.__bookingTestAuth={supabase,user:{id:requester}}
- await assert.rejects(requestBooking({error:''},form(requestValues)),{message:'REDIRECT:/bookings/'+id+'?sent=1'})
+ assert.equal((await requestBooking({error:''},form(requestValues))).sent,id)
  const payload=supabase.calls.find(c=>c[0]==='insert')[2];assert.equal(payload.requester_id,requester);assert.equal(payload.provider_id,provider);assert.equal(payload.quantity,2);assert.equal(payload.total_amount,300);assert.equal(payload.pricing_snapshot.option_label,'Specialist work');assert.equal(payload.status,'pending')
 })
 test('request submission rejects changed pricing and malformed locations/dates without inserting',async()=>{
@@ -82,8 +82,9 @@ test('request submission rejects changed pricing and malformed locations/dates w
  }
 })
 test('a retry of an already saved request returns to it without a second insert',async()=>{
- const supabase=client({bookings:[{id,requester_id:requester}]});globalThis.__bookingTestAuth={supabase,user:{id:requester}}
- await assert.rejects(requestBooking({error:''},form(requestValues)),/REDIRECT:/);assert.equal(supabase.calls.some(c=>c[0]==='insert'),false)
+ const supabase=client({bookings:[{id,requester_id:requester,service_id:listing.id,quantity:2,status:'pending',scheduled_date:'asap'}]});globalThis.__bookingTestAuth={supabase,user:{id:requester}}
+ const result=await requestBooking({error:''},form({...requestValues,quantity:3}))
+ assert.equal(result.saved.quantity,2);assert.equal(result.saved.id,id);assert.equal(supabase.calls.some(c=>c[0]==='insert'),false)
 })
 test('provider quotes update amount consistently; outsiders and direct quote confirmation are refused',async()=>{
  let supabase=client({bookings:[booking()]});globalThis.__bookingTestAuth={supabase,user:{id:provider}}
@@ -135,7 +136,7 @@ test('failed web request stays on the form rather than showing confirmation',asy
 test('optional grazing duration persists structured terms without changing the base price or lifecycle',async()=>{
  const item={...listing,kind:'grazing',pricing_type:'per_unit',unit_label:'head/week',rate:50,min_charge:0,pricing_variants:[]}
  const db=client({services_public:[item],bookings:[]});globalThis.__bookingTestAuth={supabase:db,user:{id:requester}}
- await assert.rejects(requestBooking({error:''},form({...requestValues,variant_index:'',quantity:2,expected_duration:'4',expected_duration_unit:'week',location:'',notes:'Bring water',pricing_revision:pricingRevision(item)})),/REDIRECT/)
+ assert.equal((await requestBooking({error:''},form({...requestValues,variant_index:'',quantity:2,expected_duration:'4',expected_duration_unit:'week',location:'',notes:'Bring water',pricing_revision:pricingRevision(item)}))).sent,id)
  const row=db.calls.find(c=>c[0]==='insert')[2];assert.equal(row.expected_duration,4);assert.equal(row.expected_duration_unit,'week');assert.equal(row.total_amount,100);assert.equal(row.notes,'Bring water');assert.equal(row.status,'pending')
 })
 
@@ -144,7 +145,7 @@ test('web derives location ownership from listing and ignores forged grazing coo
   const item={...listing,...patch};const supabase=client({services_public:[item],bookings:[]});globalThis.__bookingTestAuth={supabase,user:{id:requester}}
   const values={...requestValues,location:'',pricing_revision:pricingRevision(item)}
   if(item.kind==='grazing')Object.assign(values,{location:'Forged address',latitude:'invalid',longitude:'999',location_note:'Private'})
-  await assert.rejects(requestBooking({error:''},form(values)),/REDIRECT:/)
+  assert.equal((await requestBooking({error:''},form(values))).sent,id)
   const row=supabase.calls.find(c=>c[0]==='insert')[2];assert.equal(row.location_name,null);assert.equal(row.latitude,null);assert.equal(row.longitude,null);assert.equal(row.location_note,null);assert.equal(row.status,'pending')
  }
 })
@@ -152,7 +153,7 @@ test('web on-site request still requires requester address and preserves valid c
  let supabase=client({services_public:[listing],bookings:[]});globalThis.__bookingTestAuth={supabase,user:{id:requester}}
  assert.ok((await requestBooking({error:''},form({...requestValues,location:''}))).error);assert.equal(supabase.calls.some(c=>c[0]==='insert'),false)
  supabase=client({services_public:[listing],bookings:[]});globalThis.__bookingTestAuth={supabase,user:{id:requester}}
- await assert.rejects(requestBooking({error:''},form({...requestValues,latitude:0,longitude:0,location_note:'Gate'})),/REDIRECT:/)
+ assert.equal((await requestBooking({error:''},form({...requestValues,latitude:0,longitude:0,location_note:'Gate'}))).sent,id)
  const row=supabase.calls.find(c=>c[0]==='insert')[2];assert.equal(row.latitude,0);assert.equal(row.longitude,0);assert.equal(row.location_note,'Gate')
 })
 

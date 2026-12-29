@@ -30,7 +30,14 @@ function fakeSupabase(tables={},counts={}){
   const record=[table]
   calls.push(record)
   const query=new Proxy({},{get(_,method){
-   if(method==='then')return (resolve)=>resolve({data:tables[table] ?? [],error:null,count:counts[table] ?? (tables[table]?.length ?? 0)})
+   if(method==='then')return (resolve)=>{
+    let rows=tables[table]??[]
+    if(table==='bookings')for(const [op,key,values] of record.slice(1))if(op==='in'&&key==='status')rows=rows.filter(row=>values.includes(row.status))
+    const count=counts[table]??rows.length
+    const range=record.findLast(r=>r[0]==='range')
+    if(range)rows=rows.slice(range[1],range[2]+1)
+    resolve({data:rows,error:null,count})
+   }
    return (...args)=>{record.push([method,...args]);return query}
   }})
   return query
@@ -354,4 +361,19 @@ test('unread messages use the correct thread and skip fetching active work',asyn
  assert.ok(view.all.some(n=>n.props?.href==='/jobs/gate?thread=pat#conversation'))
  assert.ok(!view.all.some(n=>n.props?.href?.includes('/listings/')))
  assert.ok(!view.tables.includes('jobs'))
+})
+
+test('Activity filters active bookings before paging and reveals older filtered history once',async()=>{
+ const bookings=Array.from({length:201},(_,i)=>({id:'b'+i,provider_id:'me',status:i===200?'confirmed':'completed',service:{title:'Water '+i}}))
+ const page=params=>renderPage('provider-web/src/app/activity/page.tsx','work',{tables:{bookings},params})
+ const active=await page({})
+ assert.ok(hrefs(active.all).includes('/bookings/b200'))
+ const first=await page({view:'history',filter:'completed'})
+ assert.ok(hrefs(first.all).includes('/activity?view=history&filter=completed&more=2'))
+ assert.ok(!hrefs(first.all).includes('/bookings/b199'))
+ const last=await page({view:'history',filter:'completed',more:'4'})
+ const links=hrefs(last.all).filter(h=>/^\/bookings\/b\d+$/.test(h))
+ assert.equal(links.length,200)
+ assert.equal(new Set(links).size,200)
+ assert.ok(links.includes('/bookings/b199'))
 })

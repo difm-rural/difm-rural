@@ -92,7 +92,7 @@ const awaitedListingEstimate=await import('../shared/listingEstimate.ts'),awaite
 function webForm(listing,value='',initialQuantity=2){
  const require=createRequire(import.meta.url),ts=require('typescript'),webRequire=createRequire(new URL('../provider-web/package.json',import.meta.url)),jsx=webRequire('react/jsx-runtime')
  const {renderToStaticMarkup}=webRequire('react-dom/server');let index=0
- const imports={'react/jsx-runtime':jsx,react:{useState:v=>[index++===6?value:v,()=>{}]},'@shared/bookingDuration':duration,'@shared/listingEstimate':awaitedListingEstimate,'@shared/bookingQuantity':awaitedQuantity,
+ const imports={'@shared/bookingRecovery':{bookingRequestKey:()=>''},'react/jsx-runtime':jsx,react:{useEffect(){},useState:v=>[index++===6?value:v,()=>{}]},'@shared/bookingDuration':duration,'@shared/listingEstimate':awaitedListingEstimate,'@shared/bookingQuantity':awaitedQuantity,
   '@shared/bookingLocation':requireModules.location,'@shared/findLocalHelp':requireModules.help,'@shared/formatting':requireModules.formatting,'@shared/listingPricing':requireModules.pricing,
   '@/lib/booking-detail':requireModules.detail,'@/lib/booking-estimate':requireModules.estimate,
   '@/components/date-input':{DateInput:()=>null},'@shared/postingDates':{nzToday:()=>'2026-12-08'},'@shared/requestedDate':{addDays:(d,n)=>d},'../../../work-actions':{requestBooking(){throw Error('No form submission during render')}},

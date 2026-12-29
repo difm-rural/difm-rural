@@ -1,3 +1,4 @@
+import { activityPages, activityRelated } from '../../../shared/activityPages'
 import { workFilters, pastOffers, outcomeLabel } from '../../../shared/workHistory'
 import { formatDate } from '../../../shared/formatting.js'
 import { bookingPricingType } from '../../lib/listingEstimate'
@@ -39,7 +40,7 @@ import { canProvide } from '../../lib/roles'
 import { markNotificationsReadFor } from '../../lib/notifications'
 import { onBadgeRefresh } from '../../lib/badgeEvents'
 import { bookingNextMove, jobNextMove } from '../../lib/nextMove'
-import { BID_COLUMNS, BOOKING_COLUMNS, JOB_LIST_COLUMNS, JOB_PUBLIC_LIST_COLUMNS, LIST_LIMIT } from '../../../shared/selectColumns'
+import { BID_COLUMNS, BOOKING_COLUMNS, JOB_LIST_COLUMNS, JOB_PUBLIC_LIST_COLUMNS } from '../../../shared/selectColumns'
 
 function BookingWorkCard({
   booking,
@@ -210,9 +211,13 @@ export default function ActivityTabScreen({ navigation,route }) {
 
   const [historyError, setHistoryError] = useState(false)
   const historyRequest = useRef(0)
+  const member = useRef(null)
   const [activeFilter,setActiveFilter]=useState('all')
   const [requesterArrivalError,setRequesterArrivalError]=useState(false)
   const [unreadMessages,setUnreadMessages]=useState(0)
+  const [unavailable,setUnavailable] = useState([])
+  const [historyLimit,setHistoryLimit] = useState(50)
+
 
   useFocusEffect(useCallback(() => {
     if(route.params?.showHistory){
@@ -220,8 +225,20 @@ export default function ActivityTabScreen({ navigation,route }) {
       if(activityView!=='history'){setActivityView('history');setLoading(true);return}
     }
     if(focus)setActivityView('progress')
+    setLoading(true)
+    setHistoryLimit(50)
     load()
-    return () => { historyRequest.current++ }
+    const {data:{subscription}}=supabase.auth.onAuthStateChange((event, session)=>{
+      if (event==='SIGNED_OUT' || (event==='SIGNED_IN' && member.current && member.current!==session?.user.id)) {
+        historyRequest.current++
+        clearMember()
+        setLoading(false)
+        setRefreshing(false)
+        setUnavailable(['Activity'])
+        setHistoryError(true)
+      }
+    })
+    return () => { historyRequest.current++; subscription.unsubscribe() }
   }, [focus, mode, activityView, route.params?.showHistory]))
   useFocusEffect(useCallback(() => {
     let active = true
@@ -235,52 +252,91 @@ export default function ActivityTabScreen({ navigation,route }) {
     return () => { active = false; unsubscribe() }
   }, []))
 
-  async function load() {
-    const request = ++historyRequest.current
-    const { data: { user } } = await supabase.auth.getUser()
-    if (request !== historyRequest.current) return
-    if (!user) { setLoading(false); return }
-    supabase.from('notifications').select('id',{count:'exact',head:true})
-      .eq('user_id',user.id).eq('read',false).eq('type','new_message')
-      .then(({count})=>{if(request===historyRequest.current)setUnreadMessages(count||0)})
-    if (!focus && activityView === 'history') {
-      try {
-        await fetchHistory(user.id, request)
-      } catch {
-        if (request === historyRequest.current) setHistoryError(true)
-      } finally {
-        if (request === historyRequest.current) { setLoading(false); setRefreshing(false) }
-      }
-      return
-    }
-
-    supabase.from('notifications').select('id', { count: 'exact', head: true })
-      .eq('user_id', user.id).eq('read', false)
-      .then(({ count }) => setUnreadCount(count || 0))
-
-    const { data: prof } = await supabase
-      .from('profiles')
-      .select('primary_role, role, full_name')
-      .eq('id', user.id)
-      .single()
-    setProfile(prof)
-
-    const tasks = [fetchRequesterData(user.id)] // everyone can request
-    if (canProvide(prof)) tasks.push(fetchProviderData(user.id))
-
-    await Promise.all(tasks)
-    setLoading(false)
-    setRefreshing(false)
+  function clearMember() {
+    member.current=null
+    setProfile(null)
+    setActiveJobs([]); setActiveBidJobs([]); setMyBookings([]); setProviderBookings([])
+    setPastJobs([]); setPastBookings([])
+    setUnreadCount(0); setUnreadMessages(0)
+    setCancelBookingTarget(null); setReviewContext(null)
+    setArrivalError(false); setRequesterArrivalError(false)
   }
 
-  async function fetchRequesterData(uid) {
+  async function load() {
+    const request = ++historyRequest.current
+    const current = () => request === historyRequest.current
+    const history = !focus && activityView === 'history'
+    const failures = []
+    async function section(label, fetchRows, clear) {
+      try {
+        await fetchRows()
+      } catch {
+        if (current()) { clear([]); failures.push(label) }
+      }
+    }
+    try {
+      const {data: {user}, error} = await supabase.auth.getUser()
+      if (!current()) return
+      if (error || !user) throw error || new Error('Sign in again')
+      const uid = user.id
+      if (member.current && member.current!==uid) clearMember()
+      member.current=uid
+      supabase.from('notifications').select('id',{count:'exact',head:true})
+        .eq('user_id',uid).eq('read',false)
+        .then(({count})=>{if(current())setUnreadCount(count||0)},()=>{})
+      supabase.from('notifications').select('id',{count:'exact',head:true})
+        .eq('user_id',uid).eq('read',false).eq('type','new_message')
+        .then(({count})=>{if(current())setUnreadMessages(count||0)},()=>{})
+      if (history) {
+        await fetchHistory(uid, request)
+        return
+      }
+      const {data: prof,error: profileError} = await supabase.from('profiles')
+        .select('primary_role, role, full_name').eq('id', uid).single()
+      if (!current()) return
+      if (profileError || !prof) throw profileError || new Error('Missing profile')
+      setProfile(prof)
+      if (!propertyMode && !canProvide(prof)) {
+        setActiveBidJobs([])
+        setProviderBookings([])
+      } else {
+        await Promise.all(propertyMode ? [
+          section('Your jobs', () => fetchRequesterData(uid,current), rows=>{setActiveJobs(rows);setRequesterArrivalError(false)}),
+          section('Your bookings', () => fetchRequesterBookings(uid,current), setMyBookings),
+        ] : [
+          section('Your offers', () => fetchProviderData(uid,current), rows=>{setActiveBidJobs(rows);setArrivalError(false)}),
+          section('Booking requests', () => fetchProviderBookings(uid,current), setProviderBookings),
+        ])
+      }
+      if (current()) setUnavailable(failures)
+    } catch {
+      if (!current()) return
+      clearMember()
+      if (history) setHistoryError(true)
+      else setUnavailable(['Activity'])
+    } finally {
+      if (current()) { setLoading(false); setRefreshing(false) }
+    }
+  }
+
+  function checked(result) {
+    if (result.error || !result.data) throw result.error || new Error('Missing activity')
+    return result
+  }
+
+  function profilesFor(ids) {
+    return activityRelated(ids, batch => supabase.from('profiles_public').select('id, full_name').in('id', batch).order('id'))
+  }
+
+  async function fetchRequesterData(uid,current) {
     // Active posted jobs
-    const { data: jobsData } = await supabase
+    const { data: jobsData } = checked(await activityPages(supabase
       .from('jobs')
       .select(JOB_LIST_COLUMNS)
       .eq('requester_id', uid)
       .in('status', JOB_ACTIVE_STATUSES)
-      .order('created_at', { ascending: false }).limit(LIST_LIMIT)
+      .order('created_at', { ascending: false }).order('id')))
+    if (!current()) return
 
     const rawJobs = jobsData || []
     if (rawJobs.length > 0) {
@@ -293,21 +349,22 @@ export default function ActivityTabScreen({ navigation,route }) {
 
       const [bidsResult, questionsResult, acceptedResult, referralsResult, scheduleResult] = await Promise.all([
         openIds.length
-          ? supabase.from('bids').select('job_id').in('job_id', openIds).eq('status', 'pending')
+          ? activityRelated(openIds, batch => supabase.from('bids').select('id,job_id').in('job_id', batch).eq('status', 'pending').order('id'))
           : Promise.resolve({ data: [] }),
         openIds.length
-          ? supabase.from('job_questions').select('job_id').in('job_id', openIds).is('answer', null).is('removed_at',null)
+          ? activityRelated(openIds, batch => supabase.from('job_questions').select('id,job_id').in('job_id', batch).is('answer', null).is('removed_at',null).order('id'))
           : Promise.resolve({ data: [] }),
         awardedIds.length
-          ? supabase.from('bids').select('job_id, provider_id, payment_method, payment_sorted_at').in('job_id', awardedIds).eq('status', 'accepted')
+          ? activityRelated(awardedIds, batch => supabase.from('bids').select('id,job_id, provider_id, payment_method, payment_sorted_at').in('job_id', batch).eq('status', 'accepted').order('id'))
           : Promise.resolve({ data: [] }),
         openIds.length
-          ? supabase.from('referrals').select('job_id, referred_user_id, status').in('job_id', openIds).not('referred_user_id', 'is', null)
+          ? activityRelated(openIds, batch => supabase.from('referrals').select('id,job_id, referred_user_id, status').in('job_id', batch).not('referred_user_id', 'is', null).order('id'))
           : Promise.resolve({ data: [] }),
         awardedIds.length
-          ? supabase.from('work_schedules').select('job_id,arrival_start_at').in('job_id',awardedIds)
+          ? activityRelated(awardedIds, batch => supabase.from('work_schedules').select('job_id,arrival_start_at').in('job_id',batch).order('job_id'), 'job_id')
           : Promise.resolve({data:[]}),
       ])
+      ;[bidsResult, questionsResult, acceptedResult, referralsResult].forEach(checked)
       const recommendedMap = recommendedCounts(referralsResult?.data)
       ;(bidsResult.data || []).forEach(b => { bidCountMap[b.job_id] = (bidCountMap[b.job_id] || 0) + 1 })
       ;(questionsResult.data || []).forEach(q => { questionCountMap[q.job_id] = (questionCountMap[q.job_id] || 0) + 1 })
@@ -316,12 +373,13 @@ export default function ActivityTabScreen({ navigation,route }) {
       acceptedBids.forEach(bid => { paymentMap[bid.job_id] = { method: bid.payment_method, sorted: bid.payment_sorted_at } })
       const providerIds = [...new Set(acceptedBids.map(b => b.provider_id).filter(Boolean))]
       if (providerIds.length > 0) {
-        const { data: providers } = await supabase.from('profiles_public').select('id, full_name').in('id', providerIds)
+        const { data: providers } = checked(await profilesFor(providerIds))
         const providerNames = {}
         ;(providers || []).forEach(provider => { providerNames[provider.id] = provider.full_name })
         acceptedBids.forEach(bid => { acceptedProviderMap[bid.job_id] = providerNames[bid.provider_id] || 'the provider' })
       }
 
+      if (!current()) return
       setRequesterArrivalError(!!scheduleResult.error)
       const arrivals=new Map((scheduleResult.data||[]).map(row=>[row.job_id,row.arrival_start_at]))
       setActiveJobs(rawJobs.map(j => ({
@@ -339,21 +397,24 @@ export default function ActivityTabScreen({ navigation,route }) {
       setActiveJobs([])
     }
 
-    // Booked services as requester
-    const { data: bookingsData } = await supabase
+  }
+
+  async function fetchRequesterBookings(uid,current) {
+    const { data: bookingsData } = checked(await activityPages(supabase
       .from('bookings')
       .select(`${BOOKING_COLUMNS}, services:services_public(*)`)
       .eq('requester_id', uid)
       .in('status', BOOKING_ACTIVE_STATUSES)
-      .order('created_at', { ascending: false }).limit(LIST_LIMIT)
+      .order('created_at', { ascending: false }).order('id')))
+    if (!current()) return
 
     const rawBookings = bookingsData || []
     if (rawBookings.length > 0) {
       const providerIds = [...new Set(rawBookings.map(b => b.provider_id).filter(Boolean))]
-      const { data: provProfiles } = await supabase
-        .from('profiles_public').select('id, full_name').in('id', providerIds)
+      const { data: provProfiles } = checked(await profilesFor(providerIds))
       const profileMap = {}
       provProfiles?.forEach(p => { profileMap[p.id] = p })
+      if (!current()) return
       setMyBookings(rawBookings.map(b => ({
         ...b,
         service: b.services,
@@ -364,16 +425,16 @@ export default function ActivityTabScreen({ navigation,route }) {
     }
   }
 
-  async function fetchProviderData(uid) {
-    const { data: bids } = await supabase.from('bids').select(BID_COLUMNS)
+  async function fetchProviderData(uid,current) {
+    const { data: bids } = checked(await activityPages(supabase.from('bids').select(BID_COLUMNS)
       .eq('provider_id', uid).in('status', ['pending', 'accepted'])
-      .order('created_at', { ascending: false }).limit(LIST_LIMIT)
+      .order('created_at', { ascending: false }).order('id')))
+    if (!current()) return
     const ids = [...new Set((bids || []).map(bid => bid.job_id))]
-    const jobsById = new Map()
-    for (let offset = 0; offset < ids.length; offset += 200) {
-      const { data: jobs } = await supabase.from('jobs_public').select(JOB_PUBLIC_LIST_COLUMNS).in('id', ids.slice(offset, offset + 200))
-      for (const job of jobs || []) jobsById.set(job.id, job)
-    }
+    const jobs = checked(await activityRelated(ids, batch =>
+      supabase.from('jobs_public').select(JOB_PUBLIC_LIST_COLUMNS).in('id',batch).order('id')))
+    if (!current()) return
+    const jobsById = new Map(jobs.data.map(job=>[job.id,job]))
     const bidsData = (bids || []).map(bid => ({ ...bid, jobs: jobsById.get(bid.job_id) }))
     const activeBids = (bidsData || []).filter(b =>
       b.jobs && (
@@ -382,15 +443,17 @@ export default function ActivityTabScreen({ navigation,route }) {
       )
     )
     const scheduledIds=activeBids.filter(b=>b.status==='accepted').map(b=>b.job_id)
-    const schedules=scheduledIds.length?await supabase.from('work_schedules').select('job_id,arrival_start_at').in('job_id',scheduledIds):{data:[]}
+    const schedules=scheduledIds.length?await activityRelated(scheduledIds, batch => supabase.from('work_schedules').select('job_id,arrival_start_at').in('job_id',batch).order('job_id'), 'job_id'):{data:[]}
+    if (!current()) return
     setArrivalError(!!schedules.error)
     const arrivals=new Map((schedules.data||[]).map(row=>[row.job_id,row.arrival_start_at]))
     const requesterIds = [...new Set(activeBids.map(b => b.jobs?.requester_id).filter(Boolean))]
     let requesterNames = {}
     if (requesterIds.length > 0) {
-      const { data: requesters } = await supabase.from('profiles_public').select('id, full_name').in('id', requesterIds)
+      const { data: requesters } = checked(await profilesFor(requesterIds))
       ;(requesters || []).forEach(requester => { requesterNames[requester.id] = requester.full_name })
     }
+    if (!current()) return
     setActiveBidJobs(activeBids.map(b => ({
       ...b.jobs,
       _bidAmount: b.amount,
@@ -402,21 +465,24 @@ export default function ActivityTabScreen({ navigation,route }) {
       bidCount: 0,
     })))
 
-    // Bookings as provider
-    const { data: bookingsData } = await supabase
+  }
+
+  async function fetchProviderBookings(uid,current) {
+    const { data: bookingsData } = checked(await activityPages(supabase
       .from('bookings')
       .select(`${BOOKING_COLUMNS}, services:services_public(*)`)
       .eq('provider_id', uid)
       .in('status', BOOKING_ACTIVE_STATUSES)
-      .order('created_at', { ascending: false }).limit(LIST_LIMIT)
+      .order('created_at', { ascending: false }).order('id')))
+    if (!current()) return
 
     const rawBookings = bookingsData || []
     if (rawBookings.length > 0) {
       const requesterIds = [...new Set(rawBookings.map(b => b.requester_id).filter(Boolean))]
-      const { data: reqProfiles } = await supabase
-        .from('profiles_public').select('id, full_name').in('id', requesterIds)
+      const { data: reqProfiles } = checked(await profilesFor(requesterIds))
       const profileMap = {}
       reqProfiles?.forEach(p => { profileMap[p.id] = p })
+      if (!current()) return
       setProviderBookings(rawBookings.map(b => ({
         ...b,
         service: b.services,
@@ -432,17 +498,17 @@ export default function ActivityTabScreen({ navigation,route }) {
     const otherId = propertyMode ? 'provider_id' : 'requester_id'
     const [jobs, bookings] = await Promise.all([
       propertyMode
-        ? supabase.from('jobs').select(JOB_LIST_COLUMNS).eq('requester_id', uid).eq('status', 'completed')
-            .order('created_at', { ascending: false }).limit(LIST_LIMIT)
+        ? activityPages(supabase.from('jobs').select(JOB_LIST_COLUMNS).eq('requester_id', uid).eq('status', 'completed')
+            .order('created_at', { ascending: false }).order('id'))
         : fetchPastOffers(uid),
-      supabase.from('bookings').select(`${BOOKING_COLUMNS}, services:services_public(*)`)
+      activityPages(supabase.from('bookings').select(`${BOOKING_COLUMNS}, services:services_public(*)`)
         .eq(propertyMode ? 'requester_id' : 'provider_id', uid)
         .in('status', propertyMode ? ['completed'] : BOOKING_TERMINAL_STATUSES)
-        .order('created_at', { ascending: false }).limit(LIST_LIMIT),
+        .order('created_at', { ascending: false }).order('id')),
     ])
     const rows = bookings.data || []
     const ids = [...new Set(rows.map(b => b[otherId]).filter(Boolean))]
-    const profiles = ids.length ? await supabase.from('profiles_public').select('id, full_name').in('id', ids) : { data: [] }
+    const profiles = await profilesFor(ids)
     if (request !== historyRequest.current) return
     const names = new Map((profiles.data || []).map(p => [p.id, p.full_name]))
     setPastBookings(rows.map(b => ({
@@ -455,19 +521,17 @@ export default function ActivityTabScreen({ navigation,route }) {
 
   async function fetchPastOffers(uid) {
     const [offers, receipts] = await Promise.all([
-      supabase.from('bids').select('job_id,status,amount').eq('provider_id', uid)
-        .order('created_at', { ascending: false }).limit(LIST_LIMIT),
-      supabase.from('job_withdrawals').select('job_id,reason,withdrawn_at').eq('provider_id', uid)
-        .order('withdrawn_at', { ascending: false }).limit(LIST_LIMIT),
+      activityPages(supabase.from('bids').select('id,job_id,status,amount').eq('provider_id', uid)
+        .order('created_at', { ascending: false }).order('id')),
+      activityPages(supabase.from('job_withdrawals').select('job_id,reason,withdrawn_at').eq('provider_id', uid)
+        .order('withdrawn_at', { ascending: false }).order('job_id'), 'job_id'),
     ])
     if (offers.error || receipts.error) return { error: offers.error || receipts.error }
     const ids = [...new Set([...offers.data, ...receipts.data].map(row => row.job_id))]
-    const visible = new Map()
-    for (let i = 0; i < ids.length; i += 150) {
-      const result = await supabase.from('jobs_public').select(JOB_PUBLIC_LIST_COLUMNS).in('id', ids.slice(i, i+150))
-      if (result.error) return { error: result.error }
-      for (const job of result.data) visible.set(job.id, job)
-    }
+    const jobs = await activityRelated(ids, batch =>
+      supabase.from('jobs_public').select(JOB_PUBLIC_LIST_COLUMNS).in('id',batch).order('id'))
+    if (jobs.error) return {error:jobs.error}
+    const visible = new Map(jobs.data.map(job=>[job.id,job]))
     return { data: pastOffers(offers.data, receipts.data, visible).map(row => ({
       ...visible.get(row.id), ...row, _bidAmount: row.offer?.amount,
     })) }
@@ -560,11 +624,12 @@ export default function ActivityTabScreen({ navigation,route }) {
     }
   }
 
-  function onRefresh() { setRefreshing(true); load() }
+  function onRefresh() { setRefreshing(true); return load() }
 
   const isRequester = true
   const isProvider  = canProvide(profile)
   // Per mode: the header count, the empty state and History cover this mode's side only.
+  const failed = unavailable.length > 0
   const totalActive = propertyMode ? activeJobs.length + myBookings.length : activeBidJobs.length + providerBookings.length
   const matchesHistory = outcome => propertyMode || historyFilter === 'all' || historyFilter === outcome
   const historyJobs = pastJobs.filter(job => job._viewerRole === homeRole(mode) && matchesHistory(job.outcome))
@@ -583,7 +648,7 @@ export default function ActivityTabScreen({ navigation,route }) {
     ...(propertyMode?activeJobs:activeBidJobs).map(jobGroup),
     ...(propertyMode?myBookings:providerBookings).map(bookingGroup),
   ])
-  const chosen=!focus&&!schedulesUnavailable&&filters.some(f=>f.key===activeFilter)?activeFilter:'all'
+  const chosen=!focus&&!failed&&!schedulesUnavailable&&filters.some(f=>f.key===activeFilter)?activeFilter:'all'
   const showJob=job=>chosen==='all'||jobGroup(job)===chosen
   const showBooking=b=>chosen==='all'||bookingGroup(b)===chosen
   const shownJobs=activeJobs.filter(showJob),shownBookings=myBookings.filter(showBooking)
@@ -619,8 +684,8 @@ export default function ActivityTabScreen({ navigation,route }) {
             <Text style={styles.headerTitle} accessibilityRole="header">Activity</Text>
             <Text style={styles.headerSub}>
               {activityView === 'history'
-                ? propertyMode ? `${historyCount} completed` : `${historyCount} past item${historyCount === 1 ? '' : 's'}`
-                : totalActive > 0
+                ? historyError ? 'History unavailable' : propertyMode ? `${historyCount} completed` : `${historyCount} past item${historyCount === 1 ? '' : 's'}`
+                : failed ? 'Some activity unavailable' : totalActive > 0
                   ? `${totalActive} active item${totalActive === 1 ? '' : 's'}`
                   : 'No active items'}
             </Text>
@@ -691,23 +756,28 @@ export default function ActivityTabScreen({ navigation,route }) {
         </TouchableOpacity>
 
         {!focus&&activityView==='progress'&&schedulesUnavailable&&<Text accessibilityRole="alert">Could not check confirmed arrivals. Pull down to refresh.</Text>}
-        {!focus&&activityView==='progress'&&!schedulesUnavailable&&filters.length>1&&<View style={styles.filters}>
+        {!focus&&activityView==='progress'&&!failed&&!schedulesUnavailable&&filters.length>1&&<View style={styles.filters}>
           {filters.map(({key,label,count})=><TouchableOpacity key={key} accessibilityRole="button"
             accessibilityState={{selected:chosen===key}} onPress={()=>setActiveFilter(key)}
             style={[styles.filter,chosen===key&&chip]}>
             <Text style={[styles.segmentText,chosen===key&&chipText]}>{label} ({count})</Text>
           </TouchableOpacity>)}
         </View>}
-        {/* Empty state */}
+        {activityView === 'progress' && failed && <View style={styles.cardSection}>
+          <Text accessibilityRole="alert">Could not load {unavailable.join(' or ')}.</Text>
+          <TouchableOpacity accessibilityRole="button" style={styles.myJobsBtn} onPress={onRefresh}>
+            <Text style={styles.myJobsBtnText}>Retry</Text>
+          </TouchableOpacity>
+        </View>}
         {focus&&<View style={styles.cardSection}>
           <Text accessibilityRole="header" style={styles.sectionLabel}>{focusLabel}</Text>
           <TouchableOpacity style={[styles.myJobsBtn, chip]} accessibilityRole="button" onPress={()=>navigation.setParams({homeFocus:null})}>
             <Text style={[styles.myJobsBtnText, chipText]}>Show all activity</Text>
           </TouchableOpacity>
           {focus==='upcoming'&&arrivalError?<Text accessibilityRole="alert">Could not load confirmed arrival times.</Text>:
-           !shownProviderJobs.length&&!shownProviderBookings.length&&<Text>No matching work is currently active.</Text>}
+           !failed&&!shownProviderJobs.length&&!shownProviderBookings.length&&<Text>No matching work is currently active.</Text>}
         </View>}
-        {!focus&&activityView === 'progress' && totalActive === 0 && (
+        {!focus&&activityView === 'progress' && !failed && totalActive === 0 && (
           <EmptyState theme={theme}
             tone="positive"
             icon="checkmark-circle-outline"
@@ -794,7 +864,7 @@ export default function ActivityTabScreen({ navigation,route }) {
           <View style={styles.filters}>
             {workFilters.map(({ key, label }) => (
               <TouchableOpacity key={key} accessibilityRole="button" accessibilityState={{ selected: historyFilter === key }}
-                onPress={() => setHistoryFilter(key)} style={[styles.filter, historyFilter === key && chip]}>
+                onPress={() => {setHistoryFilter(key);setHistoryLimit(50)}} style={[styles.filter, historyFilter === key && chip]}>
                 <Text style={[styles.segmentText, historyFilter === key && chipText]}>{label}</Text>
               </TouchableOpacity>
             ))}
@@ -819,7 +889,7 @@ export default function ActivityTabScreen({ navigation,route }) {
               {historyJobs.length > 0 && (
                 <View style={styles.cardSection}>
                   <Text style={styles.sectionLabel}>{propertyMode ? 'Completed jobs' : 'Your jobs and offers'}</Text>
-                  <View style={{paddingHorizontal:16,gap:12}}>{historyJobs.map(job=><View key={job.id+'-'+job._viewerRole} style={{width:'100%'}}>
+                  <View style={{paddingHorizontal:16,gap:12}}>{historyJobs.slice(0,historyLimit).map(job=><View key={job.id+'-'+job._viewerRole} style={{width:'100%'}}>
                       {job.outcome && job.outcome !== 'completed' ? (
                         <TouchableOpacity accessibilityRole="button" style={styles.historyCard}
                           onPress={() => navigation.navigate('JobDetail', { job: { id: job.id, title: job.title, _viewerRole: 'provider' } })}>
@@ -844,7 +914,7 @@ export default function ActivityTabScreen({ navigation,route }) {
               {historyBookings.length > 0 && (
                 <View style={styles.cardSection}>
                   <Text style={styles.sectionLabel}>{propertyMode ? 'Completed bookings' : 'Booking requests & bookings'}</Text>
-                  <View style={{paddingHorizontal:16,gap:12}}>{historyBookings.map(b=><View key={b.id+'-'+b._viewerRole} style={{width:'100%'}}>
+                  <View style={{paddingHorizontal:16,gap:12}}>{historyBookings.slice(0,historyLimit).map(b=><View key={b.id+'-'+b._viewerRole} style={{width:'100%'}}>
                       <BookingWorkCard fullWidth
                         booking={b}
                         detailsOnly={b.status !== 'completed'}
@@ -857,6 +927,10 @@ export default function ActivityTabScreen({ navigation,route }) {
             </>
           )
         )}
+        {!focus && activityView === 'history' && Math.max(historyJobs.length,historyBookings.length)>historyLimit &&
+          <TouchableOpacity accessibilityRole="button" style={styles.myJobsBtn} onPress={()=>setHistoryLimit(n=>n+50)}>
+            <Text style={styles.myJobsBtnText}>Show more history</Text>
+          </TouchableOpacity>}
       </ScrollView>
       <CancelModal
         visible={!!cancelBookingTarget}
