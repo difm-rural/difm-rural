@@ -407,3 +407,15 @@ test('a sentence and pipe details survive a browser resume without duplicating t
  second.click('Next')
  assert.equal(second.nodes().find(n=>n.props.className==='work-description').props.children,'Repair the trough joint\nPipe material and size: 25 mm black poly')
 })
+
+test('driveway measurements appear once on Web review and blank answers stay out',async()=>{
+ const h=harness(storageWith())
+ await h.flush()
+ h.change('job-title','Help racking driveway')
+ h.click('Next');h.change('job-area','Waitoki');h.click('Next')
+ h.change('job-description','Rake the gravel back into place')
+ h.nodes().find(n=>n.props.placeholder?.includes('80 m long')).props.onChange({target:{value:'60 m by 4 m'}})
+ h.render()
+ h.click('Next');h.click('Next')
+ assert.equal(h.nodes().find(n=>n.props.className==='work-description').props.children,'Rake the gravel back into place\nDriveway length and width: 60 m by 4 m')
+})

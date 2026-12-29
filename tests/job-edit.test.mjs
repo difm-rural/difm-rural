@@ -201,3 +201,14 @@ test('the wizard shows the saved materials and access',async()=>{
  await blank.next();await blank.next();await blank.next()
  assert.deepEqual(blank.selected(),['Open to offers'],'no materials choice is made for them')
 })
+
+test('app paddock prompts publish only answered details, once, after going back',async()=>{
+ const wizard=await openWizard({row:{...base,title:'Paddock topping',description:'Top the grass please.',category:'Land & Vegetation'}})
+ await wizard.next();await wizard.next()
+ await wizard.type('Approximate paddock area','3 ha')
+ await wizard.type('Number of paddocks','2')
+ await wizard.back();await wizard.next()
+ await wizard.type('Number of paddocks','3')
+ const written=await save(wizard)
+ assert.equal(written.description,'Top the grass please.\nApproximate paddock area: 3 ha\nNumber of paddocks: 3')
+})

@@ -111,7 +111,7 @@ export function paymentLine(amount:number|string|null|undefined, pricingType:str
 }
 export const HOURLY_OFFER_GUIDANCE = 'Enter the price for one hour of work.'
 
-export type OfferPriceLine = { label: string; amount: string; automaticLabel?: boolean }
+export type OfferPriceLine = { label: string; amount: string; automaticLabel?: boolean; automaticAmount?: boolean }
 
 function defaultPriceDescription(pricingType: string) {
   if (pricingType === 'fixed') return 'Fixed price'
@@ -119,14 +119,36 @@ function defaultPriceDescription(pricingType: string) {
   return ''
 }
 
-export function initialOfferLines(offer?: { line_items?: { label: string; amount: number }[] | null; amount?: number | null }): OfferPriceLine[] {
-  if (offer?.line_items?.length) return offer.line_items.map(line => ({ label: line.label, amount: String(line.amount) }))
-  if (offer) return [{ label: '', amount: offer.amount == null ? '' : String(offer.amount) }]
-  return [{ label: defaultPriceDescription('fixed'), amount: '', automaticLabel: true }]
+// A posted fixed total can seed a new offer, never an hourly or unit rate.
+export function fixedJobAmount(type?: string | null, price?: number | string | null) {
+  const amount = Number(price)
+  return type === 'fixed' && Number.isFinite(amount) && amount > 0 && amount <= 10000000
+    && Math.abs(amount * 100 - Math.round(amount * 100)) < 0.000001 ? String(amount) : ''
 }
 
-export function updateOfferPricingDescription(lines: OfferPriceLine[], pricingType: string): OfferPriceLine[] {
-  return lines.map(line => line.automaticLabel ? { ...line, label: defaultPriceDescription(pricingType) } : line)
+export const START_TIME_HINT = 'Choose an available date first to add a start time.'
+
+export function initialOfferLines(offer?: { line_items?: { label: string; amount: number }[] | null; amount?: number | null }, suggested = ''): OfferPriceLine[] {
+  if (offer?.line_items?.length) return offer.line_items.map(line => ({ label: line.label, amount: String(line.amount) }))
+  if (offer) return [{ label: '', amount: offer.amount == null ? '' : String(offer.amount) }]
+  return [{ label: defaultPriceDescription('fixed'), amount: suggested, automaticLabel: true, ...(suggested ? {automaticAmount:true} : {}) }]
+}
+
+export function updateOfferPricingDescription(lines: OfferPriceLine[], pricingType: string, suggested = ''): OfferPriceLine[] {
+  return lines.map(line => ({
+    ...line,
+    ...(line.automaticLabel ? {label:defaultPriceDescription(pricingType)} : {}),
+    ...(line.automaticAmount ? {amount:pricingType === 'fixed' && lines.length === 1 ? suggested : ''} : {}),
+  }))
+}
+
+export function setOfferAmount(line: OfferPriceLine, amount: string): OfferPriceLine {
+  return {...line, amount, automaticAmount:false}
+}
+
+export function addOfferLine(lines: OfferPriceLine[]): OfferPriceLine[] {
+  // Itemising starts with a blank breakdown, so the posted total isn't added twice.
+  return [...lines.map(line => line.automaticAmount ? setOfferAmount(line,'') : line), {label:'', amount:''}]
 }
 
 export function editOfferPriceDescription(line: OfferPriceLine, label: string): OfferPriceLine {

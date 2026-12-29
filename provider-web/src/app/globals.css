@@ -1138,3 +1138,11 @@ a.card-link.guest-browse{display:inline-flex;align-items:center;min-height:44px;
 .mobile-tabbar>a{font-size:.8125rem;text-align:center;overflow-wrap:anywhere}
 
 .biz-inbox h2:focus,.pi h3:focus{outline:3px solid var(--forest);outline-offset:3px;scroll-margin-block:3rem}
+
+.unread-threads { background:#e6f4ed; border:1px solid #8bb59d; border-radius:12px; margin:12px 0; }
+.unread-threads a { color:#173e30; display:flex; align-items:center; gap:12px; padding:14px 16px; font-weight:700; min-height:48px; overflow-wrap:anywhere }
+.unread-threads svg { flex-shrink:0 }
+.unread-threads a + a { border-top:1px solid #8bb59d }
+.unread-threads small { display:block; margin-top:4px; font-size:0.94rem; color:#215940 }
+.unread-threads a:hover small { text-decoration:underline }
+#conversation, #quote-chat { scroll-margin-top:90px }

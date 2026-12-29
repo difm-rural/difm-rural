@@ -1,7 +1,8 @@
+import { UnreadMessages, useUnreadThreads } from '../components/UnreadMessages'
 import {JobArrangementSummary,JobStatusNotice} from '../components/JobArrangementSummary'
 import {JobPrivateGallery} from '../components/JobPrimaryImage'
 import {jobGpsLine,jobLocationNote,jobMapTarget} from '../../shared/jobMapTarget'
-import {acceptanceDetails,pricingGuidance,formatOfferAvailability} from '../../shared/offers'
+import {acceptanceDetails,pricingGuidance,formatOfferAvailability,fixedJobAmount,setOfferAmount,addOfferLine,START_TIME_HINT} from '../../shared/offers'
 import {formatDate as nzDate,formatMoney as nzMoney} from '../../shared/formatting.js'
 import {toLocalIsoDate} from '../../shared/dates'
 import { NOT_INTERESTED, PASSED_CHOICE, canPassOnJob, hasPassed } from '../../shared/notInterested'
@@ -99,6 +100,7 @@ function jobRequested(job) {
 }
 
 export default function JobDetailScreen({ route, navigation }) {
+  const threads = useUnreadThreads()
   const insets = useSafeAreaInsets()
   const { job: initialJob } = route.params
   // When the owner drilled in here from Manage job (to review offers / Q&A),
@@ -160,7 +162,20 @@ export default function JobDetailScreen({ route, navigation }) {
   const [bidMessage,        setBidMessage]        = useState('')
   const [availableFrom,     setAvailableFrom]     = useState(null)
   const [showDatePicker,    setShowDatePicker]    = useState(false)
-  const offerDateDefaulted = useRef(false)
+  const [availableTime, setAvailableTime] = useState('')
+  const [showTimePicker, setShowTimePicker] = useState(false)
+
+  function timePickerOptions() {
+    const [hour, minute] = (availableTime || '09:00').split(':').map(Number)
+    const value = new Date()
+    value.setHours(hour, minute, 0, 0)
+    return { mode:'time', value, onSelect: time => setAvailableTime(
+      [time.getHours(),time.getMinutes()].map(n => String(n).padStart(2,'0')).join(':')
+    ) }
+  }
+
+  const amountInput = useRef(null)
+  const defaultedJobId = useRef(null)
   // The requested day the new-offer date was prefilled with, so the label can say it is a default.
   const offerDateDefault = useRef(null)
 
@@ -178,6 +193,7 @@ export default function JobDetailScreen({ route, navigation }) {
   }
 
   function openAvailabilityDatePicker() {
+    setShowTimePicker(false)
     openDateTimePicker({ ...availabilityPickerOptions(), onShow: () => setShowDatePicker(true) })
   }
 
@@ -303,13 +319,15 @@ export default function JobDetailScreen({ route, navigation }) {
       setQuoteTotal(isSeparateQuote(existingBid.pricing_type) && existingBid.amount != null ? String(existingBid.amount) : '')
       setQuoteSentVia(existingBid.quote_sent_via || null)
       setAvailableFrom(localDate(existingBid.available_from))
+      setAvailableTime(existingBid.available_time?.slice(0,5) || '')
     } else {
       setAlreadyBid(false)
       setMyBid(null)
       // New offer: start "Available from" on the requested (first) date when it
       // is today or later. Once only, so clearing or changing it sticks.
-      if (!offerDateDefaulted.current) {
-        offerDateDefaulted.current = true
+      if (defaultedJobId.current !== currentJob.id) {
+        defaultedJobId.current = currentJob.id
+        setLineItems(initialOfferLines(undefined, fixedJobAmount(currentJob.price_type,currentJob.price)))
         const requestedDay = offerDefaultDay(currentJob, toLocalIsoDate(new Date()))
         offerDateDefault.current = requestedDay || null
         if (requestedDay) setAvailableFrom(current => current || localDate(requestedDay))
@@ -468,13 +486,13 @@ export default function JobDetailScreen({ route, navigation }) {
   function updateLineItem(index, field, value) {
     setLineItems(prev => prev.map((li, i) => {
       if (i !== index) return li
-      return field === 'label' ? editOfferPriceDescription(li, value) : { ...li, amount: value }
+      return field === 'label' ? editOfferPriceDescription(li, value) : setOfferAmount(li, value)
     }))
   }
 
   function changeBidPricingType(pricingType) {
     setBidPricingType(pricingType)
-    setLineItems(prev => updateOfferPricingDescription(prev, pricingType))
+    setLineItems(prev => updateOfferPricingDescription(prev, pricingType, suggested))
   }
 
   function removeLineItem(index) {
@@ -482,7 +500,7 @@ export default function JobDetailScreen({ route, navigation }) {
   }
 
   function addLineItem() {
-    setLineItems(prev => [...prev, { label: '', amount: '' }])
+    setLineItems(addOfferLine)
   }
 
   function buildLineItemsPayload() {
@@ -544,8 +562,9 @@ export default function JobDetailScreen({ route, navigation }) {
         message:            bidMessage,
         status:             'pending',
         available_from:     toLocalIsoDate(availableFrom),
+        available_time:     availableFrom ? availableTime || null : null,
         estimated_duration: estimatedDuration || null,
-      }).select('id, amount, status, message, line_items, available_from, estimated_duration, pricing_type, quote_sent_via, materials').single()
+      }).select('id, amount, status, message, line_items, available_from, available_time, estimated_duration, pricing_type, quote_sent_via, materials').single()
       if (error || !data) {
         Alert.alert('Could not send offer', error?.message || 'Your details are kept. Please try again.')
       } else {
@@ -575,6 +594,7 @@ export default function JobDetailScreen({ route, navigation }) {
         ...price,
         message:            bidMessage,
         available_from:     toLocalIsoDate(availableFrom),
+        available_time:     availableFrom ? availableTime || null : null,
         estimated_duration: estimatedDuration || null,
       }).eq('id', myBid.id).eq('status', 'pending').select('id').maybeSingle()
       if (error || !data) {
@@ -1108,6 +1128,7 @@ export default function JobDetailScreen({ route, navigation }) {
         {headerJSX}
         <KeyboardAvoidingView style={{ flex: 1 }} behavior={Platform.OS === 'ios' ? 'padding' : 'height'} enabled={Platform.OS === 'android'}>
         <ScrollView style={styles.container} keyboardShouldPersistTaps="handled" automaticallyAdjustKeyboardInsets={true}>
+          <UnreadMessages threads={threads} navigation={navigation} jobId={job.id} title={job.title}/>
 
           {['accepted', 'completed'].includes(job.status) ? <>
           {/* Finished work gets a clear banner rather than a small status chip. */}
@@ -1462,6 +1483,7 @@ export default function JobDetailScreen({ route, navigation }) {
   }) : null
   const acceptedProviderName = acceptedBid?.profiles?.full_name || 'the provider'
 
+  const suggested = myBid ? '' : fixedJobAmount(job.price_type, job.price)
   const bidFormJSX = (
     <>
       <View style={styles.privacyNote}>
@@ -1513,6 +1535,17 @@ export default function JobDetailScreen({ route, navigation }) {
           ))}
         </View>
       </> : <>
+      {!!suggested && bidPricingType === 'fixed' && <View style={{marginBottom:12}}>
+        <Text style={styles.offerLabel}>Requester’s fixed price · {formatOfferAmount(suggested,'fixed')}</Text>
+        {lineItems.length === 1 && (Number(lineItems[0].amount) === Number(suggested)
+          ? <><Text style={styles.bidMeta}>Your offer matches.</Text>
+              <Button variant="secondary" title="Other amount" onPress={()=>{
+                setLineItems([setOfferAmount(lineItems[0],'')])
+                amountInput.current?.focus()
+              }}/></>
+          : <Button variant="secondary" title={'Use '+formatOfferAmount(suggested,'fixed')}
+              onPress={()=>setLineItems([{...lineItems[0], amount:suggested, automaticAmount:true}])}/>)}
+      </View>}
       {lineItems.map((li, idx) => (
         <View key={idx} style={styles.lineItemRow}>
           <TextInput
@@ -1523,6 +1556,7 @@ export default function JobDetailScreen({ route, navigation }) {
             accessibilityLabel={`Line item ${idx + 1} description`}
           />
           <TextInput
+            ref={idx===0 ? amountInput : undefined}
             style={[styles.input, styles.lineItemAmount]}
             placeholder="$0"
             value={li.amount}
@@ -1590,7 +1624,7 @@ export default function JobDetailScreen({ route, navigation }) {
             : 'Set availability date (optional)'}
         </Text>
         {availableFrom && (
-          <TouchableOpacity accessibilityRole="button" accessibilityLabel="Clear available date" style={{minHeight:44,justifyContent:'center'}} onPress={() => setAvailableFrom(null)}
+          <TouchableOpacity accessibilityRole="button" accessibilityLabel="Clear available date" style={{minHeight:44,justifyContent:'center'}} onPress={() => {setAvailableFrom(null);setAvailableTime('');setShowTimePicker(false)}}
             hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}>
             <Icon name="close" size={16} color={colors.textMuted} />
           </TouchableOpacity>
@@ -1601,6 +1635,18 @@ export default function JobDetailScreen({ route, navigation }) {
         {...availabilityPickerOptions()}
         onDone={() => setShowDatePicker(false)}
       />
+      {availableFrom ? <>
+        <TouchableOpacity accessibilityRole="button" style={{minHeight:48,justifyContent:'center'}}
+          accessibilityLabel={availableTime ? 'Change proposed start time, '+formatOfferAvailability(toLocalIsoDate(availableFrom),availableTime) : 'Add start time (optional)'}
+          onPress={()=>{setShowDatePicker(false);openDateTimePicker({...timePickerOptions(),onShow:()=>setShowTimePicker(true)})}}>
+          <Text style={{color:colors.textSecondary,fontSize:14}}>{availableTime ? 'Proposed start: '+formatOfferAvailability(toLocalIsoDate(availableFrom),availableTime) : 'Add start time (optional)'}</Text>
+        </TouchableOpacity>
+        {showTimePicker && <NativeDateTimePicker visible {...timePickerOptions()} onDone={()=>{
+          if(!availableTime)setAvailableTime('09:00')
+          setShowTimePicker(false)
+        }}/>}
+        {!!availableTime && <Button variant="secondary" title="Clear start time" onPress={()=>{setAvailableTime('');setShowTimePicker(false)}}/>}
+      </> : <Text style={styles.bidMeta}>{START_TIME_HINT}</Text>}
 
       <TextInput
         style={styles.input}
@@ -2058,6 +2104,7 @@ export default function JobDetailScreen({ route, navigation }) {
       {headerJSX}
       <KeyboardAvoidingView style={{ flex: 1 }} behavior={Platform.OS === 'ios' ? 'padding' : 'height'} enabled={Platform.OS === 'android'}>
       <ScrollView ref={openJobScrollRef} style={styles.container} keyboardShouldPersistTaps="handled" automaticallyAdjustKeyboardInsets={true}>
+          <UnreadMessages threads={threads} navigation={navigation} jobId={job.id} title={job.title}/>
 
         {notSelected && <>
           <View style={styles.notSelectedBanner} accessibilityRole="summary">

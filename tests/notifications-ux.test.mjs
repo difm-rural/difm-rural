@@ -32,7 +32,7 @@ test('mobile filters before display, shows full unread count and refreshes the s
  list.props.refreshControl.props.onRefresh();await s.settle();assert.equal(s.calls.at(-1).unreadOnly,true)
 })
 test('mobile mark all acknowledges on success and retains unread state on failure',async()=>{
- for(const failMark of [false,true]){const s=screen({events,failMark});await s.settle();await s.find('TouchableOpacity',p=>p.accessibilityLabel==='Mark all notifications read').props.onPress();await s.settle();assert.match(s.text(),failMark?/Could not mark/:/Unread \(0\)/)}
+ for(const failMark of [false,true]){const s=screen({events,failMark});await s.settle();await s.find('TouchableOpacity',p=>p.accessibilityLabel==='Mark notifications read, excluding messages').props.onPress();await s.settle();assert.match(s.text(),failMark?/Could not mark/:/Unread \(0\)/)}
 })
 test('mobile load failure shows retry feedback and retains pull-to-refresh',async()=>{
  const s=screen({failLoad:true});await s.settle();assert.match(s.text(),/Could not load/);assert.ok(s.find('SectionList').props.refreshControl)
@@ -62,10 +62,10 @@ test('event routes and hints distinguish response opportunities from information
 const native=readFileSync(new URL('../src/lib/notifications.js',import.meta.url),'utf8')
 function api({rows=[],count=0,error=null}={}){
  const calls=[]
- const supabase={auth:{getSession:async()=>({data:{session:{user:{id:'viewer'}}}})},from(table){const chain={};for(const method of ['select','eq','order','limit','update','lte'])chain[method]=(...args)=>{calls.push([table,method,...args]);return chain};chain.then=fn=>Promise.resolve({data:rows,count,error}).then(fn);return chain}}
+ const supabase={auth:{getSession:async()=>({data:{session:{user:{id:'viewer'}}}})},from(table){const chain={};for(const method of ['select','eq','order','limit','update','lte','neq'])chain[method]=(...args)=>{calls.push([table,method,...args]);return chain};chain.then=fn=>Promise.resolve({data:rows,count,error}).then(fn);return chain}}
  const start=native.indexOf('export async function fetchNotificationInbox'),end=native.indexOf('// Navigates to',start)
  const source=native.slice(start,end).replaceAll('export async function','async function')
- const functions=new Function('supabase','requestBadgeRefresh',source+';return {fetchNotificationInbox,markAllNotificationsRead}')(supabase,()=>calls.push(['badge']))
+ const functions=new Function('supabase','requestBadgeRefresh',source+';return {fetchNotificationInbox,markAllNotificationsRead,markNotificationsReadFor}')(supabase,()=>calls.push(['badge']))
  return {...functions,calls}
 }
 test('inbox query scopes rows and full unread count to viewer, filters before limiting',async()=>{
@@ -77,7 +77,7 @@ test('inbox query scopes rows and full unread count to viewer, filters before li
 })
 test('mark all read keeps ownership, unread condition and cutoff; query errors are surfaced',async()=>{
  const db=api();await db.markAllNotificationsRead('2026-11-24T00:00:00Z')
- for(const [method,key,value] of [['eq','user_id','viewer'],['eq','read',false],['lte','created_at','2026-11-24T00:00:00Z']])assert.ok(db.calls.some(c=>c[1]===method&&c[2]===key&&c[3]===value))
+ for(const [method,key,value] of [['eq','user_id','viewer'],['eq','read',false],['neq','type','new_message'],['lte','created_at','2026-11-24T00:00:00Z']])assert.ok(db.calls.some(c=>c[1]===method&&c[2]===key&&c[3]===value))
  await assert.rejects(api({error:Error('offline')}).fetchNotificationInbox(),/offline/)
  await assert.rejects(api({error:Error('denied')}).markAllNotificationsRead(),/denied/)
 })
@@ -116,4 +116,12 @@ test('mobile segmented filter has a visible selected surface and separate arrang
  assert.ok(children.some(n=>n?.props?.children==="Peter confirmed arrangements for 'Fix trough'."))
  assert.ok(children.some(n=>n?.props?.children==='Tue 24 Nov 2026, 4:00 pm (NZ time)'))
  assert.ok(children.some(n=>n?.props?.children==='CONFIRMED'))
+})
+
+test('reading one private chat leaves competing providers and later arrivals unread', async()=>{
+ const db=api()
+ await db.markNotificationsReadFor({type:'new_message',jobId:'driveway',senderId:'pat',through:'2026-12-30T00:00:00Z'})
+ for(const [method,key,value] of [['eq','user_id','viewer'],['eq','type','new_message'],['eq','metadata->>job_id','driveway'],['eq','metadata->>sender_id','pat'],['lte','created_at','2026-12-30T00:00:00Z']]){
+   assert.ok(db.calls.some(c=>c[1]===method&&c[2]===key&&c[3]===value))
+ }
 })

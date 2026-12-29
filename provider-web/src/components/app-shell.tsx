@@ -13,6 +13,7 @@ import { Menu, X, ChevronRight, CalendarDays, House, LogOut, Search, BriefcaseBu
 import { HOME_MODES } from '@shared/homeMode'
 import { useMode } from './mode-provider'
 import { ModeSwitchToast } from './mode-switch-toast'
+import { UnreadContext } from './unread-messages'
 import { useWebAlerts } from './web-alerts'
 import {SetupNavigation} from './setup-navigation'
 
@@ -86,7 +87,7 @@ export function AppShell({ children, providerName, setupMode=false, loading=fals
           <a href="/auth/signout" className="sidebar-signout" aria-label="Sign out"><LogOut size={17} aria-hidden="true"/><span>Sign out</span></a>
         </div>
       </aside>
-      <main className="main-content">{!setupMode&&MODE_TABS.includes(pathname)&&<p className="mode-strip">{modeLabel}</p>}<div hidden={!!pending}>{children}</div>{pending&&<ConsolePageLoading destination={pending.href} slow={feedback.slow} retry={()=>window.location.assign(pending.href)}/>}<ModeSwitchToast/></main>
+      <main className="main-content">{!setupMode&&MODE_TABS.includes(pathname)&&<p className="mode-strip">{modeLabel}</p>}<div hidden={!!pending}><UnreadContext.Provider value={counts?.threads}>{children}</UnreadContext.Provider></div>{pending&&<ConsolePageLoading destination={pending.href} slow={feedback.slow} retry={()=>window.location.assign(pending.href)}/>}<ModeSwitchToast/></main>
       {!setupMode&&<nav className="mobile-tabbar" aria-label="Quick navigation">{primary.map(item=>{
         const active=isActive(item.href),Icon=item.icon
         const unread=item.href==='/activity'&&counts?counts.messages:0

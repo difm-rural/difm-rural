@@ -24,7 +24,7 @@ export type NotificationRowData={
   chatClosed?:'job'|'booking'|null
 }
 
-type MarkRead=(id:string,options?:{includeMessages?:boolean})=>Promise<{ok:boolean}>
+type MarkRead=(id:string)=>Promise<{ok:boolean}>
 type AnswerAvailability=(id:string,status:string)=>Promise<ActionState>
 
 // One notification. The link covers the whole row; opening it marks the notice
@@ -49,7 +49,7 @@ export function NotificationRow({n,markRead,answerAvailability}:{n:NotificationR
   function markOne(){
     setError('');setRead(true)
     startTransition(async()=>{
-      try { const r=await markRead(n.id,{includeMessages:true}); if(!r.ok){setRead(false);setError('Could not mark this read. Try again.')} }
+      try { const r=await markRead(n.id); if(!r.ok){setRead(false);setError('Could not mark this read. Try again.')} }
       catch { setRead(false);setError('Could not mark this read. Check your connection.') }
     })
   }
@@ -76,7 +76,7 @@ export function NotificationRow({n,markRead,answerAvailability}:{n:NotificationR
       </span>
       {unread && <span className="notification-dot" aria-hidden="true"/>}
     </Link>
-    {unread && <button type="button" className="notification-mark" onClick={markOne} disabled={pending} aria-label="Mark read" title="Mark read"><Check size={15}/></button>}
+    {unread && n.type!=='new_message' && <button type="button" className="notification-mark" onClick={markOne} disabled={pending} aria-label="Mark read" title="Mark read"><Check size={15}/></button>}
     {answerAvailability && (unread || answered) && <div className="notification-quick">
       {answered
         ? <p role="status">Updated: {answered==='limited'?'Limited availability':'Available this week'}</p>
@@ -96,7 +96,7 @@ export function MarkAllRead({action,cutoff}:{action:(state:ActionState,data:Form
   if(!cutoff&&!state.success)return null
   return <form action={submit} className="notification-mark-all" aria-busy={pending || undefined}>
     {cutoff&&<><input type="hidden" name="all" value="true"/><input type="hidden" name="cutoff" value={cutoff}/>
-    <button className="lform-cancel" disabled={pending}><CheckCheck size={15}/> {pending?'Marking…':'Mark all read'}</button></>}
+    <button className="lform-cancel" disabled={pending}><CheckCheck size={15}/> {pending?'Marking…':'Mark read except messages'}</button></>}
     {state.error && <p className="form-error" role="alert">{state.error}</p>}
     {!cutoff && state.success && <p className="home-clear" role="status">✓ {state.success}</p>}
   </form>
