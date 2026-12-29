@@ -6,22 +6,88 @@ import {DateInput} from '@/components/date-input'
 import {nzToday} from '@shared/postingDates'
 import {addDays} from '@shared/requestedDate'
 import {formatMoney as nzMoney} from '@shared/formatting'
-import {useState} from 'react'
+import {useEffect,useState} from 'react'
 import {ActionForm} from '@/components/action-form'
 import {bookingEstimate} from '@/lib/booking-estimate'
-import {requestBooking} from '../../../work-actions'
+import {bookingRequestKey,savedTerms,type SavedRequest} from '@shared/bookingRecovery'
+import {requestBooking,checkBookingRequest} from '../../../work-actions'
 import {variantDisplay,isValidVariant} from '@shared/listingPricing'
 import {reviewBookingQuantity} from '@shared/listingEstimate'
 import {bookingQuantityLimits} from '@shared/bookingQuantity'
 import {selectedRate,pricingRevision,unitName,paymentCopy,type PricingListing} from '@/lib/booking-detail'
-export function RequestForm({listing,requestId,initialVariant='',initialQuantity=1,initialDuration='',previousAddress=''}:{listing:PricingListing & {id:string;location_name?:string|null;latitude?:number|null;longitude?:number|null};requestId:string;initialVariant?:string;initialQuantity?:number;initialDuration?:string;previousAddress?:string}){
+export function RequestForm({member,listing,requestId,initialVariant='',initialQuantity=1,initialDuration='',previousAddress=''}:{member:string;listing:PricingListing & {id:string;location_name?:string|null;latitude?:number|null;longitude?:number|null};requestId:string;initialVariant?:string;initialQuantity?:number;initialDuration?:string;previousAddress?:string}){
  const [id]=useState(requestId)
  const locationPolicy=bookingLocationPolicy(listing.kind)
  const [index,setIndex]=useState(initialVariant),[quantity,setQuantity]=useState(String(initialQuantity)),[schedule,setSchedule]=useState('flexible'),[date,setDate]=useState(''),[notes,setNotes]=useState(''),[duration,setDuration]=useState(()=>{const rate=selectedRate(listing,initialVariant).rate;return durationPolicy(rate).quantityIsTime?String(bookingEstimate(rate,initialQuantity).quantity):initialDuration}),[location,setLocation]=useState(''),[locationNote,setLocationNote]=useState('')
  const [coords,setCoords]=useState<{latitude:number;longitude:number}|null>(null),[locating,setLocating]=useState(false),[error,setError]=useState('')
  const choice=selectedRate(listing,index),rate=choice.rate,rules=durationPolicy(rate),requestedQuantity=rules.quantityIsTime&&duration?Number(duration):quantity,perQuantity=['hourly','day_rate','per_unit'].includes(rate.pricing_type),wholeHead=bookingQuantityLimits(rate).wholeHead,review=reviewBookingQuantity(rate,null,perQuantity?requestedQuantity:1),estimate=bookingEstimate(rate,review.ok?review.quantity:bookingQuantityLimits(rate).minimum),durationCost=durationEstimate(rate,estimate.quantity,duration,rules.unit),quote=rate.pricing_type==='quote_required',unit=unitName(rate)
  function gps(){if(!navigator.geolocation){setError('GPS is unavailable in this browser. Enter the address manually.');return}setLocating(true);setError('');navigator.geolocation.getCurrentPosition(p=>{setCoords({latitude:p.coords.latitude,longitude:p.coords.longitude});setLocating(false)},()=>{setLocating(false);setError('Could not read your location. Allow location access or continue with the address.')},{timeout:15000,enableHighAccuracy:true})}
- return <ActionForm action={requestBooking} label={quote?'Request a quote':'Send booking request'} disabled={locating} submitDisabled={perQuantity&&!review.ok}>
+ const [saved,setSaved]=useState<SavedRequest|null>(null)
+ const [checking,setChecking]=useState(false)
+ const [retry,setRetry]=useState('')
+ const [attempt,setAttempt]=useState<number>()
+ const key=bookingRequestKey(member,listing.id)
+ useEffect(()=>{
+   let current=true
+   let request:string|null
+   try{request=localStorage.getItem(key)}catch{return}
+   if(!request)return
+   const pending=request
+   void Promise.resolve().then(()=>{
+     if(current)setChecking(true)
+     return checkBookingRequest(listing.id,pending,member)
+   }).then(result=>{
+     if(!current)return
+     if(result.saved)setSaved(result.saved)
+     else if(result.error)setRetry(pending)
+   },()=>{if(current)setRetry(pending)}).finally(()=>{if(current)setChecking(false)})
+   return ()=>{current=false}
+ },[key,listing.id,member])
+ async function check(request:string){
+   setChecking(true)
+   try{
+     const result=await checkBookingRequest(listing.id,request,member)
+     if(result.error)throw new Error()
+     setRetry('')
+     if(result.saved)setSaved(result.saved)
+     return {error:result.saved?'':'No saved request found. Review your details before sending again.'}
+   }catch{
+     setRetry(request)
+     return {error:'Could not check your request. Retry when connected.'}
+   }finally{setChecking(false)}
+ }
+ async function submit(state:{error:string},data:FormData){
+   let request:string
+   try{
+     request=localStorage.getItem(key)||id
+     localStorage.setItem(key,request)
+   }catch{return {error:'Allow browser storage to protect your request against duplicate submissions.'}}
+   setAttempt(estimate.quantity)
+   data.set('request_id',request)
+   data.set('member_id',member)
+   try{
+     const result=await requestBooking(state,data)
+     if(result.uncertain)return check(request)
+     if(result.saved)setSaved(result.saved)
+     if(result.sent){
+       if(localStorage.getItem(key)===request)localStorage.removeItem(key)
+       window.location.assign('/bookings/'+result.sent+'?sent=1')
+     }
+     return result
+   }catch{return check(request)}
+ }
+ if(checking&&retry)return <p role="status">Checking whether your request was sent…</p>
+ if(retry)return <section className="card">
+   <p role="status">Could not check your request. Retry when connected.</p>
+   <button type="button" className="lform-save" disabled={checking} onClick={()=>check(retry)}>Retry check</button>
+ </section>
+ if(saved)return <section className="card" role="status"><h2>We found your saved request</h2>
+   <p>{savedTerms(saved,attempt)}</p>
+   <a className="card-link" href={'/bookings/'+saved.id} onClick={()=>{
+     if(localStorage.getItem(key)===saved.id)localStorage.removeItem(key)
+   }}>View saved request</a>
+ </section>
+ return <ActionForm action={submit} pendingLabel={checking?'Checking whether your request was sent…':'Sending…'} label={checking?'Checking whether your request was sent…':quote?'Request a quote':'Send booking request'} disabled={locating||checking} submitDisabled={perQuantity&&!review.ok}>
  <input type="hidden" name="service_id" value={listing.id}/><input type="hidden" name="request_id" value={id}/><input type="hidden" name="pricing_revision" value={pricingRevision(listing)}/><input type="hidden" name="variant_index" value={index}/>{locationPolicy.collectRequesterLocation&&<><input type="hidden" name="latitude" value={coords?.latitude ?? ''}/><input type="hidden" name="longitude" value={coords?.longitude ?? ''}/></>}
  {!!listing.pricing_variants?.length&&<label className="lform-field">Rate option<select value={index} onChange={e=>{const next=e.target.value;setIndex(next);setQuantity(String(bookingQuantityLimits(selectedRate(listing,next).rate).minimum));setDuration('')}}><option value="">Standard rate - {readableRate(listing.pricing_type,listing.rate,listing.unit_label,listing.min_charge)}</option>{listing.pricing_variants.map((v,i)=><option key={i} value={i} disabled={!isValidVariant(v)}>{variantDisplay(v)}</option>)}</select></label>}
  {perQuantity&&!rules.quantityIsTime?<label className="lform-field">Quantity ({unit})<input name="quantity" type="number" inputMode={wholeHead?'numeric':'decimal'} min={review.minimum} max={review.maximum ?? undefined} step={wholeHead?1:'any'} required value={quantity} aria-invalid={!review.ok} aria-describedby={!review.ok?'quantity-error':undefined} onChange={e=>setQuantity(e.target.value)}/></label>:<input type="hidden" name="quantity" value={rules.quantityIsTime?estimate.quantity:1}/>}

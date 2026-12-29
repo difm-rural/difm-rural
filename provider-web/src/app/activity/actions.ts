@@ -30,7 +30,7 @@ export async function manageArrangement(_:ActionState,data:FormData):Promise<Act
     const reason=value(data,'reason'),note=value(data,'note')
     if(['cancel','withdraw','request_cancel','withdraw_job'].includes(intent) && !reason)return {error:'Choose a reason before continuing.'}
     if(intent==='complete'){
-      const total=value(data,'final_total'),agreed=data.get('agreed_total')==='on'
+      const total=value(data,'final_total'),agreed=!!total && data.get('agreed_total')===total
       if(total&&!/^\d{1,8}(?:\.\d{1,2})?$/.test(total))return {error:'Enter the full amount in dollars and cents.'}
       if(total&&!agreed)return {error:'Confirm the final total was agreed with the customer.'}
       const details={p_note:value(data,'completion_note'),p_total:total?Number(total):null,p_agreed:agreed}

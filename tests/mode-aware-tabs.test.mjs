@@ -1,3 +1,4 @@
+import * as activityPages from '../shared/activityPages.ts'
 import * as workHistory from '../shared/workHistory.ts'
 // Mode-aware tabs: what Jobs, Listings and Activity show in My Property vs
 // My Work (the approved mode table), the mode-aware tab dots, and the mode
@@ -32,13 +33,13 @@ const nodes=n=>!n||typeof n!=='object'?[]:Array.isArray(n)?n.flatMap(nodes):[n,.
 const texts=all=>all.filter(n=>n.type==='Text').map(n=>[].concat(n.props.children).filter(v=>typeof v==='string'||typeof v==='number').join(''))
 
 // Render a tab screen once with the given Home mode and useState slots.
-function renderTab(file,{mode,states={},params={},profile={primary_role:'both'}}){
- let index=0;const calls=[]
- const react={useState(v){const at=index++;return [at in states?states[at]:typeof v==='function'?v():v,()=>{}]},useEffect(){},useCallback:f=>f,useRef:v=>({current:v})};react.default=react
+function renderTab(file,{mode,states={},params={},profile={primary_role:'both'},db}){
+ let index=0,refIndex=0;const calls=[]
+ const react={useState(v){const at=index++;return [at in states?states[at]:typeof v==='function'?v():v,value=>{if(db)states[at]=value}]},useEffect(){},useCallback:f=>f,useRef:v=>db?(db.refs[refIndex++]??={current:v}):{current:v}};react.default=react
  const mods={react:{...react,__esModule:true},'react/jsx-runtime':{jsx,jsxs:jsx,Fragment:'Fragment'},
   'react-native':{Platform:{OS:'android'},StyleSheet:{create:v=>v},Alert:{alert(){}},Keyboard:{dismiss(){}},
    ...Object.fromEntries(['View','Text','TextInput','TouchableOpacity','ScrollView','FlatList','Image','RefreshControl','Modal','Switch','KeyboardAvoidingView'].map(n=>[n,n]))},
-  '@react-navigation/native':{useFocusEffect(){},useScrollToTop(){}},'react-native-safe-area-context':{useSafeAreaInsets:()=>({top:0,bottom:0})},
+  '@react-navigation/native':{useFocusEffect(fn){if(db)db.effects.push(fn)},useScrollToTop(){}},'react-native-safe-area-context':{useSafeAreaInsets:()=>({top:0,bottom:0})},
   '@react-native-async-storage/async-storage':{__esModule:true,default:{}},
  }
  const code=require('@babel/core').transformSync(read('src/screens/tabs/'+file),{configFile:false,babelrc:false,presets:[['@babel/preset-react',{runtime:'automatic'}]],plugins:['@babel/plugin-transform-modules-commonjs']}).code
@@ -49,6 +50,8 @@ function renderTab(file,{mode,states={},params={},profile={primary_role:'both'}}
   if(name.endsWith('/context/UserContext'))return {useUser:()=>({profile})}
   if(name.endsWith('/theme/modeTheme'))return {MODE_ICONS:{property:'home',work:'build'},modeTheme:()=>({}),useModeTheme:()=>({})}
   if(name.endsWith('/tokens'))return {colors:{},spacing:{sm:8,xl:20}}
+  if(name.endsWith('/shared/activityPages'))return activityPages
+  if(name.endsWith('/supabase'))return {supabase:db}
   if(name.endsWith('/shared/workHistory'))return workHistory
   if(name.endsWith('/shared/homeMode'))return homeMode
   if(name.endsWith('/shared/homeCompact'))return homeCompact
@@ -308,4 +311,70 @@ test('mobile Activity separates upcoming confirmed work from a pending decision'
  assert.ok(s.text.includes('Your turn (2)'))
  assert.ok(!s.text.includes('Received requests and bookings'))
  assert.ok(s.text.includes('Your jobs and offers'))
+})
+
+test('Activity keeps bookings usable on a jobs failure, retries and ignores responses after sign-out',async()=>{
+ const states={}, db=activityDB({jobs:null,bookings:[{id:'bk',status:'confirmed',provider_id:'p'}]})
+ const screen=()=>renderTab('ActivityTabScreen.js',{mode:'property',states,db})
+ screen()
+ const blur=db.effects[0]()
+ await new Promise(resolve=>setImmediate(resolve))
+ const failed=screen()
+ assert.match(failed.text.join(' '),/Your jobs.*Retry/)
+ assert.ok(failed.text.includes('Your requests and bookings'))
+ assert.ok(!failed.text.includes('No active items'))
+ db.tables.jobs=[]
+ const retry=failed.all.find(n=>n.type==='TouchableOpacity'&&texts(nodes(n)).includes('Retry'))
+ await retry.props.onPress()
+ assert.ok(!screen().text.includes('Retry'))
+ let finish
+ db.tables.bookings=new Promise(resolve=>{finish=resolve})
+ const refreshing=retry.props.onPress()
+ await new Promise(resolve=>setImmediate(resolve))
+ db.signOut('SIGNED_OUT',null)
+ finish([{id:'old',status:'confirmed'}])
+ await refreshing
+ assert.deepEqual(states[3],[])
+ assert.equal(states[11],false)
+ assert.equal(states[12],false)
+ blur()
+})
+
+function activityDB(tables){
+ const db={tables,refs:[],effects:[],auth:{
+   getUser:async()=>({data:{user:{id:'owner'}}}),
+   onAuthStateChange(callback){db.signOut=callback;return {data:{subscription:{unsubscribe(){}}}}},
+ },from(table){
+   const filters=[]
+   const query=new Proxy({},{get:(_,method)=>{
+     if(method==='single')return async()=>({data:{primary_role:'both'}})
+     if(method==='then')return (resolve,reject)=>read().then(resolve,reject)
+     if(method==='range')return read
+     if(method==='in')return (key,values)=>{filters.push([key,values]);return query}
+     return ()=>query
+   }})
+   async function read(start=0,end=999){
+     const rows=await tables[table]
+     if(rows===null)return {data:null,error:new Error('offline')}
+     return {data:(rows||[]).filter(row=>filters.every(([k,v])=>v.includes(row[k]))).slice(start,end+1)}
+   }
+   return query
+ }}
+ return db
+}
+
+test('older accepted work survives 200 newer completed jobs, and blur invalidates the load',async()=>{
+ const bids=Array.from({length:201},(_,i)=>({id:'b'+i,job_id:'j'+i,status:'accepted'}))
+ const jobs_public=bids.map(({job_id},i)=>({id:job_id,status:i===200?'accepted':'completed'}))
+ const db=activityDB({bids,jobs_public}),states={}
+ renderTab('ActivityTabScreen.js',{mode:'work',states,db})
+ const blur=db.effects[0]()
+ await new Promise(resolve=>setImmediate(resolve))
+ assert.deepEqual(states[4].map(j=>j.id),['j200'])
+ blur()
+ db.tables.bids=[]
+ const leave=db.effects[0]()
+ leave()
+ await new Promise(resolve=>setImmediate(resolve))
+ assert.deepEqual(states[4].map(j=>j.id),['j200'])
 })

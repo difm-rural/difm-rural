@@ -1,3 +1,5 @@
+import {BOOKING_COLUMNS} from '../../shared/selectColumns'
+import {bookingRequestKey,savedTerms} from '../../shared/bookingRecovery'
 import ExpectedDurationControl from '../components/ExpectedDurationControl'
 import {durationPolicy,durationFields,durationEstimate,durationLabel,validateGrazingQuantity,mobilePricingSnapshot,DURATION_AGREEMENT} from '../../shared/bookingDuration'
 import {saveGuestIntent} from '../lib/guestIntent'
@@ -119,6 +121,48 @@ export default function BookingConfirmScreen({ route, navigation }) {
   const [createdBooking,setCreatedBooking]=useState(route.params?.createdBooking || null)
   const [signIn, setSignIn] = useState(null)
 
+  const [recovery,setRecovery]=useState(null)
+  const checking = useRef(null)
+
+  async function readRequest(uid,id) {
+    const {data,error}=await supabase.from('bookings').select(BOOKING_COLUMNS)
+      .eq('id',id).eq('requester_id',uid).eq('service_id',service.id).maybeSingle()
+    if(error)throw error
+    return data
+  }
+
+  async function checkPending(isCurrent=()=>true, attempted) {
+    const token={}
+    checking.current=token
+    try {
+      const {data:{session},error}=await supabase.auth.getSession()
+      if(error)throw error
+      const user=session?.user
+      if(!user){if(isCurrent())setRecovery(attempted!=null?{failed:true,attempted}:null);return}
+      const key=bookingRequestKey(user.id,service.id)
+      const id=await AsyncStorage.getItem(key)
+      if(!isCurrent())return
+      if(!id){
+        setRecovery(null)
+        if(attempted!=null)Alert.alert('Request not sent','Could not save the request ID. Check device storage before trying again.')
+        return
+      }
+      setRecovery({checking:true})
+      const row=await readRequest(user.id,id)
+      if(!isCurrent())return
+      setRecovery(row?{row,key,attempted}:null)
+      if(!row && attempted!=null)Alert.alert('No saved request found','Review the details before sending again.')
+    } catch {
+      if(isCurrent())setRecovery({failed:true,attempted})
+    } finally {if(token===checking.current)checking.current=null}
+  }
+
+  useEffect(()=>{
+    let current=true
+    if(service?.id&&!createdBooking)void checkPending(()=>current)
+    return ()=>{current=false}
+  },[service?.id])
+
   const basePaymentExplanation = isGrazing
     ? 'Agree duration and payment schedule directly with the provider. Rural Connections doesn\'t handle payments.'
     : isQuoteRequired
@@ -238,6 +282,7 @@ export default function BookingConfirmScreen({ route, navigation }) {
 
   async function handleConfirm() {
     if(submitting||createdBooking)return
+    if(checking.current){setRecovery({checking:true});return}
     if (availability.paused && !attemptedRequest.current) {
       Alert.alert('Requests paused', PAUSED_REQUEST_MESSAGE)
       return
@@ -245,7 +290,15 @@ export default function BookingConfirmScreen({ route, navigation }) {
     const problem = quantityProblem()
     if (problem) { Alert.alert('Check quantity', problem); return }
     if(scheduleType==='specific'&&!date){Alert.alert('Choose a date','Select your preferred date.');return}
-    const { data: { user } } = await supabase.auth.getUser()
+    let user
+    try {
+      const auth=await supabase.auth.getUser()
+      if(auth.error && auth.error.name!=='AuthSessionMissingError')throw auth.error
+      user=auth.data.user
+    } catch {
+      Alert.alert('Could not check your account','Reconnect and try again before sending.')
+      return
+    }
     try{bookingLocationFields(service.kind,{location,latitude,longitude,note:locationNote})}
     catch(error){Alert.alert('Check location',error.message);return}
     if (!user) {
@@ -253,32 +306,74 @@ export default function BookingConfirmScreen({ route, navigation }) {
       return
     }
 
+    let payload
+    try { payload=buildBookingPayload(user.id) }
+    catch(error){Alert.alert('Check your request',error.message);return}
     if(!submission.start())return
     attemptedRequest.current = true
     setSubmitting(true)
     try {
-      const {error}=await supabase.from('bookings').upsert(buildBookingPayload(user.id),{onConflict:'id',ignoreDuplicates:true})
+      const key=bookingRequestKey(user.id,service.id)
+      const prior=await AsyncStorage.getItem(key)
+      if(prior){
+        payload.id=prior
+        setRecovery({checking:true})
+        const row=await readRequest(user.id,prior)
+        if(row){
+          setRecovery({row,key,attempted:estimate.quantity})
+          submission.finish(true)
+          return
+        }
+        setRecovery(null)
+      }
+      await AsyncStorage.setItem(key,payload.id)
+      const {error}=await supabase.from('bookings').upsert(payload,{onConflict:'id',ignoreDuplicates:true})
       if(error)throw error
-      const {data:created,error:readError}=await supabase.from('bookings').select('id,requester_id,provider_id,status').eq('id',requestId.current).eq('requester_id',user.id).single()
-      if(readError)throw readError
+      setRecovery({checking:true})
+      const created=await readRequest(user.id,payload.id)
+      if(!created)throw new Error('Unconfirmed request')
       submission.finish(true)
-      // Straight to the booking, with a "Booking sent" banner (no separate screen).
-      const booking={...buildBookingPayload(user.id),...created,service}
+      if(Number(created.quantity)!==Number(payload.quantity) || created.scheduled_date!==payload.scheduled_date){
+        setRecovery({row:created,key,attempted:estimate.quantity})
+        return
+      }
+      await AsyncStorage.removeItem(key).catch(()=>{})
+      setRecovery(null)
+      const booking={...created,service}
       setCreatedBooking(booking)
       navigation.replace('ServiceBookingDetail',{booking,viewerRole:'requester',justSent:true})
     } catch(error){
       submission.finish(false)
       if (isPausedRequestError(error)) {
         attemptedRequest.current = false
+        setRecovery(null)
         setFreshAvailability(current => ({...(current || service), availability_enabled: true, availability_status: 'paused'}))
         Alert.alert('Requests paused', PAUSED_REQUEST_MESSAGE)
       } else {
-        Alert.alert('Could not send request', error.message)
+        setRecovery({checking:true})
+        await checkPending(()=>true,estimate.quantity)
       }
     }
     finally{setSubmitting(false)}
   }
 
+  if(recovery){
+    const {row,key,attempted}=recovery
+    return <View style={[styles.screen,{paddingTop:insets.top+20,padding:20}]}>
+      <Text accessibilityRole="header" style={styles.headerTitle}>{row?'We found your saved request':recovery.failed?'Could not check your request':'Checking whether your request was sent…'}</Text>
+      {row && <>
+        <Text style={styles.centerBody}>{savedTerms(row,attempted)}</Text>
+        <Button title="View saved request" onPress={async()=>{
+          try {
+            if(await AsyncStorage.getItem(key)===row.id)await AsyncStorage.removeItem(key)
+          } catch { /* Opening the verified record is safe even if cleanup failed. */ }
+          navigation.replace('ServiceBookingDetail',{booking:{...row,service},viewerRole:'requester'})
+        }}/>
+      </>}
+      {recovery.failed && <Button title="Retry check" onPress={()=>checkPending(()=>true,attempted)}/>}
+      <Button variant="secondary" title="Back to offerings" onPress={navigateToServices}/>
+    </View>
+  }
   if(createdBooking){const success=bookingSuccess(service.profile?.full_name);return <View style={[styles.screen,{paddingTop:insets.top+20,padding:20}]}><Text style={styles.headerTitle} accessibilityRole="header">{success.title}</Text><Text style={styles.centerBody}>{success.message}</Text><Text style={styles.cardLabel}>{service.title}</Text><Text style={styles.centerBody}>Waiting for provider response</Text><Button title="View booking" onPress={()=>navigation.replace('ServiceBookingDetail',{booking:createdBooking,viewerRole:'requester'})}/><Button variant="secondary" title="Back to offerings" onPress={navigateToServices}/></View>}
 
   return (

@@ -31,15 +31,11 @@ export function jobChatClosed(state: JobChatState, now: Date = new Date()): bool
 
 export const CHAT_CLOSED_TEXT = 'This job finished a while ago, so the chat is now read-only.'
 
-// Bookings follow the same window (same CHAT_DAYS_AFTER_PAYMENT). Their payment
-// marker is the provider's "Payment received" (bookings.payment_received_at,
-// 20261225090000), as on jobs; before that existed, the requester's "I've paid"
-// (bookings.requester_paid_at), still used when there's no provider mark. A
-// booking that ended without going ahead (cancelled / withdrawn / declined)
-// closes at once.
+// Only confirmed receipt starts the window, including for older bookings.
+// A customer report alone leaves payment unresolved, including after undo.
 export type BookingPaymentMarks = {payment_received_at?: string | null; requester_paid_at?: string | null}
 export function bookingPaymentMarkedAt(b: BookingPaymentMarks | null | undefined): string | null {
-  return b?.payment_received_at || b?.requester_paid_at || null
+  return b?.payment_received_at || null
 }
 const BOOKING_ENDED = ['cancelled', 'withdrawn', 'declined']
 export function bookingChatClosed(state: JobChatState, now: Date = new Date()): boolean {

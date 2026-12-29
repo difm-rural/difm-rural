@@ -221,7 +221,10 @@ test('web completion ignores a legacy payment checkbox and both participants can
  for(const [key,value] of Object.entries({id:'booking',kind:'booking',completion_note:'Mowed',final_total:'50.75',work_date:'2026-12-11'}))data.set(key,value)
  assert.match((await module.exports.manageArrangement({error:''},data)).error,/agreed/)
  assert.equal(writes.length,1)
- data.set('agreed_total','on')
+ data.set('agreed_total','50')
+ assert.match((await module.exports.manageArrangement({error:''},data)).error,/agreed/)
+ assert.equal(writes.length,1)
+ data.set('agreed_total','50.75')
  assert.equal((await module.exports.manageArrangement({error:''},data)).error,'')
  assert.deepEqual(redirects,['/bookings/booking?step=completed'])
  rejected=true
