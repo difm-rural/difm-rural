@@ -2,19 +2,20 @@ import React, { useEffect, useRef, useState } from 'react'
 import { Alert, StyleSheet, Text, View } from 'react-native'
 import { colors } from '../theme/tokens'
 import { supabase } from '../lib/supabase'
-import { agreedPaymentMethodLabels, paymentAcknowledgement as copy, paymentAcknowledgementActor, paymentReceivedLine } from '../../shared/paymentAcknowledgement'
+import { settlementSummary, agreedPaymentMethodLabels, paymentAcknowledgement as copy, paymentAcknowledgementActor, paymentReceivedLine } from '../../shared/paymentAcknowledgement'
 import Button from './Button'
 
 // Jobs pass bidId; bookings pass bookingId (mark_booking_payment_received,
 // 20261225090000) and no method. Same card, same rules, same chat line + notice.
 export default function JobPaymentHandoff({
-  bidId, bookingId = null, method, sortedAt, sortedBy, requesterId, providerId, canUpdate, canEditMethod, onChanged,
-  requesterName, providerName,
+  bidId, bookingId = null, total, detailsSentAt, customerPaidAt, method, sortedAt, sortedBy, requesterId, providerId, canUpdate, canEditMethod, onChanged,
+  requesterName, providerName, onMessages,
 }) {
   const saving = useRef(false)
   const [busy, setBusy] = useState(false)
   const [sorted, setSorted] = useState(!!sortedAt)
   // When it was marked: the saved time, or now right after marking it here.
+  const summary = settlementSummary({total, detailsSentAt, customerPaidAt, received:sorted, provider:canUpdate})
   const [sortedWhen, setSortedWhen] = useState(sortedAt || null)
   const [actor, setActor] = useState(paymentAcknowledgementActor(sortedBy, requesterId, providerId))
   const [feedback, setFeedback] = useState('')
@@ -54,7 +55,7 @@ export default function JobPaymentHandoff({
 
   // Marking tells the requester (notice + chat line), so confirm first.
   function mark() {
-    Alert.alert(copy.markTitle, (bookingId ? '' : copy.jobCheck) + copy.markDetail(requesterName), [
+    Alert.alert(copy.markTitle, copy.jobCheck + copy.markDetail(requesterName), [
       { text: 'Cancel', style: 'cancel' },
       { text: copy.markConfirm, onPress: () => save(false) },
     ], { cancelable: true })
@@ -94,9 +95,12 @@ export default function JobPaymentHandoff({
     <View style={styles.card}>
       <Text accessibilityRole="header" style={styles.title}>Payment</Text>
       {sorted && <Text accessibilityLiveRegion="polite" style={styles.status}>{paymentReceivedLine(sortedWhen, actor === 'requester' ? requesterName : providerName)}</Text>}
-      {!sorted && <Text style={styles.body}>{canUpdate ? copy.providerReminder : copy.reminder}</Text>}
+      {!!summary.price && <Text style={styles.title}>{summary.price}</Text>}
+      {!!summary.status && <Text accessibilityLiveRegion="polite" style={styles.body}>{summary.status}</Text>}
+      {!!summary.next && <Text style={styles.body}>{summary.next}</Text>}
       {agreedPaymentMethodLabels[method] && <Text style={styles.body}>Agreed method: {agreedPaymentMethodLabels[method]}</Text>}
-      {canUpdate && (
+      {onMessages && <Button title="View messages" variant="secondary" onPress={onMessages} />}
+      {canUpdate && (!summary.free || sorted) && (
         <Button
           variant="secondary"
           title={busy ? 'Saving…' : sorted ? copy.undo : bookingId ? copy.mark : copy.jobPrompt}

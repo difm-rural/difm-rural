@@ -205,9 +205,15 @@ export default async function JobPage({params,searchParams}:{params:Promise<{id:
   {agreed.proposedStart&&<p><strong>Start:</strong> {startPending}</p>}
   {agreed.duration&&<p><strong>Estimated duration:</strong> {agreed.duration}</p>}
  </section>
+ // Conversation: load ONLY the selected thread. Side panel once there is an accepted
+ // counterpart; inline under the selected offer before acceptance.
+ // (convPerson / convPlacement are worked out above, where the read starts.)
+ const conversation=await conversationRead
+ const twoCol=convPlacement==='side'&&!!conversation
  const paymentCard=job.status==='completed'&&hasArrangement&&acceptedOffer
-   ? <PaymentSorted key={acceptedOffer.id} bidId={acceptedOffer.id} jobId={id} sortedAt={acceptedOffer.payment_sorted_at}
+   ? <PaymentSorted hasMessages={twoCol} key={acceptedOffer.id} bidId={acceptedOffer.id} jobId={id} sortedAt={acceptedOffer.payment_sorted_at}
        actor={paymentAcknowledgementActor(acceptedOffer.payment_sorted_by,job.requester_id,acceptedProviderId)}
+       total={completion?.final_total??(acceptedOffer.pricing_type==='fixed'?acceptedOffer.amount:null)}
        methodLabel={payMethod ? agreedPaymentMethodLabels[payMethod] : undefined}
        requesterName={names.get(job.requester_id)}
        sortedByName={acceptedOffer.payment_sorted_by ? names.get(acceptedOffer.payment_sorted_by) : undefined}
@@ -215,11 +221,7 @@ export default async function JobPage({params,searchParams}:{params:Promise<{id:
    : null
 
 
- // Conversation: load ONLY the selected thread. Side panel once there is an accepted
- // counterpart; inline under the selected offer before acceptance.
- // (convPerson / convPlacement are worked out above, where the read starts.)
- const conversation=await conversationRead
- const twoCol=convPlacement==='side'&&!!conversation
+
  const chatFirst=conversation&&conversation.name&&conversation.name!=='Community member'?conversation.name.trim().split(/\s+/)[0]:''
  const chatHeading=chatFirst?'Messages with '+chatFirst:'Messages'
 

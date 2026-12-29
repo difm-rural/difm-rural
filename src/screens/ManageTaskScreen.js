@@ -1244,7 +1244,8 @@ export default function ManageTaskScreen({ navigation, route }) {
           </View>}
           {showCompletedActions && isTaskOwner && <JobCompletion record={completion} />}
         {showCompletedActions && isTaskOwner && completion && !completion.error && acceptedBid?.bidId && (
-          <JobPaymentHandoff bidId={acceptedBid.bidId} method={acceptedBid.paymentMethod}
+          <JobPaymentHandoff bidId={acceptedBid.bidId} method={acceptedBid.paymentMethod} onMessages={handleChat}
+            total={completion.final_total ?? (acceptedBid.pricingType === 'fixed' ? acceptedBid.bidAmount : null)}
             sortedAt={acceptedBid.paymentSortedAt} sortedBy={acceptedBid.paymentSortedBy}
             requesterId={job.requester_id} providerId={acceptedBid.providerId}
             providerName={acceptedBid.providerName} canUpdate={false} onChanged={fetchAcceptedBid}/>

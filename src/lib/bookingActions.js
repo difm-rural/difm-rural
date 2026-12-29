@@ -30,11 +30,12 @@ export function updateBookingStatus(bookingId, nextStatus, allowedFrom, staleMes
 }
 
 // Provider completes the booking, recording the day the work was done
-// (bookings.work_done_on, 'YYYY-MM-DD'; the DB fills in today if it's missing).
-export function completeBooking(bookingId, workDate, allowedFrom) {
-  let q = supabase.from('bookings').update({ status: BOOKING_STATUS.COMPLETED, work_done_on: workDate || null }).eq('id', bookingId)
-  if (allowedFrom?.length) q = q.in('status', allowedFrom)
-  return commit(q)
+// The RPC locks and rechecks provider and booking status before writing.
+export async function completeBooking(bookingId, workDate, details = {}) {
+  return supabase.rpc('finish_booking', {
+    p_booking: bookingId, p_day: workDate, p_note: details.note || null,
+    p_total: details.final_total ?? null, p_agreed: details.agreed === true,
+  })
 }
 
 // Provider accepts a (non-quote) booking request.
@@ -50,12 +51,6 @@ export function declineBooking(bookingId) {
     'This request can no longer be declined — please refresh.')
 }
 
-// Provider completes the booking; the requester can review it.
-export function markBookingReady(bookingId) {
-  return updateBookingStatus(bookingId, BOOKING_STATUS.COMPLETED,
-    [BOOKING_STATUS.CONFIRMED, BOOKING_STATUS.IN_PROGRESS],
-    'This booking is no longer in progress — please refresh.')
-}
 
 // Requester confirms the work is done -> closes the booking.
 export function confirmBookingComplete(bookingId, requesterId) {

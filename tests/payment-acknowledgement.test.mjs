@@ -18,7 +18,7 @@ function elements(node){
  if(Array.isArray(node))return node.flatMap(elements)
  return [node,...elements(node.props?.children)]
 }
-function card({sortedAt=null,canUpdate=true,state={error:''},pending=false}={}){
+function card({total=120,customerPaidAt,detailsSentAt,sortedAt=null,canUpdate=true,state={error:''},pending=false}={}){
  const module={exports:{}}
  let nextId=0
  vm.runInNewContext(code,{exports:module.exports,require(name){
@@ -29,7 +29,7 @@ function card({sortedAt=null,canUpdate=true,state={error:''},pending=false}={}){
   if(name==='@/components/pending-note')return {PendingNote:()=>null}
   throw Error(name)
  }})
- return elements(module.exports.PaymentSorted({bidId:'award',jobId:'job',sortedAt,actor:'provider',methodLabel:'Invoice',canUpdate}))
+ return elements(module.exports.PaymentSorted({total,customerPaidAt,detailsSentAt,bidId:'award',jobId:'job',sortedAt,actor:'provider',methodLabel:'Invoice',canUpdate}))
 }
 const button=(nodes,label)=>nodes.find(node=>node.type==='button'&&node.props.children===label)
 const text=(nodes,tag,val)=>nodes.some(node=>node.type===tag&&node.props.children===val)
@@ -142,7 +142,7 @@ test('mobile mark and Undo use one RPC, preserve status on errors, and restore t
   if(name==='./Button')return {default:Button}
   throw Error(name)
  }})
- const render=()=>{cursor=0;return elements(module.exports.default({bidId:'award',canUpdate:true}))}
+ const render=()=>{cursor=0;return elements(module.exports.default({total:120,bidId:'award',canUpdate:true}))}
  const act=label=>render().find(n=>n.type===Button&&n.props.title===label)
  const has=value=>text(render(),'NativeText',value)
  const marked=()=>render().some(n=>n.type==='NativeText'&&typeof n.props.children==='string'&&n.props.children.startsWith('Payment received · '))
@@ -190,6 +190,8 @@ test('web completion ignores a legacy payment checkbox and both participants can
  const module={exports:{}}
  const source=await readFile(new URL('../provider-web/src/app/activity/actions.ts',import.meta.url),'utf8')
  const compiled=ts.transpileModule(source,{compilerOptions:{module:ts.ModuleKind.CommonJS,target:ts.ScriptTarget.ES2022}}).outputText
+ const redirects=[]
+ let rejected=false
  const work={id:'job',kind:'job',status:'accepted',requesterId:'requester',providerId:'provider'}
  const writes=[]
  const query={
@@ -199,10 +201,10 @@ test('web completion ignores a legacy payment checkbox and both participants can
  }
  vm.runInNewContext(compiled,{exports:module.exports,performance,console,require(name){
   if(name==='next/cache')return {revalidatePath(){}}
-  if(name==='next/navigation')return {}
+  if(name==='next/navigation')return {redirect:path=>redirects.push(path)}
   if(name==='@/lib/auth')return {requireProvider:async()=>({user:{id:'provider'},supabase:{
    from(table){assert.equal(table,'jobs');return query},
-   rpc(name,args){assert.equal(name,'finish_job');writes.push(args);return {error:null}},
+   rpc(name,args){assert.equal(name,work.kind==='job'?'finish_job':'finish_booking');writes.push(args);return {error:rejected?'stale':null}},
   }})}
   if(name==='@/lib/activity-data')return {loadActivityWork:async()=>work}
   if(name==='@/lib/activity-policy')return policy
@@ -215,4 +217,31 @@ test('web completion ignores a legacy payment checkbox and both participants can
  const completed={...work,status:'completed'}
  for(const userId of ['requester','provider'])assert.deepEqual(policy.workActions(completed,userId),['review'])
  assert.deepEqual(policy.workActions(completed,'outsider'),[])
+ Object.assign(work,{id:'booking',kind:'booking',status:'confirmed'})
+ for(const [key,value] of Object.entries({id:'booking',kind:'booking',completion_note:'Mowed',final_total:'50.75',work_date:'2026-12-11'}))data.set(key,value)
+ assert.match((await module.exports.manageArrangement({error:''},data)).error,/agreed/)
+ assert.equal(writes.length,1)
+ data.set('agreed_total','on')
+ assert.equal((await module.exports.manageArrangement({error:''},data)).error,'')
+ assert.deepEqual(redirects,['/bookings/booking?step=completed'])
+ rejected=true
+ assert.match((await module.exports.manageArrangement({error:''},data)).error,/Could not save/)
+ assert.equal(redirects.length,1)
+ assert.deepEqual({...writes[1]},{p_booking:'booking',p_day:'2026-12-11',p_note:'Mowed',p_total:50.75,p_agreed:true})
+})
+
+test('instructions, sent funds and confirmed receipt are distinct',()=>{
+ const sent='2026-11-17T03:00Z'
+ const details=card({detailsSentAt:sent,canUpdate:false})
+ assert.ok(text(details,'p','Payment details sent · receipt unconfirmed'))
+ assert.ok(text(details,'strong','Agreed total · $120'))
+ const waiting=card({customerPaidAt:sent,canUpdate:false})
+ assert.ok(text(waiting,'p','You marked payment sent'))
+ assert.ok(!text(waiting,'p',copy.reminder))
+ assert.ok(text(card({customerPaidAt:sent}),'p','Customer marked payment sent'))
+ const received=card({customerPaidAt:sent,sortedAt:sent})
+ assert.ok(text(received,'strong',SORTED_LINE))
+ assert.ok(!text(received,'p','Customer marked payment sent'))
+ assert.ok(!button(card({total:0}),copy.jobPrompt))
+ assert.ok(text(card({total:null}),'p','Check the final amount together in messages before settling up.'))
 })
