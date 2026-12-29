@@ -69,12 +69,27 @@ test('offer form keeps entered values and shows hourly guidance only for hourly'
   '@shared/postingDates':{nzToday:()=>'2026-01-01'},
   '../../work-actions':{sendOffer(){},changeOffer(){}},
  })
- const render=(offer)=>{cursor=0;return nodes(OfferForm({jobId:'fixture',schedule:{},providerMaterials:false,offer}))}
+ const render=(offer)=>{cursor=0;return nodes(OfferForm({jobId:'fixture',schedule:{},providerMaterials:false,offer,priceType:'fixed',price:100}))}
  const field=(tree,name)=>tree.find(node=>node.props.name===name)
  const hasGuidance=tree=>tree.some(node=>node.props.children===offers.HOURLY_OFFER_GUIDANCE)
  const change=(name,value)=>field(render(),name).props.onChange({target:{value}})
  assert.equal(field(render(),'item_label').props.value,'Fixed price')
  assert.equal(field(render(),'item_label').props.placeholder,'e.g. Labour')
+ assert.equal(field(render(),'item_amount').props.value,'100')
+ assert.equal(field(render(),'available_time').props.disabled,true)
+ assert.ok(render().some(n=>n.props.children===offers.START_TIME_HINT))
+ change('available_from','2026-03-07')
+ change('available_time','09:15')
+ change('available_from','')
+ assert.equal(field(render(),'available_time').props.value,'')
+ change('pricing_type','hourly')
+ assert.equal(field(render(),'item_amount').props.value,'')
+ change('pricing_type','fixed')
+ assert.equal(field(render(),'item_amount').props.value,'100')
+ render().find(n=>n.props.children==='Other amount').props.onClick()
+ assert.equal(field(render(),'item_amount').props.value,'')
+ render().find(n=>n.type==='button' && n.props.children?.[0]==='Use ').props.onClick()
+ assert.equal(field(render(),'item_amount').props.value,'100')
  assert.equal(hasGuidance(render()),false)
  change('item_amount','25')
  change('pricing_type','hourly')
@@ -488,4 +503,16 @@ test('private quote shortcuts draft editable text only for enabled open job conv
  assert.equal(photo(render()),undefined)
  assert.equal(field().props.value,'My own wording')
  assert.equal(sends,0)
+})
+
+test('only valid fixed job totals seed offers and itemising cannot double count a default',()=>{
+ for(const [type,price] of [['open',100],['unpaid',100],['fixed',0],['fixed',null],['fixed',-100],['fixed',Infinity],['fixed',0.001]]){
+  assert.equal(offers.fixedJobAmount(type,price),'')
+ }
+ const amount=offers.fixedJobAmount('fixed','100.50')
+ const lines=offers.initialOfferLines(undefined,amount)
+ assert.equal(lines[0].amount,'100.5')
+ assert.deepEqual(offers.addOfferLine(lines).map(l=>l.amount),['',''])
+ assert.deepEqual(offers.addOfferLine([offers.setOfferAmount(lines[0],'80')]).map(l=>l.amount),['80',''])
+ assert.equal(offers.initialOfferLines({amount:45},amount)[0].amount,'45')
 })

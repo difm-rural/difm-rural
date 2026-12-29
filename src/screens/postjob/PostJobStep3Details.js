@@ -1,7 +1,7 @@
 import { JobPrivateGallery } from '../../components/JobPrimaryImage'
 import {POSTING_TITLE_MAX,POSTING_DESCRIPTION_MAX,postingTextError} from '../../../shared/postingText'
 import {addGuidanceToDescription,jobDescriptionGuidance,JOB_PHOTO_HINT,JOB_PHOTO_LIMIT_LABEL} from '../../../shared/jobGuidance'
-import {splitJobDetails,changeJobDetails,pipeFields,pipePhotoHint,pipeJob,pipeValue,changePipeValue} from '../../../shared/pipeQuote'
+import {splitJobDetails,changeJobDetails,quoteScopes,pipeValue,changePipeValue} from '../../../shared/pipeQuote'
 import {finishJobDescription} from '../../../shared/jobAnswers'
 import React, { useEffect, useState } from 'react'
 import {
@@ -73,6 +73,7 @@ export default function PostJobStep3Details({ navigation, route }) {
 
   // Service prompts only while the category is still the one it came with.
   const service = jobData.propertyServiceCategory === jobData.category ? jobData.propertyService : ''
+  const scopes = quoteScopes(jobData.title,description,service,jobData.category)
   const guidance = jobDescriptionGuidance({ category: jobData.category, service })
   // What Next saves: answered prompts as sentences, blank ones gone. When editing
   // a posted job, prompt lines already on it stay as they were posted.
@@ -137,7 +138,7 @@ export default function PostJobStep3Details({ navigation, route }) {
           <View style={styles.card}>
             <Text style={styles.cardQuestion}>Describe the job</Text>
             {/* Optional prompts. Before they're added: what to mention. After: where to answer. */}
-            {!guidanceAdded&&!showPrompts?(
+            {scopes.length && !guidanceAdded ? null : !guidanceAdded&&!showPrompts?(
               <TouchableOpacity accessibilityRole="button" style={styles.guideButton} onPress={()=>setShowPrompts(true)}>
                 <Text style={styles.guideButtonText}>What details should I include?</Text>
               </TouchableOpacity>
@@ -188,16 +189,16 @@ export default function PostJobStep3Details({ navigation, route }) {
             )}
           </View>
 
-          {pipeJob(jobData.title,description,service) && <View style={styles.card}>
-            <Text style={styles.cardQuestion}>Pipe and leak details (optional)</Text>
-            <Text style={styles.hintText}>These answers are included in your description at review. {pipePhotoHint}</Text>
-            {pipeFields.map(({label,hint}) => <View key={label}>
+          {scopes.map(scope => <View key={scope.heading} style={styles.card}>
+            <Text style={styles.cardQuestion}>{scope.heading} (optional)</Text>
+            <Text style={styles.hintText}>Skip anything you’re unsure of. Answers appear in the job description. {scope.photo}</Text>
+            {scope.fields.map(({label,hint}) => <View key={label}>
               <Text style={styles.guideHeading}>{label}</Text>
               <TextInput style={[styles.textarea,{minHeight:48,height:48}]} placeholder={hint} accessibilityLabel={label}
                 maxLength={150} value={pipeValue(description,label)}
                 onChangeText={text => setDescription(value=>changePipeValue(value,label,text))} />
             </View>)}
-          </View>}
+          </View>)}
           {/* 2. Photos */}
           <View style={styles.card}>
             <View style={styles.cardQuestionRow}>

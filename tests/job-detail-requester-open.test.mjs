@@ -2,6 +2,7 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 import {readFileSync} from 'node:fs'
 import {createRequire} from 'node:module'
+import {localDate} from '../src/lib/quickPickDates.js'
 import * as offers from '../shared/offers.ts'
 import * as bookingCompletion from '../shared/bookingCompletion.ts'
 import * as sharedFormatting from '../shared/formatting.js'
@@ -49,7 +50,7 @@ async function openScreen({receipt=null,review=null,schedule=null,stats={},provi
   return query
  }}
  const component=name=>({__esModule:true,default:name})
- const mocks={'../components/UnreadMessages':{useUnreadThreads:()=>null,UnreadMessages:'UnreadMessages'},'../components/JobCompletion':{useJobCompletion:job=>job.status==='completed'?{}:null,JobCompletion:'JobCompletion'},'../../shared/selectColumns':selectColumns,'../../shared/providerQuestions':providerQuestions,'../../shared/jobQuestions':jobQuestions,'../../shared/notSelected':notSelected,'../../shared/notInterested':notInterested,'../lib/badgeEvents':{requestBadgeRefresh(){}},'../lib/contactWarning':{confirmContactDetails:async()=>true},react,'react-native':{StyleSheet:{create:v=>v},Platform:{OS:'android'},Alert:{alert:(...v)=>log.alerts.push(v)},...Object.fromEntries(['View','Text','TextInput','TouchableOpacity','ScrollView','Image','KeyboardAvoidingView'].map(v=>[v,v]))},'@react-navigation/native':{useIsFocused:()=>focused},'react-native-safe-area-context':{useSafeAreaInsets:()=>({top:0,bottom:0})},'../context/UserContext':{useUser:()=>({refreshProfile(){}})},'../theme/tokens':tokens,'../lib/supabase':{supabase},'../lib/roles':{canProvide:()=>true},'../lib/offers':offers,'../../shared/offers':offers,'../../shared/formatting.js':formatting,'../../shared/dates':dates,'../../shared/postingDates':postingDates,'../../shared/requestedDate':requested,'../../shared/jobMapTarget':mapTarget,'../../shared/displayLocation':displayLocation,'../lib/quickPickDates':{localDate:()=>null},'../lib/analytics':{trackEvent(){}},'../lib/listingPerformance':{recordJobProviderView(){}},'../lib/providerStats':{fetchProviderStats:async()=>stats},'../lib/workSchedule':{fetchWorkSchedule:async()=>schedule,saveArrivalWindow:async args=>{log.arrival.push(args);schedule={arrival_start_at:args.start,arrival_end_at:args.end};return {data:schedule,error:null}},sendRunningLate:async args=>{log.late.push(args);return {error:null}},addWorkToPhoneCalendar:async args=>{log.calendar.push(args)},formatArrivalWindow:schedule=>schedule.arrival_start_at},'../lib/location':{stripPlusCode:v=>v,coarseSuburb:v=>v},'../lib/maps':{staticMapUrl:()=>'/map.png',staticMapPolygonUrl:()=>'/polygon.png'},'../lib/jobActions':{markJobComplete:async id=>{log.completed.push(id);db.job={...db.job,status:'completed'};return {error:null}},acceptBid:async(job,offer)=>{log.accept.push({job,offer});db.job={...db.job,status:'accepted'};db.bids=db.bids.map(b=>({...b,status:b.id===offer.id?'accepted':'rejected'}));return {error:null}}},'../lib/watchlist':{},'../lib/reviews':{loadReview:async()=>review},'../../shared/jobReviewStatus':{jobReviewStatus:()=>[]},'../../shared/paymentAcknowledgement':{paymentAcknowledgementAvailable:()=>true},'../lib/lifecycle':{jobStatusLabel:status=>status},'../lib/nextMove':{jobNextMove},'../../shared/jobInvitations':{ACTIVE_JOB_INVITATIONS:[]},'../lib/invites':{respondToJobInvitation:async()=>({})},'../lib/referrals':{fetchMyReferral:async()=>null,updateReferralStatus:async()=>({})},'../../shared/referrals':{firstName:(name,fallback='Someone')=>String(name??'').trim().split(/\s+/)[0]||fallback},'../components/JobPrimaryImage':{JobPrivateGallery:'JobPrivateGallery'},'../components/JobArrangementSummary':{JobArrangementSummary:'JobArrangementSummary',JobStatusNotice:'JobStatusNotice'}}
+ const mocks={'../components/NativeDateTimePicker':{__esModule:true,default:'NativeDateTimePicker',openDateTimePicker:opts=>opts.onShow()},'../components/UnreadMessages':{useUnreadThreads:()=>null,UnreadMessages:'UnreadMessages'},'../components/JobCompletion':{useJobCompletion:job=>job.status==='completed'?{}:null,JobCompletion:'JobCompletion'},'../../shared/selectColumns':selectColumns,'../../shared/providerQuestions':providerQuestions,'../../shared/jobQuestions':jobQuestions,'../../shared/notSelected':notSelected,'../../shared/notInterested':notInterested,'../lib/badgeEvents':{requestBadgeRefresh(){}},'../lib/contactWarning':{confirmContactDetails:async()=>true},react,'react-native':{StyleSheet:{create:v=>v},Platform:{OS:'android'},Alert:{alert:(...v)=>log.alerts.push(v)},...Object.fromEntries(['View','Text','TextInput','TouchableOpacity','ScrollView','Image','KeyboardAvoidingView'].map(v=>[v,v]))},'@react-navigation/native':{useIsFocused:()=>focused},'react-native-safe-area-context':{useSafeAreaInsets:()=>({top:0,bottom:0})},'../context/UserContext':{useUser:()=>({refreshProfile(){}})},'../theme/tokens':tokens,'../lib/supabase':{supabase},'../lib/roles':{canProvide:()=>true},'../lib/offers':offers,'../../shared/offers':offers,'../../shared/formatting.js':formatting,'../../shared/dates':dates,'../../shared/postingDates':postingDates,'../../shared/requestedDate':requested,'../../shared/jobMapTarget':mapTarget,'../../shared/displayLocation':displayLocation,'../lib/quickPickDates':{localDate},'../lib/analytics':{trackEvent(){}},'../lib/listingPerformance':{recordJobProviderView(){}},'../lib/providerStats':{fetchProviderStats:async()=>stats},'../lib/workSchedule':{fetchWorkSchedule:async()=>schedule,saveArrivalWindow:async args=>{log.arrival.push(args);schedule={arrival_start_at:args.start,arrival_end_at:args.end};return {data:schedule,error:null}},sendRunningLate:async args=>{log.late.push(args);return {error:null}},addWorkToPhoneCalendar:async args=>{log.calendar.push(args)},formatArrivalWindow:schedule=>schedule.arrival_start_at},'../lib/location':{stripPlusCode:v=>v,coarseSuburb:v=>v},'../lib/maps':{staticMapUrl:()=>'/map.png',staticMapPolygonUrl:()=>'/polygon.png'},'../lib/jobActions':{markJobComplete:async id=>{log.completed.push(id);db.job={...db.job,status:'completed'};return {error:null}},acceptBid:async(job,offer)=>{log.accept.push({job,offer});db.job={...db.job,status:'accepted'};db.bids=db.bids.map(b=>({...b,status:b.id===offer.id?'accepted':'rejected'}));return {error:null}}},'../lib/watchlist':{},'../lib/reviews':{loadReview:async()=>review},'../../shared/jobReviewStatus':{jobReviewStatus:()=>[]},'../../shared/paymentAcknowledgement':{paymentAcknowledgementAvailable:()=>true},'../lib/lifecycle':{jobStatusLabel:status=>status},'../lib/nextMove':{jobNextMove},'../../shared/jobInvitations':{ACTIVE_JOB_INVITATIONS:[]},'../lib/invites':{respondToJobInvitation:async()=>({})},'../lib/referrals':{fetchMyReferral:async()=>null,updateReferralStatus:async()=>({})},'../../shared/referrals':{firstName:(name,fallback='Someone')=>String(name??'').trim().split(/\s+/)[0]||fallback},'../components/JobPrimaryImage':{JobPrivateGallery:'JobPrivateGallery'},'../components/JobArrangementSummary':{JobArrangementSummary:'JobArrangementSummary',JobStatusNotice:'JobStatusNotice'}}
  const module={exports:{}}
  new Function('setInterval','setTimeout','clearTimeout','require','module','exports',code)((fn,ms)=>{log.poll={fn,ms}},(fn,ms)=>{const timer={fn,ms};log.timers.push(timer);return timer},()=>{},name=>{if(name in mocks)return mocks[name];if(name.includes('/components/'))return component(name.split('/').at(-1));throw new Error('Unexpected import '+name)},module,module.exports)
  const render=()=>{at=0;dirty=false;tree=module.exports.default({route:{params:{job:db.job,...params}},navigation:{navigate:(...args)=>log.navigate.push(args),replace:(...args)=>log.replace.push(args),goBack(){}}});const queue=effects;effects=[];queue.forEach(fn=>fn());return nodes(tree)}
@@ -526,4 +527,48 @@ test('invite-only questions never claim to be public',async()=>{
  await app.press('Ask a question')
  assert.match(app.text(),/Anyone who can view this job/)
  assert.doesNotMatch(app.text(),/Questions and answers are public/)
+})
+
+test('new fixed-price offers match the requester, allow a different amount and never prefill an hourly rate',async()=>{
+ const app=await openScreen({userId:'p',params:{},job:{price:100},bids:[],questions:[]})
+ const amount=()=>field(app,'Line item 1 amount').props.value
+ assert.equal(amount(),'100')
+ assert.ok(app.text().includes(offers.START_TIME_HINT))
+ await chip(app,'Hourly rate').props.onPress();await app.settle()
+ assert.equal(amount(),'')
+ await chip(app,'Fixed price').props.onPress();await app.settle()
+ await app.press('Other amount')
+ assert.equal(amount(),'')
+ await app.press('Use $100')
+ assert.equal(amount(),'100')
+ assert.equal(app.log.updates.filter(u=>u.insert).length,0)
+ field(app,'Line item 1 amount').props.onChangeText('125');await app.settle()
+ await app.focus(false);await app.focus(true)
+ assert.equal(amount(),'125')
+ await app.press('Submit offer')
+ assert.equal(app.log.updates.find(u=>u.insert).insert.amount,125)
+})
+test('app provider can suggest a start time and save it with the chosen day',async()=>{
+ const app=await openScreen({userId:'p',params:{},bids:[],questions:[]})
+ const date=new Date(2099,3,5,9,15)
+ app.all().find(n=>n.type==='DateChips').props.onSelect(date);await app.settle()
+ chip(app,'Add start time (optional)').props.onPress();await app.settle()
+ const time=app.all().find(n=>n.type==='NativeDateTimePicker'&&n.props.mode==='time')
+ time.props.onSelect(date);await app.settle()
+ await app.press('Submit offer')
+ const sent=app.log.updates.find(u=>u.insert).insert
+ assert.equal(sent.available_from,'2099-04-05')
+ assert.equal(sent.available_time,'09:15')
+ assert.equal(sent.amount,250)
+})
+test('editing a saved offer keeps its price and removes its proposed time when the date is cleared',async()=>{
+ const app=await openScreen({userId:'p',params:{},bids:[{...bid('p'),available_from:'2099-04-05',available_time:'11:30:00'}],questions:[]})
+ await app.press('Edit your offer')
+ assert.equal(field(app,'Line item 1 amount').props.value,'200')
+ assert.match(app.text(),/11:30 am/)
+ await app.press('Clear available date')
+ await app.press('Update offer')
+ const updated=app.log.updates.find(u=>u.write&&u.table==='bids').write
+ assert.equal(updated.available_time,null)
+ assert.equal(updated.available_from,null)
 })
