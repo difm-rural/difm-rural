@@ -3,14 +3,14 @@ import {formatDate,formatMoney} from './formatting.js'
 import type {Diary} from './business'
 
 type Permissions={read:boolean;suggest:boolean}
-type Proposal={id:string;client_id:string;target:string|null;details:Record<string,string>;status:string;created:string;reviewed?:string}
+type Proposal={original?:Record<string,string>;id:string;client_id:string;target:string|null;details:Record<string,string>;status:string;created:string;reviewed?:string}
 type Page={owner:string;grants:Record<string,Permissions>;pending:number;items:Proposal[]}
 type Client={
  rpc:(fn:string,args:object)=>PromiseLike<{data:Page|null;error?:{code?:string}|null}>
  auth:{oauth:{listGrants:()=>PromiseLike<{data:GrantLike[]|null;error?:unknown}>}}
 }
 type Access={client:string;previous:Permissions;read:boolean;suggest:boolean}
-type State={page?:Page;clients:ConnectedAssistant[];busy:boolean;notice:string;error:string;unavailable:boolean;tab:'Pending'|'History'|'Permissions';offset:number;selected?:string;access?:Access}
+type State={draft?:Record<string,string>;editing?:boolean;page?:Page;clients:ConnectedAssistant[];busy:boolean;notice:string;error:string;unavailable:boolean;tab:'Pending'|'History'|'Permissions';offset:number;selected?:string;access?:Access}
 export function businessInbox(client:unknown,owner:string,reload:()=>Promise<unknown>){
  const db=client as Client
  let s:State={clients:[],busy:false,notice:'',error:'',unavailable:false,tab:'Pending',offset:0}
@@ -20,15 +20,17 @@ export function businessInbox(client:unknown,owner:string,reload:()=>Promise<unk
   if(s.busy)return
   set({busy:true,error:'',notice:''})
   try{
-   const {data,error}=await db.rpc('business_request',{op,args:{...args,owner,history:s.tab==='History',offset:s.offset}})
+   const edited=op==='approve'&&s.draft
+   const rpc=edited||(op==='list'&&s.tab==='History')?'review_business_suggestion':'business_request'
+   const {data,error}=await db.rpc(rpc,{op,args:{...args,owner,history:s.tab==='History',offset:s.offset}})
    if(error||!data||data.owner!==owner){
-    const explanation=error?.code==='P1101'?'Reconnect this assistant before granting access.':
+    const explanation=error?.code==='22023'?'Check the edited fields, date and amount before approving.':error?.code==='P1101'?'Reconnect this assistant before granting access.':
      error?.code==='P1102'?'The target changed or the date has passed. Reject this suggestion and request a new one.':
      error?.code==='P1103'||error?.code==='P0002'?'Already changed. Refresh to see the latest details.':'Could not confirm this action. Reconnect and refresh before retrying.'
     set({error:explanation,access:undefined})
     return
    }
-   set({page:data,selected:undefined,access:undefined,notice:op==='approve'?'Approved. Nothing was sent.':op==='reject'?'Suggestion rejected.':op==='access'?'Permissions saved.':''})
+   set({page:data,editing:false,draft:undefined,selected:undefined,access:undefined,notice:op==='approve'?'Approved. Nothing was sent.':op==='reject'?'Suggestion rejected.':op==='access'?'Permissions saved.':''})
    if(op==='approve')await reload()
    if(op==='list'){
     try{
@@ -41,14 +43,29 @@ export function businessInbox(client:unknown,owner:string,reload:()=>Promise<unk
  }
  function load(tab=s.tab,offset=0){
   if(s.busy)return
-  set({tab,offset,selected:undefined,page:undefined,access:undefined})
+  set({tab,offset,editing:false,draft:undefined,selected:undefined,page:undefined,access:undefined})
   return request('list')
  }
  function decide(approve:boolean){
   if(s.tab!=='Pending'||!s.selected||!s.page?.items.some(i=>i.id===s.selected))return
-  return request(approve?'approve':'reject',{id:s.selected})
+  if(s.editing)return
+  return request(approve?'approve':'reject',{id:s.selected,...(approve&&s.draft?{details:s.draft}:{})})
  }
- return {load,decide,select:(id?:string)=>{if(!s.busy)set({selected:id,error:'',notice:''})},
+ function edit(){
+  const proposal=s.page?.items.find(i=>i.id===s.selected)
+  if(!s.busy&&proposal&&s.tab==='Pending')set({draft:{...(s.draft||proposal.details)},editing:true,error:''})
+ }
+ function change(key:string,value:string){
+  if(!s.busy&&s.editing&&s.draft&&Object.hasOwn(s.draft,key)&&Object.hasOwn(editable,key))
+   set({draft:{...s.draft,[key]:value},error:''})
+ }
+ function review(){
+  if(s.busy||!s.draft||!s.editing)return
+  const draft=Object.fromEntries(Object.entries(s.draft).map(([k,v])=>[k,v.trim()]))
+  if(Object.values(draft).some(v=>!v))return set({error:'Complete each suggested field or discard your edits.'})
+  set({editing:false,draft,error:''})
+ }
+ return {load,decide,edit,change,review,discard:()=>{if(!s.busy)set({editing:false,draft:undefined,error:''})},select:(id?:string)=>{if(!s.busy)set({selected:id,editing:false,draft:undefined,error:'',notice:''})},
   preview:(access?:Access)=>{if(!s.busy)set({access,notice:'',error:''})},
   confirm:()=>s.access&&request('access',s.access),
   snapshot:()=>s,subscribe:(fn:()=>void)=>{listeners.add(fn);return ()=>{listeners.delete(fn)}}}
@@ -63,9 +80,10 @@ const effects:Record<string,string>={
  'Follow-up':'Add a private follow-up in Customers. No contact or booking is made.'
 }
 type Action={label:string;run:()=>unknown;primary?:boolean;selected?:boolean}
-type Card={title:string;lines:string[];actions:Action[]}
+const editable:Record<string,string>={title:'Work',name:'Name',phone:'Phone',email:'Email',day:'Date (YYYY-MM-DD)',time:'NZ time (HH:MM)',area:'Area',description:'Text',amount:'NZD'}
+type Card={fields?:{key:string;label:string;value:string}[];title:string;lines:string[];actions:Action[]}
 export function inboxCards(m:ReturnType<typeof businessInbox>,diary:Diary){
- const {page,clients,tab,selected,access,offset,unavailable}=m.snapshot()
+ const {page,clients,tab,selected,access,offset,unavailable,draft,editing}=m.snapshot()
  const cards:Card[]=[]
  function card(title:string,lines:string[],actions:Action[]=[]){cards.push({title,lines,actions})}
  const app=(id:string)=>{
@@ -95,6 +113,9 @@ export function inboxCards(m:ReturnType<typeof businessInbox>,diary:Diary){
    if(access?.client===client){
     card(app(client),['Confirm access · Read '+(access.read?'on':'off')+' · Suggestions '+(access.suggest?'on':'off'),
      'Applies to currently connected sessions for this assistant.'],[
+     ...(['read','suggest'] as const).filter(key=>enabled||access[key]).map(key=>({
+      label:(key==='read'?'Read summaries':'Suggest updates')+' · '+(access[key]?'On':'Off'),
+      selected:access[key],run:()=>m.preview({...access,[key]:!access[key]})})),
      {label:'Save permissions',primary:true,run:m.confirm},{label:'Cancel',run:()=>m.preview()}])
    }else card(app(client),[],[...(['read','suggest'] as const).filter(key=>enabled||previous[key]).map(key=>({
     label:(key==='read'?'Read summaries':'Suggest updates')+' · '+(previous[key]?'On':'Off'),selected:previous[key],run:()=>choose(key)})),
@@ -105,7 +126,7 @@ export function inboxCards(m:ReturnType<typeof businessInbox>,diary:Diary){
  if(!page.items.length)card(tab==='Pending'?'No pending suggestions':'No more reviewed suggestions',
   tab==='Pending'?['Check Permissions, then ask your assistant to suggest a follow-up for next week. Refresh to see new suggestions.']:[])
  for(const item of page.items){
-  const d=item.details
+  const d=selected===item.id&&draft?draft:item.details
   const header=d.kind+' · '+(d.title||d.name||item.target||'Review text')
   const lines=[app(item.client_id)+' · '+item.status+' · '+formatDate(item.reviewed||item.created)]
   if(selected!==item.id){
@@ -113,6 +134,16 @@ export function inboxCards(m:ReturnType<typeof businessInbox>,diary:Diary){
    continue
   }
   if(item.target)lines.push('For '+item.target)
+  if(editing&&draft){
+   const fields=Object.entries(editable).filter(([key])=>Object.hasOwn(draft,key)).map(([key,label])=>({key,label,value:draft[key]}))
+   cards.push({title:'Edit suggestion',lines,fields,actions:[
+    {label:'Review edits',primary:true,run:m.review},{label:'Discard edits',run:m.discard}]})
+   continue
+  }
+  const before=item.original||(draft?item.details:null)
+  if(before)for(const [key,label] of Object.entries(editable)){
+   if(before[key]!==d[key])lines.push(label+' · '+before[key]+' → '+d[key])
+  }
   const contact=diary.customers.find(c=>c.id===d.customer)
   if(d.kind==='Customer update'&&contact)lines.push('Current · '+[contact.name,contact.phone,contact.email].filter(Boolean).join(' · '))
   if(d.kind==='Customer'&&diary.customers.some(c=>c.name.trim().toLowerCase()===d.name.trim().toLowerCase()))lines.push('Check for a duplicate. A customer already has this name.')
@@ -126,6 +157,8 @@ export function inboxCards(m:ReturnType<typeof businessInbox>,diary:Diary){
   const actions:Action[]=[]
   if(tab==='Pending'){
    lines.push(effects[d.kind])
+   actions.push({label:'Edit suggestion',run:m.edit})
+   if(draft)actions.push({label:'Discard edits',run:m.discard})
    actions.push({label:d.kind==='Invoice draft'?'Approve draft':d.kind==='Message draft'?'Keep draft':'Approve',primary:true,run:()=>m.decide(true)},
     {label:'Reject',run:()=>m.decide(false)})
   }

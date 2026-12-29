@@ -52,16 +52,75 @@ export function showConnectedAssistants(status: unknown): boolean {
 
 // Counts are per currently connected session. An older grant may not cover a reconnect.
 type Coverage={sessions:number;property_read:number;property_suggest:number;business_read:number;business_suggest:number}
-export function permissionLines(summary:unknown,owner:string,clientId:string){
- const data=summary as {owner:string;access:Record<string,Coverage>}|null
- if(!owner||data?.owner!==owner||!data.access)return ['Permissions unavailable. Refresh to check access.']
- const c=data.access[clientId]
- if(!c?.sessions)return ['No active session. Reconnect and check permissions.']
- function scope(name:string,read:number,suggest:number){
-  if(!read&&!suggest)return 'No '+name+' access'
-  const choices=[read?'read':'',suggest?'suggest':''].filter(Boolean).join(' and ')
-  const partial=[read,suggest].some(n=>n>0&&n<c.sessions)
-  return 'My '+name[0].toUpperCase()+name.slice(1)+' · '+choices+(partial?' · Some sessions only. Review after reconnecting.':'')
- }
- return [scope('property',c.property_read,c.property_suggest),scope('business',c.business_read,c.business_suggest)]
+export const assistantSetup = [
+ 'In your AI assistant, add Rural Connections as a connector. If it asks for a server address, use the address below.',
+ 'Sign in to Rural Connections. Check the account and the website before allowing marketplace access.',
+ 'Return here and check access. Open Permissions for the inbox you want. Read and suggest start off separately. Save your choices, then check again.',
+]
+export const assistantExamples = [
+ 'Find fencing jobs in my area. This tests marketplace access without making changes.',
+ 'My Property · When is my tractor due for service?',
+ 'Property Inbox · Suggest my LPG supplier from this invoice for review.',
+ 'My Business · Which visits are scheduled this week?',
+ 'Business Inbox · Draft a rain delay message for me to review.',
+]
+export const connectionHelp = 'If a tool is missing, refresh the connector in your AI assistant. If you reconnect, match the new connection code and review permissions again. Only approve an assistant you recognise. Names are supplied by the assistant.'
+export const connectorPath = '/functions/v1/rc-mcp'
+type Status={available?:boolean;paused?:boolean}
+export function connectionCheck(status:Status|null,summary:unknown,owner:string,clientId:string){
+ const data=summary as {owner?:string;access?:Record<string,Coverage>}|null
+ const c=data?.owner===owner&&owner ? data.access?.[clientId] : undefined
+ const scopes=[
+  ['property_read','Read My Property'],['property_suggest','Suggest property updates'],
+  ['business_read','Read My Business summaries'],['business_suggest','Suggest business updates'],
+ ] as const
+ const valid=!!data?.access && !!owner && data.owner===owner
+ const active=!!c && Number.isInteger(c.sessions) && c.sessions>0
+ const marketplace=status?.paused||status?.available===false?'Paused':
+  !valid||status?.available!==true?'Unknown':active?'On':'Reconnect'
+ const rows=scopes.map(([key,label])=>{
+  const count=c?.[key]
+  const value=marketplace!=='On'?marketplace:
+   count===undefined||!Number.isInteger(count)||count<0||count>c!.sessions?'Unknown':
+   count===0?'Off':count===c!.sessions?'On':count+' of '+c!.sessions+' sessions'
+  return {label,value}
+ })
+ const advice=marketplace==='Paused'?'Access is paused. Saved permissions do not override a pause.':
+  marketplace==='Reconnect'?'No active session. Reconnect in your assistant and review permissions.':
+  marketplace==='Unknown'||rows.some(r=>r.value==='Unknown')?'Could not verify access. Check your connection and try again.':
+  rows.some(r=>r.value.includes('sessions'))?'Only some sessions have access. Review permissions after reconnecting.':
+  rows.every(r=>r.value==='Off')?'Marketplace only. Open Permissions to allow private access.':
+  'Active session found. Suggestions need your approval in the matching inbox.'
+ return {rows:[{label:'Marketplace activity',value:marketplace},...rows],advice}
+}
+
+type Recent={scope:'Property'|'Business';client:string;status:string;at_time:string}
+export function recentSuggestions(raw:unknown,owner:string,items:ConnectedAssistant[]){
+ const data=raw as {owner:string;recent:Recent[]}|null
+ if(!owner||data?.owner!==owner||!Array.isArray(data.recent))return null
+ return data.recent.map(r=>{
+  const name=items.find(a=>a.clientId===r.client)?.name||'Assistant'
+  const day=new Date(r.at_time).toLocaleDateString('en-NZ',{day:'numeric',month:'short',year:'numeric',timeZone:'Pacific/Auckland'})
+  return [name+' · '+r.client.slice(-8),r.scope,r.status,day].join(' · ')
+ })
+}
+
+
+const tools:Record<string,string>={
+ search_jobs:'Search jobs',search_listings:'Search offerings',my_activity:'Read activity',
+ get_job:'View job',get_listing:'View offering',read_conversation:'Read conversation',
+ read_my_property:'Read My Property',read_my_business:'Read My Business',
+ propose_property_updates:'Suggest property updates',propose_business_updates:'Suggest business updates',
+}
+export function recentCalls(raw:unknown,owner:string,items:ConnectedAssistant[]){
+ const data=raw as {owner:string;calls:{client_id?:string;tool:string;status:string;created_at:string}[]}|null
+ if(!owner||data?.owner!==owner||!Array.isArray(data.calls))return null
+ return data.calls.map(call=>{
+  const code=call.client_id
+  const assistant=items.find(a=>a.clientId===code)?.name||'Assistant'
+  const action=Object.hasOwn(tools,call.tool)?tools[call.tool]:'Connector request'
+  const outcome=call.status==='ok'?'Succeeded':call.status==='started'?'Started':call.status==='error'?'Failed':'Blocked'
+  const date=new Date(call.created_at).toLocaleString('en-NZ',{day:'numeric',month:'short',hour:'numeric',minute:'2-digit',timeZone:'Pacific/Auckland'})
+  return [assistant,code?.slice(-8),action,outcome,date].filter(Boolean).join(' · ')
+ })
 }

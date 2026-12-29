@@ -20,7 +20,7 @@ import Icon from '../../components/Icon'
 import {HOME_MODES,homeRole,workspaceHint,seasonalForMode} from '../../../shared/homeMode'
 import {useMode} from '../../context/ModeContext'
 import {MODE_ICONS,modeTheme,useModeTheme} from '../../theme/modeTheme'
-import {businessHome,homeAttentionSummary} from '../../../shared/homeSummary'
+import {assistantPending,businessHome,homeAttentionSummary} from '../../../shared/homeSummary'
 import {homeMaintenance} from '../../../shared/maintenance'
 import {loadPropertyNetwork} from '../../../shared/propertyNetwork'
 import {loadPropertyJobs} from '../../../shared/propertyNetworkJobs'
@@ -91,6 +91,7 @@ export default function HomeTabScreen({ navigation }) {
   }, []))
 
   const [maintenance,setMaintenance]=useState(null)
+  const [suggestions,setSuggestions]=useState(null)
   async function load() {
     const revision=++loadRevision.current
     setLoadError(false)
@@ -99,7 +100,7 @@ export default function HomeTabScreen({ navigation }) {
     if (revision!==loadRevision.current)return
     if (!user){setActiveMoves(null);setUnreadCount(null);return}
 
-    const [notifs, invited, reminders, active, propertyNetwork, business, ownJobs, maintenanceLine] = await Promise.all([
+    const [notifs, invited, reminders, active, propertyNetwork, business, ownJobs, maintenanceLine, pendingAI] = await Promise.all([
       fetchNotificationInbox({limit:0,countMessages:true}).catch(()=>null),
       fetchInvitedJobsForProvider(user.id,{strict:true}).catch(()=>null),
       fetchSeasonalReminders(),
@@ -108,6 +109,7 @@ export default function HomeTabScreen({ navigation }) {
       businessHome(supabase),
       loadPropertyJobs(supabase,user.id).catch(()=>null),
       homeMaintenance(supabase).catch(()=>null),
+      assistantPending(supabase,user.id),
     ])
     if (revision!==loadRevision.current)return
     setUnreadCount(notifs?.unreadCount??null)
@@ -116,6 +118,7 @@ export default function HomeTabScreen({ navigation }) {
     setSeasonalReminders(reminders)
     setActiveMoves(active)
     setMaintenance(maintenanceLine)
+    setSuggestions(pendingAI)
     setNetwork(propertyNetwork)
     setPropertyJobs(ownJobs)
     setBusinessLine(business)
@@ -260,6 +263,8 @@ export default function HomeTabScreen({ navigation }) {
           <NavRow theme={theme} style={{marginBottom:15}} icon="home-outline" title={maintenance?.title||'Manage my property'}
             subtitle={maintenance?.text||'Maintenance, people and map'}
             onPress={()=>maintenance?.setup?navigation.navigate('MyProperty',{seed:{openSetup:true}}):navigation.navigate('MyProperty')}/>
+          {suggestions?.property&&<NavRow theme={theme} icon="sparkles-outline" title="Property Inbox" subtitle={suggestions.property}
+            onPress={()=>navigation.navigate('MyProperty',{openInbox:true})}/>}
         </> : <>
           <View style={styles.actionsGrid}>
             <PrimaryAction title="Find local jobs" subtitle="Browse jobs nearby."
@@ -270,6 +275,8 @@ export default function HomeTabScreen({ navigation }) {
           </View>
           <NavRow theme={theme} style={[{marginBottom:15},!businessLine?.name&&{backgroundColor:'transparent'}]} icon="calendar-outline" title="Manage my business"
             subtitle={[businessLine?.name,businessLine?.detail||'Optional tools for regular providers'].filter(Boolean).join('\n')} onPress={()=>navigation.navigate('MyBusiness')}/>
+          {suggestions?.business&&<NavRow theme={theme} icon="sparkles-outline" title="Business Inbox" subtitle={suggestions.business}
+            onPress={()=>navigation.navigate('MyBusiness',{openInbox:true})}/>}
           {!unreadMessages&&!!actionSummary.text&&<Text style={styles.workEmpty}>{actionSummary.text}</Text>}
           {invitationCount>0&&<TouchableOpacity onPress={()=>navigation.navigate('InvitedJobs')} accessibilityRole="button"
             accessibilityLabel={invitationCount+' invitations to review'} style={{marginBottom:12}}>

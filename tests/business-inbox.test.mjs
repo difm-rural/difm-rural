@@ -11,7 +11,7 @@ function fixture(){
  const page={owner:'owner',grants:{},pending:1,items:[proposal]}
  const db={auth:{oauth:{listGrants:async()=>({data:[{client:{id:'client',name:'Assistant',uri:'https://example.org'}}]})}},
   rpc:async(name,body)=>{
-   assert.equal(name,'business_request')
+   assert.equal(name,body.args.details||body.args.history?'review_business_suggestion':'business_request')
    assert.equal(body.args.owner,'owner')
    calls.push(body)
    return {data:page}
@@ -78,4 +78,30 @@ test('paused connector cannot read or suggest business records and audit errors 
  const failure=await runGatedTool({rpc:async()=>({data:{allowed:true,call_id:4}})},'propose_business_updates',async()=>{throw Error('secret')})
  assert.match(failure.message,/Business Inbox/)
  assert.doesNotMatch(failure.message,/secret/)
+})
+
+test('reviewing an edit keeps the assistant proposal and target intact until explicit approval',async()=>{
+ const f=fixture()
+ await f.m.load()
+ f.action('Review').run()
+ f.action('Edit suggestion').run()
+ assert.deepEqual(f.cards().find(c=>c.fields).fields.map(field=>field.key),['amount'])
+ f.m.change('work','other')
+ f.m.change('amount','155')
+ assert.equal(f.action('Approve draft'),undefined)
+ f.action('Review edits').run()
+ assert.equal(f.calls.length,1)
+ assert.ok(f.cards().some(c=>c.lines.includes('NZD · 180 → 155')))
+ await f.action('Approve draft').run()
+ assert.deepEqual(f.calls[1].args.details,{kind:'Invoice draft',work:'job',amount:'155'})
+ assert.equal(proposal.details.amount,'180')
+})
+test('both private permissions can be reviewed together before saving',async()=>{
+ const f=fixture()
+ await f.m.load('Permissions')
+ f.action('Read summaries · Off').run()
+ f.action('Suggest updates · Off').run()
+ assert.equal(f.calls.length,1)
+ await f.action('Save permissions').run()
+ assert.ok(f.calls[1].args.read&&f.calls[1].args.suggest)
 })

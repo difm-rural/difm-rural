@@ -101,3 +101,14 @@ export function activeFilters(buckets:string[]){
     .filter(item=>item.count>0)
  ]
 }
+
+
+export async function assistantPending(client:unknown,owner:string){
+ try{
+  const db=client as {rpc:(name:string)=>PromiseLike<{data:{owner:string;property:number;business:number}|null;error?:unknown}>}
+  const {data,error}=await db.rpc('assistant_activity')
+  if(!owner||error||data?.owner!==owner)return null
+  const label=(n:number)=>Number.isInteger(n)&&n>0?n+' AI suggestion'+(n===1?'':'s')+' to review':''
+  return {property:label(data.property),business:label(data.business)}
+ }catch{return null}
+}

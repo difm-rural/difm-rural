@@ -6,7 +6,7 @@ import {createRequire} from 'node:module'
 import vm from 'node:vm'
 import {rankOnTheGo} from '../shared/onTheGo.ts'
 import {jobNextMove,bookingNextMove} from '../shared/nextMove.ts'
-import {businessHome,homeUpcoming,homeWorkSummary,homeAttentionSummary} from '../shared/homeSummary.ts'
+import {assistantPending,businessHome,homeUpcoming,homeWorkSummary,homeAttentionSummary} from '../shared/homeSummary.ts'
 import * as homeModes from '../shared/homeMode.ts'
 
 const require=createRequire(import.meta.url),ts=require('typescript')
@@ -15,7 +15,7 @@ const jsx=webRequire('react/jsx-runtime'),{renderToStaticMarkup}=webRequire('rea
 const source=await readFile(new URL('../provider-web/src/app/page.tsx',import.meta.url),'utf8')
 const code=ts.transpileModule(source,{compilerOptions:{jsx:ts.JsxEmit.ReactJSX,module:ts.ModuleKind.CommonJS,target:ts.ScriptTarget.ES2022}}).outputText
 
-async function dashboard({mode='work',business=null,tile=null,viewError=false,awardError=false,awardHidden=false,onlyPending=false,bookingRows=[],notificationEvents=[]}={}){
+async function dashboard({mode='work',suggestions=null,business=null,tile=null,viewError=false,awardError=false,awardHidden=false,onlyPending=false,bookingRows=[],notificationEvents=[]}={}){
  const calls=[]
  const jobs=[
   {id:'awarded',title:'Awarded fence',status:'accepted',requester_id:'owner',created_at:'2026-11-01'},
@@ -25,7 +25,7 @@ async function dashboard({mode='work',business=null,tile=null,viewError=false,aw
   {id:'winning',job_id:'awarded',status:'accepted',created_at:'2026-11-02',payment_method:'agreed'},
   {id:'waiting',job_id:'pending',status:'pending',created_at:'2026-11-12'},
  ].slice(onlyPending?1:0)
- const client={rpc:async name=>({data:name==='business_home'?business:null}),from(table){
+ const client={rpc:async name=>({data:name==='business_home'?business:name==='assistant_activity'?suggestions:null}),from(table){
   const call={table,filters:[]};calls.push(call)
   const query={
    select(cols,options){call.cols=cols;call.options=options;return query},
@@ -59,7 +59,7 @@ async function dashboard({mode='work',business=null,tile=null,viewError=false,aw
   '@shared/maintenance':{homeMaintenance:async()=>tile},
   '@shared/propertyNetwork':{loadPropertyNetwork:async()=>null,propertyNetworkHomeLines:()=>[],propertyNetworkHelpCount:()=>0,propertyNetworkPeopleCount:()=>0},'@shared/homeCompact':homeCompact,'@shared/propertyNetworkJobs':{loadPropertyJobs:async()=>null,propertyPostParams:()=>({}),propertyPostPath:()=>'/jobs/new'},
   './property-network/area-icon':{PropertyAreaIcon:()=>null},
-  '@shared/homeSummary':{businessHome,homeUpcoming,homeWorkSummary,homeAttentionSummary},'@shared/recommendationCounts':{uninvitedRecommendationCounts:async()=>new Map()},'@shared/homeMode':homeModes,
+  '@shared/homeSummary':{assistantPending,businessHome,homeUpcoming,homeWorkSummary,homeAttentionSummary},'@shared/recommendationCounts':{uninvitedRecommendationCounts:async()=>new Map()},'@shared/homeMode':homeModes,
   '@/components/home-modes':{HomeModes:panels=>panels[mode]},
   // Your patch this week: streamed in a Suspense boundary; stubbed (it reads its own RPC).
   'react':{Suspense:'Suspense'},'@/components/patch-summary':{PatchSummary:'PatchSummary',PatchSummarySkeleton:'PatchSummarySkeleton'},
@@ -167,4 +167,15 @@ test('property Home links setup directly and keeps the named property summary on
  const home=await dashboard({mode:'property',tile:{title:'Manage my property',text:'Camden · 1 suggestion to review',setup:false}})
  assert.ok(home.html.includes('href="/my-property"'))
  assert.match(home.html,/Manage my property[\s\S]*Camden · 1 suggestion to review/)
+})
+
+test('Home routes pending AI work to the matching inbox for the current role and account',async()=>{
+ const suggestions={owner:'viewer',property:1,business:3}
+ const {html}=await dashboard({suggestions})
+ assert.match(html,/my-business\?inbox=1.*3 AI suggestions to review/)
+ assert.doesNotMatch(html,/Property Inbox/)
+ const property=await dashboard({suggestions,mode:'property'})
+ assert.match(property.html,/my-property\?inbox=1.*1 AI suggestion to review/)
+ assert.doesNotMatch(property.html,/Business Inbox/)
+ assert.doesNotMatch((await dashboard({suggestions:{...suggestions,owner:'other'}})).html,/AI suggestions/)
 })

@@ -56,6 +56,7 @@ export default async function ConsentPage({ searchParams }: { searchParams: Prom
       <li>Read your conversations</li>
       <li>Towns and areas only. It never sees exact addresses</li>
     </ul>
+    <p>My Property and My Business permissions are separate. After connecting, open Account → Connected assistants to choose what this assistant can read or suggest. You review suggestions before anything changes.</p>
     <p className="muted">Signed in as {user.email}{host ? <> · returns to <strong>{host}</strong></> : null}. “{name}” is the name the app gave itself. Allow it only if you recognise it.</p>
     {params.error === 'decision' && <p className="form-error" role="alert">That didn’t go through. Try again, or start again from your assistant.</p>}
     <div className="consent-actions">

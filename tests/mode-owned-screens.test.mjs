@@ -114,8 +114,8 @@ test('web Home: no summary tiles repeating the main tiles; counts on the tiles, 
  assert.equal(propertyNetworkRow(2),'Property areas · 2 people')
  // Property actions precede the activity feed and include one calendar link.
  assert.match(home,/title:'Post a job'[\s\S]*title:'Find local help'[\s\S]*title:maintenance.*'Manage my property',text:maintenance.*href:'\/my-property'/)
- assert.match(home,/\{actions\(false\)\}\s*\{propertyActivity\(\)\}/)
- assert.equal(home.split('/my-property').length,2)
+ assert.match(home,/\{actions\(false\)\}[\s\S]*Property Inbox[\s\S]*\{propertyActivity\(\)\}/)
+ assert.equal(home.split('/my-property').length,3)
  // Rows take the mode palette (tint, tint border, ink), not brand green.
  assert.match(rule('.home-network-row'),/border: 1px solid var\(--mode-tint-border, var\(--line\)\); background: var\(--mode-tint, var\(--sage\)\); color: var\(--mode-ink, var\(--forest-deep\)\)/)
 })
