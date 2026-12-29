@@ -1,3 +1,4 @@
+import {offeringDraftKey,packOffering,readOffering,draftReminder} from '../../shared/offeringDraft'
 import {formatMoney as nzMoney,formatDate as nzDate} from '../../shared/formatting.js'
 import {POSTING_TITLE_MAX,POSTING_DESCRIPTION_MAX,postingTextError} from '../../shared/postingText'
 import {publicAreaError} from '../../shared/publicArea'
@@ -345,6 +346,12 @@ export default function CreateServiceScreen({ navigation, route }) {
     setPricingTerms('')
     setAdvancedOpen(false)
     setPaymentTiming('on_completion')
+    setPaymentMethods([])
+    setWebsiteHandoff(false)
+    setListingWebsite('')
+    setWorkingHours('')
+    setAvailableUntil(null)
+    setMoreDetailsOpen(false)
     setMaterials('included')
     setLocationName('')
     setLocationPin(null)
@@ -367,13 +374,86 @@ export default function CreateServiceScreen({ navigation, route }) {
     setCreatingDraft(false)
   }
 
-  // Each NEW-listing entry passes a fresh `newListing` token, so re-entering a
-  // persisted screen instance restarts at the kind screen. Does NOT fire on a
-  // tab-return (no token change), so a draft survives tab-switching.
-  useEffect(() => {
-    if (!isEditing) resetDraft()
+  const [draftOwner,setDraftOwner]=useState('')
+  const [checkingDraft,setCheckingDraft]=useState(!isEditing)
+  const [pending,setPending]=useState(null)
+  const [storageError,setStorageError]=useState(false)
+  const [resumed,setResumed]=useState(false)
+  const stopped=useRef(false)
+  const snapshot={id:draftIdRef.current,step,cardStyle:cardStyle||'',kind,title,description,locationName,travelRange,pricingType,rate,unitLabel,minimumUnits,minCharge,maxUnits,pricingTerms,materials,paymentTiming,paymentMethods,pricingVariants,pricingAddOns,advancedOpen,cardHeadline,cardSupportingText,workingHours,listingWebsite,websiteHandoff,category}
+  function restore(saved){
+    draftIdRef.current=saved.id
+    setKind(saved.kind)
+    setTitle(saved.title)
+    setDescription(saved.description)
+    setLocationName(saved.locationName)
+    setTravelRange(saved.travelRange)
+    setPricingType(saved.pricingType)
+    setRate(saved.rate)
+    setUnitLabel(saved.unitLabel)
+    setMinimumUnits(saved.minimumUnits)
+    setMinCharge(saved.minCharge)
+    setMaxUnits(saved.maxUnits)
+    setPricingTerms(saved.pricingTerms)
+    setMaterials(saved.materials)
+    setPaymentTiming(saved.paymentTiming)
+    setPaymentMethods(saved.paymentMethods)
+    setPricingVariants(saved.pricingVariants)
+    setPricingAddOns(saved.pricingAddOns)
+    setAdvancedOpen(saved.advancedOpen)
+    setCardHeadline(saved.cardHeadline)
+    setCardSupportingText(saved.cardSupportingText)
+    setWorkingHours(saved.workingHours)
+    setListingWebsite(saved.listingWebsite)
+    setWebsiteHandoff(saved.websiteHandoff)
+    setCategory(saved.category)
+    setCardStyle(saved.cardStyle||null)
+    setShowCard(!!(saved.cardHeadline||saved.cardSupportingText))
+    setMoreDetailsOpen(!!saved.workingHours)
+    setStep(saved.step)
+    setCreationMode('manual')
+    setResumed(true)
+    setPending(null)
+  }
+  function discardDraft(){
+    stopped.current=true
+    if(draftOwner)void AsyncStorage.removeItem(offeringDraftKey(draftOwner)).catch(()=>setStorageError(true))
+  }
+  useEffect(()=>{
+    if(isEditing)return
+    let active=true, account=null
+    resetDraft()
+    setCheckingDraft(true);setPending(null);setDraftOwner('');setResumed(false);setStorageError(false)
+    stopped.current=false
+    async function check(){
+      try{
+        const {data:{session}}=await supabase.auth.getSession()
+        const owner=session?.user?.id
+        if(!owner||!active)return
+        account=owner
+        const key=offeringDraftKey(owner)
+        const raw=await AsyncStorage.getItem(key)
+        if(!active)return
+        const saved=readOffering(raw,owner,snapshot)
+        if(saved&&saved.step>=1&&LISTING_KINDS.some(k=>k.id===saved.kind))setPending(saved)
+        else if(raw)await AsyncStorage.removeItem(key)
+        if(active)setDraftOwner(owner)
+      }catch{if(active)setStorageError(true)}finally{if(active)setCheckingDraft(false)}
+    }
+    void check()
+    const {data:{subscription}}=supabase.auth.onAuthStateChange((event,session)=>{
+      if(event==='SIGNED_OUT'||(event==='SIGNED_IN'&&account&&account!==session?.user.id)){
+        active=false;setCheckingDraft(false);resetDraft();setDraftOwner('');setPending(null);setResumed(false)
+      }
+    })
+    return ()=>{active=false;subscription.unsubscribe()}
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [route.params?.newListing])
+  },[route.params?.newListing,isEditing])
+  const serialized=JSON.stringify(snapshot)
+  useEffect(()=>{
+    if(isEditing||creationMode!=='manual'||pending||!draftOwner||stopped.current)return
+    void AsyncStorage.setItem(offeringDraftKey(draftOwner),packOffering(draftOwner,JSON.parse(serialized))).catch(()=>setStorageError(true))
+  },[draftOwner,serialized,isEditing,creationMode,pending])
 
   function animateStep(newStep, direction) {
     const outTo = direction === 'forward' ? -SCREEN_WIDTH : SCREEN_WIDTH
@@ -482,6 +562,7 @@ export default function CreateServiceScreen({ navigation, route }) {
       websiteInput.trim() || pricingType || locationName.trim() || draftSource
     )
     if (!hasChanges) {
+      if(!isEditing)discardDraft()
       navigation.goBack()
       return
     }
@@ -489,10 +570,12 @@ export default function CreateServiceScreen({ navigation, route }) {
       isEditing ? 'Discard your changes?' : 'Discard this offering?',
       isEditing
         ? 'Any changes made on this screen will be lost.'
-        : 'Your offering has not been published. Any details, photos, or generated draft will be lost.',
+        : !draftOwner||storageError||creationMode!=='manual'?'Your offering is unpublished. Leaving discards your changes.'
+        : 'Your offering is unpublished. Finish later keeps the details on this device for seven days, excluding photos, pins and dates.',
       [
         { text: 'Keep editing', style: 'cancel' },
-        { text: 'Discard', style: 'destructive', onPress: () => navigation.goBack() },
+        ...(!isEditing&&draftOwner&&!storageError&&creationMode==='manual'?[{text:'Finish later',onPress:()=>navigation.goBack()}]:[]),
+        { text: 'Discard', style: 'destructive', onPress: () => {if(!isEditing)discardDraft();navigation.goBack()} },
       ]
     )
   }
@@ -902,6 +985,13 @@ export default function CreateServiceScreen({ navigation, route }) {
   }
 
   async function handlePublish() {
+    if(resumed){
+      Alert.alert('Ready to publish?',draftReminder,[{text:'Keep editing',style:'cancel'},{text:'Publish',onPress:saveOffering}])
+      return
+    }
+    return saveOffering()
+  }
+  async function saveOffering() {
     if (locationSelecting || publishingRef.current) return
     await runSubmission(publishingRef,publishListing,()=>setSubmitting(true),()=>setSubmitting(false),()=>Alert.alert('Could not save offering','Your changes are kept. Check your connection and try again.'))
   }
@@ -924,7 +1014,7 @@ export default function CreateServiceScreen({ navigation, route }) {
     const detailsError=workingHoursError(workingHours)||seasonEndIssue()
     if(detailsError){Alert.alert('Check more details',detailsError);setMoreDetailsOpen(true);setStep(4);return}
     const { data: { user } } = await supabase.auth.getUser()
-    if (!user) {
+    if (!user || (draftOwner&&user.id!==draftOwner)) {
       Alert.alert('Sign in required', 'Please sign in to publish your offering.')
       return
     }
@@ -1037,6 +1127,7 @@ export default function CreateServiceScreen({ navigation, route }) {
       return
     }
 
+    if(!isEditing)discardDraft()
     let serviceForRoute = createdService
     let photoProblem = ''
     // The listing's photos once saved (null = unchanged), to tidy removed thumbnails.
@@ -1875,7 +1966,7 @@ export default function CreateServiceScreen({ navigation, route }) {
         </TouchableOpacity>
         {!!listingDateError(availableFrom,isEditing?toDateValue(editingService?.availability):null) && <Text accessibilityRole="alert" style={{ color: colors.danger }}>{listingDateError(availableFrom,isEditing?toDateValue(editingService?.availability):null)}</Text>}
         {availableFrom && (
-          <TouchableOpacity onPress={() => setAvailableFrom(null)} style={styles.clearDateBtn}>
+          <TouchableOpacity accessibilityRole="button" onPress={() => setAvailableFrom(null)} style={styles.clearDateBtn}>
             <Text style={styles.clearDateText}>Clear date</Text>
           </TouchableOpacity>
         )}
@@ -1918,7 +2009,7 @@ export default function CreateServiceScreen({ navigation, route }) {
           <Text style={styles.locationHelp}>{AVAILABLE_UNTIL_HELP}{availableFrom && !availabilityEnabled ? ' Your season starts on the "Available from" date above.' : ''}</Text>
           {!!seasonEndIssue() && <Text accessibilityRole="alert" style={{ color: colors.danger }}>{seasonEndIssue()}</Text>}
           {!!availableUntil && (
-            <TouchableOpacity onPress={() => setAvailableUntil(null)} style={styles.clearDateBtn}>
+            <TouchableOpacity accessibilityRole="button" onPress={() => setAvailableUntil(null)} style={styles.clearDateBtn}>
               <Text style={styles.clearDateText}>Clear season end</Text>
             </TouchableOpacity>
           )}
@@ -1960,16 +2051,16 @@ export default function CreateServiceScreen({ navigation, route }) {
               <Text key={item} style={styles.missingItem}>- {item}</Text>
             ))}
             <View style={styles.reviewActions}>
-              <TouchableOpacity style={styles.reviewActionBtn} onPress={() => setStep(1)}>
+              <TouchableOpacity accessibilityRole="button" style={styles.reviewActionBtn} onPress={() => setStep(1)}>
                 <Text style={styles.reviewActionText}>Edit basics</Text>
               </TouchableOpacity>
-              <TouchableOpacity style={styles.reviewActionBtn} onPress={() => setStep(2)}>
+              <TouchableOpacity accessibilityRole="button" style={styles.reviewActionBtn} onPress={() => setStep(2)}>
                 <Text style={styles.reviewActionText}>Edit details</Text>
               </TouchableOpacity>
-              <TouchableOpacity style={styles.reviewActionBtn} onPress={() => setStep(3)}>
+              <TouchableOpacity accessibilityRole="button" style={styles.reviewActionBtn} onPress={() => setStep(3)}>
                 <Text style={styles.reviewActionText}>Edit pricing</Text>
               </TouchableOpacity>
-              <TouchableOpacity style={styles.reviewActionBtn} onPress={() => setStep(4)}>
+              <TouchableOpacity accessibilityRole="button" style={styles.reviewActionBtn} onPress={() => setStep(4)}>
                 <Text style={styles.reviewActionText}>Edit area</Text>
               </TouchableOpacity>
             </View>
@@ -1977,16 +2068,16 @@ export default function CreateServiceScreen({ navigation, route }) {
         )}
         {uniqueMissingItems.length === 0 && (
           <View style={styles.reviewActionsTop}>
-            <TouchableOpacity style={styles.reviewActionBtn} onPress={() => setStep(1)}>
+            <TouchableOpacity accessibilityRole="button" style={styles.reviewActionBtn} onPress={() => setStep(1)}>
               <Text style={styles.reviewActionText}>Edit basics</Text>
             </TouchableOpacity>
-            <TouchableOpacity style={styles.reviewActionBtn} onPress={() => setStep(2)}>
+            <TouchableOpacity accessibilityRole="button" style={styles.reviewActionBtn} onPress={() => setStep(2)}>
               <Text style={styles.reviewActionText}>Edit details</Text>
             </TouchableOpacity>
-            <TouchableOpacity style={styles.reviewActionBtn} onPress={() => setStep(3)}>
+            <TouchableOpacity accessibilityRole="button" style={styles.reviewActionBtn} onPress={() => setStep(3)}>
               <Text style={styles.reviewActionText}>Edit pricing</Text>
             </TouchableOpacity>
-            <TouchableOpacity style={styles.reviewActionBtn} onPress={() => setStep(4)}>
+            <TouchableOpacity accessibilityRole="button" style={styles.reviewActionBtn} onPress={() => setStep(4)}>
               <Text style={styles.reviewActionText}>Edit area</Text>
             </TouchableOpacity>
           </View>
@@ -2093,6 +2184,16 @@ export default function CreateServiceScreen({ navigation, route }) {
 
   const RENDERERS = [renderStep1, renderStep2, renderStep3, renderStep4, renderStep5]
 
+  if(checkingDraft&&!isEditing)return <SafeAreaView style={styles.screen}><Text accessibilityLiveRegion="polite">Checking for a saved offering…</Text></SafeAreaView>
+  if(pending&&!isEditing)return <SafeAreaView style={styles.screen}>
+    <ScrollView contentContainerStyle={{padding:20,gap:16}}>
+      <Text accessibilityRole="header" style={styles.stepHeading}>Resume your offering?</Text>
+      <Text>{pending.title||pending.kind} · Step {pending.step} of 5</Text>
+      <Text>{draftReminder}</Text>
+      <Button theme={WORK} title="Resume draft" onPress={()=>restore(pending)}/>
+      <Button theme={WORK} title="Discard draft" variant="secondary" onPress={()=>{discardDraft();stopped.current=false;setPending(null)}}/>
+    </ScrollView>
+  </SafeAreaView>
   if (creationMode === 'kind') return renderKindChoice()
   if (creationMode === 'choose') return renderStartChoice()
   if (creationMode === 'website') return renderWebsiteDraft()
@@ -2152,6 +2253,7 @@ export default function CreateServiceScreen({ navigation, route }) {
         busy={submitting}
         cancelLabel={isEditing ? 'Cancel editing service' : 'Cancel creating service'}
       />
+      {storageError&&<Text accessibilityRole="alert">Cannot keep a draft on this device.</Text>}
 
       <KeyboardAvoidingView
         style={{ flex: 1 }}
@@ -2429,7 +2531,7 @@ const styles = StyleSheet.create({
   datePickerValue:       { fontSize: 16, color: colors.textPrimary, flex: 1 },
   datePickerPlaceholder: { fontSize: 16, color: colors.textMuted, flex: 1 },
   datePickerIcon:        { fontSize: 18, marginLeft: 8 },
-  clearDateBtn:          { marginTop: 6, paddingVertical: 4 },
+  clearDateBtn:          { minHeight:44, justifyContent:'center', marginTop: 6, paddingVertical: 4 },
   moreDetailsToggle:     { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', marginTop: 20, paddingVertical: 12, borderTopWidth: 1, borderTopColor: colors.border },
   moreDetailsText:       { fontSize: 15, fontWeight: '700', color: colors.textPrimary },
   clearDateText:         { fontSize: 13, color: colors.textMuted, textDecorationLine: 'underline' },
@@ -2574,7 +2676,7 @@ const styles = StyleSheet.create({
     borderColor: colors.border,
     paddingHorizontal: 12,
     paddingVertical: 9,
-    minHeight: 40,
+    minHeight: 44,
     justifyContent: 'center',
   },
   reviewActionText: { color: colors.primary, fontSize: 13, fontWeight: '700' },

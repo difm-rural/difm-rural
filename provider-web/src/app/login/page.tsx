@@ -33,7 +33,7 @@ export default async function LoginPage({searchParams}:{searchParams:Promise<{ne
           {destination!=='/'&&<p className="muted" role="status">Sign in to continue. You will return to your selected page; nothing is submitted automatically.</p>}
           <LoginForm destination={destination}/>
           <p className="muted">Once signed in, Home brings your jobs, offerings, messages and bookings together.</p>
-          <a href="https://ruralconnections.nz/" className="card-link">Continue browsing without signing in →</a>
+          <a href="https://ruralconnections.nz/" className="card-link guest-browse">Continue browsing without signing in →</a>
         </div>
       </section>
     </main>

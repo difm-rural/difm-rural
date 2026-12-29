@@ -18,10 +18,10 @@ test('Home keeps My Property / My Work and its destinations; intro is one short 
   "navigate('Jobs',{screen:'JobsBoard'})","navigate('MyServices'","navigate('MyBusiness')"])
   assert.ok(home.includes(route),route)
  // The empty work line no longer repeats the two buttons right under it.
- assert.equal(homeAttentionSummary([]).text,"You're all caught up.")
+ assert.equal(homeAttentionSummary([]).text,"No jobs or bookings need a reply.")
  // Never "all caught up" beside an unread bell.
- assert.equal(homeAttentionSummary([],0,35).text,'Nothing needs your action. 35 unread updates in Notifications.')
- assert.equal(homeAttentionSummary([],0,1).text,'Nothing needs your action. 1 unread update in Notifications.')
+ assert.equal(homeAttentionSummary([],0,35).text,'No jobs or bookings need a reply. 35 unread updates in Notifications.')
+ assert.equal(homeAttentionSummary([],0,1).text,'No jobs or bookings need a reply. 1 unread update in Notifications.')
 })
 
 test('seasonal cards stack full-width, keep their dismiss target and two-line body',()=>{

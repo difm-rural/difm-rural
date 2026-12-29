@@ -65,7 +65,7 @@ test('listing form: no doubled option label, options take the listing unit, unsa
   assert.match(form, /unit_label: unitLabel, min_units: '', min_charge: ''/)
   assert.match(form, /variantDisplay\(\{ \.\.\.v, unit_label: v\.unit_label \|\| unitLabel \}\)/)
   assert.match(form, /const unsaved = mode !== 'edit' && !!\(kind \|\| title\.trim\(\) \|\| description\.trim\(\) \|\| photos\.length\)/)
-  assert.match(form, /if \(!unsaved \|\| window\.confirm\('Leave without saving\?/)
+  assert.match(form, /if \(!unsaved \|\| window\.confirm\('Discard your unpublished changes\?/)
 })
 
 test('booking footer wraps for the full-width paid-in-advance buttons, so Chat stays on screen', () => {

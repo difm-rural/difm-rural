@@ -592,3 +592,26 @@ footer > p { margin: 26px 0; color: #9eb4a7; font-family: var(--serif); font-siz
 .guest-entry-card h2{font-size:1.25rem;margin:10px 0 6px}.guest-entry-card p{flex:1;margin:0 0 14px}.guest-entry-card strong{display:flex;align-items:center;gap:6px;flex-wrap:wrap;color:var(--forest,#2d6a4f)}
 .guest-entry-card:focus-visible{outline:3px solid #2d6a4f;outline-offset:3px}
 @media(max-width:420px){.guest-entry-card{padding:14px}.guest-entry-card strong{font-size:.9rem}}
+
+
+/* Keep discovery and the focused action visible above phone navigation. */
+.public-search details{flex:1 0 100%;min-width:0}
+.public-search summary,.public-search a,.public-actions a,.public-link,.nearby-change{display:inline-flex;align-items:center;min-height:44px;font-size:1rem;cursor:pointer}
+.public-search summary{display:list-item;line-height:2.75;color:var(--forest);font-weight:700}
+.filter-fields{display:flex;gap:12px;flex-wrap:wrap;align-items:end}
+.filter-fields label{min-width:0;flex:1 1 200px}
+.public-search summary:focus-visible{outline:3px solid var(--forest);outline-offset:3px}
+@media(max-width:800px){
+ html{scroll-padding-block:16px calc(100px + env(safe-area-inset-bottom))}
+ .browse-intro p{display:none}
+ .browse-intro h1{font-size:1.65rem;margin-block:8px}
+ .public-search{display:grid;grid-template-columns:minmax(0,1fr) auto;padding:12px;gap:6px 10px;margin:10px 0}
+ .public-search>label{min-width:0}
+ .public-search details{grid-column:1/-1}
+ .public-search>a{grid-column:2;grid-row:2}
+ .public-search details:not([open]){grid-column:1;grid-row:2}
+ .public-search details[open]+a{grid-column:1/-1;grid-row:auto}
+ .guest-navigation a{font-size:.8125rem;min-width:0;overflow-wrap:anywhere;text-align:center}
+ .public-search select,.button{max-width:100%;white-space:normal;overflow-wrap:anywhere}
+ .public-grid{margin-top:8px}
+}

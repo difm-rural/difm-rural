@@ -23,15 +23,15 @@ const VARIANTS = {
 }
 
 function themed(theme, variant, off) {
-  if (off) return { bg: theme.tint, border: theme.tintBorder, text: colors.textMuted }
+  if (off) return { bg: theme.tint, border: theme.tintBorder, text: colors.textSecondary }
   if (variant === 'primary') return { bg: theme.primary, border: theme.primary, text: theme.onPrimary }
   return { bg: theme.tint, border: theme.tintBorder, text: theme.ink }
 }
 
 const DISABLED = {
-  primary:     { bg: colors.primaryMuted, border: colors.primaryMuted, text: colors.white },
-  secondary:   { bg: 'transparent',       border: colors.border,       text: colors.textMuted },
-  destructive: { bg: 'transparent',       border: colors.border,       text: colors.textMuted },
+  primary:     { bg: colors.primaryMuted, border: colors.primaryMuted, text: colors.textPrimary },
+  secondary:   { bg: 'transparent',       border: colors.border,       text: colors.textSecondary },
+  destructive: { bg: 'transparent',       border: colors.border,       text: colors.textSecondary },
 }
 
 export default function Button({
@@ -73,8 +73,7 @@ export default function Button({
             <Icon name={icon} size={small ? 15 : 18} color={c.text} style={styles.icon} />
           )}
           <Text
-            style={[small ? styles.textSm : styles.text, { color: c.text }, textStyle]}
-            numberOfLines={1}>
+            style={[small ? styles.textSm : styles.text, { color: c.text }, textStyle]}>
             {title}
           </Text>
         </View>
@@ -94,12 +93,12 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
   },
   baseSm: {
-    minHeight: 40,
+    minHeight: 44,
     paddingVertical: 8,
     paddingHorizontal: spacing.lg,
   },
-  row: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center' },
+  row: { maxWidth: '100%', flexDirection: 'row', alignItems: 'center', justifyContent: 'center' },
   icon: { marginRight: 8 },
-  text:   { fontSize: typography.sizeMd, fontWeight: '700', textAlign: 'center' },
-  textSm: { fontSize: typography.sizeSm, fontWeight: '700', textAlign: 'center' },
+  text:   { flexShrink: 1, fontSize: typography.sizeMd, fontWeight: '700', textAlign: 'center' },
+  textSm: { flexShrink: 1, fontSize: typography.sizeSm, fontWeight: '700', textAlign: 'center' },
 })

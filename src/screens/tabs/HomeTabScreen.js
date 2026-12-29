@@ -1,3 +1,4 @@
+import { UnreadMessages, useUnreadThreads } from '../../components/UnreadMessages'
 import {rankOnTheGo} from '../../../shared/onTheGo'
 import DevelopmentBadge from '../../components/DevelopmentBadge'
 import React, { useCallback, useEffect, useRef, useState } from 'react'
@@ -57,6 +58,7 @@ function PrimaryAction({ title, subtitle, onPress, variant = 'primary' }) {
 }
 
 export default function HomeTabScreen({ navigation }) {
+  const threads = useUnreadThreads()
   const insets = useSafeAreaInsets()
   const nearby = useNearbyBrowsing()
   const {mode,setMode}=useMode()
@@ -79,7 +81,8 @@ export default function HomeTabScreen({ navigation }) {
   const [loading, setLoading]           = useState(true)
   const [loadError,setLoadError]=useState(false)
   const [refreshing, setRefreshing]     = useState(false)
-  const [unreadMessages, setUnreadMessages] = useState(0)
+  const [fallbackCount, setUnreadMessages] = useState(0)
+  const unreadMessages = threads?.reduce((sum,t)=>sum+t.count,0) ?? fallbackCount
 
   useFocusEffect(useCallback(() => { load() }, []))
   useFocusEffect(useCallback(() => {
@@ -164,8 +167,7 @@ export default function HomeTabScreen({ navigation }) {
   // the counts overlapped); invitations keep one line, as Home's only way to them.
   const invitationCount=invitedJobs?.filter(invite=>invite.status==='pending'||invite.status==='seen').length||0
   const modeItems=(activeMoves||[]).filter(item=>item.viewerRole===homeRole(mode))
-  // My Property, compact: Needs attention (waiting on you, then needs not posted,
-  // then reviews) and On the go, one line each, at most 3 (shared/homeCompact).
+  // Keep optional reviews separate from active work and unposted needs.
   const needs=unpostedNeeds(network,propertyJobs?.jobs,propertyJobs?.links)
   const propertyAttention=rankAttention([
     ...modeItems.filter(item=>item.nextMove.needsAction).map(item=>({...item,kind:'move',group:attentionGroup(item.nextMove),line:attentionLine(item.title,item.nextMove),row:attentionRow(item.nextMove)})),
@@ -183,9 +185,9 @@ export default function HomeTabScreen({ navigation }) {
   }
   const actionSummary=homeAttentionSummary(loadError||activeMoves===null?null:modeItems.map(item=>({...item,needsAction:item.nextMove.needsAction})),
     propertyMode?0:invitedJobs?.filter(invite=>invite.status==='pending'||invite.status==='seen').length??null,unreadCount,
-    propertyMode?{label:'My Work',count:modeAttention.work}:{label:'My Property',count:modeAttention.property},unreadMessages,!propertyMode&&!!businessLine?.name)
+    propertyMode?{label:'My Work',count:modeAttention.work}:{label:'My Property',count:modeAttention.property},unreadMessages,!propertyMode&&!!(businessLine?.name||suggestions?.business||!suggestions||unreadCount===null))
   const nextMoves=actionSummary.items
-  // Review prompts live in Needs attention only; On the go is work still in flight.
+  const optionalReviews=modeItems.filter(item=>item.review)
   // My Work On the go: waiting on someone else or in progress (what needs you is
   // in Needs attention), one NavRow each (shared/homeCompact workGoRow).
   const onTheGo=rankOnTheGo(modeItems.filter(item=>!item.review&&!item.nextMove.needsAction).map(item=>({...item,needsAction:false,row:workGoRow(item)})))
@@ -250,9 +252,14 @@ export default function HomeTabScreen({ navigation }) {
         refreshControl={<RefreshControl refreshing={refreshing} onRefresh={onRefresh} tintColor={theme.primary} colors={[theme.primary]} />}
         showsVerticalScrollIndicator={false}>
 
+        <UnreadMessages threads={threads} navigation={navigation} home/>
+        {!threads && unreadMessages>0&&<TouchableOpacity accessibilityRole="button" style={{paddingVertical:12}}
+          onPress={()=>navigation.getParent()?.navigate('Activity',{screen:'Messages',initial:false,params:{unread:true}})}>
+          <Text style={styles.sectionLink}>Messages · {unreadMessages} unread ›</Text>
+        </TouchableOpacity>}
         <Text style={styles.workspaceHint}>{workspaceHint}</Text>
         <Text style={[styles.title, styles.homeHeading]} accessibilityRole="header">{HOME_MODES.find(item=>item.id===mode).heading}</Text>
-        {(loadError||!activeMoves)&&<Text style={styles.subtitle} accessibilityRole="alert">Some activity could not be loaded. Pull down to try again.</Text>}
+        {(loadError||!activeMoves||!suggestions||unreadCount===null)&&<Text style={styles.subtitle} accessibilityRole="alert">Some activity could not be loaded. Pull down to try again.</Text>}
         {propertyMode ? <>
           <View style={styles.actionsGrid}>
             <PrimaryAction title="Post a job"
@@ -261,7 +268,7 @@ export default function HomeTabScreen({ navigation }) {
               onPress={()=>navigation.getParent()?.navigate('Browse',{screen:'BrowseMain'})}/>
           </View>
           <NavRow theme={theme} style={{marginBottom:15}} icon="home-outline" title={maintenance?.title||'Manage my property'}
-            subtitle={maintenance?.text||'Maintenance, people and map'}
+            subtitle={maintenance?.text||'Property summary unavailable. Open My Property to check.'}
             onPress={()=>maintenance?.setup?navigation.navigate('MyProperty',{seed:{openSetup:true}}):navigation.navigate('MyProperty')}/>
           {suggestions?.property&&<NavRow theme={theme} icon="sparkles-outline" title="Property Inbox" subtitle={suggestions.property}
             onPress={()=>navigation.navigate('MyProperty',{openInbox:true})}/>}
@@ -284,10 +291,6 @@ export default function HomeTabScreen({ navigation }) {
           </TouchableOpacity>}
         </>}
 
-        {unreadMessages>0&&<TouchableOpacity accessibilityRole="button" style={{paddingVertical:12}}
-          onPress={()=>navigation.getParent()?.navigate('Activity',{screen:'Messages',initial:false,params:{unread:true}})}>
-          <Text style={styles.sectionLink}>Messages · {unreadMessages} unread ›</Text>
-        </TouchableOpacity>}
         {propertyMode && <>
           {/* Needs attention: same label and rows as On the go (NavRow); the
               title is the job or listing, the subtitle the action needed. */}
@@ -356,6 +359,12 @@ export default function HomeTabScreen({ navigation }) {
               onOpenSettings={()=>navigation.getParent()?.navigate('Account',{screen:'AccountMain',params:{openSection:'notifications'}})}/>}
         </View>}
 
+        {optionalReviews.length>0&&<View style={styles.goSection}>
+          <Text accessibilityRole="header" style={styles.activityHeading}>Optional reviews</Text>
+          {optionalReviews.map(item=><NavRow key={item.id} theme={theme} icon="star-outline"
+            title={item.title} subtitle={item.nextMove.detail} accessibilityLabel={item.nextMove.detail+' · '+item.title}
+            onPress={()=>openAttentionItem(item)}/>)}
+        </View>}
         {seasonalReminders.length > 0 && (
           <View style={styles.seasonalSection}>
             <View style={styles.seasonalHeader}>

@@ -67,7 +67,7 @@ export async function fetchNotificationInbox({unreadOnly=false,limit=100,countMe
 // Marks the current user's unread notifications for a given job or booking as
 // read — call when the user resolves the underlying item (e.g. confirms a
 // booking) so stale "please confirm" prompts leave the Needs-attention feed.
-export async function markNotificationsReadFor({ bookingId, jobId, serviceId, type, senderId } = {}) {
+export async function markNotificationsReadFor({ bookingId, jobId, serviceId, type, senderId, through } = {}) {
   try {
     const { data: { session } } = await supabase.auth.getSession()
     if (!session?.user) return
@@ -81,6 +81,8 @@ export async function markNotificationsReadFor({ bookingId, jobId, serviceId, ty
     else if (serviceId) q = q.eq('metadata->>service_id', serviceId).is('metadata->>booking_id',null).is('metadata->>job_id',null)
     else return
     if (type) q = q.eq('type', type)
+    if (type === 'new_message' && (!senderId || !through)) return
+    if (through) q = q.lte('created_at', through)
     if (senderId) q = q.eq('metadata->>sender_id', senderId)
     await q
     requestBadgeRefresh()
@@ -94,7 +96,7 @@ export async function markAllNotificationsRead(cutoff = new Date().toISOString()
   if(authError)throw authError
   if(!session?.user)return false
   const {error}=await supabase.from('notifications').update({read:true})
-    .eq('user_id',session.user.id).eq('read',false).lte('created_at',cutoff)
+    .eq('user_id',session.user.id).eq('read',false).neq('type','new_message').lte('created_at',cutoff)
   if(error)throw error
   requestBadgeRefresh()
   return true

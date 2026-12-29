@@ -48,7 +48,7 @@ test('attention reuses lifecycle decisions for pending, accepted and terminal bo
 })
 test('attention counts are unbounded, include invitation actions, and never claim caught up on lookup failure',()=>{
  assert.equal(homeAttentionSummary(Array.from({length:8},()=>move('pending')),2).count,10)
- assert.equal(homeAttentionSummary([]).text,"You're all caught up.")
+ assert.equal(homeAttentionSummary([]).text,"No jobs or bookings need a reply.")
  assert.equal(homeAttentionSummary([],1).text,'1 item needs your attention.')
  for(const value of [homeAttentionSummary(null),homeAttentionSummary([],null)]){
   assert.equal(value.count,null);assert.doesNotMatch(value.text,/caught up/)
@@ -64,7 +64,7 @@ test('grazing location copy follows the viewer role; other listing policies are 
 
 // Exercise the real native Home loading and badge callbacks, with only network,
 // native UI and React hooks replaced. No notification is read or deleted.
-async function home(initialMoves,{unreadCount=27,invites=[],mode='work',customers=0,property=null,campaigns=[],suggestions=null}={}){
+async function home(initialMoves,{unreadCount=27,invites=[],mode='work',customers=0,property=null,campaigns=[],suggestions={owner:'viewer',property:0,business:0}}={}){
  const slots=[],effects=[],navigation=[],inboxCalls=[];let index=0,tree,currentMoves=initialMoves,badge,loadNext
  const jsx=(type,props)=>({type,props})
  const react={useState(v){const at=index++;if(!(at in slots))slots[at]=typeof v==='function'?v():v;return [slots[at],v=>{slots[at]=typeof v==='function'?v(slots[at]):v}]},useRef(v){const at=index++;slots[at]??={current:v};return slots[at]},useCallback:f=>f,useEffect(){}}
@@ -93,6 +93,7 @@ async function home(initialMoves,{unreadCount=27,invites=[],mode='work',customer
   if(name in mods)return mods[name]
   if(name.endsWith('/useAreaSummary'))return {__esModule:true,default:()=>({})}
   if(name.endsWith('/shared/patchSummary'))return {patchKind:()=>null,PATCH_FILTER_LABELS:{},PATCH_KINDS:[]}
+  if(name.endsWith('/UnreadMessages'))return {useUnreadThreads:()=>null,UnreadMessages:'UnreadMessages'}
   if(name.endsWith('/useNearbyBrowsing'))return {__esModule:true,default:()=>({point:null,radius:null})}
   if(name.includes('/components/'))return {__esModule:true,default:name.split('/').at(-1)}
   throw Error('Missing '+name)
@@ -112,7 +113,7 @@ test('native Home ignores unread history after withdrawal and keeps its unread c
  assert.equal(row.props.accessibilityLabel,booking('pending').service.title+'. Confirm or decline the booking')
  row.props.onPress();assert.equal(screen.navigation.at(-1)[0],'ServiceBookingDetail')
  screen.setMoves([]);screen.refresh();await screen.settle()
- assert.match(screen.text(),/Nothing needs your action. 27 unread updates in Notifications./)
+ assert.match(screen.text(),/No jobs or bookings need a reply. 27 unread updates in Notifications./)
  assert.match(screen.text(),/27 unread updates in Notifications/);assert.doesNotMatch(screen.text(),/All notifications/)
  assert.ok(!screen.nodes().some(n=>n.type==='NavRow'&&n.props.title===booking('pending').service.title))
  assert.doesNotMatch(screen.text(),/Needs attention/)
@@ -123,7 +124,7 @@ test('a slower old native Home response cannot resurrect a withdrawn request',as
  screen.deferNext(()=>new Promise(resolve=>{resolveOld=resolve}));screen.refresh();await screen.settle()
  screen.setMoves([]);screen.refresh();await screen.settle()
  resolveOld([move('pending')]);await screen.settle()
- assert.match(screen.text(),/Nothing needs your action. 27 unread updates in Notifications./);assert.doesNotMatch(screen.text(),/Needs attention/)
+ assert.match(screen.text(),/No jobs or bookings need a reply. 27 unread updates in Notifications./);assert.doesNotMatch(screen.text(),/Needs attention/)
  assert.ok(!screen.nodes().some(n=>n.type==='NavRow'&&n.props.title!=='Manage my business'))
 })
 test('native Home shows a safe summary when lifecycle retrieval fails',async()=>{
@@ -145,6 +146,7 @@ function nativeDetail(role,privateLocation=false,status='pending',overrides={}){
   if(name in imports)return imports[name]
   if(name.endsWith('/useAreaSummary'))return {__esModule:true,default:()=>({})}
   if(name.endsWith('/shared/patchSummary'))return {patchKind:()=>null,PATCH_FILTER_LABELS:{},PATCH_KINDS:[]}
+  if(name.endsWith('/UnreadMessages'))return {useUnreadThreads:()=>null,UnreadMessages:'UnreadMessages'}
   if(name.endsWith('/useNearbyBrowsing'))return {__esModule:true,default:()=>({point:null,radius:null})}
   if(name.includes('/components/'))return {__esModule:true,default:name.split('/').at(-1)}
   if(name.includes('/lib/'))return {}
@@ -226,7 +228,7 @@ const goRows=screen=>screen.nodes().filter(n=>n.type==='NavRow'&&n.props.title!=
 test('Property home links to the private calendar',async()=>{
  const screen=await home([],{mode:'property'})
  const row=screen.nodes().find(n=>n.type==='NavRow'&&n.props.title==='Manage my property')
- assert.equal(row.props.subtitle,'Maintenance, people and map')
+ assert.equal(row.props.subtitle,'Property summary unavailable. Open My Property to check.')
  row.props.onPress();assert.equal(screen.navigation.at(-1)[0],'MyProperty')
 })
 test('My Property On the go: one item is a tappable NavRow with icon, title and status',async()=>{
@@ -261,7 +263,7 @@ const needJob=(id,title,detail,extra={})=>({id,entityId:id,entityType:'job',view
 const qItem=needJob('q1','Replace a strainer post and some long fence wire along the boundary','Answer a provider question',{unansweredQuestionCount:1})
 const offerItem=needJob('o1','Paint the shed','Review and choose from 2 offers',{bidCount:2})
 const reviewItem={...needJob('r1','Clear the gutters','Leave a review for Pat'),review:true,item:{id:'r1',status:'completed'},
- nextMove:{label:'Waiting on you to review',badge:'Waiting on you to review',detail:'Leave a review for Pat',tone:'attention',needsAction:true,icon:'star-outline'}}
+ nextMove:{label:'Waiting on you to review',badge:'Waiting on you to review',detail:'Leave a review for Pat',tone:'muted',needsAction:false,icon:'star-outline'}}
 const attentionRows=screen=>screen.nodes().filter(n=>n.type==='NavRow'&&n.props.icon!=='home-outline'&&n.props.title!=='Manage my business'&&n.props.icon!=='hammer-outline'&&n.props.icon!=='calendar-outline')
 test('My Property Needs attention: question, offer and review items are NavRows above On the go',async()=>{
  const screen=await home([qItem,offerItem,reviewItem,goJob],{mode:'property'})
@@ -270,7 +272,7 @@ test('My Property Needs attention: question, offer and review items are NavRows 
  assert.deepEqual(rows.map(r=>r.props.title).sort(),[qItem.title,offerItem.title,reviewItem.title].sort())
  assert.deepEqual([by[qItem.title].icon,by[qItem.title].subtitle],['chatbubble-ellipses-outline','1 question to answer'])
  assert.deepEqual([by[offerItem.title].icon,by[offerItem.title].subtitle],['pricetag-outline','2 offers to review'])
- assert.deepEqual([by[reviewItem.title].icon,by[reviewItem.title].subtitle],['star-outline','Leave a review'])
+ assert.deepEqual([by[reviewItem.title].icon,by[reviewItem.title].subtitle],['star-outline','Leave a review for Pat'])
  const text=screen.text()
  assert.ok(text.indexOf('Needs attention')>=0&&text.indexOf('Needs attention')<text.indexOf('On the go'),'label sits above On the go')
  assert.doesNotMatch(text,/Not reviewing/)
@@ -287,9 +289,9 @@ test('attentionRow: icon and subtitle for every requester attention type',()=>{
  assert.deepEqual(row('Confirm or decline the booking'),{icon:'calendar-outline',subtitle:'Confirm or decline the booking'})
  assert.deepEqual(homeCompact.attentionRow({detail:'Something new',badge:'x'}),{icon:'alert-circle-outline',subtitle:'Something new'})
 })
-test('NavRow: title is one line, subtitle always fully visible',()=>{
+test('NavRow: title wraps, subtitle always fully visible',()=>{
  const row=source('src/components/NavRow.js')
- assert.match(row,/<Text style=\{\[styles\.title, theme && \{ color: theme\.ink \}\]\} numberOfLines=\{1\}>/)
+ assert.match(row,/<Text style=\{\[styles\.title, theme && \{ color: theme\.ink \}\]\}>/)
  assert.match(row,/<Text style=\{styles\.subtitle\}>\{subtitle\}<\/Text>/)
 })
 test('Skip this review: dismisses the prompt and Home drops the review item on its next load',async()=>{
@@ -308,11 +310,11 @@ test('Skip this review: dismisses the prompt and Home drops the review item on i
 
 test('My Work Needs attention: NavRows with the action as subtitle; a review gets the star; See all only past 5',async()=>{
  const review={id:'rev',entityId:'rev-b',entityType:'booking',viewerRole:'provider',item:booking('completed'),review:true,title:'Fence the paddock',
-  nextMove:{label:'Waiting on you to review',badge:'Waiting on you to review',detail:'Leave a review for Sam',tone:'attention',needsAction:true,icon:'star-outline'},needsAction:true}
+  nextMove:{label:'Waiting on you to review',badge:'Waiting on you to review',detail:'Leave a review for Sam',tone:'muted',needsAction:false,icon:'star-outline'},needsAction:true}
  const screen=await home([move('pending'),review])
  const rows=screen.nodes().filter(n=>n.type==='NavRow'&&n.props.title!=='Manage my business')
  assert.deepEqual(rows.map(r=>[r.props.title,r.props.icon,r.props.subtitle]),[
-  [booking('pending').service.title,'calendar-outline','Confirm or decline the booking'],['Fence the paddock','star-outline','Leave a review']])
+  [booking('pending').service.title,'calendar-outline','Confirm or decline the booking'],['Fence the paddock','star-outline','Leave a review for Sam']])
  assert.match(screen.text(),/Needs attention/);assert.doesNotMatch(screen.text(),/Not reviewing|See all/)
  const many=Array.from({length:6},(_,i)=>({...move('pending'),id:'m'+i,entityId:'b'+i}))
  const full=await home(many)
@@ -413,5 +415,14 @@ test('native Home goes directly to the current role’s pending AI suggestions',
   assert.equal(rows[0].props.title,scope+' Inbox')
   rows[0].props.onPress()
   assert.deepEqual(screen.navigation.at(-1),['My'+scope,{openInbox:true}])
+ }
+})
+
+test('pending and unavailable assistant counts never claim Home is clear',async()=>{
+ for(const suggestions of [null,{owner:'viewer',property:0,business:1}]){
+  const screen=await home([],{mode:'work',unreadCount:0,suggestions})
+  assert.doesNotMatch(screen.text(),/caught up|nothing needs|No jobs or bookings need/i)
+  if(!suggestions)assert.match(screen.text(),/could not be loaded/)
+  else assert.equal(screen.nodes().filter(n=>n.props?.title==='Business Inbox').length,1)
  }
 })

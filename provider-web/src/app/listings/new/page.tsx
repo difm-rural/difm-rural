@@ -18,7 +18,7 @@ export default async function NewListingPage({ searchParams }: { searchParams: P
       <section className="page mode-owned" style={modeCssVars('work')}>
         <Link href="/listings" className="card-link"><ArrowLeft size={14} /> Back to My offerings</Link>
         <header className="work-head listing-head"><SideKicker side="listing" label="Offerings"/><h1>Add an offering</h1></header>
-        <ListingForm mode="new" userId={user.id} askBusinessName={!!names && !names.business_name} resumeDraft={resume === '1'} />
+        <ListingForm key={user.id} mode="new" userId={user.id} askBusinessName={!!names && !names.business_name} resumeDraft={resume === '1'} />
       </section>
     </AppShell>
   )

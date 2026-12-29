@@ -1,5 +1,5 @@
 'use client'
-import {splitJobDetails,changeJobDetails,pipeFields,pipePhotoHint,pipeJob,pipeValue,changePipeValue} from '@shared/pipeQuote'
+import {splitJobDetails,changeJobDetails,quoteScopes,pipeValue,changePipeValue} from '@shared/pipeQuote'
 import {linkPostedPropertyJob,type PropertyJobOrigin} from '@shared/propertyNetworkJobs'
 import {JobPhotoDraft,type PhotoSuggestion} from '@/components/job-photo-draft'
 import {JobEditPhotoImage,JobEditPhotos,type JobEditablePhoto,type JobPrivatePhoto} from '@/components/job-edit-photos'
@@ -301,13 +301,13 @@ export function JobForm({userId,seed,mode='new',offerCount=0,inviteProvider,priv
   {step===2&&<div className="lform-step">
    {!details.trim()&&title.trim().length>=8&&<button className="lform-cancel" type="button" onClick={()=>set('description',changeJobDetails(description,title.trim()))}>Use job title as description</button>}
    <label className="lform-field">Work description *<textarea rows={6} maxLength={POSTING_DESCRIPTION_MAX} {...field('description')} value={details} onChange={e=>set('description',changeJobDetails(description,e.target.value))} placeholder="Describe the work, size, access and anything people should know."/>{issue('description')}<small className="muted">{draft.description.length} / {POSTING_DESCRIPTION_MAX} characters</small></label>
-   {pipeJob(title,description)&&<>
-    <h3>Pipe and leak details (optional)</h3>
-    <p className="muted">These answers are included in your description at review. {pipePhotoHint}</p>
-    {pipeFields.map(({label,hint})=><label key={label} className="lform-field">{label}
+   {quoteScopes(title,description,null,selectedCategory).map(scope=><fieldset className="work-fieldset" key={scope.heading}>
+    <legend><strong>{scope.heading} (optional)</strong></legend>
+    <p className="muted">Skip anything you’re unsure of. Answers appear in the job description. {scope.photo}</p>
+    {scope.fields.map(({label,hint})=><label key={label} className="lform-field">{label}
       <input placeholder={hint} maxLength={150} value={pipeValue(description,label)} onChange={e=>set('description',changePipeValue(description,label,e.target.value))}/>
     </label>)}
-   </>}
+   </fieldset>)}
    <h3>Photos (optional)</h3><p className="muted">Photos help providers understand the work. Who can view them depends on your job&apos;s visibility. Add up to six photos.</p>
    {(!privateGallery&&!draft.primary_photo_required||draft.photos.length>0)&&<p className="muted">Photos using older public links can be opened by anyone with the link. Leave out private details.</p>}
    {privateGallery&&!draft.primary_photo_required&&<JobEditPhotos jobId={jobId} photos={editPhotos} legacyCount={draft.photos.length} onChange={setEditPhotos} onError={setError}/>}

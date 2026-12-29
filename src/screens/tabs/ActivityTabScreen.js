@@ -1,3 +1,4 @@
+import { UnreadMessages, useUnreadThreads } from '../../components/UnreadMessages'
 import { activityPages, activityRelated } from '../../../shared/activityPages'
 import { workFilters, pastOffers, outcomeLabel } from '../../../shared/workHistory'
 import { formatDate } from '../../../shared/formatting.js'
@@ -103,7 +104,7 @@ function BookingWorkCard({
             style={styles.miniPrimaryBtn}
             onPress={onPress}
             accessibilityRole="button"
-            accessibilityLabel="View booking details">
+            accessibilityLabel={'Review request · '+(booking.service?.title||'Booking')}>
             <Text style={styles.miniPrimaryText}>Review request</Text>
           </TouchableOpacity>
         </View>
@@ -157,7 +158,7 @@ function BookingWorkCard({
           style={styles.miniPrimaryBtn}
           onPress={onReview}
           accessibilityRole="button"
-          accessibilityLabel={viewerRole === 'requester' ? 'Review provider' : 'Review requester'}>
+          accessibilityLabel={(viewerRole === 'requester' ? 'Review provider' : 'Review requester')+' · '+(booking.service?.title||'Booking')}>
           <Text style={styles.miniPrimaryText}>
             {viewerRole === 'requester' ? 'Review provider' : 'Review requester'}
           </Text>
@@ -168,6 +169,7 @@ function BookingWorkCard({
 }
 
 export default function ActivityTabScreen({ navigation,route }) {
+  const threads = useUnreadThreads()
   const insets = useSafeAreaInsets()
   // Mode palette (MODE layer): page colour, plus this tab's main buttons, selected
   // pills and chips (primary/onPrimary filled, tint/ink soft). Cards keep type colours.
@@ -214,7 +216,8 @@ export default function ActivityTabScreen({ navigation,route }) {
   const member = useRef(null)
   const [activeFilter,setActiveFilter]=useState('all')
   const [requesterArrivalError,setRequesterArrivalError]=useState(false)
-  const [unreadMessages,setUnreadMessages]=useState(0)
+  const [fallbackCount,setUnreadMessages]=useState(0)
+  const unreadMessages = threads?.reduce((sum,t)=>sum+t.count,0) ?? fallbackCount
   const [unavailable,setUnavailable] = useState([])
   const [historyLimit,setHistoryLimit] = useState(50)
 
@@ -800,6 +803,7 @@ export default function ActivityTabScreen({ navigation,route }) {
           <View style={styles.cardSection}>
             <Text style={styles.sectionLabel}>Posted jobs</Text>
             <View style={{paddingHorizontal:16,gap:12}}>{shownJobs.map(job=><View key={job.id} style={{width:'100%'}}>
+                <UnreadMessages threads={threads} navigation={navigation} jobId={job.id} title={job.title}/>
                 <JobServiceCard fullWidth
                   item={job}
                   showStatusBadge
@@ -815,6 +819,7 @@ export default function ActivityTabScreen({ navigation,route }) {
           <View style={styles.cardSection}>
             <Text style={styles.sectionLabel}>Your requests and bookings</Text>
             <View style={{paddingHorizontal:16,gap:12}}>{shownBookings.map(b=><View key={b.id} style={{width:'100%'}}>
+                <UnreadMessages threads={threads} navigation={navigation} bookingId={b.id}/>
                 <BookingWorkCard
                   booking={b}
                   viewerRole="requester"
@@ -829,6 +834,7 @@ export default function ActivityTabScreen({ navigation,route }) {
           <View style={styles.cardSection}>
             <Text style={styles.sectionLabel}>Your jobs and offers</Text>
             <View style={{paddingHorizontal:16,gap:12}}>{shownProviderJobs.map(job=><View key={`bid-job-${job.id}`} style={{width:'100%'}}>
+                <UnreadMessages threads={threads} navigation={navigation} jobId={job.id} title={job.title}/>
                 <JobServiceCard fullWidth
                   item={job}
                   showStatusBadge
@@ -844,6 +850,7 @@ export default function ActivityTabScreen({ navigation,route }) {
           <View style={styles.cardSection}>
             <Text style={styles.sectionLabel}>Received requests and bookings</Text>
             <View style={{paddingHorizontal:16,gap:12}}>{shownProviderBookings.map(b=><View key={`prov-booking-${b.id}`} style={{width:'100%'}}>
+                <UnreadMessages threads={threads} navigation={navigation} bookingId={b.id}/>
                 <BookingWorkCard
                   booking={b}
                   fullWidth

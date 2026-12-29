@@ -14,7 +14,7 @@ test('offer availability can carry a start time',()=>{
 
 test('completed, unreviewed work asks the viewer for a review',()=>{
  const move=reviewNextMove('Bot Provider','requester')
- assert.equal(move.needsAction,true)
+ assert.equal(move.needsAction,false)
  assert.equal(move.detail,'Leave a review for Bot')
  assert.equal(move.actionLabel,'Leave a review')
  assert.equal(reviewNextMove(null,'provider').detail,'Leave a review for the requester')

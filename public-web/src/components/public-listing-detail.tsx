@@ -22,7 +22,7 @@ async function listingWebsite(client:ReturnType<typeof publicClient>,id:string){
  if(error||!data)return {url:null as string|null,takes:''}
  return {url:(data.website_url as string|null)||null,takes:paymentMethodsLabel(data.payment_methods)}
 }
-export async function PublicListingDetail({id,fromEmail=false,reviewsPage=0}:{id:string;reviewsPage?:number;fromEmail?:boolean}){
+export async function PublicListingDetail({id,back,fromEmail=false,reviewsPage=0}:{id:string;back?:string;reviewsPage?:number;fromEmail?:boolean}){
  if(!UUID.test(id))notFound()
  const client=publicClient(),{data:s,error}=await publicListingsQuery(client).eq('id',id).maybeSingle()
  if(error)throw new Error('Could not load this offering.');if(!s)notFound()
@@ -40,7 +40,7 @@ export async function PublicListingDetail({id,fromEmail=false,reviewsPage=0}:{id
  const reviews=page?summary.data:written?.data
  const reviewsError=summary.error||written?.error
  const reviewLink=(n:number)=>'/listings/'+id+'?reviews='+n+'#reviews'
- return <MarketplaceShell><Link href="/listings" className="public-link">← Back to offerings</Link>{fromEmail&&<OwnerHandoff kind="listing" id={id}/>}<p className="eyebrow">{s.category} · {s.kind?.replace('_',' ')}</p><h1>{s.title}</h1><p>{s.location_name || 'Arrange location with the provider'}</p>
+ return <MarketplaceShell><Link href={'/listings'+(typeof back==='string'?(back?'?'+new URLSearchParams(back):'')+'#result-'+id:'')} scroll={back===undefined} className="public-link">← Back to offerings</Link>{fromEmail&&<OwnerHandoff kind="listing" id={id}/>}<p className="eyebrow">{s.category} · {s.kind?.replace('_',' ')}</p><h1>{s.title}</h1><p>{s.location_name || 'Arrange location with the provider'}</p>
  <strong>{formatRate(s.pricing_type,s.rate,s.unit_label,s.min_charge,site.url)}</strong>
  {!summary.error&&count>0&&<p><a className="public-link" href="#reviews">{count} provider {count===1?'review':'reviews'}</a></p>}
  <ListingAvailabilityPanel listing={s} />

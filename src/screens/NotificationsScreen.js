@@ -148,7 +148,7 @@ export default function NotificationsScreen({ navigation, route }) {
     requestBadgeRefresh()
   }
 
-  const hasUnread = unreadCount>0
+  const hasUnread = unreadCount > items.filter(n=>!n.read && n.type==='new_message').length
 
   function renderItem({ item }) {
     const side = notificationSide(item)
@@ -225,11 +225,11 @@ export default function NotificationsScreen({ navigation, route }) {
           {hasUnread && (
             <TouchableOpacity
               onPress={handleMarkAllRead}
-              disabled={marking} disabled={marking}
+              disabled={marking}
               hitSlop={{ top: 10, bottom: 10, left: 10, right: 10 }}
               accessibilityRole="button"
-              accessibilityLabel="Mark all notifications read">
-              <Text style={styles.markAllText}>Mark all read</Text>
+              accessibilityLabel="Mark notifications read, excluding messages">
+              <Text style={styles.markAllText}>Mark read except messages</Text>
             </TouchableOpacity>
           )}
         </View>

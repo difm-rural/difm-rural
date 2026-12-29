@@ -1,9 +1,10 @@
 'use client'
+import { UnreadContext } from '../unread-messages'
 import {formatDateTime as nzDateTime} from '@shared/formatting'
 import {chatEventText,isChatEvent} from '@shared/chatEvents'
 import Link from '@/components/navigation-link'
 import { useRouter } from 'next/navigation'
-import { useCallback, useEffect, useMemo, useRef, useState, type FormEvent } from 'react'
+import { useContext, useCallback, useEffect, useMemo, useRef, useState, type FormEvent } from 'react'
 import { ImagePlus, MapPin, Send, X } from 'lucide-react'
 import { createClient, refreshRealtimeAuth } from '@/lib/supabase/client'
 import { attachment, canReadConversation, matchesConversation, workManageHref, type ChatMessage, type ConversationRef } from '@/lib/messaging'
@@ -29,8 +30,18 @@ export function Conversation({context,compact=false,heading,quoteHelp=false}:{co
   const latestIncoming=[...messages].reverse().find(m=>m.sender_id===context.person)
   const latestIncomingId=latestIncoming?.id
   const container=useRef<HTMLElement>(null)
+  const unread=useContext(UnreadContext)?.some(t=>t.kind===ref.kind && t.id===ref.id && t.person===ref.person)
+  const visible=useRef(false)
+  useEffect(()=>{
+    const disclosure=container.current?.closest('details')
+    if(unread && disclosure && !disclosure.open){
+      disclosure.open=true
+      const el=scrollRef.current
+      if(el)el.scrollTop=el.scrollHeight
+    }
+  },[unread,latestIncomingId])
   const markRead=useCallback(()=>{
-    if(container.current?.closest('details:not([open])'))return
+    if(!visible.current || container.current?.closest('details:not([open])'))return
     if(!canReadConversation(document.visibilityState,document.hasFocus(),latestIncomingId))return
     void readConversation(ref,latestIncomingId!).then(result=>{
       setReadError(result.error || '')
@@ -39,11 +50,22 @@ export function Conversation({context,compact=false,heading,quoteHelp=false}:{co
   },[ref,latestIncomingId])
   useEffect(()=>{
     const disclosure=container.current?.closest('details')
-    disclosure?.addEventListener('toggle',markRead)
+    const incoming=container.current?.querySelector('[data-latest-incoming]')
+    const observer=new IntersectionObserver(entries=>{
+      visible.current=entries.some(entry=>entry.isIntersecting && entry.intersectionRect.height>0)
+      if(visible.current)markRead()
+    })
+    if(incoming)observer.observe(incoming)
+    const onToggle=()=>{
+      const el=scrollRef.current
+      if(disclosure?.open && el && nearBottom.current)el.scrollTop=el.scrollHeight
+      markRead()
+    }
+    disclosure?.addEventListener('toggle',onToggle)
     markRead();window.addEventListener('focus',markRead);document.addEventListener('visibilitychange',markRead)
-    return ()=>{disclosure?.removeEventListener('toggle',markRead);window.removeEventListener('focus',markRead);document.removeEventListener('visibilitychange',markRead)}
+    return ()=>{observer.disconnect();visible.current=false;disclosure?.removeEventListener('toggle',onToggle);window.removeEventListener('focus',markRead);document.removeEventListener('visibilitychange',markRead)}
   },[markRead])
-  useEffect(()=>{if(nearBottom.current)endRef.current?.scrollIntoView({block:'nearest'})},[messages.length])
+  useEffect(()=>{const el=scrollRef.current;if(el && nearBottom.current)el.scrollTop=el.scrollHeight},[messages.length])
   const router=useRouter()
   // Live: new messages in this thread appear in place, like the app's chat —
   // INSERTs on the thread's table for its job / listing / booking, keeping only
@@ -129,8 +151,8 @@ export function Conversation({context,compact=false,heading,quoteHelp=false}:{co
     <div className="enq-messages message-scroll" ref={scrollRef} onScroll={()=>{const el=scrollRef.current;if(el)nearBottom.current=el.scrollHeight-el.scrollTop-el.clientHeight<120}}>
       {!messages.length && <p className="empty">No messages yet. Send a message to get started.</p>}
       {messages.map(m=>{const event=chatEventText(m.content,m.sender_id===context.userId,context.name,m.created_at)
-        if(event)return <p key={m.id} className="chat-event" role="note">{event} <time className="bubble-time" dateTime={m.created_at}>{nzDateTime(new Date(m.created_at))}</time></p>
-        const body=attachment(m.content);return <article key={m.id} className={m.sender_id===context.userId?'bubble mine':'bubble theirs'}>
+        if(event)return <p key={m.id} data-latest-incoming={m.id===latestIncomingId || undefined} className="chat-event" role="note">{event} <time className="bubble-time" dateTime={m.created_at}>{nzDateTime(new Date(m.created_at))}</time></p>
+        const body=attachment(m.content);return <article key={m.id} data-latest-incoming={m.id===latestIncomingId || undefined} className={m.sender_id===context.userId?'bubble mine':'bubble theirs'}>
         <span className="sr-only">{m.sender_id===context.userId?'You':context.name}:</span>
         {body.type==='photo'?<><a href={body.url} target="_blank" rel="noopener noreferrer"><img className="message-photo" src={body.url} alt={body.caption || 'Shared photo'} loading="lazy"/></a>{body.caption && <p>{body.caption}</p>}</>
         :body.type==='location'?<><p>{body.text}</p>{body.latitude!==null && body.longitude!==null && <a className="message-map" target="_blank" rel="noopener noreferrer" href={'https://www.google.com/maps/search/?api=1&query='+body.latitude+','+body.longitude}>Open shared location in Maps ↗</a>}</>

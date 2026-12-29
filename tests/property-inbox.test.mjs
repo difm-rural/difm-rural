@@ -8,6 +8,7 @@ const fixture=(permissions=false)=>{
   from(){return {select(){return this},eq(){return this},order(){return this},range(){return {data:rows}}}},
   auth:{oauth:{listGrants(){return {data:[{client:{id:'test',name:'Assistant'}}]}}}},
   rpc(name,params){
+   if(name==='assistant_permission_summary'||name==='ai_connector_status')return {data:null}
    calls.push({name,...params})
    if(params.op==='suppliers')return {data:[]}
    if(params.op==='manual')rows.push({id:'1',revision:1,source:'manual',details:params.args.details,status:'pending'})

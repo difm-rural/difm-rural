@@ -1,4 +1,4 @@
-import {connectedAssistants,type ConnectedAssistant,type GrantLike} from './connectedAssistants'
+import {sessionCoverage,unverifiedCoverage,staleConnection,connectedAssistants,type ConnectedAssistant,type GrantLike} from './connectedAssistants'
 import {formatDate,formatMoney} from './formatting.js'
 import type {Diary} from './business'
 
@@ -10,10 +10,10 @@ type Client={
  auth:{oauth:{listGrants:()=>PromiseLike<{data:GrantLike[]|null;error?:unknown}>}}
 }
 type Access={client:string;previous:Permissions;read:boolean;suggest:boolean}
-type State={draft?:Record<string,string>;editing?:boolean;page?:Page;clients:ConnectedAssistant[];busy:boolean;notice:string;error:string;unavailable:boolean;tab:'Pending'|'History'|'Permissions';offset:number;selected?:string;access?:Access}
-export function businessInbox(client:unknown,owner:string,reload:()=>Promise<unknown>){
+type State={target?:string;coverage?:Record<string,string>;draft?:Record<string,string>;editing?:boolean;page?:Page;clients:ConnectedAssistant[];busy:boolean;notice:string;error:string;unavailable:boolean;tab:'Pending'|'History'|'Permissions';offset:number;selected?:string;access?:Access}
+export function businessInbox(client:unknown,owner:string,reload:()=>Promise<unknown>,target?:string){
  const db=client as Client
- let s:State={clients:[],busy:false,notice:'',error:'',unavailable:false,tab:'Pending',offset:0}
+ let s:State={target,clients:[],busy:false,notice:'',error:'',unavailable:false,tab:'Pending',offset:0}
  const listeners=new Set<()=>void>()
  function set(changes:Partial<State>){s={...s,...changes};listeners.forEach(fn=>fn())}
  async function request(op:string,args:object={}){
@@ -32,10 +32,12 @@ export function businessInbox(client:unknown,owner:string,reload:()=>Promise<unk
    }
    set({page:data,editing:false,draft:undefined,selected:undefined,access:undefined,notice:op==='approve'?'Approved. Nothing was sent.':op==='reject'?'Suggestion rejected.':op==='access'?'Permissions saved.':''})
    if(op==='approve')await reload()
-   if(op==='list'){
+   if(op==='list'||op==='access'){
     try{
      const grants=await db.auth.oauth.listGrants()
-     set({clients:connectedAssistants(grants.data),unavailable:!!grants.error})
+     const clients=connectedAssistants(grants.data)
+     const coverage=s.tab==='Permissions'?await sessionCoverage(db,owner,'business',clients):{}
+     set({clients,coverage,unavailable:!!grants.error})
     }catch{set({clients:[],unavailable:true})}
    }
   }catch{set({error:'Check the connection and refresh before retrying.'})}
@@ -81,14 +83,14 @@ const effects:Record<string,string>={
 }
 type Action={label:string;run:()=>unknown;primary?:boolean;selected?:boolean}
 const editable:Record<string,string>={title:'Work',name:'Name',phone:'Phone',email:'Email',day:'Date (YYYY-MM-DD)',time:'NZ time (HH:MM)',area:'Area',description:'Text',amount:'NZD'}
-type Card={fields?:{key:string;label:string;value:string}[];title:string;lines:string[];actions:Action[]}
+type Card={focused?:boolean;fields?:{key:string;label:string;value:string}[];title:string;lines:string[];actions:Action[]}
 export function inboxCards(m:ReturnType<typeof businessInbox>,diary:Diary){
- const {page,clients,tab,selected,access,offset,unavailable,draft,editing}=m.snapshot()
+ const {page,target,coverage,clients,tab,selected,access,offset,unavailable,draft,editing}=m.snapshot()
  const cards:Card[]=[]
  function card(title:string,lines:string[],actions:Action[]=[]){cards.push({title,lines,actions})}
  const app=(id:string)=>{
   const source=clients.find(c=>c.clientId===id)
-  return [source?.name||'Assistant',source?.website,id.slice(-8)].filter(Boolean).join(' · ')
+  return [source?.name||'Assistant',source?.website||'Domain unavailable',id.slice(-8)].filter(Boolean).join(' · ')
  }
  card('Business Inbox',['Review suggestions before changing your private diary. Nothing is sent automatically.'],
   (['Pending','History','Permissions'] as const).map(t=>({label:t==='Pending'&&page?'Pending ('+page.pending+')':t,selected:t===tab,run:()=>m.load(t)})))
@@ -100,27 +102,34 @@ export function inboxCards(m:ReturnType<typeof businessInbox>,diary:Diary){
    'Suggestions can be submitted separately. Linking existing records also needs read access. Recheck permissions after reconnecting. Assistant names are self-reported.',
    ...(unavailable?['Unable to list connections. You can still turn off existing access.']:!clients.length?['Connect an assistant in Account first.']:[])
   ])
+  if(target&&(unavailable||!clients.some(c=>c.clientId===target))){
+   cards.push({focused:true,title:'Check connection',lines:[staleConnection],actions:[]})
+   return cards
+  }
+  for(const client of new Set([...clients.map(c=>c.clientId),...Object.keys(page.grants)])){
+   if(target&&target!==client)continue
+   const sessions=coverage?.[client]||unverifiedCoverage
+   const previous=page.grants[client]||{read:false,suggest:false}
+   const choose=(key:keyof Permissions)=>m.preview({client,previous,...previous,[key]:!previous[key]})
+   const enabled=clients.some(c=>c.clientId===client)
+   if(access?.client===client){
+    card(app(client),['Confirm access · Read '+(access.read?'on':'off')+' · Suggestions '+(access.suggest?'on':'off'),
+     'Applies to currently connected sessions for this assistant.',sessions],[
+     ...(['read','suggest'] as const).filter(key=>enabled||access[key]).map(key=>({
+      label:(key==='read'?'Read summaries':'Suggest updates')+' · '+(access[key]?'On':'Off'),
+      selected:access[key],run:()=>m.preview({...access,[key]:!access[key]})})),
+     {label:'Save permissions',primary:true,run:m.confirm},{label:'Cancel',run:()=>m.preview()}])
+   }else card(app(client),[sessions],[...(['read','suggest'] as const).filter(key=>enabled||previous[key]).map(key=>({
+    label:(key==='read'?'Read summaries':'Suggest updates')+' · '+(previous[key]?'On':'Off'),selected:previous[key],run:()=>choose(key)})),
+    ...(enabled&&(previous.read||previous.suggest)?[{label:'Review after reconnecting',run:()=>m.preview({client,previous,...previous})}]:[])])
+   if(target)cards[cards.length-1].focused=true
+  }
   card('Try asking your assistant',[
    'Which customers have no completed visit in the past six months?',
    'What other visits are in Kamo this week?',
    'Suggest an invoice draft for my completed mowing visit at the agreed price.',
    'Draft a rain delay message for me to review.'
   ])
-  for(const client of new Set([...clients.map(c=>c.clientId),...Object.keys(page.grants)])){
-   const previous=page.grants[client]||{read:false,suggest:false}
-   const choose=(key:keyof Permissions)=>m.preview({client,previous,...previous,[key]:!previous[key]})
-   const enabled=clients.some(c=>c.clientId===client)
-   if(access?.client===client){
-    card(app(client),['Confirm access · Read '+(access.read?'on':'off')+' · Suggestions '+(access.suggest?'on':'off'),
-     'Applies to currently connected sessions for this assistant.'],[
-     ...(['read','suggest'] as const).filter(key=>enabled||access[key]).map(key=>({
-      label:(key==='read'?'Read summaries':'Suggest updates')+' · '+(access[key]?'On':'Off'),
-      selected:access[key],run:()=>m.preview({...access,[key]:!access[key]})})),
-     {label:'Save permissions',primary:true,run:m.confirm},{label:'Cancel',run:()=>m.preview()}])
-   }else card(app(client),[],[...(['read','suggest'] as const).filter(key=>enabled||previous[key]).map(key=>({
-    label:(key==='read'?'Read summaries':'Suggest updates')+' · '+(previous[key]?'On':'Off'),selected:previous[key],run:()=>choose(key)})),
-    ...(enabled&&(previous.read||previous.suggest)?[{label:'Review after reconnecting',run:()=>m.preview({client,previous,...previous})}]:[])])
-  }
   return cards
  }
  if(!page.items.length)card(tab==='Pending'?'No pending suggestions':'No more reviewed suggestions',

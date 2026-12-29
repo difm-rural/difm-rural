@@ -42,7 +42,7 @@ export default async function NotificationsPage({searchParams}:{searchParams:Pro
   return <AppShell providerName={profile?.full_name || 'Member'}><section className="page work-page">
     <header className="home-heading"><div><h1>Notifications</h1></div>
       <div className="notification-header-actions">
-        {!latestError && <MarkAllRead action={updateNotification} cutoff={latest?.[0]?.created_at || null}/>}
+        {!latestError && <MarkAllRead action={updateNotification} cutoff={(unreadCount || 0)>rows.filter(n=>!n.read && n.type==='new_message').length ? latest?.[0]?.created_at || null : null}/>}
         <LiveRefresh/>
       </div>
     </header>
