@@ -6,7 +6,7 @@ import {paymentAcknowledgementAvailable} from '../shared/paymentAcknowledgement.
 test('an empty Home mode points at the other mode instead of claiming nothing needs action',()=>{
  assert.equal(homeAttentionSummary([],0,3,{label:'My Work',count:1}).text,'1 item needs you in My Work.')
  assert.equal(homeAttentionSummary([],0,0,{label:'My Property',count:2}).text,'2 items need you in My Property.')
- assert.equal(homeAttentionSummary([],0,0,{label:'My Work',count:0}).text,"You're all caught up.")
+ assert.equal(homeAttentionSummary([],0,0,{label:'My Work',count:0}).text,"No jobs or bookings need a reply.")
  assert.equal(homeAttentionSummary([{needsAction:true}],0,0,{label:'My Work',count:4}).text,'1 item needs your attention.')
 })
 
@@ -14,7 +14,7 @@ test('Home names unread chat messages instead of saying nothing needs action',()
  assert.equal(homeAttentionSummary([],0,3,null,1).text,'1 unread message in Notifications.')
  assert.equal(homeAttentionSummary([],0,3,{label:'My Property',count:2},2).text,'2 items need you in My Property. 2 unread messages in Notifications.')
  assert.equal(homeAttentionSummary([{needsAction:true}],0,3,null,1).text,'1 item needs your attention. 1 unread message in Notifications.')
- assert.equal(homeAttentionSummary([],0,3,null,0).text,'Nothing needs your action. 3 unread updates in Notifications.')
+ assert.equal(homeAttentionSummary([],0,3,null,0).text,'No jobs or bookings need a reply. 3 unread updates in Notifications.')
 })
 
 test('payment received: only the provider, only after completion (undo stays for a mis-tap)',()=>{

@@ -1,6 +1,6 @@
 import {extractDocument} from './propertyDocument'
 import {nearbyNames,reviewEffect,reviewGroups} from './propertyReview'
-import {connectedAssistants,type GrantLike,type ConnectedAssistant} from './connectedAssistants'
+import {sessionCoverage,unverifiedCoverage,staleConnection,connectedAssistants,type GrantLike,type ConnectedAssistant} from './connectedAssistants'
 import {propertyKinds} from './propertyKinds'
 import {allRows} from './relationshipHistory'
 import {nzToday,displayDate,type Seed} from './maintenance'
@@ -17,10 +17,10 @@ type Db={
 }
 export type Button={label:string;press:()=>void;primary?:boolean;selected?:boolean}
 export type Field={label:string;value:string;set:(v:string)=>void;choices?:readonly string[];date?:boolean;multiline?:boolean}
-export type Card={photo?:boolean;title?:string;tag?:string;text?:string;note?:string;actions?:Button[];fields?:Field[];address?:string;links?:SupplierLink[];openSupplier?:()=>void}
-type Options={permissions?:boolean;choosePhoto?:()=>Promise<undefined|(()=>Promise<Fields>)>;assets?:{id:string;name:string;model?:string}[];owner:string;title:string;domain:string;newId:()=>string;close:()=>void;work:(id:string)=>void;history?:SupplierWork[];plan?:(seed:Seed)=>void;quick?:boolean;openSuppliers?:boolean;addSupplier?:boolean;activityId?:string;contacts?:{id:string;name:string;phone?:string|null;email?:string|null;note?:string|null}[]}
+export type Card={focused?:boolean;photo?:boolean;title?:string;tag?:string;text?:string;note?:string;actions?:Button[];fields?:Field[];address?:string;links?:SupplierLink[];openSupplier?:()=>void}
+type Options={permissions?:boolean|string;choosePhoto?:()=>Promise<undefined|(()=>Promise<Fields>)>;assets?:{id:string;name:string;model?:string}[];owner:string;title:string;domain:string;newId:()=>string;close:()=>void;work:(id:string)=>void;history?:SupplierWork[];plan?:(seed:Seed)=>void;quick?:boolean;openSuppliers?:boolean;addSupplier?:boolean;activityId?:string;contacts?:{id:string;name:string;phone?:string|null;email?:string|null;note?:string|null}[]}
 type State={change?:Grant&{client:string};reviewed?:string[];page:string;busy:boolean;error:string;notice:string;rows:Item[];supplierRows?:Item[];selected:string[];settings?:Settings;clients:ConnectedAssistant[];
- draft:Fields;item?:Item;key:string;profiles:Fields[];suppliers:Supplier[];supplier?:Supplier;fromSuppliers?:boolean;registered?:string;related?:string;search:string;assistantError:boolean}
+ draft:Fields;item?:Item;key:string;profiles:Fields[];suppliers:Supplier[];supplier?:Supplier;fromSuppliers?:boolean;registered?:string;related?:string;search:string;assistantError:boolean;coverage?:Record<string,string>}
 const labels:Fields={title:'Activity title',day:'Activity date',provider:'Provider or business name',description:'Description',reference:'Order or transaction reference',amount:'Amount',currency:'Currency',asset:'Asset name',model:'New model',category:'Service category',contact:'Contact name',method:'Preferred contact method',email:'Email',phone:'Phone',account:'Account reference',website:'Website',preferred:'Preferred supplier for',quantity:'Quantity',followUp:'Follow-up date',kind:'Activity type'}
 const sources:Fields={manual:'Manual',job:'Completed job',assistant:'AI assistant',email:'Email'}
 const tabs=['Review','Activities','Processed','Permissions']
@@ -80,7 +80,8 @@ export function inboxModel(client:unknown,opt:Options){
    set({settings,draft:{senders:settings.senders.join(', '),retention:String(settings.retention),enabled:String(settings.enabled)}})
    try{
     const {data,error}=await db.auth.oauth.listGrants()
-    set({clients:connectedAssistants(data),assistantError:!!error})
+    const clients=connectedAssistants(data)
+    set({clients,coverage:await sessionCoverage(db,opt.owner,'property',clients),assistantError:!!error})
    }catch{set({assistantError:true})}
  }
  function reviewDocument(details:Fields){
@@ -133,6 +134,7 @@ export function inboxModel(client:unknown,opt:Options){
   void run(async()=>{
    const settings=await request(op,args) as Settings
    set({settings,change:undefined,notice:'Preferences saved.',draft:{...s.draft,rotate:''}})
+   if(op==='grant')set({coverage:await sessionCoverage(db,opt.owner,'property',s.clients)})
    if(op==='purge')await load()
   })
  }
@@ -360,17 +362,21 @@ export function inboxModel(client:unknown,opt:Options){
      button('Save settings',()=>settings('mail',{enabled:d.enabled==='true',rotate:!!d.rotate,senders:d.senders.split(',').map(t=>t.trim()).filter(Boolean),retention:Number(d.retention)}),true),
      button('Clear expired details',()=>settings('purge',{}))]}
    cards.push({title:'Connected assistants',text:s.assistantError?'Unable to check connected assistants.':s.clients.length?'Read shares names, activities, costs and reminders. Suggestions go to this inbox. Only you can approve. Review your changes before saving. Recheck after reconnecting.':'Connect an assistant in Account first. Your setup answers never grant access.'})
+   const target=typeof opt.permissions==='string'?opt.permissions:null
+   if(target&&(s.assistantError||!s.clients.some(a=>a.clientId===target)))cards.push({focused:true,title:'Check connection',text:staleConnection})
    for(const a of s.clients){
+    if(target&&(s.assistantError||target!==a.clientId))continue
+    const sessions=s.coverage?.[a.clientId]||unverifiedCoverage
     const grant=prefs.grants[a.clientId]||{read:false,submit:false}
     if(s.change?.client===a.clientId){
      const change=s.change
-     cards.push({title:a.name+' · '+a.clientId.slice(-8),text:'Confirm access for current sessions · Read '+(change.read?'on':'off')+' · Suggestions '+(change.submit?'on':'off'),
+     cards.push({focused:!!target,title:a.name+' · '+a.clientId.slice(-8),text:(a.website||'Domain unavailable')+' · '+sessions+' · Confirm access for current sessions · Read '+(change.read?'on':'off')+' · Suggestions '+(change.submit?'on':'off'),
       actions:[...(['read','submit'] as const).map(k=>button(k==='read'?'Read property records':'Suggest updates',
        ()=>set({change:{...change,[k]:!change[k]}}),false,change[k])),
        button('Save permissions',()=>settings('grant',change),true),button('Cancel',()=>set({change:undefined}))]})
      continue
     }
-    cards.push({title:a.name,text:(a.website||'Self-reported name')+' · '+a.clientId.slice(-8)+' · Read '+(grant.read?'on':'off')+' · Suggestions '+(grant.submit?'on':'off'),
+    cards.push({focused:!!target,title:a.name+' · '+a.clientId.slice(-8),text:(a.website||'Domain unavailable')+' · '+sessions+' · Read '+(grant.read?'on':'off')+' · Suggestions '+(grant.submit?'on':'off'),
      actions:[...(['read','submit'] as const).map(k=>button(k==='read'?'Read property records':'Suggest updates',()=>set({change:{read:grant.read,submit:grant.submit,client:a.clientId,[k]:!grant[k]}}),false,grant[k])),
       ...(grant.read||grant.submit?[button('Review after reconnecting',()=>set({change:{client:a.clientId,read:grant.read,submit:grant.submit}}))]:[])]})
    }

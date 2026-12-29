@@ -55,8 +55,8 @@ export default function MarkCompleteSheet({
             <Text style={styles.body}>Final total in NZD (optional). Leave blank to keep the original terms.</Text>
             <TextInput style={styles.input} keyboardType="decimal-pad" value={total} onChangeText={value => { setTotal(value.trim()); setAgreed(false) }}
               accessibilityLabel="Final total" placeholder="Full amount including any changes" />
-            {invalid && <Text style={styles.error}>{withDate ? 'Enter a booking total between $0.01 and $999,999.99.' : 'Enter the full amount in dollars and cents.'}</Text>}
-            {!!total && !invalid && <TouchableOpacity accessibilityRole="checkbox" accessibilityState={{checked:agreed}} onPress={() => setAgreed(!agreed)}>
+            {invalid && <Text accessibilityRole="alert" style={styles.error}>{withDate ? 'Enter a booking total between $0.01 and $999,999.99.' : 'Enter the full amount in dollars and cents.'}</Text>}
+            {!!total && !invalid && <TouchableOpacity style={{minHeight:44,justifyContent:'center'}} disabled={busy} accessibilityRole="checkbox" accessibilityState={{checked:agreed,disabled:busy}} onPress={() => setAgreed(!agreed)}>
               <Text style={styles.change}>{agreed ? '☑' : '☐'} I agreed the final total of NZD ${Number(total).toFixed(2)} with the customer.</Text>
             </TouchableOpacity>}
           </>}

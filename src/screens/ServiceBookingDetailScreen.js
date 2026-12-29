@@ -255,7 +255,7 @@ export default function ServiceBookingDetailScreen({ route, navigation }) {
     return (
       <View style={styles.screen}>
         <View style={[styles.header, { paddingTop: insets.top + 12 }]}>
-          <TouchableOpacity style={styles.backBtn} onPress={() => navigation.goBack()}>
+          <TouchableOpacity accessibilityRole="button" accessibilityLabel="Go back" style={styles.backBtn} onPress={() => navigation.goBack()}>
             <Icon name="chevron-back" size={18} color={colors.primary} /><Text style={styles.backText}>Back</Text>
           </TouchableOpacity>
           <Text style={styles.title}>Booking unavailable</Text>
@@ -589,7 +589,7 @@ Complete & Close: ${GRAZING_COMPLETION.close}`, [
       enabled={Platform.OS === 'android'}>
       <SideHeader kind="listing" label="OFFERING" topInset={insets.top} />
       <View style={[styles.header, { paddingTop: 6 }]}>
-        <TouchableOpacity style={styles.backBtn} onPress={() => navigation.goBack()}>
+        <TouchableOpacity accessibilityRole="button" accessibilityLabel="Go back" style={styles.backBtn} onPress={() => navigation.goBack()}>
           <Icon name="chevron-back" size={18} color={colors.primary} /><Text style={styles.backText}>Back</Text>
         </TouchableOpacity>
         <Text style={styles.kicker}>Service booking</Text>
@@ -942,7 +942,7 @@ const styles = StyleSheet.create({
   publicArea:{fontSize:18,fontWeight:'700',color:colors.textPrimary,marginBottom:8},
   screen: { flex: 1, backgroundColor: colors.background },
   header: { backgroundColor: colors.background, paddingHorizontal: 20, paddingBottom: 14 },
-  backBtn: { minHeight: 36, justifyContent: 'center', alignSelf: 'flex-start', marginBottom: 8, flexDirection: 'row', alignItems: 'center' },
+  backBtn: { minHeight: 44, justifyContent: 'center', alignSelf: 'flex-start', marginBottom: 8, flexDirection: 'row', alignItems: 'center' },
   backText: { color: colors.primary, fontSize: 15, fontWeight: '700' },
   kicker: { fontSize: 13, fontWeight: '700', color: colors.accent, marginBottom: 8 },
   title: { fontSize: 30, lineHeight: 35, fontWeight: '700', color: colors.textPrimary },

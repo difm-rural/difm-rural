@@ -1531,15 +1531,15 @@ export default function JobDetailScreen({ route, navigation }) {
             accessibilityLabel={`Line item ${idx + 1} amount`}
           />
           {lineItems.length > 1 && (
-            <TouchableOpacity onPress={() => removeLineItem(idx)}
+            <TouchableOpacity accessibilityRole="button" style={{minWidth:44,minHeight:44,alignItems:'center',justifyContent:'center'}} onPress={() => removeLineItem(idx)}
               hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
-              accessibilityLabel="Remove line item">
+              accessibilityLabel={'Remove line item '+(idx+1)}>
               <Icon name="close" size={18} color={colors.textMuted} />
             </TouchableOpacity>
           )}
         </View>
       ))}
-      <TouchableOpacity onPress={addLineItem} style={styles.addLineItemBtn}>
+      <TouchableOpacity accessibilityRole="button" onPress={addLineItem} style={styles.addLineItemBtn}>
         <Text style={styles.addLineItemText}>+ Add line item</Text>
       </TouchableOpacity>
       {bidTotal > 0 && (
@@ -1590,7 +1590,7 @@ export default function JobDetailScreen({ route, navigation }) {
             : 'Set availability date (optional)'}
         </Text>
         {availableFrom && (
-          <TouchableOpacity onPress={() => setAvailableFrom(null)}
+          <TouchableOpacity accessibilityRole="button" accessibilityLabel="Clear available date" style={{minHeight:44,justifyContent:'center'}} onPress={() => setAvailableFrom(null)}
             hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}>
             <Icon name="close" size={16} color={colors.textMuted} />
           </TouchableOpacity>
@@ -1617,7 +1617,7 @@ export default function JobDetailScreen({ route, navigation }) {
         accessibilityLabel={editingBid ? 'Update offer' : 'Submit offer'}
       />
       {editingBid && (
-        <TouchableOpacity style={styles.cancelEditBtn} onPress={() => setEditingBid(false)}>
+        <TouchableOpacity accessibilityRole="button" style={styles.cancelEditBtn} onPress={() => setEditingBid(false)}>
           <Text style={styles.cancelEditBtnText}>Cancel</Text>
         </TouchableOpacity>
       )}
@@ -1730,7 +1730,7 @@ export default function JobDetailScreen({ route, navigation }) {
                           onPress={() => handleAnswerQuestion(q.id)}
                           loading={submittingQ}
                         />
-                        <TouchableOpacity onPress={() => { setAnsweringId(null); setAnswerText('') }}>
+                        <TouchableOpacity accessibilityRole="button" onPress={() => { setAnsweringId(null); setAnswerText('') }}>
                           <Text style={styles.cancelEditBtnText}>Cancel</Text>
                         </TouchableOpacity>
                       </View>
@@ -1834,7 +1834,7 @@ export default function JobDetailScreen({ route, navigation }) {
                       loading={submittingQ}
                       disabled={!askText.trim()}
                     />
-                    <TouchableOpacity onPress={() => { setShowAskInput(false); setAskText('') }}>
+                    <TouchableOpacity accessibilityRole="button" onPress={() => { setShowAskInput(false); setAskText('') }}>
                       <Text style={styles.cancelEditBtnText}>Cancel</Text>
                     </TouchableOpacity>
                   </View>
@@ -2389,7 +2389,7 @@ const styles = StyleSheet.create({
   lineItemLabel:   { flex: 1, marginBottom: 0 },
   lineItemAmount:  { width: 90, marginBottom: 0 },
   removeItemBtn:   { color: colors.textMuted, fontSize: 18, paddingHorizontal: 4 },
-  addLineItemBtn:  { paddingVertical: 6, marginBottom: 4 },
+  addLineItemBtn:  { minHeight:44, justifyContent:'center', paddingVertical: 6, marginBottom: 4 },
   addLineItemText: { color: colors.primary, fontSize: 14, fontWeight: '600' },
   bidTotalRow:     { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', paddingVertical: 10, borderTopWidth: 1, borderTopColor: '#e8e8e8', marginBottom: 10 },
   bidTotalLabel:   { fontSize: 14, fontWeight: '700', color: colors.textPrimary },

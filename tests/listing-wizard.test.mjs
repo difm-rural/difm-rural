@@ -1,3 +1,4 @@
+import * as drafts from '../shared/offeringDraft.ts'
 import * as categorySuggestion from '../shared/categorySuggestion.ts'
 import * as listingWebsite from '../shared/listingWebsite.ts'
 import * as formatting from '../shared/formatting.js'
@@ -21,11 +22,14 @@ const source=await readFile(new URL('../provider-web/src/app/listings/listing-fo
 const compiled=ts.transpileModule(source,{compilerOptions:{jsx:ts.JsxEmit.ReactJSX,module:ts.ModuleKind.CommonJS,target:ts.ScriptTarget.ES2022}}).outputText
 // defer: queue state updates until the next render, as React does (an updater
 // runs later, not inside the event handler).
-function harness(patch={},{defer=false,supabase,mode='edit',confirm=()=>true}={}){
+function harness(patch={},{defer=false,supabase,mode='edit',confirm=()=>true,storage=new Map(),uuid='new-listing-id'}={}){
  const state=[],refs=[],calls=[],pending=[];let index=0,refIndex=0,tree
- const react={useState(initial){const i=index++;if(!(i in state))state[i]=typeof initial==='function'?initial():initial;const apply=value=>{state[i]=typeof value==='function'?value(state[i]):value};return [state[i],value=>defer?pending.push(()=>apply(value)):apply(value)]},useRef(initial){const i=refIndex++;return refs[i]??(refs[i]={current:initial})},useEffect(){},useMemo:fn=>fn(),useSyncExternalStore:(subscribe,get,server)=>server()}
+ const react={useState(initial){const i=index++;if(!(i in state))state[i]=typeof initial==='function'?initial():initial;const apply=value=>{state[i]=typeof value==='function'?value(state[i]):value};return [state[i],value=>defer?pending.push(()=>apply(value)):apply(value)]},useRef(initial){const i=refIndex++;return refs[i]??(refs[i]={current:initial})},useEffect(fn,deps){
+   if(deps?.[2]==='rc.offering.v1.test-user'&&!state.loaded){state.loaded=true;fn()}
+   if(deps?.[3]==='rc.offering.v1.test-user')fn()
+ },useMemo:fn=>fn(),useSyncExternalStore:(subscribe,get,server)=>server()}
  const module={exports:{}}
- const modules={'@shared/listingPricing':pricing,'@shared/categories':categories,'@shared/categorySuggestion':categorySuggestion,'@shared/listingWebsite':listingWebsite,'@shared/websiteDraft':websiteDraft,'@shared/postingDates':dates,'@shared/postingMoney':money,'@shared/travelRange':travel,'@shared/submission':submission,'@shared/publicArea':publicArea,'@shared/publicJobArea':{createPublicAreaCache:()=>async()=>null,lookupPublicArea:async()=>null},'@/lib/resize-photo':{resizePhoto:async file=>file},'@/lib/photo-thumbs':{uploadPhoto:async(_client,bucket,path,blob)=>({publicUrl:'https://store/'+bucket+'/rehosted/'+blob.from.split('/').pop()}),removeThumbnails:async(_client,_bucket,paths)=>{calls.push('remove:'+paths.join(','))}},'@shared/categoryArtwork':{categoryArtwork:()=>'/images/general.png'},'@shared/photos':{removedThumbPaths:()=>[],thumbUrl:url=>url,storagePathFromPublicUrl:url=>url.split('/store/')[1]??null}}
+ const modules={'@shared/offeringDraft':drafts,'@shared/listingPricing':pricing,'@shared/categories':categories,'@shared/categorySuggestion':categorySuggestion,'@shared/listingWebsite':listingWebsite,'@shared/websiteDraft':websiteDraft,'@shared/postingDates':dates,'@shared/postingMoney':money,'@shared/travelRange':travel,'@shared/submission':submission,'@shared/publicArea':publicArea,'@shared/publicJobArea':{createPublicAreaCache:()=>async()=>null,lookupPublicArea:async()=>null},'@/lib/resize-photo':{resizePhoto:async file=>file},'@/lib/photo-thumbs':{uploadPhoto:async(_client,bucket,path,blob)=>({publicUrl:'https://store/'+bucket+'/rehosted/'+blob.from.split('/').pop()}),removeThumbnails:async(_client,_bucket,paths)=>{calls.push('remove:'+paths.join(','))}},'@shared/categoryArtwork':{categoryArtwork:()=>'/images/general.png'},'@shared/photos':{removedThumbPaths:()=>[],thumbUrl:url=>url,storagePathFromPublicUrl:url=>url.split('/store/')[1]??null}}
  vm.runInNewContext(compiled,{exports:module.exports,require(name){
  if(name==='@shared/postingText')return postingText
  if(name==='@shared/listingAvailability')return availability
@@ -42,7 +46,7 @@ function harness(patch={},{defer=false,supabase,mode='edit',confirm=()=>true}={}
  if(name==='./listing-card')return {ListingCard:()=>null,CardImage:()=>null}
  if(name==='lucide-react')return new Proxy({},{get:()=>()=>null})
  throw Error(name)
- },URL,Date,console,window:{confirm},fetch:async url=>({ok:true,blob:async()=>({from:url})}),crypto:{randomUUID:()=>'new-listing-id'}})
+ },URL,Date,console,sessionStorage:{removeItem(){}},localStorage:{getItem:k=>storage.get(k),setItem:(k,v)=>storage.set(k,v),removeItem:k=>storage.delete(k)},window:{confirm},fetch:async url=>({ok:true,blob:async()=>({from:url})}),crypto:{randomUUID:()=>uuid}})
  const props=mode==='new'
   ? {mode:'new',userId:'test-user'}
   : {mode:'edit',userId:'test-user',listing:{id:'test-listing',kind:'service',title:'Move a container',category:'Transport & Delivery',description:'Local test',location_name:'Waitoki',pricing_type:'fixed',rate:50,photos:[],pricing_add_ons:[],pricing_variants:[],...patch}}
@@ -176,6 +180,7 @@ function saveStub({insertError=null,ownedRow=null}={}){
 }
 async function publishNewHireListing(stub){
  const h=harness({},{mode:'new',supabase:stub.client})
+ await Promise.resolve();h.render()
  h.click('Hire')
  h.change('lf-title','Trailer hire')
  h.click('Next')
@@ -193,6 +198,7 @@ async function publishNewHireListing(stub){
 test('markup in a listing area stays on Location and is not saved',async()=>{
  const stub=saveStub()
  const h=harness({},{mode:'new',supabase:stub.client})
+ await Promise.resolve();h.render()
  h.click('Hire')
  h.change('lf-title','Trailer hire')
  h.click('Next')
@@ -219,6 +225,7 @@ test('publishing a new listing creates one row and confirms on My listings',asyn
 test('web creation opts in on Location and publishes the initial settings',async()=>{
  const stub=saveStub()
  const h=harness({},{mode:'new',supabase:stub.client})
+ await Promise.resolve();h.render()
  h.click('Hire')
  h.change('lf-title','Trailer hire')
  h.click('Next');h.rate('120');h.click('Next');h.click('Next')
@@ -301,6 +308,7 @@ test('a new Service can start from the provider website and publishes with the w
     card_options:[{label:'From your site',headline:'Gorse gone, fast',supporting_text:'Drone spraying across the Waikato.'}]}},error:null}}}
  const plain=(actual,expected)=>assert.deepEqual(JSON.parse(JSON.stringify(actual)),expected)
  const h=harness({},{mode:'new',supabase:stub.client})
+ await Promise.resolve();h.render()
  const label=n=>JSON.stringify(n.props?.children??'')
  const press=async text=>{const b=h.nodes().find(n=>n.type==='button'&&label(n).includes(text));assert.ok(b,text);await b.props.onClick();await new Promise(r=>setTimeout(r,0));h.render()}
  h.click('Service')
@@ -314,7 +322,7 @@ test('a new Service can start from the provider website and publishes with the w
  await press('Continue with draft')
  assert.equal(h.heading(),'Details')
  assert.equal(h.nodes().find(n=>n.props?.id==='lf-title').props.value,'Drone spraying')
- assert.match(JSON.stringify(h.nodes().find(n=>n.props?.role==='status')?.props.children),/Draft created from your website[\s\S]*Add availability/)
+ assert.match(JSON.stringify(h.nodes().filter(n=>n.props?.role==='status').map(n=>n.props.children)),/Draft created from your website[\s\S]*Add availability/)
  h.click('Next')
  // Built from the website: "Send customers to your website" is on, so there's no rate to set…
  const handoff=()=>h.nodes().find(n=>n.type==='input'&&n.props.type==='checkbox'&&n.parent!==null&&JSON.stringify(n.props).includes('"checked"'))
@@ -339,8 +347,9 @@ test('a new Service can start from the provider website and publishes with the w
  assert.ok(h.calls.includes('navigate:/listings?published=1'))
 })
 
-test('Create manually goes straight to the usual Service form',()=>{
+test('Create manually goes straight to the usual Service form',async()=>{
  const h=harness({},{mode:'new'})
+ await Promise.resolve();h.render()
  h.click('Service')
  const manual=h.nodes().find(n=>n.type==='button'&&JSON.stringify(n.props.children).includes('Create manually'))
  manual.props.onClick();h.render()
@@ -351,6 +360,7 @@ test('Create manually goes straight to the usual Service form',()=>{
 test('website hand-off comes first on Pricing and replaces the price, payment timing and extra options',async()=>{
  const stub=saveStub()
  const h=harness({},{mode:'new',supabase:stub.client})
+ await Promise.resolve();h.render()
  h.click('Hire');h.change('lf-title','Trailer hire');h.click('Next')
  const checkbox=()=>h.nodes().find(n=>n.type==='input'&&n.props.type==='checkbox'&&'checked' in n.props&&n.props.onChange&&JSON.stringify(n.props).includes('checked'))
  const pricingStep=h.nodes().find(n=>n.props?.className==='lform-pricing')
@@ -377,6 +387,7 @@ test('website photos: up to four go into Photos, minus any the provider unticks'
   ?{data:{photo_url:'https://store/'+body.website_image_url.split('/').pop()},error:null}
   :{data:{draft:{title:'Drone spraying',category:'Spraying & Pest Control',pricing_type:'hourly',price_amount:180,service_area:'Waikato',website_image_url:urls[0],website_image_urls:urls}},error:null}}}
  const h=harness({},{mode:'new',supabase:stub.client})
+ await Promise.resolve();h.render()
  const label=n=>JSON.stringify(n.props?.children??'')
  const press=async text=>{const b=h.nodes().find(n=>n.type==='button'&&label(n).includes(text));assert.ok(b,text);await b.props.onClick();await new Promise(r=>setTimeout(r,0));h.render()}
  h.click('Service');await press('Create from website');h.change('lf-website-scan','smithspray.co.nz');await press('Scan website')
@@ -392,4 +403,28 @@ test('website photos: up to four go into Photos, minus any the provider unticks'
  await press('Publish')
  assert.deepEqual(invokes.filter(b=>b.copy_website_image).map(b=>b.website_image_url),[urls[0],urls[2],urls[3]])
  assert.deepEqual(JSON.parse(JSON.stringify(stub.calls.find(c=>c[0]==='update')[1])),{photos:['https://store/service-photos/rehosted/1.jpg','https://store/service-photos/rehosted/3.jpg','https://store/service-photos/rehosted/4.jpg']})
+})
+
+test('reload restores an unpublished listing at Location and discard removes the device copy',async()=>{
+ const storage=new Map(),uuid='11111111-1111-4111-8111-111111111111'
+ async function open(){
+  const h=harness({},{mode:'new',storage,uuid})
+  await Promise.resolve();h.render()
+  return h
+ }
+ const h=await open()
+ h.click('Hire')
+ h.change('lf-title','Trailer hire')
+ h.click('Next');h.rate('95');h.click('Next');h.click('Next')
+ h.change('lf-location','Waitoki')
+ const raw=storage.get(drafts.offeringDraftKey('test-user'))
+ assert.equal(JSON.parse(raw).fields.rate,'95')
+ assert.ok(!/photos|latitude|longitude|availableFrom|availableUntil/.test(raw))
+ const resumed=await open()
+ resumed.click('Resume draft')
+ assert.equal(resumed.heading(),'Location & availability')
+ assert.equal(resumed.nodes().find(n=>n.props?.id==='lf-location').props.value,'Waitoki')
+ const discard=await open()
+ discard.click('Discard draft')
+ assert.equal(storage.size,0)
 })

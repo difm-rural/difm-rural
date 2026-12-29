@@ -43,7 +43,7 @@ export function homeAttentionSummary<T extends {needsAction:boolean}>(moves:read
   count>0?join(`${count} ${count===1?'item needs':'items need'} your attention.`,messageLine):
   elsewhere||messageLine?join(elsewhere,messageLine):
   hasBusiness?(updates?`${updates} unread ${updates===1?'update':'updates'} in Notifications.`:''):
-  updates?`Nothing needs your action. ${updates} unread ${updates===1?'update':'updates'} in Notifications.`:"You're all caught up."}
+  updates?`No jobs or bookings need a reply. ${updates} unread ${updates===1?'update':'updates'} in Notifications.`:'No jobs or bookings need a reply.'}
 }
 
 type CountQuery={eq:(key:string,value:string)=>CountQuery;neq:(key:string,value:string)=>PromiseLike<{count:number|null;error:unknown}>}

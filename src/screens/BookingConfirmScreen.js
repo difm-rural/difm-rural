@@ -487,7 +487,7 @@ export default function BookingConfirmScreen({ route, navigation }) {
               {showDatePicker && (
                 <>
                   {Platform.OS === 'ios' && (
-                    <TouchableOpacity style={styles.pickerDoneBtn} onPress={() => setShowDatePicker(false)}>
+                    <TouchableOpacity accessibilityRole="button" style={styles.pickerDoneBtn} onPress={() => setShowDatePicker(false)}>
                       <Text style={styles.pickerDoneText}>Done</Text>
                     </TouchableOpacity>
                   )}
@@ -614,7 +614,7 @@ const styles = StyleSheet.create({
     paddingHorizontal: 20,
     paddingBottom: 14,
   },
-  backBtn:     { marginBottom: 12, minHeight: 36, justifyContent: 'center', alignSelf: 'flex-start' },
+  backBtn:     { marginBottom: 12, minHeight: 44, justifyContent: 'center', alignSelf: 'flex-start' },
   backBtnText: { color: colors.primary, fontSize: 15, fontWeight: '600' },
   kicker:      { fontSize: 13, fontWeight: '700', color: colors.accent, marginBottom: 8 },
   headerTitle: { fontSize: 34, lineHeight: 38, fontWeight: '700', color: colors.textPrimary },
@@ -636,7 +636,7 @@ const styles = StyleSheet.create({
   },
   locationCard: { overflow: 'visible', zIndex: 20, elevation: 20 },
   cardLabel: {
-    fontSize: 11,
+    fontSize: 14,
     fontWeight: '700',
     color: colors.textMuted,
     textTransform: 'uppercase',
@@ -644,7 +644,7 @@ const styles = StyleSheet.create({
     paddingHorizontal: 16,
     marginBottom: 10,
   },
-  optional: { fontSize: 11, fontWeight: '400', color: colors.textMuted, textTransform: 'none' },
+  optional: { fontSize: 14, fontWeight: '400', color: colors.textMuted, textTransform: 'none' },
 
   summaryRow: {
     flexDirection: 'row',
@@ -655,7 +655,7 @@ const styles = StyleSheet.create({
     minHeight: 44,
   },
   summaryRowBorder: { borderBottomWidth: 1, borderBottomColor: '#f2f2f2' },
-  summaryLabel: { fontSize: 14, color: colors.textMuted, fontWeight: '500' },
+  summaryLabel: { flexShrink:1, fontSize: 14, color: colors.textMuted, fontWeight: '500' },
   summaryValue: { fontSize: 14, color: colors.textPrimary, fontWeight: '600', textAlign: 'right', flex: 1, marginLeft: 12 },
 
   scheduleOption: {
@@ -699,7 +699,7 @@ const styles = StyleSheet.create({
   datePickerValue:       { fontSize: 15, color: colors.textPrimary, flex: 1 },
   datePickerPlaceholder: { fontSize: 15, color: colors.textMuted, flex: 1 },
   datePickerIcon:        { fontSize: 18, marginLeft: 8 },
-  pickerDoneBtn:         { alignSelf: 'flex-end', paddingHorizontal: 16, paddingVertical: 8 },
+  pickerDoneBtn:         { minHeight:44, justifyContent:'center', alignSelf: 'flex-end', paddingHorizontal: 16, paddingVertical: 8 },
   pickerDoneText:        { fontSize: 16, fontWeight: '600', color: colors.primary },
 
   inputWrap:     { paddingHorizontal: 16, paddingBottom: 14 },
@@ -724,7 +724,7 @@ const styles = StyleSheet.create({
   },
   pinTitle: { fontSize: 14, fontWeight: '700', color: colors.textPrimary, marginBottom: 3 },
   pinBody: { fontSize: 13, lineHeight: 18, color: colors.textSecondary },
-  pinNote: { fontSize: 12, lineHeight: 17, color: colors.textMuted, marginTop: 5 },
+  pinNote: { fontSize: 14, lineHeight: 20, color: colors.textMuted, marginTop: 5 },
   pinBtn: {
     borderWidth: 1.5,
     borderColor: colors.primary,

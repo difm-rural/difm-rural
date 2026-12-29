@@ -417,7 +417,7 @@ function Dashboard({m,navigation,seed,permissions,inboxRequested}){
  useEffect(()=>{
   if((permissions||inboxRequested)&&c&&!s.failed&&!inbox&&!panel){
    navigation.setParams({permissions:undefined,openInbox:undefined})
-   openInbox(false,false,undefined,false,!!permissions)
+   openInbox(false,false,undefined,false,permissions||false)
   }
  },[permissions,inboxRequested,c,inbox,panel,s.failed])
  const lastSeed=useRef(null),scroll=useRef(null)

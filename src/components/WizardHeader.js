@@ -59,8 +59,8 @@ export default function WizardHeader({
           <Text style={styles.ghostText}>Cancel</Text>
         </TouchableOpacity> : null}
       </View>
-      <Text style={[styles.eyebrow, { color: theme.primary }]} numberOfLines={1}>{modeLabel} · {flow}</Text>
-      <Text style={styles.title} numberOfLines={1} accessibilityRole="header">{title}</Text>
+      <Text style={[styles.eyebrow, { color: theme.primary }]}>{modeLabel} · {flow}</Text>
+      <Text style={styles.title} accessibilityRole="header">{title}</Text>
       {total > 0 && <View style={styles.progress}>
         <Text style={styles.progressText}>Step {step} of {total}{stepName ? ` · ${stepName}` : ''}</Text>
         <View style={styles.track} accessible={!onStepPress} accessibilityRole="progressbar"
@@ -70,7 +70,7 @@ export default function WizardHeader({
             const bar = <View style={[styles.segment, { backgroundColor: n <= step ? theme.primary : colors.border }]} />
             return onStepPress
               ? <TouchableOpacity key={n} style={styles.segmentHit} disabled={n >= step || busy}
-                  accessibilityRole="button" accessibilityLabel={'Go to ' + name}
+                  accessibilityRole="button" accessibilityState={{disabled:n>=step||busy,selected:n===step}} accessibilityLabel={'Go to ' + name}
                   onPress={() => onStepPress(i)}>{bar}</TouchableOpacity>
               : <View key={n} style={styles.segmentHit}>{bar}</View>
           })}
@@ -101,6 +101,6 @@ const styles = StyleSheet.create({
   progress: { marginTop: spacing.sm, gap: 2 },
   progressText: { color: colors.textSecondary, fontSize: typography.sizeSm, fontWeight: '600' },
   track: { flexDirection: 'row', gap: spacing.xs },
-  segmentHit: { flex: 1, minHeight: 20, justifyContent: 'center' },
+  segmentHit: { flex: 1, minHeight: 44, justifyContent: 'center' },
   segment: { height: 4, borderRadius: 2 },
 })
