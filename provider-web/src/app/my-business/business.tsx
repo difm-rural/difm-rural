@@ -138,13 +138,16 @@ function Inbox({m,local,permissions}:{m:BusinessModel;local:boolean;permissions?
   {inboxCards(box,diary).map((c,i)=><section key={i} className="card">
    <h2>{c.title}</h2>
    {c.lines.map((line,j)=><p key={j}>{line}</p>)}
+   {c.fields?.map(field=><label key={field.key} className="lform-field">{field.label}
+    <input value={field.value} disabled={state.busy||local} onChange={e=>box.change(field.key,e.target.value)}/>
+   </label>)}
    <div className="biz-line">{c.actions.map((a,j)=><button key={j} className={a.primary?'biz-main':''}
     aria-pressed={a.selected} disabled={state.busy||m.snapshot().busy||(local&&state.tab==='Pending'&&i>0)}
     onClick={()=>a.run()}>{a.label}</button>)}</div>
   </section>)}
  </section>
 }
-export function Business({owner,job,permissions}:{owner:string;job?:string;permissions?:boolean}){
+export function Business({owner,job,permissions,openInbox}:{owner:string;job?:string;permissions?:boolean;openInbox?:boolean}){
  const [session]=useState(()=>({valid:true}))
  const [locked,lock]=useState(false)
  const [shellError,showShellError]=useState(false)
@@ -153,14 +156,15 @@ export function Business({owner,job,permissions}:{owner:string;job?:string;permi
  const {data:d,tab,form}=s
  const handledPermissions=useRef(false)
  useEffect(()=>{
-  if(!permissions){handledPermissions.current=false;return}
+  if(!permissions&&!openInbox){handledPermissions.current=false;return}
   if(!d||s.busy||form||handledPermissions.current)return
   handledPermissions.current=true
-  m.operations('Business Inbox',undefined,true)
+  m.operations('Business Inbox',undefined,!!permissions)
   const url=new URL(window.location.href)
   url.searchParams.delete('permissions')
+  url.searchParams.delete('inbox')
   window.history.replaceState(window.history.state,'',url)
- },[permissions,d,s.busy,form,m])
+ },[permissions,openInbox,d,s.busy,form,m])
  useEffect(()=>{
   const client=createClient()
   const {data}=client.auth.onAuthStateChange((event,current)=>{

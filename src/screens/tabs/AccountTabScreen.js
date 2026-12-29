@@ -794,7 +794,7 @@ export default function AccountTabScreen({ navigation, route }) {
             onPress={() => setSection('account')} />
           <MenuRow icon="lock-closed-outline" label="Privacy & security" sub="Biometric login, terms and privacy" last={!showAssistants}
             onPress={() => setSection('privacy')} />
-          {showAssistants && <MenuRow icon="sparkles-outline" label="Connected assistants" sub="AI assistants that can search and read your activity" last
+          {showAssistants && <MenuRow icon="sparkles-outline" label="Connected assistants" sub="Connect, check permissions and review AI activity" last
             onPress={() => navigation.navigate('ConnectedAssistants')} />}
         </View>
 

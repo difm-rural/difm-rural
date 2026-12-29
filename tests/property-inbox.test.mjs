@@ -72,3 +72,13 @@ test('permissions shortcut and cancelling a preview never grant access',async()=
  await click('Cancel')
  assert.ok(!calls.some(c=>c.op==='grant'))
 })
+
+test('property read and suggestions can be changed together without saving early',async()=>{
+ const {click,calls}=fixture()
+ await click('Permissions')
+ await click('Suggest updates')
+ await click('Read property records')
+ assert.equal(calls.length,1)
+ await click('Save permissions')
+ assert.deepEqual(calls.at(-1).args,{client:'test',submit:true,read:true})
+})

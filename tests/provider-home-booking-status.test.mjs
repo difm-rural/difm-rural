@@ -64,7 +64,7 @@ test('grazing location copy follows the viewer role; other listing policies are 
 
 // Exercise the real native Home loading and badge callbacks, with only network,
 // native UI and React hooks replaced. No notification is read or deleted.
-async function home(initialMoves,{unreadCount=27,invites=[],mode='work',customers=0,property=null,campaigns=[]}={}){
+async function home(initialMoves,{unreadCount=27,invites=[],mode='work',customers=0,property=null,campaigns=[],suggestions=null}={}){
  const slots=[],effects=[],navigation=[],inboxCalls=[];let index=0,tree,currentMoves=initialMoves,badge,loadNext
  const jsx=(type,props)=>({type,props})
  const react={useState(v){const at=index++;if(!(at in slots))slots[at]=typeof v==='function'?v():v;return [slots[at],v=>{slots[at]=typeof v==='function'?v(slots[at]):v}]},useRef(v){const at=index++;slots[at]??={current:v};return slots[at]},useCallback:f=>f,useEffect(){}}
@@ -77,7 +77,7 @@ async function home(initialMoves,{unreadCount=27,invites=[],mode='work',customer
   '../../../shared/homeMode':modes,'../../../shared/homeSummary':summary,'../../../shared/onTheGo':{rankOnTheGo},
   '../../../shared/maintenance':{homeMaintenance:async()=>property},
   '../../../shared/propertyNetwork':{loadPropertyNetwork:async()=>null,propertyNetworkHomeLines:()=>[],propertyNetworkHelpCount:()=>0,propertyNetworkPeopleCount:()=>0},'../../../shared/homeCompact':homeCompact,'../../../shared/propertyNetworkJobs':{loadPropertyJobs:async()=>null,propertyPostParams:()=>({}),propertyPostPath:()=>'/jobs/new'},
-  '../../lib/supabase':{supabase:{auth:{getUser:async()=>({data:{user:{id:'viewer'}}})},from:()=>({select:()=>({eq:()=>({neq:async()=>({count:customers})})})})}},
+  '../../lib/supabase':{supabase:{rpc:async name=>({data:name==='assistant_activity'?suggestions:null}),auth:{getUser:async()=>({data:{user:{id:'viewer'}}})},from:()=>({select:()=>({eq:()=>({neq:async()=>({count:customers})})})})}},
   '../../lib/notifications':{fetchNotificationInbox:async options=>{inboxCalls.push(options);return {items:[],unreadCount}}},
   '../../lib/invites':{fetchInvitedJobsForProvider:async()=>invites},
   '../../lib/seasonalReminders':{fetchSeasonalReminders:async()=>campaigns,recordSeasonalEvent(){}},
@@ -403,4 +403,15 @@ test('Home opens the setup questionnaire and only renders seasonal cards for thi
  assert.deepEqual(cards(screen),['property'])
  assert.deepEqual(cards(await home([],{mode:'work',campaigns})),['work'])
  assert.ok(screen.text().includes(modes.workspaceHint))
+})
+
+test('native Home goes directly to the current role’s pending AI suggestions',async()=>{
+ for(const [mode,scope] of [['work','Business'],['property','Property']]){
+  const screen=await home([],{mode,suggestions:{owner:'viewer',property:2,business:1}})
+  const rows=screen.nodes().filter(n=>n.type==='NavRow'&&n.props.title.endsWith(' Inbox'))
+  assert.equal(rows.length,1)
+  assert.equal(rows[0].props.title,scope+' Inbox')
+  rows[0].props.onPress()
+  assert.deepEqual(screen.navigation.at(-1),['My'+scope,{openInbox:true}])
+ }
 })
