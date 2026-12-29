@@ -18,12 +18,20 @@ export function InboxDialog({model}:{model:InboxModel}){
  const ref=useRef<HTMLDialogElement>(null)
  const state=useSyncExternalStore(model.subscribe,model.snapshot,model.snapshot)
  const {cards,nav,title,heading,count}=model.view()
+ const connectionHeading=useRef<HTMLHeadingElement>(null)
+ const focused=useRef(false)
+ useEffect(()=>{
+   if(!state.busy&&connectionHeading.current&&!focused.current){
+     focused.current=true
+     connectionHeading.current.focus()
+   }
+ },[state.busy])
  const SymbolIcon=heading==='My Suppliers'?Store:Inbox
  const [copied,setCopied]=useState('')
  useEffect(()=>{const el=ref.current;el?.showModal();void model.load();return ()=>el?.close()},[model])
  useEffect(()=>{ref.current?.scrollTo(0,0)},[state.page])
- const actions=(buttons:Button[])=><div className="mt-line">{buttons.map((a,i)=>
-  <button key={i} aria-pressed={a.selected} className={a.primary?'mt-primary':''} onClick={a.press}>{a.selected?'✓ ':''}{a.label}</button>)}</div>
+ const actions=(buttons:Button[],context?:string)=><div className="mt-line">{buttons.map((a,i)=>
+  <button key={i} aria-label={context?a.label+' · '+context:undefined} aria-pressed={a.selected} className={a.primary?'mt-primary':''} onClick={a.press}>{a.selected?'✓ ':''}{a.label}</button>)}</div>
  return <dialog ref={ref} className="pi" aria-label={heading} onCancel={e=>{e.preventDefault();if(!state.busy)model.close()}}>
   <header className="mt-line mt-pad"><SymbolIcon size={26}/><div className="mt-grow"><small>{title}</small><h2>{heading}{count!=null?' ('+count+')':''}</h2></div>
    <button disabled={state.busy} aria-label="Close" onClick={model.close}><X size={18}/></button></header>
@@ -37,7 +45,7 @@ export function InboxDialog({model}:{model:InboxModel}){
     <ChevronRight size={18}/>
    </button>:<section className="mt-card mt-stack mt-pad" key={state.page+i}>
     {c.tag&&<small>{c.tag}</small>}
-    {c.title&&<h3>{c.title}</h3>}
+    {c.title&&<h3 tabIndex={c.focused?-1:undefined} ref={c.focused?connectionHeading:undefined}>{c.title}</h3>}
     {c.text&&<p style={{whiteSpace:'pre-line'}}>{c.text}</p>}
     {c.note&&<strong className="mt-note">{c.note}</strong>}
     {c.address&&<><code>{c.address}</code><div className="mt-line"><button onClick={()=>navigator.clipboard.writeText(c.address!).then(()=>setCopied(c.address!)).catch(()=>setCopied('failed'))}>{copied===c.address?'Copied':copied==='failed'?'Select address to copy':'Copy address'}</button>
@@ -47,14 +55,14 @@ export function InboxDialog({model}:{model:InboxModel}){
      f.multiline?<textarea rows={7} maxLength={40000} value={f.value} onChange={e=>f.set(e.target.value)}/>:
      <input type={f.date?'date':'text'} value={f.value} onChange={e=>f.set(e.target.value)}/>}</label>)}
     {!!c.links?.length&&<div className="mt-line">{c.links.map(link=><a key={link.label} href={link.href}>{link.label}</a>)}</div>}
-    {!!c.actions?.length&&actions(c.actions)}
+    {!!c.actions?.length&&actions(c.actions,c.title)}
    </section>)}
    {state.error&&<p className="mt-note" role="alert">{state.error}</p>}
   </fieldset>
  </dialog>
 }
 type InboxProps={m:Model;quick?:boolean;activity?:ActivityPreview;suppliers?:boolean;addSupplier?:boolean}
-function OpenInbox({m,suppliers,quick,addSupplier,activity,permissions,dismiss}:InboxProps&{permissions:boolean;dismiss:()=>void}){
+function OpenInbox({m,suppliers,quick,addSupplier,activity,permissions,dismiss}:InboxProps&{permissions:boolean|string;dismiss:()=>void}){
  const c=m.snapshot().context!
  const close=()=>{dismiss();void m.load()}
  const [model]=useState(()=>inboxModel(createClient(),{permissions,openSuppliers:suppliers,quick,addSupplier,activityId:activity?.id,contacts:c.contacts,assets:c.saved||[],title:c.title,owner:m.owner,history:m.snapshot().rows,domain:process.env.NEXT_PUBLIC_PROPERTY_MAIL_DOMAIN||'',newId:()=>crypto.randomUUID(),close,
@@ -65,6 +73,11 @@ function OpenInbox({m,suppliers,quick,addSupplier,activity,permissions,dismiss}:
 export function InboxButton(props:InboxProps){
  const {m,activity,suppliers,addSupplier,quick}=props
  const c=m.snapshot().context!
+ const [target]=useState(()=>{
+  if(typeof window==='undefined')return true
+  const ids=new URLSearchParams(window.location.search).getAll('connection')
+  return !ids.length?true:ids.length===1&&ids[0]?ids[0]:'invalid'
+ })
  const [mode,setMode]=useState(()=>{
   if(activity||suppliers||quick||typeof window==='undefined')return ''
   const query=new URLSearchParams(window.location.search)
@@ -73,9 +86,9 @@ export function InboxButton(props:InboxProps){
  useEffect(()=>{
   if(mode!=='permissions'&&mode!=='inbox')return
   const url=new URL(window.location.href)
-  if(url.searchParams.has(mode)){url.searchParams.delete(mode);window.history.replaceState(window.history.state,'',url)}
+  if(url.searchParams.has(mode)){url.searchParams.delete(mode);url.searchParams.delete('connection');window.history.replaceState(window.history.state,'',url)}
  },[mode])
  const open=()=>setMode('open')
  return <><button onClick={open} className={activity?'mt-row':undefined}>{quick?'Quick entry':activity?<><span className="mt-grow">{activity.title}<small>{activity.kind} · {displayDate(activity.day)}</small></span><ChevronRight size={16}/></>:suppliers?<><Store size={17}/>{addSupplier?'Add supplier':'My Suppliers'}</>:<><Inbox size={17}/>Property Inbox {c.inboxCount!=null?'('+c.inboxCount+')':''}</>}</button>
- {mode&&<OpenInbox {...props} permissions={mode==='permissions'} dismiss={()=>setMode('')}/>}</>
+ {mode&&<OpenInbox {...props} permissions={mode==='permissions'&&target} dismiss={()=>setMode('')}/>}</>
 }

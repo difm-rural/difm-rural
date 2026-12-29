@@ -48,7 +48,7 @@ export function fieldLinks(v:Visit,d:Diary){
 type Form='site'|'equipment'|'compliance'|'settings'|'work'|'customer'
 type Values=Record<string,string>
 export type Draft={machine?:{name:string;asset:string|null};doc?:Editing;quote?:boolean;photos?:boolean;source?:string;invoice?:boolean;previous?:string;quick?:Quick;kind:Form;id:string;revision:number;values:Values;completed:boolean}
-type State={permissionStart?:boolean;rainId?:string;person?:string;dirty?:boolean;draftSaved?:boolean;sync?:SyncInfo;panel:Panel;data:Diary|null;today:string;tab:Tab;anchor:string;busy:boolean;error:string;notice:string;search:string;form?:Draft;parent?:Draft;confirm:boolean}
+type State={permissionStart?:boolean|string;rainId?:string;person?:string;dirty?:boolean;draftSaved?:boolean;sync?:SyncInfo;panel:Panel;data:Diary|null;today:string;tab:Tab;anchor:string;busy:boolean;error:string;notice:string;search:string;form?:Draft;parent?:Draft;confirm:boolean}
 export type Field={key:string;label:string;size:number;type?:'site'|'equipment'|'money'|'text'|'choice'|'date'|'time'|'customer'|'notes'|'email'|'tel'}
 export const choices:Record<string,Record<string,string>>={
  timing:windows,
@@ -409,7 +409,7 @@ export function businessModel(client:unknown,owner:string,newId:()=>string,local
   finally{set({busy:false})}
   return moved
  }
- function operations(panel:Panel,anchor=nzToday(),permissionStart=false){
+ function operations(panel:Panel,anchor=nzToday(),permissionStart:boolean|string=false){
   if(!s.busy&&!s.form)set({person:undefined,tab:'Operations',panel,permissionStart,anchor,today:nzToday(),search:'',notice:'',error:''})
  }
  function edit(kind:Form,id='',customerId='',day?:string,connectionId=''){

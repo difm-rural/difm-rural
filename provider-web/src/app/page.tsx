@@ -100,10 +100,19 @@ export default async function HomePage() {
     if (next) goItems.push({viewerRole:providing?'provider':'requester',arrivalAt:booking.scheduled_date,key: 'booking:' + booking.id, side: 'listing', own: providing, title: service?.title || 'Booking', href: '/bookings/' + booking.id, next, needsAction: next.needsAction, updatedAt: [booking.created_at, booking.quote_sent_at, booking.quote_accepted_at]})
   }
   // Completed work you haven't reviewed yet stays on Home until you do.
-  for (const prompt of reviewPrompts) goItems.push({review:{kind:prompt.kind,id:prompt.id},viewerRole:prompt.viewerRole,key:prompt.key,side:prompt.kind==='job'?'job':'listing',own:prompt.viewerRole===(prompt.kind==='job'?'requester':'provider'),title:prompt.title,href:(prompt.kind==='job'?'/jobs/':'/bookings/')+prompt.id+'#reviews',next:prompt.next,needsAction:true,updatedAt:prompt.updatedAt})
-  const hasError = [jobs, bookings, offers, notifications, offerJobs, ownBids, ownQuestions, awardTimes, schedules, invitations].some(r => r.error)
+  for (const prompt of reviewPrompts) goItems.push({review:{kind:prompt.kind,id:prompt.id},viewerRole:prompt.viewerRole,key:prompt.key,side:prompt.kind==='job'?'job':'listing',own:prompt.viewerRole===(prompt.kind==='job'?'requester':'provider'),title:prompt.title,href:(prompt.kind==='job'?'/jobs/':'/bookings/')+prompt.id+'#reviews',next:prompt.next,needsAction:false,updatedAt:prompt.updatedAt})
+  function optionalReviews(role:'requester'|'provider'){
+    const prompts=goItems.filter(item=>item.review&&item.viewerRole===role)
+    return prompts.length>0&&<section className="card"><h2>Optional reviews</h2>
+      <ul className="list">{prompts.map(item=><li key={item.key}>
+        <Link className="row" href={item.href}>{item.title} · {item.next.detail}</Link>
+        {item.review&&<DismissReview kind={item.review.kind} id={item.review.id} role={role} title={item.title}/>}
+      </li>)}</ul>
+    </section>
+  }
+  const hasError = !suggestions || unreadMessages.error || [jobs, bookings, offers, notifications, offerJobs, ownBids, ownQuestions, awardTimes, schedules, invitations].some(r => r.error)
   // My Property, compact (shared/homeCompact): Needs attention = waiting on you,
-  // then needs not posted yet, then reviews; On the go = the rest, newest first.
+  // then needs not posted yet. Optional reviews have their own section.
   const needs=unpostedNeeds(network,propertyJobs?.jobs,propertyJobs?.links)
   const requesterItems=goItems.filter(item=>item.viewerRole==='requester')
   const propertyAttention=rankAttention([
@@ -121,7 +130,6 @@ export default async function HomePage() {
      <ul className="list">{propertyAttention.shown.map(item=><li key={item.key} className="compact-row">
       <Link href={item.href} className="compact-line">{item.line}</Link>
       {item.need&&<Link href={propertyPostPath(item.need.area,item.need.service,undefined,user.id)} className="card-link compact-action">Post it</Link>}
-      {item.review&&<DismissReview kind={item.review.kind} id={item.review.id} role="requester" title={item.title}/>}
      </li>)}</ul></section>}
     {propertyGo.total>0&&<section className="card home-attention home-compact"><div className="card-head"><h2>On the go</h2>{propertyGo.more>0&&<Link href="/activity" className="card-link">See all</Link>}</div>
      <ul className="list">{propertyGo.shown.map(item=><li key={item.key} className="compact-row"><Link href={item.href} className="compact-line">{item.line}</Link></li>)}</ul></section>}
@@ -139,16 +147,16 @@ export default async function HomePage() {
    ]:[
     {title:'Post a job',text:'Tell locals what you need',href:'/jobs/new',icon:Plus},
     {title:'Find local help',text:'Browse local services',href:'/browse',icon:Search},
-    {title:maintenance?.title||'Manage my property',text:maintenance?.text||'Maintenance, people and map',href:'/my-property'+(maintenance?.setup?'?setup=1':''),icon:CalendarDays},
+    {title:maintenance?.title||'Manage my property',text:maintenance?.text||'Property summary unavailable. Open My Property to check.',href:'/my-property'+(maintenance?.setup?'?setup=1':''),icon:CalendarDays},
    ]
    return <div className={'home-actions'+(work?'':' compact')}>{items.map((item,index)=><Link key={item.href} href={item.href} className={'home-action'+(index===0?' primary':'')}><item.icon size={22}/><strong>{item.title}</strong><span>{item.text}</span><ArrowRight size={18} className="home-action-arrow"/></Link>)}</div>
   }
   function activity(role:'requester'|'provider'){
-   // Review prompts live in Needs attention only; On the go is work still in flight.
+   // Reviews are optional and separate from active work.
    const onTheGo=rankOnTheGo(goItems.filter(item=>item.viewerRole===role&&!item.review&&!item.needsAction))
    const activityUnavailable=[jobs,bookings,offers,offerJobs,ownBids,ownQuestions,awardTimes,schedules].some(result=>result.error)
    const attentionSummary=homeAttentionSummary(activityUnavailable?null:goItems.filter(item=>item.viewerRole===role),role==='provider'?invitations.count??null:0,notifications.count,
-    role==='provider'?{label:'My Property',count:goItems.filter(item=>item.viewerRole==='requester'&&item.needsAction).length}:{label:'My Work',count:goItems.filter(item=>item.viewerRole==='provider'&&item.needsAction).length+(invitations.count||0)},unreadMessages.error?0:unreadMessages.count,role==='provider'&&!!businessLine?.name)
+    role==='provider'?{label:'My Property',count:goItems.filter(item=>item.viewerRole==='requester'&&item.needsAction).length}:{label:'My Work',count:goItems.filter(item=>item.viewerRole==='provider'&&item.needsAction).length+(invitations.count||0)},unreadMessages.error?0:unreadMessages.count,role==='provider'&&!!(businessLine?.name||suggestions?.business||!suggestions||notifications.error||unreadMessages.error))
    const attention=attentionSummary.items
    return <>
       {messageLink}
@@ -157,7 +165,7 @@ export default async function HomePage() {
         <ul className="list">{attention.slice(0,5).map(item=><li key={item.key}><Link className="row" href={item.href}>
           <span className={'attention-icon '+item.side}>{item.side==='job'?<Briefcase size={18}/>:<Tag size={18}/>}</span>
           <span className="row-main"><strong>{item.title}</strong><span className="row-sub">{item.next.label}</span><span className="row-snippet">{item.next.detail}</span><span className="card-link">{item.next.actionLabel || 'View details'} →</span></span><ArrowRight size={16}/>
-        </Link>{item.review&&<DismissReview kind={item.review.kind} id={item.review.id} role={item.viewerRole} title={item.title}/>}</li>)}</ul>
+        </Link></li>)}</ul>
       </section>}
       {/* On the go — what's in flight, by name, with whose turn it is (replaces the count tiles) */}
       {onTheGo.total > 0 && <section className="card home-attention home-onthego"><div className="card-head"><h2>On the go</h2><Link href="/activity" className="card-link">View all ›</Link></div>
@@ -174,6 +182,7 @@ export default async function HomePage() {
     {actions(false)}
     {suggestions?.property&&<Link className="home-network-row" href="/my-property?inbox=1">Property Inbox · {suggestions.property} →</Link>}
     {propertyActivity()}
+    {optionalReviews('requester')}
    </>} work={<>
     <header className="home-heading"><div><h1>{HOME_MODES[1].heading}</h1></div></header>
     {invitationCount>0&&<p><Link href="/connections/invitations" className="card-link">{invitationCount} {invitationCount===1?'invitation':'invitations'} to review ›</Link></p>}
@@ -184,6 +193,7 @@ export default async function HomePage() {
       <small>{businessLine?.detail||'Optional tools for regular providers'}</small></span><ArrowRight size={18} aria-hidden="true"/></Link>
     {suggestions?.business&&<Link className="home-network-row" href="/my-business?inbox=1">Business Inbox · {suggestions.business} →</Link>}
     {activity('provider')}
+    {optionalReviews('provider')}
     <Suspense fallback={<PatchSummarySkeleton/>}><PatchSummary supabase={supabase} userId={user.id}/></Suspense>
    </>}/>
    <SeasonalReminders campaigns={seasonal}/>

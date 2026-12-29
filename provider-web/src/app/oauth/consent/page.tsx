@@ -60,8 +60,8 @@ export default async function ConsentPage({ searchParams }: { searchParams: Prom
     <p className="muted">Signed in as {user.email}{host ? <> · returns to <strong>{host}</strong></> : null}. “{name}” is the name the app gave itself. Allow it only if you recognise it.</p>
     {params.error === 'decision' && <p className="form-error" role="alert">That didn’t go through. Try again, or start again from your assistant.</p>}
     <div className="consent-actions">
-      <form action={denyAssistant}><input type="hidden" name="authorization_id" value={id} /><button className="lform-cancel">Deny</button></form>
-      <form action={allowAssistant}><input type="hidden" name="authorization_id" value={id} /><button className="lform-save">Allow</button></form>
+      <form action={denyAssistant}><input type="hidden" name="authorization_id" value={id} /><button className="lform-cancel" aria-label={'Deny '+name}>Deny</button></form>
+      <form action={allowAssistant}><input type="hidden" name="authorization_id" value={id} /><button className="lform-save" aria-label={'Allow '+name}>Allow</button></form>
     </div>
   </Shell>
 }

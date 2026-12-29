@@ -1,4 +1,5 @@
 'use client'
+import {offeringDraftKey,packOffering,readOffering,draftReminder} from '@shared/offeringDraft'
 import {DateInput} from '@/components/date-input'
 import {formatDate as nzDate,formatMoney as nzMoney} from '@shared/formatting'
 import {POSTING_TITLE_MAX,POSTING_DESCRIPTION_MAX,postingTextError} from '@shared/postingText'
@@ -89,7 +90,7 @@ export type EditListing = ListingAvailability & {
 const STEPS = ['Details', 'Pricing', 'Photos', 'Location & availability', 'Review']
 const BUSINESS_PROMPT_DISMISSED = 'rc-listing-business-name-dismissed'
 // Step 1 kept while the provider adds a business name on their profile.
-const BUSINESS_NAME_DRAFT = 'rc-listing-business-name-draft'
+const LEGACY_DRAFT = 'rc-listing-business-name-draft'
 const BUSINESS_NAME_HREF = '/account/profile?return=new-listing#business_name'
 const noStoreEvents = () => () => {}
 function readBusinessPromptDismissed() {
@@ -305,7 +306,7 @@ export function ListingForm({
   // The row id for a NEW listing is chosen client-side (like job drafts), so a
   // retry after a lost insert response finds the row it already created instead
   // of inserting a duplicate.
-  const [draftId] = useState(() => crypto.randomUUID())
+  const [draftId,setDraftId] = useState<string>(() => crypto.randomUUID())
   // A new Service starts as in the app: "Create manually" or "Create from website"
   // (the website is read by the same edge function and pre-fills the form).
   const [start, setStart] = useState<'choose' | 'manual' | 'website'>(mode === 'edit' ? 'manual' : 'choose')
@@ -323,27 +324,83 @@ export function ListingForm({
   const dismissedBefore = useSyncExternalStore(noStoreEvents, readBusinessPromptDismissed, () => false)
   const [dismissedNow, setDismissedNow] = useState(false)
   const businessPrompt = mode === 'new' && askBusinessName && !dismissedBefore && !dismissedNow
-  // Back from adding a business name: put step 1 back as it was.
-  useEffect(() => {
-    if (mode !== 'new' || !resumeDraft) return
-    let saved: { kind?: string; title?: string; category?: string; description?: string; start?: string } | null = null
-    try { saved = JSON.parse(sessionStorage.getItem(BUSINESS_NAME_DRAFT) || 'null'); sessionStorage.removeItem(BUSINESS_NAME_DRAFT) } catch { /* storage blocked */ }
-    if (!saved) return
-    /* eslint-disable react-hooks/set-state-in-effect -- one-off restore from sessionStorage after returning */
-    const savedKind = saved.kind
-    if (savedKind && LISTING_KINDS.some(k => k.id === savedKind)) setKind(savedKind as ListingKind)
-    if (saved.title) setTitle(saved.title)
-    if (saved.category) setChosenCategory(saved.category)
-    if (saved.description) setDescription(saved.description)
-    if (saved.start === 'manual') setStart('manual')
-    /* eslint-enable react-hooks/set-state-in-effect */
-  }, [mode, resumeDraft])
-  // In-app navigation (not a page load), so the "Leave site?" guard doesn't
-  // fire: step 1 is kept and put back when they return.
+  const key=offeringDraftKey(userId)
+  const snapshot={id:draftId,step,kind,title,description,locationName,travelRange,pricingType,rate,unitLabel,minimumUnits,minCharge,maxUnits,pricingTerms,materials,paymentTiming,paymentMethods,pricingVariants,pricingAddOns,advancedOpen,cardHeadline,cardSupportingText,workingHours,listingWebsite,websiteHandoff,chosenCategory,cardStyle,start}
+  const [pending,setPending]=useState<typeof snapshot|null>(null)
+  const [ready,setReady]=useState(false)
+  const [resumed,setResumed]=useState(false)
+  const [storageError,setStorageError]=useState(false)
+  const stopped=useRef(false)
+  function discard(){
+    stopped.current=true
+    try{localStorage.removeItem(key)}catch{setStorageError(true)}
+  }
+  function restore(saved:typeof snapshot){
+    setDraftId(saved.id)
+    setKind(saved.kind)
+    setTitle(saved.title)
+    setDescription(saved.description)
+    setLocationName(saved.locationName)
+    setTravelRange(saved.travelRange)
+    setPricingType(saved.pricingType)
+    setRate(saved.rate)
+    setUnitLabel(saved.unitLabel)
+    setMinimumUnits(saved.minimumUnits)
+    setMinCharge(saved.minCharge)
+    setMaxUnits(saved.maxUnits)
+    setPricingTerms(saved.pricingTerms)
+    setMaterials(saved.materials)
+    setPaymentTiming(saved.paymentTiming)
+    setPaymentMethods(saved.paymentMethods)
+    setPricingVariants(saved.pricingVariants)
+    setPricingAddOns(saved.pricingAddOns)
+    setAdvancedOpen(saved.advancedOpen)
+    setCardHeadline(saved.cardHeadline)
+    setCardSupportingText(saved.cardSupportingText)
+    setWorkingHours(saved.workingHours)
+    setListingWebsite(saved.listingWebsite)
+    setWebsiteHandoff(saved.websiteHandoff)
+    setChosenCategory(saved.chosenCategory)
+    setCardStyle(saved.cardStyle)
+    setStart(saved.start)
+    setStep(saved.step)
+    setFurthest(saved.step)
+    setPending(null)
+    setResumed(true)
+    setReady(true)
+  }
+  useEffect(()=>{
+    if(mode!=='new'||!userId)return
+    let active=true
+    void Promise.resolve().then(()=>{
+      if(!active)return
+      try{
+        sessionStorage.removeItem(LEGACY_DRAFT)
+        const raw=localStorage.getItem(key)
+        const saved=readOffering(raw,userId,snapshot)
+        if(saved&&saved.step<5&&LISTING_KINDS.some(k=>k.id===saved.kind)){
+          if(resumeDraft)restore(saved)
+          else setPending(saved)
+          return
+        }
+        if(raw)localStorage.removeItem(key)
+      }catch{setStorageError(true)}
+      setReady(true)
+    })
+    return ()=>{active=false}
+    // Read once per signed-in editor. Subsequent changes only write the draft.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  },[mode,userId,key,resumeDraft])
+  const serialized=JSON.stringify(snapshot)
+  useEffect(()=>{
+    if(!ready||mode!=='new'||stopped.current||!kind||savedId)return
+    try{localStorage.setItem(key,packOffering(userId,JSON.parse(serialized)))}
+    catch{queueMicrotask(()=>setStorageError(true))}
+  },[serialized,ready,mode,key,userId,kind,savedId])
   function openBusinessName(event: React.MouseEvent<HTMLAnchorElement>) {
     if (event.metaKey || event.ctrlKey || event.shiftKey || event.button !== 0) return
     event.preventDefault()
-    try { sessionStorage.setItem(BUSINESS_NAME_DRAFT, JSON.stringify({ kind, title, category: chosenCategory, description, start })) } catch { /* storage blocked */ }
+    try{localStorage.setItem(key,packOffering(userId,snapshot))}catch{setStorageError(true);return}
     router.push(BUSINESS_NAME_HREF)
   }
   function dismissBusinessPrompt() {
@@ -490,6 +547,7 @@ export function ListingForm({
 
   async function onSave() {
     if (savingLocationRef.current) return
+    if(resumed&&!window.confirm(draftReminder+' Ready to publish?'))return
     await runSubmission(savingLocationRef,saveListing,
       ()=>{setBusy(true);setSaveStatus(mode==='edit'||savedId?'Saving changes…':'Publishing listing…');setError('')},
       ()=>{setBusy(false);setSaveStatus('')},
@@ -651,6 +709,7 @@ export function ListingForm({
         if (lookupError || !created) { setError('Couldn’t create — retry.'); return }
       }
       serviceId = draftId
+      discard()
       setSavedId(serviceId) // so a re-save (e.g. after partial photo failure) updates, not re-inserts
     }
 
@@ -726,8 +785,19 @@ export function ListingForm({
     const details=target?.closest('details');if(details)details.open=true
     target?.focus()
   },[error,step])
+  if(mode==='new'&&pending)return <section className="card">
+    <h2>Resume your offering?</h2>
+    <p>{pending.title||pending.kind} · Step {pending.step+1} of 5</p>
+    <p>{draftReminder}</p>
+    <div className="lform-actions">
+      <button className="lform-save" onClick={()=>restore(pending)}>Resume draft</button>
+      <button className="lform-cancel" onClick={()=>{discard();stopped.current=false;setPending(null);setReady(true)}}>Discard draft</button>
+    </div>
+  </section>
+  if(mode==='new'&&!ready)return <p role="status">Checking for a saved offering…</p>
   return (
     <div className="lform" aria-busy={busy}>
+      {mode==='new'&&<p role="status">{storageError?'Cannot keep a draft on this device.':resumed?draftReminder:'Draft kept in this browser for seven days. Photos, map pins and dates are excluded.'}</p>}
       {locationWarning.prompt}
       <fieldset disabled={busy} className="listing-form-fields" aria-label="Offering editor">
       <nav className="lform-progress" aria-label="Offering progress">
@@ -1510,7 +1580,8 @@ export function ListingForm({
       {error && <p className="form-error" role="alert">{error}</p>}
 
       <div className="lform-actions lform-wizard-actions">
-        <button type="button" className="lform-cancel" onClick={() => { if (!unsaved || window.confirm('Leave without saving? Your offering hasn’t been published.')) router.push('/listings') }} disabled={busy}>Cancel</button>
+        {mode==='new'&&kind&&!savedId&&!storageError&&<button type="button" className="lform-cancel" disabled={busy} onClick={()=>router.push('/listings')}>Finish later</button>}
+        <button type="button" className="lform-cancel" onClick={() => { if (!unsaved || window.confirm('Discard your unpublished changes?')) {if(mode==='new')discard();router.push('/listings')} }} disabled={busy}>Cancel</button>
         {step > 0 && <button type="button" className="lform-cancel" onClick={() => goToStep(step - 1)} disabled={busy}>Back</button>}
         {step===1&&mode!=='edit'&&!cardHeadline&&!photos.length&&<button type="button" className="lform-cancel" disabled={busy} onClick={()=>nextStep(true)}>Skip photos and card</button>}
         {step < 4 ? !choosingStart && <button type="button" className="lform-save" onClick={()=>nextStep()} disabled={busy}>{step === 3 ? 'Review' : 'Next'}</button>

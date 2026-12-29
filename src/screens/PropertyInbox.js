@@ -4,8 +4,8 @@ import {Alert,KeyboardAvoidingView,Linking,Modal,Platform,Pressable,ScrollView,S
 function Input({field:f}){
  const [opened,open]=useState(false)
  return <View style={styles.group}><Text style={styles.label}>{f.label}{f.date?' (YYYY-MM-DD)':''}</Text>
-  {f.choices?<><Pressable accessibilityRole="button" style={styles.button} onPress={()=>open(!opened)}><Text>{f.value||'None'} ▾</Text></Pressable>
-   {opened&&f.choices.map(v=><Pressable accessibilityRole="button" key={v} style={styles.button} onPress={()=>{f.set(v);open(false)}}><Text>{v||'None'}</Text></Pressable>)}</>:
+  {f.choices?<><Pressable accessibilityRole="button" accessibilityState={{expanded:opened}} accessibilityLabel={f.label+' · '+(f.value||'None')} style={styles.button} onPress={()=>open(!opened)}><Text>{f.value||'None'} ▾</Text></Pressable>
+   {opened&&f.choices.map(v=><Pressable accessibilityRole="button" accessibilityState={{selected:v===f.value}} key={v} style={styles.button} onPress={()=>{f.set(v);open(false)}}><Text>{v||'None'}</Text></Pressable>)}</>:
    <TextInput multiline={!!f.multiline} maxLength={f.multiline?40000:undefined} accessibilityLabel={f.label} style={[styles.input,f.multiline&&{height:145,textAlignVertical:'top'}]} value={f.value} onChangeText={f.set}/>}</View>
 }
 function DocumentPhoto({model,busy}){
@@ -30,8 +30,8 @@ export function InboxContent({model}){
  const s=useSyncExternalStore(model.subscribe,model.snapshot,model.snapshot)
  const {cards,nav,title,heading,count}=model.view()
  useEffect(()=>{void model.load()},[model])
- const actions=buttons=><View style={styles.line}>{buttons.map((b,i)=>
-  <Pressable key={i} disabled={s.busy} accessibilityRole="button" accessibilityState={{selected:b.selected}} style={[styles.button,(b.primary||b.selected)&&styles.primary]} onPress={b.press}>
+ const actions=(buttons,context)=><View style={styles.line}>{buttons.map((b,i)=>
+  <Pressable key={i} disabled={s.busy} accessibilityRole="button" accessibilityLabel={context?b.label+' · '+context:b.label} accessibilityState={{selected:b.selected,disabled:s.busy}} style={[styles.button,(b.primary||b.selected)&&styles.primary]} onPress={b.press}>
    <Text style={[styles.label,(b.primary||b.selected)&&styles.white]}>{b.selected?'✓ ':''}{b.label}</Text>
   </Pressable>)}</View>
  return <View style={styles.page}>
@@ -40,21 +40,21 @@ export function InboxContent({model}){
   {!!s.error&&<Text accessibilityRole="alert" style={{padding:12,color:'#943014'}}>{s.error}</Text>}
   <ScrollView key={s.page} keyboardShouldPersistTaps="handled" contentContainerStyle={styles.list}>
    {!!nav.length&&actions(nav)}
-   {!!(s.busy||s.notice)&&<Text>{s.busy?'Updating…':s.notice}</Text>}
+   {!!(s.busy||s.notice)&&<Text accessibilityLiveRegion="polite" accessibilityRole="alert">{s.busy?'Updating…':s.notice}</Text>}
    {cards.map((c,i)=>c.openSupplier?<Pressable key={i} disabled={s.busy} onPress={c.openSupplier} accessibilityRole="button" style={[styles.card,styles.supplier]}>
     <View style={{flex:1,gap:4}}><Text style={styles.name}>{c.title}</Text>
      {!!c.tag&&<Text style={styles.label}>{c.tag}</Text>}{!!c.text&&<Text style={styles.body}>{c.text}</Text>}
     </View><Text style={styles.title}>›</Text>
    </Pressable>:<View key={i} style={styles.card}>
     {!!c.tag&&<Text style={styles.label}>{c.tag}</Text>}
-    {!!c.title&&<Text style={styles.title}>{c.title}</Text>}
+    {!!c.title&&<Text accessibilityLiveRegion={c.focused?'polite':undefined} accessibilityRole="header" style={styles.title}>{c.title}</Text>}
     {!!c.text&&<Text selectable style={styles.body}>{c.text}</Text>}
     {!!c.note&&<Text style={styles.note}>{c.note}</Text>}
     {!!c.address&&<><Text selectable>{c.address}</Text>{actions([{label:'Share address',press:()=>Share.share({message:c.address})}])}</>}
     {!!c.photo&&!!model.choosePhoto&&<DocumentPhoto model={model} busy={s.busy}/>}
     {c.fields?.map(f=><Input key={f.label} field={f}/>)}
     {!!c.links?.length&&actions(c.links.map(link=>({label:link.label,press:()=>Linking.openURL(link.href).catch(()=>Alert.alert('Unable to open','Check your phone or email app.'))})))}
-    {!!c.actions?.length&&actions(c.actions)}
+    {!!c.actions?.length&&actions(c.actions,c.title)}
    </View>)}
   </ScrollView>
  </View>

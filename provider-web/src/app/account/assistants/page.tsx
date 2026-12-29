@@ -54,8 +54,8 @@ export default async function ConnectedAssistantsPage({ searchParams }: { search
             {row.label} <strong>{row.value}</strong></span>)}
            <small>{check.advice}</small>
            <span className="lform-actions">
-            <Link className="card-link" href="/my-property?permissions=1">Property permissions</Link>
-            <Link className="card-link" href="/my-business?permissions=1">Business permissions</Link>
+            <Link className="card-link" href={'/my-property?permissions=1&connection='+encodeURIComponent(a.clientId)} aria-label={'Property permissions · '+a.name+' · '+a.clientId.slice(-8)}>Property permissions</Link>
+            <Link className="card-link" href={'/my-business?permissions=1&connection='+encodeURIComponent(a.clientId)} aria-label={'Business permissions · '+a.name+' · '+a.clientId.slice(-8)}>Business permissions</Link>
            </span>
           </span>
           <details><summary>Disconnect</summary><p>End all sessions for this connection?</p><form action={disconnectAssistant}><input type="hidden" name="client_id" value={a.clientId} /><button className="lform-cancel" aria-label={'Disconnect ' + a.name}>Confirm disconnect</button></form></details>

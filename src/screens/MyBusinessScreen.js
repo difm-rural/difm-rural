@@ -263,7 +263,7 @@ function Editor({m,navigation}){
 }
 
 function Inbox({m,local,permissions}){
- const [box]=useState(()=>businessInbox(supabase,m.owner,()=>m.load()))
+ const [box]=useState(()=>businessInbox(supabase,m.owner,()=>m.load(),typeof permissions==='string'?permissions:undefined))
  const state=useSyncExternalStore(box.subscribe,box.snapshot,box.snapshot)
  const diary=m.snapshot().data
   useEffect(()=>{void box.load(permissions?'Permissions':'Pending')},[box,permissions])
@@ -271,17 +271,17 @@ function Inbox({m,local,permissions}){
  return <>
   <Button label={state.busy?'Checking inbox…':'Refresh inbox'} disabled={state.busy} onPress={()=>box.load()}/>
   {!!state.error&&<Text accessibilityRole="alert" style={css.danger}>{state.error}</Text>}
-  {!!state.notice&&<Text style={css.bold}>{state.notice}</Text>}
+  {!!state.notice&&<Text accessibilityLiveRegion="polite" accessibilityRole="alert" style={css.bold}>{state.notice}</Text>}
   {local&&<Text style={css.detail}>Connect and sync your diary before reviewing suggestions.</Text>}
   {inboxCards(box,diary).map((c,i)=><View key={i} style={css.card}>
-   <Text style={css.heading}>{c.title}</Text>
+   <Text accessibilityLiveRegion={c.focused?'polite':undefined} accessibilityRole="header" style={css.heading}>{c.title}</Text>
    {c.lines.map((line,j)=><Text key={j} selectable style={css.detail}>{line}</Text>)}
    {c.fields?.map(field=><View key={field.key}>
     <Text style={css.detail}>{field.label}</Text>
     <TextInput style={css.input} accessibilityLabel={field.label} value={field.value} editable={!state.busy&&!local}
      autoCapitalize="none" onChangeText={value=>box.change(field.key,value)}/>
    </View>)}
-   <View style={css.line}>{c.actions.map((a,j)=><Button key={j} label={a.label} primary={a.primary||a.selected} selected={a.selected}
+   <View style={css.line}>{c.actions.map((a,j)=><Button key={j} label={a.label} accessibilityLabel={a.label+' · '+c.title} primary={a.primary||a.selected} selected={a.selected}
     disabled={state.busy||m.snapshot().busy||(local&&state.tab==='Pending'&&i>0)}
     onPress={()=>a.run()}/>)}</View>
   </View>)}
@@ -297,7 +297,7 @@ function Business({owner,navigation,account,sourceJob,permissions,openInbox}){
   if(!permissions&&!openInbox){handledPermissions.current=false;return}
   if(!d||s.busy||form||handledPermissions.current)return
   handledPermissions.current=true
-  m.operations('Business Inbox',undefined,!!permissions)
+  m.operations('Business Inbox',undefined,permissions||false)
   navigation.setParams({permissions:undefined,openInbox:undefined})
  },[permissions,openInbox,d,s.busy,form,m,navigation])
  const scroll=useRef(null)
@@ -471,7 +471,7 @@ function Business({owner,navigation,account,sourceJob,permissions,openInbox}){
      {!d.settings&&<Button label="Set up my business" onPress={()=>m.edit('settings')}/>}
     </>:tab==='Operations'?<>
      <View style={css.line}>{panels.map(p=><Button wide key={p} primary={s.panel===p} selected={s.panel===p} label={p} onPress={()=>m.operations(p)}/>)}</View>
-     {s.panel==='Business Inbox'?<Inbox m={m} local={local} permissions={s.permissionStart}/>:report?<View style={css.card}>
+     {s.panel==='Business Inbox'?<Inbox key={String(s.permissionStart)} m={m} local={local} permissions={s.permissionStart}/>:report?<View style={css.card}>
       <Text style={css.heading}>{report.name} · {report.period}</Text>
       <Fold label="Choose report">
        {reportGroups.map(group=><View key={group.title} style={{gap:8}}><Text style={css.bold}>{group.title}</Text>

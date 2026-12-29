@@ -1123,3 +1123,18 @@ a.row:hover { background: var(--sage); }
  .home-v2 .home-actions:not(.compact) .home-action strong { padding:0; }
  .home-v2 .home-actions:not(.compact) .home-action span { line-height:1.4; }
 }
+
+
+a.card-link.guest-browse{display:inline-flex;align-items:center;min-height:44px;font-size:1rem}
+:where(button,a,input,summary,select,textarea):focus-visible{outline:3px solid #245c45;outline-offset:3px}
+@media(max-width:900px){
+ html{scroll-padding-block:16px calc(100px + env(safe-area-inset-bottom))}
+ .lform-save,.activity-confirm,.work-history-filters a,.activity-segments a{min-height:44px;white-space:normal;overflow-wrap:anywhere}
+ .work-history-filters,.activity-segments,.lform-actions{flex-wrap:wrap}
+}
+
+.dismiss-review button.card-link,.biz-inbox button,.pi button,.activity-action summary,.login-page button{min-height:44px;white-space:normal;overflow-wrap:anywhere}
+
+.mobile-tabbar>a{font-size:.8125rem;text-align:center;overflow-wrap:anywhere}
+
+.biz-inbox h2:focus,.pi h3:focus{outline:3px solid var(--forest);outline-offset:3px;scroll-margin-block:3rem}

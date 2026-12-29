@@ -103,7 +103,7 @@ function BookingWorkCard({
             style={styles.miniPrimaryBtn}
             onPress={onPress}
             accessibilityRole="button"
-            accessibilityLabel="View booking details">
+            accessibilityLabel={'Review request · '+(booking.service?.title||'Booking')}>
             <Text style={styles.miniPrimaryText}>Review request</Text>
           </TouchableOpacity>
         </View>
@@ -157,7 +157,7 @@ function BookingWorkCard({
           style={styles.miniPrimaryBtn}
           onPress={onReview}
           accessibilityRole="button"
-          accessibilityLabel={viewerRole === 'requester' ? 'Review provider' : 'Review requester'}>
+          accessibilityLabel={(viewerRole === 'requester' ? 'Review provider' : 'Review requester')+' · '+(booking.service?.title||'Booking')}>
           <Text style={styles.miniPrimaryText}>
             {viewerRole === 'requester' ? 'Review provider' : 'Review requester'}
           </Text>

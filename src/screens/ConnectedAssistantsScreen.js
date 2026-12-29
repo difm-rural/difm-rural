@@ -92,9 +92,9 @@ export default function ConnectedAssistantsScreen({ navigation }) {
             <Text style={[styles.subtitle,{flex:1}]}>{row.label}</Text><Text style={styles.backText}>{row.value}</Text>
           </View>)}
           <Text style={styles.description}>{item.check.advice}</Text>
-          {['Property','Business'].map(scope=><TouchableOpacity key={scope} accessibilityRole="button"
+          {['Property','Business'].map(scope=><TouchableOpacity key={scope} accessibilityRole="button" accessibilityLabel={scope+' permissions · '+item.name+' · '+item.clientId.slice(-8)}
             style={{minHeight:44,justifyContent:'center'}}
-            onPress={()=>navigation.getParent()?.navigate('Home',{screen:'My'+scope,params:{permissions:true}})}>
+            onPress={()=>navigation.getParent()?.navigate('Home',{screen:'My'+scope,params:{permissions:item.clientId}})}>
             <Text style={styles.backText}>{scope} permissions →</Text>
           </TouchableOpacity>)}
         </View>

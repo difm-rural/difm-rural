@@ -1,8 +1,7 @@
 // Completed jobs and bookings the viewer hasn't reviewed yet, for Home. Shared
 // by the mobile app and provider-web; takes any supabase-js client.
 //
-// There is no completed_at column, so "recent" is measured from when the work
-// was posted / requested (REVIEW_PROMPT_DAYS). Review rows are publicly
+// Use completion time, including for work arranged far in advance. Review rows are publicly
 // readable; jobs are read only as the requester (own rows) or through the
 // viewer's own accepted bids, so no masked job fields are exposed.
 import { reviewNextMove, REVIEW_PROMPT_DAYS, type NextMove } from './nextMove.ts'
@@ -26,12 +25,12 @@ export async function loadReviewPrompts(client: any, userId: string, now = new D
   if (!userId) return []
   const since = new Date(now.getTime() - REVIEW_PROMPT_DAYS * 864e5).toISOString()
   const [ownJobs, doneBids, bookings]: Result[] = await Promise.all([
-    client.from('jobs').select('id,title,created_at,accepted_at').eq('requester_id', userId).eq('status', 'completed').gte('created_at', since),
+    client.from('jobs').select('id,title,completed_at,accepted_at').eq('requester_id', userId).eq('status', 'completed').gte('completed_at', since),
     // Embedding base jobs is allowed here: filtered to the viewer's own accepted bids.
-    client.from('bids').select('job_id,job:jobs!inner(id,title,status,requester_id,created_at,accepted_at)')
-      .eq('provider_id', userId).eq('status', 'accepted').eq('job.status', 'completed').gte('job.created_at', since),
-    client.from('bookings').select('id,requester_id,provider_id,created_at,quote_accepted_at,service:services_public(title)')
-      .or('requester_id.eq.' + userId + ',provider_id.eq.' + userId).eq('status', 'completed').gte('created_at', since),
+    client.from('bids').select('job_id,job:jobs!inner(id,title,status,requester_id,completed_at,accepted_at)')
+      .eq('provider_id', userId).eq('status', 'accepted').eq('job.status', 'completed').gte('job.completed_at', since),
+    client.from('bookings').select('id,requester_id,provider_id,completed_at,quote_accepted_at,service:services_public(title)')
+      .or('requester_id.eq.' + userId + ',provider_id.eq.' + userId).eq('status', 'completed').gte('completed_at', since),
   ])
   if (ownJobs.error || doneBids.error || bookings.error) return []
 
@@ -58,12 +57,12 @@ export async function loadReviewPrompts(client: any, userId: string, now = new D
   const winner = new Map((winners.data || []).map(bid => [bid.job_id, bid.provider_id as string]))
 
   const rows: Omit<ReviewPrompt, 'otherName' | 'next'>[] = []
-  for (const job of ownJobs.data || []) rows.push({ key: 'review:job:' + job.id, kind: 'job', id: job.id, title: job.title || 'Job', viewerRole: 'requester', otherId: winner.get(job.id) || null, updatedAt: [job.created_at, job.accepted_at] })
-  for (const job of providedJobs) rows.push({ key: 'review:job:' + job.id + ':provider', kind: 'job', id: job.id, title: job.title || 'Job', viewerRole: 'provider', otherId: job.requester_id || null, updatedAt: [job.created_at, job.accepted_at] })
+  for (const job of ownJobs.data || []) rows.push({ key: 'review:job:' + job.id, kind: 'job', id: job.id, title: job.title || 'Job', viewerRole: 'requester', otherId: winner.get(job.id) || null, updatedAt: [job.completed_at, job.accepted_at] })
+  for (const job of providedJobs) rows.push({ key: 'review:job:' + job.id + ':provider', kind: 'job', id: job.id, title: job.title || 'Job', viewerRole: 'provider', otherId: job.requester_id || null, updatedAt: [job.completed_at, job.accepted_at] })
   for (const booking of bookings.data || []) {
     const providing = booking.provider_id === userId
     const service = Array.isArray(booking.service) ? booking.service[0] : booking.service
-    rows.push({ key: 'review:booking:' + booking.id, kind: 'booking', id: booking.id, title: service?.title || 'Booking', viewerRole: providing ? 'provider' : 'requester', otherId: (providing ? booking.requester_id : booking.provider_id) || null, updatedAt: [booking.created_at, booking.quote_accepted_at] })
+    rows.push({ key: 'review:booking:' + booking.id, kind: 'booking', id: booking.id, title: service?.title || 'Booking', viewerRole: providing ? 'provider' : 'requester', otherId: (providing ? booking.requester_id : booking.provider_id) || null, updatedAt: [booking.completed_at, booking.quote_accepted_at] })
   }
   const open = rows.filter(row => !done.has(row.kind + ':' + row.id + ':' + row.viewerRole))
   const personIds = [...new Set(open.map(row => row.otherId).filter(Boolean))]

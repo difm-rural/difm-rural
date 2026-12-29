@@ -15,7 +15,7 @@ const jsx=webRequire('react/jsx-runtime'),{renderToStaticMarkup}=webRequire('rea
 const source=await readFile(new URL('../provider-web/src/app/page.tsx',import.meta.url),'utf8')
 const code=ts.transpileModule(source,{compilerOptions:{jsx:ts.JsxEmit.ReactJSX,module:ts.ModuleKind.CommonJS,target:ts.ScriptTarget.ES2022}}).outputText
 
-async function dashboard({mode='work',suggestions=null,business=null,tile=null,viewError=false,awardError=false,awardHidden=false,onlyPending=false,bookingRows=[],notificationEvents=[]}={}){
+async function dashboard({mode='work',suggestions={owner:'viewer',property:0,business:0},business=null,tile=null,viewError=false,awardError=false,awardHidden=false,onlyPending=false,bookingRows=[],notificationEvents=[]}={}){
  const calls=[]
  const jobs=[
   {id:'awarded',title:'Awarded fence',status:'accepted',requester_id:'owner',created_at:'2026-11-01'},
@@ -129,7 +129,7 @@ test('Work Home distinguishes first listings, paused offerings and configured bu
  const regular=await dashboard({business:{name:'Farm Care',listings:1,live:0,today:2,due:1,outstanding:2,invoice_amount:250.55}})
  assert.match(regular.html,/Manage my offerings[\s\S]*0 live/)
  assert.match(regular.html,/Farm Care[\s\S]*2 jobs today · 1 follow-up due · 2 invoices outstanding/)
- assert.doesNotMatch(regular.html,/250.55|Optional tools|caught up|Nothing needs your action/)
+ assert.doesNotMatch(regular.html,/250.55|Optional tools|caught up|No jobs or bookings need a reply/)
  const property=await dashboard({mode:'property',business:{listings:1,live:1,name:'Farm Care'}})
  assert.doesNotMatch(property.html,/Farm Care|Manage my business/)
 })
@@ -153,7 +153,7 @@ for(const status of ['withdrawn','cancelled','declined','completed','confirmed']
  const {html,calls}=await dashboard({bookingRows:[grazingBooking(status)],notificationEvents:events})
  assert.doesNotMatch(html,/Needs attention|Confirm or decline the booking|Confirm the withdrawn grazing request/)
  // Nothing to act on, but the 27 unread updates are named rather than called "caught up".
- assert.match(html,/Nothing needs your action\. 27 unread updates in Notifications\./)
+ assert.match(html,/No jobs or bookings need a reply\. 27 unread updates in Notifications\./)
  assert.doesNotMatch(html,/caught up/)
  assert.match(html,/27 unread updates in Notifications/);assert.doesNotMatch(html,/All notifications/)
  const query=calls.find(call=>call.table==='notifications')
@@ -178,4 +178,10 @@ test('Home routes pending AI work to the matching inbox for the current role and
  assert.match(property.html,/my-property\?inbox=1.*1 AI suggestion to review/)
  assert.doesNotMatch(property.html,/Business Inbox/)
  assert.doesNotMatch((await dashboard({suggestions:{...suggestions,owner:'other'}})).html,/AI suggestions/)
+})
+
+test('web home keeps failed suggestion checks distinct from an empty inbox',async()=>{
+ const {html}=await dashboard({suggestions:null})
+ assert.match(html,/Some activity could not be loaded/)
+ assert.doesNotMatch(html,/caught up|AI suggestion|No jobs or bookings need a reply/)
 })

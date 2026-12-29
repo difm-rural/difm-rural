@@ -235,7 +235,7 @@ test('web controls reuse the existing search options form and sort select',async
  assert.match(search,/name="availability"/);assert.match(search,/LEAD_TIME_SORT_LABEL/);assert.match(search,/listings&&<option value=\{LEAD_TIME_SORT\}/,'jobs do not offer the lead-time sort')
  const browse=await readFile(new URL('../provider-web/src/app/browse/page.tsx',import.meta.url),'utf8');assert.match(browse,/discoveryFilters\(params,true\)/)
  const pub=await readFile(new URL('../public-web/src/components/public-browse.tsx',import.meta.url),'utf8')
- assert.match(pub,/<form className="public-search"[^\n]*name="availability"[^\n]*name="sort"/,'public controls live inside the existing search form')
+ assert.match(pub.replaceAll('\n',' '),/<form className="public-search"[^\n]*name="availability"[^\n]*name="sort"/,'public controls live inside the existing search form')
  assert.match(pub,/availability:'' as const,sort:'' as const/,'jobs ignore listing-only options')
 })
 

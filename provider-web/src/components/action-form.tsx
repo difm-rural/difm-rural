@@ -45,7 +45,14 @@ export function ActionForm({ action, label, children, disabled=false, submitDisa
     }
     guardSubmit(event)
   }
-  return <form ref={formRef} action={submit} onSubmit={onSubmit} aria-busy={pending} className="lform"><fieldset disabled={pending || disabled} className="work-fieldset">{children}</fieldset>
+  return <form ref={formRef} action={submit} onSubmit={onSubmit} onKeyDown={event=>{
+    if(event.key!=='Escape'||pending||event.defaultPrevented)return
+    const details=event.currentTarget.closest<HTMLDetailsElement>('details.activity-action')
+    if(!details?.open)return
+    event.preventDefault()
+    details.open=false
+    details.querySelector('summary')?.focus()
+  }} aria-busy={pending} className="lform"><fieldset disabled={pending || disabled} className="work-fieldset">{children}</fieldset>
     {state.error && <p className="form-error" role="alert">{state.error}</p>}
     {state.success && <p className="home-clear" role="status">{state.success}</p>}
     <button className="lform-save" disabled={pending || disabled || submitDisabled}>{pending ? <><LoaderCircle className="spin" size={15} aria-hidden="true"/>{pendingLabel}</> : label}</button>

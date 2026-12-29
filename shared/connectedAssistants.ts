@@ -124,3 +124,26 @@ export function recentCalls(raw:unknown,owner:string,items:ConnectedAssistant[])
   return [assistant,code?.slice(-8),action,outcome,date].filter(Boolean).join(' · ')
  })
 }
+
+
+// Verify the effective sessions independently of the saved preferences.
+export async function sessionCoverage(client:unknown, owner:string, scope:'property'|'business', clients:ConnectedAssistant[]){
+ const lines:Record<string,string>={}
+ if(!clients.length)return lines
+ try{
+  const db=client as {rpc:(name:string)=>PromiseLike<{data:unknown;error?:unknown}>}
+  const [summary,status]=await Promise.all([db.rpc('assistant_permission_summary'),db.rpc('ai_connector_status')])
+  const data=summary.data as {owner?:string;access?:Record<string,Coverage>}|null
+  if(summary.error||status.error||!owner||data?.owner!==owner)return lines
+  for(const {clientId} of clients){
+   const count=data.access?.[clientId]?.sessions
+   const check=connectionCheck(status.data as Status,data,owner,clientId)
+   const [read,suggest]=check.rows.slice(scope==='property'?1:3,scope==='property'?3:5)
+   lines[clientId]=[Number.isInteger(count)?count+' current session'+(count===1?'':'s'):'No verified sessions',
+    'Effective read access · '+read.value,'Effective suggestions · '+suggest.value].join(' · ')
+  }
+ }catch{ /* Never infer session access from a saved switch. */ }
+ return lines
+}
+export const unverifiedCoverage='Session coverage unavailable. Check again in Connected assistants.'
+export const staleConnection='This connection is no longer available. Return to Connected assistants and choose the current connection.'
