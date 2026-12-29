@@ -1088,6 +1088,7 @@ export default function JobDetailScreen({ route, navigation }) {
           {isAcceptedProvider && isCompleted && completion && !completion.error && myBid?.id ? (
             <JobPaymentHandoff
               bidId={myBid.id}
+              total={completion.final_total ?? (myBid.pricing_type === 'fixed' ? myBid.amount : null)}
               method={myBid.payment_method || null}
               sortedAt={myBid.payment_sorted_at || null}
               sortedBy={myBid.payment_sorted_by || null}
@@ -1119,6 +1120,8 @@ export default function JobDetailScreen({ route, navigation }) {
               <Text style={styles.completedBannerText}>{requesterReview ? 'Thanks — your review is in.' : `Leave a review for ${requesterFirstName} below.`}</Text>
             </View>
           </View>}
+          {isCompleted && <JobCompletion record={completion} />}
+          {providerPaymentJSX}
           <View style={styles.acceptedCard}>
             {!isCompleted && <View style={styles.acceptedCardHeader}>
               <View style={styles.acceptedBadge}>
@@ -1192,8 +1195,7 @@ export default function JobDetailScreen({ route, navigation }) {
                 onPress={() => setWithdrawVisible(true)} accessibilityLabel="Withdraw from this job" />}
             </View>
           })()}
-          {isCompleted && <JobCompletion record={completion} />}
-          {providerPaymentJSX}
+
           <Button title="Create business record" variant="secondary"
             onPress={()=>navigation.getParent()?.navigate('Home',{screen:'MyBusiness',params:{sourceJob:job.id}})}/>
           <View style={styles.section}>
@@ -2036,7 +2038,12 @@ export default function JobDetailScreen({ route, navigation }) {
   const paymentJSX = job.status === 'completed' && completion && !completion.error && acceptedBid ? (
             <JobPaymentHandoff
               bidId={acceptedBid.id}
+              total={completion.final_total ?? (acceptedBid.pricing_type === 'fixed' ? acceptedBid.amount : null)}
               method={acceptedBid.payment_method}
+              onMessages={() => navigation.navigate('Chat', {
+                jobId: job.id, jobTitle: job.title, otherUserId: acceptedBid.provider_id,
+                otherUserName: acceptedBid.profiles?.full_name || 'Provider',
+              })}
               sortedAt={acceptedBid.payment_sorted_at}
               sortedBy={acceptedBid.payment_sorted_by}
               requesterId={job.requester_id}

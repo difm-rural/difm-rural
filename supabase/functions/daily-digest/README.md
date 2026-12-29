@@ -25,7 +25,7 @@ supabase secrets set DIGEST_CRON_SECRET=<a long random string>
 (`SUPABASE_URL` and `SUPABASE_SERVICE_ROLE_KEY` are injected automatically.)
 
 ### 3. Schedule it with pg_cron
-`supabase/migrations/20270124091000_environment_cron_urls.sql` schedules
+`supabase/migrations/20270126091000_environment_cron_urls.sql` schedules
 `daily-digest` at 19:00 UTC (about 7am NZST). The job reads the project URL and
 cron secret from Vault, so the same migration works in every environment:
 

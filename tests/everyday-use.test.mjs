@@ -1,17 +1,30 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import {permissionLines} from '../shared/connectedAssistants.ts'
+import {connectionCheck,recentCalls,recentSuggestions} from '../shared/connectedAssistants.ts'
 import {syncExplanation} from '../shared/businessOffline.ts'
 import {lastService,meterText} from '../shared/maintenance.ts'
 import {searchHistory} from '../shared/propertyWeek.ts'
 
 test('assistant coverage distinguishes a reconnect, a different account and partial access',()=>{
  const summary={owner:'member',access:{grok:{sessions:2,property_read:0,property_suggest:0,business_read:1,business_suggest:2}}}
- assert.match(permissionLines(summary,'other','grok')[0],/unavailable/)
- assert.match(permissionLines(summary,'member','new')[0],/Reconnect/)
- const [property,business]=permissionLines(summary,'member','grok')
- assert.equal(property,'No property access')
- assert.match(business,/read and suggest.*Some sessions only/)
+ const available={available:true,ai_enabled:false,beta:true}
+ const check=(id,owner='member',status=available)=>connectionCheck(status,summary,owner,id)
+ assert.equal(check('grok','other').rows[0].value,'Unknown')
+ assert.equal(check('new').rows[0].value,'Reconnect')
+ assert.deepEqual(check('grok').rows.map(r=>r.value),['On','Off','Off','1 of 2 sessions','On'])
+ assert.match(check('grok').advice,/some sessions/)
+ assert.ok(check('grok','member',{paused:true}).rows.every(r=>r.value==='Paused'))
+ assert.ok(connectionCheck(null,null,'member','grok').rows.every(r=>r.value==='Unknown'))
+})
+test('assistant history is member-specific, with no result content or private details',()=>{
+ const activity={owner:'member',calls:[{client_id:'client',status:'ok',tool:'read_my_property',created_at:'2027-01-01',details:'Secret'}],
+  recent:[{client:'client',scope:'Business',status:'Approved',at_time:'2027-01-01',details:'Secret'}]}
+ for(const show of [recentCalls,recentSuggestions]){
+  assert.equal(show(activity,'other',[]),null)
+  assert.doesNotMatch(show(activity,'member',[])[0],/Secret/)
+ }
+ assert.match(recentCalls(activity,'member',[])[0],/Read My Property · Succeeded/)
+ assert.match(recentSuggestions(activity,'member',[])[0],/Business · Approved/)
 })
 test('field diary guidance prioritises storage failures and conflicts',()=>{
  assert.equal(syncExplanation({}),'')

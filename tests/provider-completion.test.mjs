@@ -12,7 +12,7 @@ const replacements = source => source
   .replace("import { BOOKING_STATUS, isBookingWithdrawable } from './lifecycle'", 'const { BOOKING_STATUS, isBookingWithdrawable } = globalThis.completionLifecycle')
   .replace("import { saveReview } from './reviews'", 'const saveReview = () => {}')
 const { markJobComplete } = await moduleFromSource(replacements(await read('../src/lib/jobActions.js')))
-const { markBookingReady, cancelBookingByRequester } = await moduleFromSource(replacements(await read('../src/lib/bookingActions.js')))
+const { completeBooking, cancelBookingByRequester } = await moduleFromSource(replacements(await read('../src/lib/bookingActions.js')))
 test('accepted grazing directs both parties to ongoing arrangements rather than completion', () => {
   for (const role of ['provider', 'requester']) {
     for (const status of ['confirmed', 'in_progress']) {
@@ -43,17 +43,17 @@ test('provider job completion writes completed directly from the accepted state'
   assert.equal((await markJobComplete('job', {note:'Repaired',final_total:120,agreed:true})).error, null)
   assert.deepEqual(calls, [['finish_job', {p_job:'job',p_note:'Repaired',p_total:120,p_agreed:true}]])
 })
-test('provider booking completion writes completed directly from underway states', async () => {
-  const calls = mutationClient({ data: [{ id: 'booking', status: 'completed' }], error: null })
-  assert.equal((await markBookingReady('booking')).error, null)
-  assert.deepEqual(calls, [['from', 'bookings'], ['update', { status: 'completed' }],
-    ['eq', 'id', 'booking'], ['in', 'status', ['confirmed', 'in_progress']]])
+test('provider booking completion saves the date, note and agreed total without marking payment', async () => {
+  const calls = mutationClient({data:null,error:null})
+  const result = completeBooking('booking','2026-12-11',{note:'Repaired',final_total:120,agreed:true})
+  assert.equal((await result.catch(error=>({error}))).error,null)
+  assert.deepEqual(calls, [['finish_booking', {p_booking:'booking',p_day:'2026-12-11',p_note:'Repaired',p_total:120,p_agreed:true}]])
 })
 test('racing completion and database rejection do not report false success', async () => {
   mutationClient({ data: null, error: {code:'stale'} })
   assert.equal((await markJobComplete('job')).error.code, 'stale')
   mutationClient({ data: null, error: { message: 'Permission denied' } })
-  assert.equal((await markBookingReady('booking')).error.message, 'Permission denied')
+  assert.equal((await completeBooking('booking')).error.message, 'Permission denied')
 })
 
 

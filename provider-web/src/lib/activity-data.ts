@@ -5,7 +5,7 @@ import { BOOKING_COLUMNS, BOOKING_PRIVATE_LOCATION_EMBED, withBookingPrivateLoca
 
 export async function loadActivityWork(client: SupabaseClient, kind: WorkKind, id: string): Promise<ActivityWork | null> {
   if (kind === 'booking') {
-    const { data, error } = await client.from('bookings').select(`${BOOKING_COLUMNS}, service:services_public(*), ${BOOKING_PRIVATE_LOCATION_EMBED}` as unknown as '*, service:services_public(*)').eq('id', id).single()
+    const { data, error } = await client.from('bookings').select(`${BOOKING_COLUMNS}, service:services_public(*), completion:booking_completions(note), ${BOOKING_PRIVATE_LOCATION_EMBED}` as unknown as '*, service:services_public(*)').eq('id', id).single()
     if (error) throw error
     if (!data) return null
     const b = withBookingPrivateLocation(data)

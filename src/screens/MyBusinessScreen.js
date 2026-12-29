@@ -276,6 +276,11 @@ function Inbox({m,local,permissions}){
   {inboxCards(box,diary).map((c,i)=><View key={i} style={css.card}>
    <Text style={css.heading}>{c.title}</Text>
    {c.lines.map((line,j)=><Text key={j} selectable style={css.detail}>{line}</Text>)}
+   {c.fields?.map(field=><View key={field.key}>
+    <Text style={css.detail}>{field.label}</Text>
+    <TextInput style={css.input} accessibilityLabel={field.label} value={field.value} editable={!state.busy&&!local}
+     autoCapitalize="none" onChangeText={value=>box.change(field.key,value)}/>
+   </View>)}
    <View style={css.line}>{c.actions.map((a,j)=><Button key={j} label={a.label} primary={a.primary||a.selected} selected={a.selected}
     disabled={state.busy||m.snapshot().busy||(local&&state.tab==='Pending'&&i>0)}
     onPress={()=>a.run()}/>)}</View>
@@ -283,18 +288,18 @@ function Inbox({m,local,permissions}){
  </>
 }
 
-function Business({owner,navigation,account,sourceJob,permissions}){
+function Business({owner,navigation,account,sourceJob,permissions,openInbox}){
  const [m]=useState(()=>businessModel(supabase,owner,newJobId,phoneDiary(owner,()=>account.current===owner)))
  const s=useSyncExternalStore(m.subscribe,m.snapshot,m.snapshot)
  const {data:d,tab,form}=s
  const handledPermissions=useRef(false)
  useEffect(()=>{
-  if(!permissions){handledPermissions.current=false;return}
+  if(!permissions&&!openInbox){handledPermissions.current=false;return}
   if(!d||s.busy||form||handledPermissions.current)return
   handledPermissions.current=true
-  m.operations('Business Inbox',undefined,true)
-  navigation.setParams({permissions:undefined})
- },[permissions,d,s.busy,form,m,navigation])
+  m.operations('Business Inbox',undefined,!!permissions)
+  navigation.setParams({permissions:undefined,openInbox:undefined})
+ },[permissions,openInbox,d,s.busy,form,m,navigation])
  const scroll=useRef(null)
  const handledJob=useRef(null)
  useEffect(()=>{
@@ -650,7 +655,7 @@ export default function MyBusinessScreen({navigation,route}){
   const {data}=supabase.auth.onAuthStateChange((_,session)=>{account.current=session?.user.id||'';setOwner(account.current)})
   return ()=>data.subscription.unsubscribe()
  },[])
- return owner?<Business key={owner} permissions={route?.params?.permissions} sourceJob={route?.params?.sourceJob} account={account} owner={owner} navigation={navigation}/>:<View style={[css.screen,{justifyContent:'center',padding:24}]}>
+ return owner?<Business key={owner} openInbox={route?.params?.openInbox} permissions={route?.params?.permissions} sourceJob={route?.params?.sourceJob} account={account} owner={owner} navigation={navigation}/>:<View style={[css.screen,{justifyContent:'center',padding:24}]}>
   <Text>{owner===null?'Loading…':'Sign in to view My Business.'}</Text><Button label="Back" onPress={()=>navigation.goBack()}/></View>
 }
 const css=StyleSheet.create({

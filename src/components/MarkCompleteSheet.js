@@ -21,7 +21,7 @@ export default function MarkCompleteSheet({
   const [note, setNote] = useState('')
   const [total, setTotal] = useState('')
   const [agreed, setAgreed] = useState(false)
-  const invalid = total !== '' && !/^\d{1,8}(?:\.\d{1,2})?$/.test(total)
+  const invalid = total !== '' && ((onWorkDateChange && (Number(total) <= 0 || Number(total) >= 1000000)) || !/^\d{1,8}(?:\.\d{1,2})?$/.test(total))
   const withDate = !!onWorkDateChange
   const dateAhead = withDate && workDateAhead(workDate)
   const early = !dateAhead && !!arrivalAt && new Date(arrivalAt).getTime() > Date.now()
@@ -47,7 +47,7 @@ export default function MarkCompleteSheet({
           {picking && <NativeDateTimePicker visible value={pickerValue} mode="date" onSelect={choose} onDone={() => setPicking(false)} />}
           {dateAhead && <Text style={styles.warning}>{WORK_DATE_AHEAD_TEXT}</Text>}
           {early && <Text style={styles.warning}>{EARLY_FINISH_TEXT(formatWorkDateTime(arrivalAt))}</Text>}
-          <Text style={styles.body}>{body || "Confirm that you've finished the work. The requester will be notified and can leave a review."}</Text>
+          <Text style={styles.body}>{body || "Confirm that you've finished the work. The requester will be notified and can leave a review. Confirm payment separately once you receive it."}</Text>
           {jobDetails && <>
             <Text style={styles.body}>Completion note for the customer (optional)</Text>
             <TextInput style={styles.input} multiline maxLength={1000} value={note} onChangeText={setNote}
@@ -55,7 +55,7 @@ export default function MarkCompleteSheet({
             <Text style={styles.body}>Final total in NZD (optional). Leave blank to keep the original terms.</Text>
             <TextInput style={styles.input} keyboardType="decimal-pad" value={total} onChangeText={value => { setTotal(value.trim()); setAgreed(false) }}
               accessibilityLabel="Final total" placeholder="Full amount including any changes" />
-            {invalid && <Text style={styles.error}>Enter the full amount in dollars and cents.</Text>}
+            {invalid && <Text style={styles.error}>{withDate ? 'Enter a booking total between $0.01 and $999,999.99.' : 'Enter the full amount in dollars and cents.'}</Text>}
             {!!total && <TouchableOpacity accessibilityRole="checkbox" accessibilityState={{checked:agreed}} onPress={() => setAgreed(!agreed)}>
               <Text style={styles.change}>{agreed ? '☑' : '☐'} I agreed this total with the customer.</Text>
             </TouchableOpacity>}

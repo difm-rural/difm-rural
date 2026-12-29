@@ -5,7 +5,7 @@ import {rankOnTheGo} from '@shared/onTheGo'
 import {loadReviewPrompts} from '@shared/reviewPrompts'
 import {DismissReview} from '@/components/dismiss-review'
 import {HomeModes} from '@/components/home-modes'
-import {businessHome,homeAttentionSummary} from '@shared/homeSummary'
+import {assistantPending,businessHome,homeAttentionSummary} from '@shared/homeSummary'
 import {uninvitedRecommendationCounts} from '@shared/recommendationCounts'
 import {attentionGroup,attentionLine,goLine,rankAttention,rankRecent,unpostedNeeds} from '@shared/homeCompact'
 import {loadPropertyJobs,propertyPostPath} from '@shared/propertyNetworkJobs'
@@ -26,7 +26,7 @@ export const dynamic = 'force-dynamic'
 
 export default async function HomePage() {
   const { supabase, user, profile } = await requireProvider()
-  const [jobs, bookings, offers, notifications, seasonal, network, invitations, businessLine, reviewPrompts, propertyJobs, unreadMessages, maintenance] = await Promise.all([
+  const [jobs, bookings, offers, notifications, seasonal, network, invitations, businessLine, reviewPrompts, propertyJobs, unreadMessages, maintenance, suggestions] = await Promise.all([
     supabase.from('jobs').select('id,title,status,created_at,accepted_at,scheduled_date,date_from').eq('requester_id', user.id).in('status', ACTIVE_JOBS),
     supabase.from('bookings').select('id,status,provider_id,requester_id,created_at,quote_sent_at,quote_accepted_at,scheduled_date,payment_timing,payment_details_sent_at,requester_paid_at,delivery_date,delivery_window,pricing_snapshot,service:services_public(title,kind,pricing_type)').or('requester_id.eq.' + user.id + ',provider_id.eq.' + user.id).in('status', ACTIVE_BOOKINGS),
     supabase.from('bids').select('id,job_id,status,created_at,payment_method,payment_sorted_at,payment_details_sent_at').eq('provider_id', user.id).in('status', ['pending','accepted']),
@@ -40,6 +40,7 @@ export default async function HomePage() {
     loadPropertyJobs(supabase,user.id).catch(()=>null),
     supabase.from('notifications').select('id',{count:'exact',head:true}).eq('user_id', user.id).eq('read',false).eq('type','new_message'),
     homeMaintenance(supabase).catch(()=>null),
+    assistantPending(supabase,user.id),
   ])
   const offerIds = [...new Set((offers.data || []).map(o => o.job_id))]
   const offerJobs = offerIds.length ? await supabase.from('jobs_public').select('id,title,status,requester_id,created_at,scheduled_date,date_from').in('id',offerIds) : {data:[],error:null}
@@ -171,6 +172,7 @@ export default async function HomePage() {
    <HomeModes attention={{property:goItems.filter(item=>item.viewerRole==='requester'&&item.needsAction).length,work:goItems.filter(item=>item.viewerRole==='provider'&&item.needsAction).length+(invitations.count||0)}} refresh={<LiveRefresh/>} property={<>
     <header className="home-heading"><div><h1>{HOME_MODES[0].heading}</h1></div></header>
     {actions(false)}
+    {suggestions?.property&&<Link className="home-network-row" href="/my-property?inbox=1">Property Inbox · {suggestions.property} →</Link>}
     {propertyActivity()}
    </>} work={<>
     <header className="home-heading"><div><h1>{HOME_MODES[1].heading}</h1></div></header>
@@ -180,6 +182,7 @@ export default async function HomePage() {
      <span>Manage my business
       {businessLine?.name&&<small className="business-name">{businessLine.name}</small>}
       <small>{businessLine?.detail||'Optional tools for regular providers'}</small></span><ArrowRight size={18} aria-hidden="true"/></Link>
+    {suggestions?.business&&<Link className="home-network-row" href="/my-business?inbox=1">Business Inbox · {suggestions.business} →</Link>}
     {activity('provider')}
     <Suspense fallback={<PatchSummarySkeleton/>}><PatchSummary supabase={supabase} userId={user.id}/></Suspense>
    </>}/>

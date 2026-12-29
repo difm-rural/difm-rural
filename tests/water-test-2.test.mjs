@@ -45,7 +45,7 @@ test('4/5. banners after each step; the schedule card shows the agreed delivery'
   assert.match(read('src/components/WorkScheduleCard.js'), /deliveryLabel \? `Scheduled for \$\{deliveryLabel\}` : 'Arrival time not confirmed'/)
 })
 
-test('smaller: confirm notification names the slot; I have paid asks first; paid-in-advance shown after', () => {
+test('smaller: confirm notification names the slot; I have paid asks first; payment instructions alone do not confirm receipt', () => {
   const sql = read('supabase/migrations/20261130150000_upfront_confirm_notification.sql')
   assert.match(sql, /set body = format\('%s confirmed "%s" for delivery %s, %s \(estimate\)\.'/)
   assert.match(sql, /type = 'booking_confirmed'\s+and metadata->>'booking_id' = v_b\.id::text/)
@@ -53,9 +53,10 @@ test('smaller: confirm notification names the slot; I have paid asks first; paid
   // Water test 3: a Paid in advance card stays after confirming (was one line in arrangements).
   assert.match(read('provider-web/src/app/activity/upfront-booking.tsx'), /export function PaidInAdvanceSummary/)
   assert.match(read('src/screens/ServiceBookingDetailScreen.js'), /label="Payment" value=\{booking\.requester_paid_at/)
-  // Mark complete no longer says "sort payment" when it was paid upfront.
-  assert.match(read('provider-web/src/components/work/manage-actions.tsx'), /paidUpfront\?'This booking was paid in advance\.':'Sort payment with them as agreed/)
-  assert.match(read('src/screens/ServiceBookingDetailScreen.js'), /booking\.payment_details_sent_at \? 'This booking was paid in advance\.' :/)
+  for(const path of ['provider-web/src/components/work/manage-actions.tsx','src/screens/ServiceBookingDetailScreen.js']){
+    assert.doesNotMatch(read(path), /This booking was paid in advance/)
+    assert.match(read(path), /The customer marked payment sent/)
+  }
 })
 
 test('listing form: no doubled option label, options take the listing unit, unsaved changes warn', () => {

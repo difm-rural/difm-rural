@@ -16,8 +16,8 @@ export function UpfrontBookingPanel({bookingId,stage,role,otherFirst,title,previ
  const [method,setMethod]=useState<PaymentMethod>(previous?.method||'bank_transfer')
  const [form,setForm]=useState({accountName:previous?.accountName||'',accountNumber:previous?.accountNumber||'',reference:('Booking: '+title).slice(0,120),note:''})
  const set=(k:keyof typeof form)=>(e:{target:{value:string}})=>setForm(f=>({...f,[k]:e.target.value}))
- return <section className="card upfront-booking" aria-label="Paid in advance">
-  <h2>Paid in advance</h2>
+ return <section className="card upfront-booking" aria-label="Advance payment">
+  <h2>Advance payment</h2>
   <p>{upfrontStatusText(stage,role,otherFirst)}</p>
 
   {role==='provider'&&stage==='send_details'&&<ActionForm action={sendBookingPaymentDetails} label="Send to chat" pendingLabel="Sending…">
@@ -59,11 +59,11 @@ export function UpfrontBookingPanel({bookingId,stage,role,otherFirst,title,previ
 }
 
 // After the booking is confirmed the steps above are done, but how it was paid
-// still matters (water test 3): keep a short "Paid in advance" record on the page.
+// still matters (water test 3): keep a short "Advance payment" record on the page.
 export function PaidInAdvanceSummary({role,otherFirst,detailsSentAt,paidAt}:{role:'provider'|'requester';otherFirst:string;detailsSentAt:string;paidAt:string|null}){
  const day=(value:string)=>nzDate(new Date(value))
- return <section className="card upfront-booking" aria-label="Paid in advance">
-  <h2>Paid in advance</h2>
+ return <section className="card upfront-booking" aria-label="Advance payment">
+  <h2>Advance payment</h2>
   <p>{role==='provider'?'You sent payment details':otherFirst+' sent payment details'} on {day(detailsSentAt)}.</p>
   <p>{paidAt?(role==='requester'?'You said you paid':otherFirst+' said they paid')+' on '+day(paidAt)+'.':(role==='requester'?'You didn\'t mark it as paid here.':otherFirst+' didn\'t mark it as paid here.')}</p>
  </section>

@@ -365,7 +365,9 @@ export function inboxModel(client:unknown,opt:Options){
     if(s.change?.client===a.clientId){
      const change=s.change
      cards.push({title:a.name+' · '+a.clientId.slice(-8),text:'Confirm access for current sessions · Read '+(change.read?'on':'off')+' · Suggestions '+(change.submit?'on':'off'),
-      actions:[button('Save permissions',()=>settings('grant',change),true),button('Cancel',()=>set({change:undefined}))]})
+      actions:[...(['read','submit'] as const).map(k=>button(k==='read'?'Read property records':'Suggest updates',
+       ()=>set({change:{...change,[k]:!change[k]}}),false,change[k])),
+       button('Save permissions',()=>settings('grant',change),true),button('Cancel',()=>set({change:undefined}))]})
      continue
     }
     cards.push({title:a.name,text:(a.website||'Self-reported name')+' · '+a.clientId.slice(-8)+' · Read '+(grant.read?'on':'off')+' · Suggestions '+(grant.submit?'on':'off'),

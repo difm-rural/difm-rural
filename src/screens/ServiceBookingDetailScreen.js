@@ -25,7 +25,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context'
 import { supabase } from '../lib/supabase'
 import { fetchBookingDetail } from '../lib/bookingDetail'
 import { bookingPricingType } from '../lib/listingEstimate'
-import { BOOKING_ACTIVE_STATUSES, bookingStatusLabel, BOOKING_STATUS, BOOKING_UNDERWAY_STATUSES, isBookingUnderway, isBookingDismissable, isBookingWithdrawable } from '../lib/lifecycle'
+import { BOOKING_ACTIVE_STATUSES, bookingStatusLabel, BOOKING_STATUS, isBookingUnderway, isBookingDismissable, isBookingWithdrawable } from '../lib/lifecycle'
 import { colors } from '../theme/tokens'
 import CancelModal from '../components/CancelModal'
 import ReviewModal from '../components/ReviewModal'
@@ -225,6 +225,7 @@ export default function ServiceBookingDetailScreen({ route, navigation }) {
     }
   }
 
+  const finishRequested = useRef(route.params?.finish)
   async function fetchBooking() {
     if (!initialBooking?.id) return
     try {
@@ -237,6 +238,11 @@ export default function ServiceBookingDetailScreen({ route, navigation }) {
       if (data.quote_notes) setQuoteNotes(data.quote_notes)
       const schedule = await fetchWorkSchedule({ bookingId: initialBooking.id })
       setWorkSchedule(schedule)
+      if (finishRequested.current && isBookingUnderway(data.status) && data.service?.kind !== 'grazing') {
+        finishRequested.current = false
+        setWorkDate(workDatePrefill(schedule?.arrival_start_at, data))
+        setCompleteVisible(true)
+      }
     } catch {
       Alert.alert('Could not load booking', 'Check your connection and try again.', [
         { text: 'Not now', style: 'cancel' },
@@ -429,11 +435,11 @@ export default function ServiceBookingDetailScreen({ route, navigation }) {
     setCompleteVisible(true)
   }
 
-  async function confirmComplete() {
+  async function confirmComplete(details = {}) {
     if (completing || !workDate) return
     setCompleting(true)
     setCompleteError('')
-    const { error } = await completeBooking(booking.id, workDate, BOOKING_UNDERWAY_STATUSES)
+    const { error } = await completeBooking(booking.id, workDate, details).catch(error => ({error}))
     setCompleting(false)
     if (error) {
       setCompleteError(error.code === 'stale' ? error.message : 'Could not complete the booking. Please try again.')
@@ -441,8 +447,9 @@ export default function ServiceBookingDetailScreen({ route, navigation }) {
       return
     }
     setCompleteVisible(false)
-    setBooking(prev => ({ ...prev, status: 'completed', work_done_on: workDate }))
-    Alert.alert('Updated', 'The booking is complete. The requester can now leave a review.')
+    setBooking(prev => ({ ...prev, status: 'completed', work_done_on: workDate,
+      completion: {note: details.note}, agreed_price: details.final_total ?? prev.agreed_price }))
+    await fetchBooking()
   }
 
   async function completeGrazing(relist) {
@@ -616,7 +623,7 @@ Complete & Close: ${GRAZING_COMPLETION.close}`, [
         <NextMoveBanner nextMove={nextMove} style={{ marginBottom: 14 }} />
         {!!upfront && viewerRole && (
           <View style={styles.noticeCard} accessibilityLabel={upfrontStatusText(upfront, viewerRole, otherFirst)}>
-            <Text style={styles.noticeTitle}>Paid in advance</Text>
+            <Text style={styles.noticeTitle}>Advance payment</Text>
             <Text style={styles.noticeText}>{upfrontStatusText(upfront, viewerRole, otherFirst)}</Text>
           </View>
         )}
@@ -637,12 +644,20 @@ Complete & Close: ${GRAZING_COMPLETION.close}`, [
           />
         ) : null}
 
+        {booking.status === 'completed' && !!booking.completion?.note && (
+          <View style={styles.card}><Text style={styles.completionTitle}>Completion note</Text>
+            <Text style={styles.detailValue}>{booking.completion.note}</Text></View>
+        )}
         {booking.status === 'completed' && !!booking.work_done_on && (
           <Text style={styles.noticeText}>Work done on {formatWorkDate(booking.work_done_on)}</Text>
         )}
         {booking.status === 'completed' && !!booking.provider_id && (
           <JobPaymentHandoff
             bookingId={booking.id}
+            total={booking.agreed_price ?? (booking.quote_accepted_at ? booking.quote_amount : null)}
+            customerPaidAt={booking.requester_paid_at}
+            detailsSentAt={booking.payment_details_sent_at}
+            method={booking.payment_method}
             sortedAt={booking.payment_received_at}
             sortedBy={booking.payment_received_by}
             requesterId={booking.requester_id}
@@ -682,7 +697,7 @@ Complete & Close: ${GRAZING_COMPLETION.close}`, [
         {viewerRole==='requester'&&booking.status==='completed'&&signedInId===booking.requester_id&&<>
           {!!booking.service_id&&<Button title="Book again" loading={rebooking} onPress={bookAgain}/>}
           <SaveWork owner={signedInId} provider={booking.provider_id} navigation={navigation}
-            reminder={reminder} history={historySeed(reminder,booking.agreed_price??(booking.quote_accepted_at?booking.quote_amount:null),booking.work_done_on||booking.completed_at)}>
+            reminder={reminder} history={historySeed(reminder,booking.agreed_price??(booking.quote_accepted_at?booking.quote_amount:null),booking.work_done_on||booking.completed_at,booking.completion?.note)}>
             {/* After the review: offer to add the provider to My Property Network. */}
             {viewerRole === 'requester' && booking.status === 'completed' && !!myReview && !!booking.provider_id && (
               <PropertyNetworkSuggestion
@@ -757,8 +772,8 @@ Complete & Close: ${GRAZING_COMPLETION.close}`, [
           <DetailRow label="Selected rate" value={booking.option_label ?? booking.pricing_snapshot?.option_label} />
           <DetailRow label="Unit price" value={durationSummary.unitRate} />
           {!!booking.payment_details_sent_at && <DetailRow label="Payment" value={booking.requester_paid_at
-            ? `Paid in advance (${viewerRole === 'requester' ? 'you said you paid' : 'they said they paid'} ${formatDateLabel(booking.requester_paid_at.slice(0, 10))})`
-            : 'Paid in advance (details sent)'} />}
+            ? `${viewerRole === 'requester' ? 'You marked payment sent' : 'Customer marked payment sent'} (${formatDateLabel(booking.requester_paid_at.slice(0, 10))})`
+            : 'Payment details sent'} />}
           {booking.delivery_date
             ? <DetailRow label="When" value={scheduledLabel(booking.delivery_date, booking.delivery_window)} />
             : <DetailRow label="Preferred timing" value={preferredTimingLabel(booking.scheduled_date)} />}
@@ -892,11 +907,13 @@ Complete & Close: ${GRAZING_COMPLETION.close}`, [
         onClose={() => setDeliverySheetVisible(false)}
         onConfirmed={fields => { setDeliverySheetVisible(false); setBooking(prev => ({ ...prev, ...fields })); Alert.alert('Booking confirmed', otherFirst + ' has been told the date.') }}
       />
-      <MarkCompleteSheet
+      <MarkCompleteSheet jobDetails key={booking.id}
         visible={completeVisible}
         title="Mark this booking complete?"
         confirmLabel="Complete booking"
-        body={`Marking complete closes this booking and invites ${otherUser?.full_name?.trim().split(/\s+/)[0] || 'the requester'} to leave a review. ${booking.payment_details_sent_at ? 'This booking was paid in advance.' : 'Sort payment with them as agreed — cash, bank transfer or invoice.'}`}
+        body={booking.requester_paid_at
+          ? 'The customer marked payment sent. Complete the work now and confirm receipt separately after checking your account.'
+          : 'The customer can review the work. Confirm payment separately once you receive it.'}
         arrivalAt={agreedStartAt(workSchedule?.arrival_start_at, booking)}
         workDate={workDate}
         onWorkDateChange={setWorkDate}
