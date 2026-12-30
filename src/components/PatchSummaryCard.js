@@ -40,7 +40,7 @@ export default function PatchSummaryCard({ summary, loading, error, onRetry, has
           <TouchableOpacity key={kind} style={styles.stat} onPress={() => onOpenStat?.(kind)} activeOpacity={0.8}
             accessibilityRole="button" accessibilityLabel={`${PATCH_STAT_LABELS[kind]}: ${values[kind]}. Show these jobs`}>
             <Text style={styles.statNumber}>{values[kind]}</Text>
-            <Text style={styles.statLabel} numberOfLines={2}>{PATCH_STAT_LABELS[kind]}</Text>
+            <Text style={styles.statLabel}>{PATCH_STAT_LABELS[kind]}</Text>
           </TouchableOpacity>
         ))}
       </View>
