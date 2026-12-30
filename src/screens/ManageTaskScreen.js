@@ -1,3 +1,4 @@
+import ReceivedReview from '../components/ReceivedReview'
 import AgreedPriceCard from '../components/AgreedPriceCard'
 import { UnreadMessages, useUnreadThreads } from '../components/UnreadMessages'
 import SaveWork from '../components/SaveWork'
@@ -428,9 +429,9 @@ export default function ManageTaskScreen({ navigation, route }) {
         reviewerRole: 'requester',
       })
       setProviderReview(review)
-      const { data, error } = await supabase.from('reviews').select('id')
+      const { data, error } = await supabase.from('reviews').select('rating,comment')
         .eq('job_id', job.id).eq('reviewee_id', currentUserId).eq('reviewer_id', providerId).eq('reviewer_role', 'provider').maybeSingle()
-      setReceivedReview(error ? undefined : !!data)
+      setReceivedReview(error ? undefined : data)
     } catch {
       // If reviews is not provisioned yet, the submit path will show the user-facing error.
     }
@@ -607,6 +608,7 @@ export default function ManageTaskScreen({ navigation, route }) {
       })
       setProviderReview(review)
       setReviewVisible(false)
+      fetchProviderReview(acceptedBid.providerId)
       Alert.alert('Review saved', 'Thanks for leaving feedback.')
     } catch (error) {
       Alert.alert('Could not save review', error.message)
@@ -1258,7 +1260,9 @@ export default function ManageTaskScreen({ navigation, route }) {
             requesterId={job.requester_id} providerId={acceptedBid.providerId}
             providerName={acceptedBid.providerName} canUpdate={false} onChanged={fetchAcceptedBid}/>
         )}
-        {showCompletedActions && isTaskOwner && jobReviewStatus(providerReview === undefined ? undefined : !!providerReview, receivedReview, 'Provider')
+        {showCompletedActions && isTaskOwner && !!receivedReview &&
+          <ReceivedReview review={receivedReview} fromLabel={acceptedBid?.providerName || 'The provider'} forTitle={job.title}/>}
+        {showCompletedActions && isTaskOwner && jobReviewStatus(providerReview === undefined ? undefined : !!providerReview, !!receivedReview)
             .filter(Boolean).map(label => <Text key={label} style={styles.waitBody}>{label}</Text>)}
         </View>
 

@@ -19,7 +19,7 @@ test('1 + 9. status says "Scheduled for", in the same words as the notification'
 test('2. "For:" shows on the booking review form and posted reviews', () => {
   const section = read('provider-web/src/components/work/reviews-section.tsx')
   assert.match(section, /const forLine=forTitle\?<p className="review-job">For: \{forTitle\}<\/p>:null/)
-  for (const spot of ['review of you</h3>{forLine}', 'Your review of {firstName}</h3>{forLine}', "Review {personName || 'the other person'}</h3>{forLine}{reviewForm}"])
+  for (const spot of ['{receivedReviewTitle(personName)}</h3>{forLine}', 'Your review of {firstName}</h3>{forLine}', "Review {personName || 'the other person'}</h3>{forLine}{reviewForm}"])
     assert.ok(section.includes(spot), spot)
   assert.match(read('provider-web/src/app/bookings/[id]/page.tsx'), /forTitle=\{work\.title\}/)
 })

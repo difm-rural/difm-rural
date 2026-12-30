@@ -1,3 +1,4 @@
+import {reviewVisibility} from './jobReviewStatus'
 import {arrangementSummary} from './notificationArrangement'
 import {formatMoney} from './formatting.js'
 // Format only known event templates. Unknown bodies are retained, and display
@@ -8,6 +9,8 @@ export function notificationBody(notification:{type?:string;body?:string|null}):
  if(arrangement)return arrangement
  let match:RegExpMatchArray|null
  if(notification.type==='opportunity_match')return body.replace(/ · \d+(?:\.\d+)? km away\. /,' · ')
+ if(notification.type==='review_received'&&(match=body.match(/^(.+) left you a review for "(.+)"\. It will appear once you've posted yours\.$/)))
+  return match[1]+' left you a review for "'+match[2]+'". '+reviewVisibility
  if(notification.type==='review_received'&&(match=body.match(/^(.+) left you a ([1-5])★ review for "(.+)"\.$/)))
   return `${match[1]} gave you ${match[2]} ${match[2]==='1'?'star':'stars'} for '${match[3]}'.`
  if(['job_completed','booking_completed'].includes(notification.type||'')&&(match=body.match(/^(.+) marked "(.+)" complete\. Leave a review of your experience\.$/)))

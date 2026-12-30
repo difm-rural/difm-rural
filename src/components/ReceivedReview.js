@@ -1,3 +1,4 @@
+import {receivedReviewTitle} from '../../shared/jobReviewStatus'
 import React from 'react'
 import { StyleSheet, Text, View } from 'react-native'
 import { colors } from '../theme/tokens'
@@ -5,11 +6,11 @@ import StarRating from './StarRating'
 
 // The review the other party left about you, for this job or booking.
 // Renders nothing until a review exists.
-export default function ReceivedReview({ review, fromLabel = 'them', forTitle = null, style }) {
+export default function ReceivedReview({ review, fromLabel, forTitle = null, style }) {
   if (!review) return null
   return (
     <View style={[styles.card, style]}>
-      <Text style={styles.label}>Review from {fromLabel}</Text>
+      <Text style={styles.label}>{receivedReviewTitle(fromLabel)}</Text>
       {forTitle ? <Text style={styles.forLine}>For: {forTitle}</Text> : null}
       <StarRating rating={review.rating} style={styles.stars} />
       {review.comment ? <Text style={styles.comment}>{review.comment}</Text> : null}

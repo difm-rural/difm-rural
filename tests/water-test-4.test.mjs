@@ -53,9 +53,9 @@ test('3. blind reviews: the select policy, the notice and the hint', () => {
   assert.match(sql, /using \(reviewer_id = \(select auth\.uid\(\)\) or public\.review_is_visible\(job_id, booking_id, reviewer_role\)\)/)
   assert.match(sql, /<= now\(\) - interval '14 days'/)
   assert.match(sql, /It will appear once you''ve posted yours\./)
-  const hint = "Their review will appear once you've posted yours."
-  assert.ok(read('src/screens/ServiceBookingDetailScreen.js').includes(hint))
-  assert.match(read('provider-web/src/components/work/reviews-section.tsx'), /\{!received && !ownReview && <p className="muted">Their review will appear once you&apos;ve posted yours\.<\/p>\}/)
+  assert.match(read('shared/jobReviewStatus.ts'), /both people submit or 14 days after completion/)
+  assert.match(read('src/screens/ServiceBookingDetailScreen.js'), /\{reviewVisibility\}/)
+  assert.match(read('provider-web/src/components/work/reviews-section.tsx'), /jobReviewStatus\(!!ownReview,!!received\)/)
 })
 
 test('4. dates: NZ display, dd/mm/yyyy input, starts on the requested day, never before today', () => {

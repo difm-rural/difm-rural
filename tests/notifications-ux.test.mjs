@@ -44,6 +44,7 @@ test('device-local grouping handles NZ midnight and DST without changing newest-
  assert.deepEqual(groups.groupByDay(events).flatMap(g=>g.items).map(n=>n.id),['one','two'])
 })
 test('known body templates are concise, NZD-formatted and preserve arbitrary details',()=>{
+ assert.match(notificationBody({type:'review_received',body:'Peter left you a review for "Fix trough". It will appear once you\'ve posted yours.'}),/both people submit or 14 days after completion/)
  assert.equal(notificationBody({type:'review_received',body:'Peter left you a 5★ review for "Fix trough".'}),"Peter gave you 5 stars for 'Fix trough'.")
  assert.equal(notificationBody({type:'job_completed',body:'Peter marked "Fix trough" complete. Leave a review of your experience.'}),"Peter completed 'Fix trough'. Leave a review.")
  assert.equal(notificationBody({type:'new_bid',body:'New offer of $3500.00 NZD on "Clean barn"'}),"New $3,500 offer for 'Clean barn'.")

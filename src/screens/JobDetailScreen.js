@@ -29,7 +29,7 @@ import { jobStatusLabel } from '../lib/lifecycle'
 import { jobNextMove } from '../lib/nextMove'
 import { markJobComplete, acceptBid } from '../lib/jobActions'
 import { initialOfferLines, updateOfferPricingDescription, editOfferPriceDescription, OFFER_PRICING_TYPES, OFFER_MATERIALS_OPTIONS, QUOTE_SENT_VIA_OPTIONS, SEPARATE_QUOTE, SEPARATE_QUOTE_HELP, SEPARATE_QUOTE_MESSAGE_PLACEHOLDER, isSeparateQuote, offerQuoteLine, separateQuoteInput, OFFER_MATERIALS_LABELS, formatOfferAmount, offerStatusLabel } from '../lib/offers'
-import { jobReviewStatus } from '../../shared/jobReviewStatus'
+import { jobReviewStatus, reviewVisibility } from '../../shared/jobReviewStatus'
 import ReceivedReview from '../components/ReceivedReview'
 import Icon from '../components/Icon'
 import SideHeader from '../components/SideHeader'
@@ -458,6 +458,7 @@ export default function JobDetailScreen({ route, navigation }) {
       })
       setProviderReview(review)
       setProviderReviewVisible(false)
+      fetchReceivedReview(accepted.provider_id, 'provider')
       Alert.alert('Review saved', 'Thanks for your feedback.')
     } catch (error) {
       Alert.alert('Could not save review', error.message)
@@ -766,6 +767,7 @@ export default function JobDetailScreen({ route, navigation }) {
       })
       setRequesterReview(review)
       setReviewVisible(false)
+      fetchReceivedReview(job.requester_id, 'requester')
       Alert.alert('Review saved', 'Thanks for leaving feedback.')
     } catch (error) {
       Alert.alert('Could not save review', error.message)
@@ -1183,9 +1185,8 @@ export default function JobDetailScreen({ route, navigation }) {
                 shows it read-only once the window after payment has passed. */}
             <Button title={`Chat with ${requesterFirstName}`} icon="chatbubble-ellipses-outline" variant="secondary" size="sm" style={{ marginTop: 10 }}
               onPress={handleChat} accessibilityLabel={`Chat with ${requesterFirstName}`} />
-            {/* The banner already says whether you've reviewed. Their review of you
-                shows once you've left yours, so it doesn't read as a leftover. */}
-            {requesterReview && <ReceivedReview review={receivedReview} fromLabel={requesterProfile?.full_name?.trim() || 'the requester'} forTitle={job.title} />}
+            {requesterReview !== undefined && !receivedReview && <Text style={styles.detailLabel}>{reviewVisibility}</Text>}
+            <ReceivedReview review={receivedReview} fromLabel={requesterProfile?.full_name?.trim() || 'The requester'} forTitle={job.title} />
           </View>}
           {/* One main action per stage; Chat and Directions sit side by side. */}
           {!isCompleted && (() => {
@@ -1324,8 +1325,8 @@ export default function JobDetailScreen({ route, navigation }) {
           ) : null}
 
           {isCompleted && <>
-            {jobReviewStatus(requesterReview === undefined ? undefined : !!requesterReview, receivedReview === undefined ? undefined : !!receivedReview, 'Requester').filter(Boolean).map(label => <Text key={label} style={styles.detailLabel}>{label}</Text>)}
-            <ReceivedReview review={receivedReview} fromLabel={requesterProfile?.full_name?.trim() || 'the requester'} forTitle={job.title} />
+            {jobReviewStatus(requesterReview === undefined ? undefined : !!requesterReview, receivedReview === undefined ? undefined : !!receivedReview).filter(Boolean).map(label => <Text key={label} style={styles.detailLabel}>{label}</Text>)}
+            <ReceivedReview review={receivedReview} fromLabel={requesterProfile?.full_name?.trim() || 'The requester'} forTitle={job.title} />
           </>}
 
           <View style={styles.section}>
@@ -2235,8 +2236,9 @@ export default function JobDetailScreen({ route, navigation }) {
         {isJobOwner && job.status === 'completed' && acceptedBid && (
           <View style={styles.section}>
             <Text style={styles.sectionTitle}>Reviews</Text>
-            {/* Their review of you shows once you've left yours (same as the provider side). */}
-            {providerReview && <ReceivedReview review={receivedReview} fromLabel={acceptedProviderName || 'the provider'} forTitle={job.title} />}
+            {jobReviewStatus(providerReview === undefined ? undefined : !!providerReview, !!receivedReview).map(label =>
+              <Text key={label} style={styles.detailLabel}>{label}</Text>)}
+            <ReceivedReview review={receivedReview} fromLabel={acceptedProviderName || 'The provider'} forTitle={job.title} />
             <Button
               title={providerReview ? `Edit review (${providerReview.rating}/5)` : `Review ${acceptedProviderName}`}
               onPress={() => setProviderReviewVisible(true)}

@@ -1,5 +1,5 @@
 import {JobReviewForm} from './job-review-form'
-import {jobReviewStatus} from '@shared/jobReviewStatus'
+import {jobReviewStatus,receivedReviewTitle} from '@shared/jobReviewStatus'
 import {formatDate as nzDate} from '@shared/formatting'
 import Link from '@/components/navigation-link'
 import { ActionForm } from '@/components/action-form'
@@ -16,7 +16,7 @@ function stars(n:number){return '★'.repeat(n)+'☆'.repeat(5-n)}
 // The reviews block for a completed job or booking: the review you received, your
 // own review shown read-only (edit behind a toggle), and — before you've reviewed
 // — the form to leave one. Shared by the job and booking workspaces.
-export function ReviewsSection({kind,id,actions,personName,personId,received,ownReview,reviewError,justReviewed,otherReviewRole,viewerRole,dismissed=false,embedded=false,forTitle=null}:{
+export function ReviewsSection({kind,id,actions,personName,personId,received,ownReview,reviewError,justReviewed,viewerRole,dismissed=false,embedded=false,forTitle=null}:{
   kind:'job'|'booking';id:string;actions:WorkAction[];personName:string|null;personId?:string|null;
   received?:WorkReview;ownReview?:WorkReview;reviewError:boolean;justReviewed?:boolean;otherReviewRole?:string;viewerRole?:'requester'|'provider'|null;dismissed?:boolean;embedded?:boolean;forTitle?:string|null}){
   // "For: <listing or job title>", as on the public reviews page.
@@ -26,28 +26,24 @@ export function ReviewsSection({kind,id,actions,personName,personId,received,own
   const reviewForm=kind==='job'
     ? <JobReviewForm key={ownReview?.id || 'new'} id={id} rating={ownReview?.rating} comment={ownReview?.comment} editing={!!ownReview}/>
     : (
-    <ActionForm key={ownReview?.id || 'new'} action={reviewArrangement} label={ownReview?'Save review changes':'Submit review'} pendingLabel={ownReview?'Saving changes…':'Posting review…'}>
+    <ActionForm key={ownReview?.id || 'new'} action={reviewArrangement} label={ownReview?'Save review changes':'Submit review'} pendingLabel={ownReview?'Saving changes…':'Submitting review…'}>
       <input type="hidden" name="id" value={id}/><input type="hidden" name="kind" value={kind}/>
       <StarRatingInput initial={ownReview?.rating}/>
       <label className="lform-field">Comments (optional)<textarea name="comment" rows={4} defaultValue={ownReview?.comment || ''} placeholder="Share your experience working with this person."/></label>
-      <p className="muted">Your rating and comments are public.</p>
+      <p className="muted">Your rating and comments will be public once published.</p>
     </ActionForm>
   )
   const Heading=embedded?'h3':'h2'
   return <section className={embedded?undefined:'card'} id="reviews"><Heading>Reviews</Heading>
-    {justReviewed && <p className="status-banner job-success" role="status">Thanks — your review is posted.</p>}
     {reviewError?<p role="alert">Could not load reviews. Refresh before adding or editing your review.</p>:<>
-      {received && <article className="activity-received"><h3>{personName || 'Their'} review of you</h3>{forLine}<p><span aria-label={received.rating+' out of 5'}>{stars(received.rating)}</span> · {nzDate(new Date(received.created_at))}</p><p className="work-description">{received.comment || 'No written comment.'}</p></article>}
-      {kind==='job' && otherReviewRole && jobReviewStatus(!!ownReview,!!received,otherReviewRole).map(label=><p className="muted" key={label}>{label}</p>)}
-      {/* Blind reviews: theirs stays hidden until you've posted yours (or 14 days after completion). */}
-      {!received && !ownReview && <p className="muted">Their review will appear once you&apos;ve posted yours.</p>}
-      {kind!=='job' && !received && ownReview && <p className="muted">The other person has not left a review yet.</p>}
+      {received && <article className="activity-received"><h3>{receivedReviewTitle(personName)}</h3>{forLine}<p><span aria-label={received.rating+' out of 5'}>{stars(received.rating)}</span> · {nzDate(new Date(received.created_at))}</p><p className="work-description">{received.comment || 'No written comment.'}</p></article>}
+      {!dismissed && jobReviewStatus(!!ownReview,!!received).map((label,index)=>
+        <p key={label} className={justReviewed && !index?'status-banner job-success':'muted'} role={justReviewed && !index?'status':undefined}>{label}</p>)}
       {ownReview
         ? <article className="activity-received"><h3>Your review of {firstName}</h3>{forLine}
             <p><span aria-label={ownReview.rating+' out of 5'}>{stars(ownReview.rating)}</span> · {nzDate(new Date(ownReview.created_at))}</p>
             <p className="work-description">{ownReview.comment || 'No written comment.'}</p>
-            <p className="muted">This is how it appears on {firstName}&apos;s public profile.</p>
-            {personId && <Link href={'/people/'+personId+'/reviews'} className="card-link">View on their profile →</Link>}
+            {personId && <Link href={'/people/'+personId+'/reviews'} className="card-link">View all reviews for {firstName} →</Link>}
             <details className="activity-action"><summary>Edit your review</summary>{reviewForm}</details>
           </article>
         : actions.includes('review') && (dismissed

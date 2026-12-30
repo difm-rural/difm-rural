@@ -1,6 +1,6 @@
 import { UnreadMessages, useUnreadThreads } from '../../components/UnreadMessages'
 import { activityPages, activityRelated } from '../../../shared/activityPages'
-import { workFilters, pastOffers, outcomeLabel } from '../../../shared/workHistory'
+import { historyOptions, reviewsDue, pastOffers, outcomeLabel } from '../../../shared/workHistory'
 import { formatDate } from '../../../shared/formatting.js'
 import { bookingPricingType } from '../../lib/listingEstimate'
 import React, { useCallback, useRef, useState } from 'react'
@@ -511,15 +511,18 @@ export default function ActivityTabScreen({ navigation,route }) {
     ])
     const rows = bookings.data || []
     const ids = [...new Set(rows.map(b => b[otherId]).filter(Boolean))]
-    const profiles = await profilesFor(ids)
+    const [profiles,due] = await Promise.all([
+      profilesFor(ids),reviewsDue(supabase,uid,role,jobs.data||[],rows),
+    ])
     if (request !== historyRequest.current) return
     const names = new Map((profiles.data || []).map(p => [p.id, p.full_name]))
     setPastBookings(rows.map(b => ({
+      reviewDue:due?.has("booking:"+b.id),
       ...b, service: b.services, _viewerRole: role,
       [propertyMode ? 'providerName' : 'requesterName']: names.get(b[otherId]) || '—',
     })))
-    setPastJobs((jobs.data || []).map(job => ({ ...job, _viewerRole: role, bidCount: 0 })))
-    setHistoryError(!!(jobs.error || bookings.error || profiles.error))
+    setPastJobs((jobs.data || []).map(job => ({ ...job, reviewDue:due?.has("job:"+job.id), _viewerRole: role, bidCount: 0 })))
+    setHistoryError(!!(!due || jobs.error || bookings.error || profiles.error))
   }
 
   async function fetchPastOffers(uid) {
@@ -604,11 +607,16 @@ export default function ActivityTabScreen({ navigation,route }) {
     }
   }
 
+  function clearBookingDue() {
+    setPastBookings(rows=>rows.map(row=>row.id===reviewContext.booking.id && row._viewerRole===reviewContext.reviewerRole
+      ? {...row,reviewDue:false} : row))
+  }
+
   async function submitBookingReview({ rating, comment }) {
     if (!reviewContext) return
     setSavingReview(true)
     try {
-      const saved = await saveReview({
+      await saveReview({
         bookingId: reviewContext.booking.id,
         reviewerId: reviewContext.reviewerId,
         revieweeId: reviewContext.revieweeId,
@@ -617,7 +625,7 @@ export default function ActivityTabScreen({ navigation,route }) {
         rating,
         comment,
       })
-      setReviewContext(prev => ({ ...prev, existing: saved }))
+      clearBookingDue()
       setReviewContext(null)
       Alert.alert('Review saved', 'Thanks for leaving feedback.')
     } catch (error) {
@@ -634,9 +642,13 @@ export default function ActivityTabScreen({ navigation,route }) {
   // Per mode: the header count, the empty state and History cover this mode's side only.
   const failed = unavailable.length > 0
   const totalActive = propertyMode ? activeJobs.length + myBookings.length : activeBidJobs.length + providerBookings.length
-  const matchesHistory = outcome => propertyMode || historyFilter === 'all' || historyFilter === outcome
-  const historyJobs = pastJobs.filter(job => job._viewerRole === homeRole(mode) && matchesHistory(job.outcome))
-  const historyBookings = pastBookings.filter(b => b._viewerRole === homeRole(mode) && matchesHistory(b.status))
+  const roleJobs=pastJobs.filter(j=>j._viewerRole===homeRole(mode))
+  const roleBookings=pastBookings.filter(b=>b._viewerRole===homeRole(mode))
+  const dueCount=[...roleJobs,...roleBookings].filter(row=>row.reviewDue).length
+  const matchesHistory = row => historyFilter==='reviews' ? row.reviewDue
+    : historyFilter==='all' || historyFilter===(row.outcome||row.status)
+  const historyJobs=roleJobs.filter(matchesHistory)
+  const historyBookings=roleBookings.filter(matchesHistory)
   const historyCount = historyJobs.length + historyBookings.length
   const schedulesUnavailable=propertyMode?requesterArrivalError:arrivalError
   const jobMove=job=>schedulesUnavailable&&isJobAwarded(job.status)?null:jobNextMove(job,homeRole(mode),{
@@ -867,9 +879,9 @@ export default function ActivityTabScreen({ navigation,route }) {
         </>
         )}
 
-        {!focus && activityView === 'history' && !propertyMode && (
+        {!focus && activityView === 'history' && (
           <View style={styles.filters}>
-            {workFilters.map(({ key, label }) => (
+            {historyOptions(!propertyMode,historyError?null:dueCount).map(({ key, label }) => (
               <TouchableOpacity key={key} accessibilityRole="button" accessibilityState={{ selected: historyFilter === key }}
                 onPress={() => {setHistoryFilter(key);setHistoryLimit(50)}} style={[styles.filter, historyFilter === key && chip]}>
                 <Text style={[styles.segmentText, historyFilter === key && chipText]}>{label}</Text>
@@ -880,7 +892,7 @@ export default function ActivityTabScreen({ navigation,route }) {
         {!focus && activityView === 'history' && historyError &&
           <Text accessibilityRole="alert">Some history could not be loaded. Pull down to retry.</Text>}
         {!focus&&activityView === 'history' && (
-          historyCount === 0 ? historyError ? null : !propertyMode && historyFilter !== 'all' ? (
+          historyCount === 0 ? historyError ? null : historyFilter !== 'all' ? (
             <EmptyState theme={theme} icon="time-outline" title={`No matches for “${outcomeLabel(historyFilter)}”`} body="Choose All to see your full history." />
           ) : (
             <EmptyState theme={theme}
@@ -958,7 +970,7 @@ export default function ActivityTabScreen({ navigation,route }) {
         onClose={() => setReviewContext(null)}
         onSubmit={submitBookingReview}
         onSkip={reviewContext?.existing ? undefined : async () => {
-          try { await skipReviewPrompt({ kind: 'booking', id: reviewContext.booking.id, viewerRole: reviewContext.reviewerRole }); setReviewContext(null) }
+          try { await skipReviewPrompt({ kind: 'booking', id: reviewContext.booking.id, viewerRole: reviewContext.reviewerRole }); clearBookingDue(); setReviewContext(null) }
           catch { Alert.alert('Could not skip', 'Check your connection and try again.') }
         }}
       />
