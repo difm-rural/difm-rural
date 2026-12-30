@@ -1,4 +1,5 @@
 import ReceivedReview from '../components/ReceivedReview'
+import PausedJob from '../components/PausedJob'
 import AgreedPriceCard from '../components/AgreedPriceCard'
 import { UnreadMessages, useUnreadThreads } from '../components/UnreadMessages'
 import SaveWork from '../components/SaveWork'
@@ -678,11 +679,11 @@ export default function ManageTaskScreen({ navigation, route }) {
     Alert.alert('Update sent', `The other party has been told you are about ${minutes} minutes late.`)
   }
 
-  function handleRepeat(invite = false) {
+  function handleRepeat(invite = false, revision = null) {
     if (!ensureTaskOwner()) return
     const params = {
       mode: 'repeat',
-      repeatJob: job,
+      repeatJob: revision ? {...job,relistRevision:revision} : job,
       ...(invite === true && acceptedBid?.providerId ? {
         inviteProviderId:acceptedBid.providerId, inviteProviderName:acceptedBid.providerName,
       } : {}),
@@ -725,6 +726,15 @@ export default function ManageTaskScreen({ navigation, route }) {
         </View>
       </View>
     )
+  }
+
+  if (job.status === 'paused' && isTaskOwner) {
+    return <View style={styles.screen}>{headerJSX}
+      <ScrollView contentContainerStyle={styles.scrollContent}>
+        <PausedJob key={job.id} job={job} onRefresh={resyncJob} onRelist={revision=>handleRepeat(false,revision)}/>
+        <Text style={styles.cardTitle}>Original job</Text><Text>{job.description}</Text>
+      </ScrollView>
+    </View>
   }
 
   // Manage job is the requester's screen. The job's provider belongs on their

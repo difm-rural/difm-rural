@@ -23,6 +23,12 @@ export default async function NewJobPage({searchParams}:{searchParams:Promise<{r
  if(invite){if(!validId(invite)||invite===user.id)notFound();const {data:person,error:personError}=await supabase.from('profiles_public').select('id,full_name').eq('id',invite).maybeSingle();if(personError)throw new Error('Could not load this provider.');if(!person)notFound();inviteProvider={id:person.id,name:person.full_name || 'Provider'}}
  let seed:JobSeed|undefined
  if(repeat){if(!validId(repeat))notFound();const {data,error}=await supabase.from('jobs').select(JOB_EDITOR_COLUMNS).eq('id',repeat).eq('requester_id',user.id).single();if(error)throw new Error('Could not load the original job.');if(!data||!jobOwnerActions(data.status,0).repeat)notFound();seed=repeatSeed(data as JobSeed)}
+ if(seed?.status==='paused'){
+  if(inviteProvider)notFound()
+  const {data,error}=await supabase.rpc('paused_job',{p_job:seed.id})
+  if(error||!data?.owner)throw new Error('This job has changed. Refresh to review it.')
+  seed.relistRevision=data.revision
+ }
  // Tester feedback: the usual address had to be typed every time. Start a new
  // job at the last job's location (the requester can change or clear it).
  let lastLocation:LastJobLocation|undefined

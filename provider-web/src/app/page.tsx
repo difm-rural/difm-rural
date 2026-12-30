@@ -28,7 +28,7 @@ export const dynamic = 'force-dynamic'
 export default async function HomePage() {
   const { supabase, user, profile } = await requireProvider()
   const [jobs, bookings, offers, notifications, seasonal, network, invitations, businessLine, reviewPrompts, propertyJobs, unreadMessages, maintenance, suggestions] = await Promise.all([
-    supabase.from('jobs').select('id,title,status,created_at,accepted_at,scheduled_date,date_from').eq('requester_id', user.id).in('status', ACTIVE_JOBS),
+    supabase.from('jobs').select('id,title,status,created_at,pause_acknowledged,accepted_at,scheduled_date,date_from').eq('requester_id', user.id).in('status', ACTIVE_JOBS),
     supabase.from('bookings').select('id,status,provider_id,requester_id,created_at,quote_sent_at,quote_accepted_at,scheduled_date,payment_timing,payment_details_sent_at,requester_paid_at,delivery_date,delivery_window,pricing_snapshot,service:services_public(title,kind,pricing_type)').or('requester_id.eq.' + user.id + ',provider_id.eq.' + user.id).in('status', ACTIVE_BOOKINGS),
     supabase.from('bids').select('id,job_id,status,created_at,payment_method,payment_sorted_at,payment_details_sent_at').eq('provider_id', user.id).in('status', ['pending','accepted']),
     supabase.from('notifications').select('id',{count:'exact',head:true}).eq('user_id', user.id).eq('read',false),

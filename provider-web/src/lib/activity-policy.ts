@@ -26,7 +26,7 @@ export function workActions(work: ActivityWork, userId: string): WorkAction[] {
   ]
   if (work.kind === 'job') {
     if (role === 'requester' && ['open', 'accepted'].includes(work.status)) return ['cancel']
-    // The accepted provider can always back out (the job reopens for offers).
+    // The accepted provider can always back out (the requester decides whether to re-list).
     if (role === 'provider' && work.status === 'accepted') return work.confirmed === false ? ['withdraw_job'] : ['complete', 'withdraw_job']
   } else {
     if (role === 'requester') {
@@ -41,5 +41,5 @@ export function workActions(work: ActivityWork, userId: string): WorkAction[] {
 }
 export function activityIsActive(kind: WorkKind | 'offer', status: string, jobStatus?: string) {
   if (kind === 'offer') return (status === 'pending' && jobStatus === 'open') || (status === 'accepted' && jobStatus === 'accepted')
-  return (kind === 'job' ? ['open','accepted'] : ['pending','quote_sent','confirmed','in_progress','awaiting_completion','cancellation_requested']).includes(status)
+  return (kind === 'job' ? ['open','accepted','paused'] : ['pending','quote_sent','confirmed','in_progress','awaiting_completion','cancellation_requested']).includes(status)
 }

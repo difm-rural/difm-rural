@@ -10,6 +10,16 @@ const base={id:'job-1',requester_id:'me',status:'open',visibility:'public',title
  location_note:'Second gate',hide_exact_location:true,schedule_type:'specific',scheduled_date:'2099-03-01',date_from:null,date_to:null,
  materials_type:'provider',access_conditions:['4wd_required','dogs_on_property'],photos:['https://x/a.jpg','https://x/b.jpg'],
  area_polygon:AREA,area_hectares:12.3,repeated_from_job_id:'old',recurrence_frequency:'weekly'}
+test('a paused job stays private through review and only posts a fresh job on explicit re-list',async()=>{
+ const wizard=await openWizard({params:{mode:'repeat',repeatJob:{...base,status:'paused',relistRevision:'pause-1',schedule_type:'flexible'},origin:'Activity'}})
+ await wizard.toReview()
+ assert.deepEqual(wizard.log.inserts,[])
+ await wizard.press('Re-list job')
+ assert.equal(wizard.log.inserts[0].repeated_from_job_id,base.id)
+ assert.equal(wizard.log.inserts[0].relist_after_pause,'pause-1')
+ assert.equal(wizard.log.inserts[0].status,'open')
+})
+
 const ROWS={
  'with a traced area':base,
  'without a traced area':{...base,area_polygon:null,area_hectares:null},

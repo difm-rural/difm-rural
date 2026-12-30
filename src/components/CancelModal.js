@@ -33,7 +33,7 @@ const REASONS = {
     'Budget has changed',
     'Other',
   ],
-  // The accepted provider backing out (the job reopens). Same list as the website.
+  // The accepted provider backing out (the job pauses). Same list as the website.
   job_withdraw: [
     'I can no longer do it',
     'The timing no longer works',
@@ -100,7 +100,7 @@ export default function CancelModal({
     warningText = 'The provider will be notified of your cancellation.'
   } else if (withdrawing) {
     const who = providerName || 'The requester'
-    warningText = `${who.charAt(0).toUpperCase() + who.slice(1)} will see your reason, and the job opens for offers again.`
+    warningText = `${who.charAt(0).toUpperCase() + who.slice(1)} will see your reason and decide whether to re-list. The job will be paused.`
   }
 
   async function handleConfirm() {

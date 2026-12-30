@@ -12,7 +12,7 @@
 export const LIST_LIMIT = 200
 
 // jobs: the owner's own reads (base table).
-export const JOB_LIST_COLUMNS = 'id, requester_id, title, description, category, price_type, price, status, visibility, hide_exact_location, location_area, location_name, latitude, longitude, location_note, schedule_type, scheduled_date, date_from, date_to, materials_type, access_conditions, photos, area_hectares, cancellation_reason, cancellation_note, created_at, open_to_recommendations, scheduled_time, required_capabilities, equipment_requirements, licence_requirements, repeated_from_job_id, recurrence_frequency, accepted_at, completed_at'
+export const JOB_LIST_COLUMNS = 'id, requester_id, title, description, category, price_type, price, status, visibility, hide_exact_location, location_area, location_name, latitude, longitude, location_note, schedule_type, scheduled_date, date_from, date_to, materials_type, access_conditions, photos, area_hectares, cancellation_reason, cancellation_note, created_at, open_to_recommendations, scheduled_time, required_capabilities, equipment_requirements, licence_requirements, repeated_from_job_id, recurrence_frequency, accepted_at, completed_at, pause_acknowledged'
 export const JOB_COLUMNS = `${JOB_LIST_COLUMNS}, area_polygon, recurrence_rule` as const
 
 // jobs_public: everyone else's reads (exact location masked by the view).
