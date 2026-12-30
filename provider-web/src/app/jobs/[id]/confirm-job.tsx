@@ -90,7 +90,7 @@ export function ConfirmJob({bank,bidId,jobId,jobTitle,requesterFirst,schedule,av
    <div className="payment-options">{Object.entries(METHOD_LABELS).map(([id,label])=>
     <button key={id} type="button" aria-pressed={choice===id} className={'lform-kind'+(choice===id?' active':'')} onClick={()=>setChoice(choice===id?'':id)}>{label}</button>)}</div>
    {choice==='bank_transfer'&&<div className="payment-sub">
-    {bank&&<small>Check your previous transfer details before sending.</small>}
+    {bank&&<small>Check your saved payment details before sharing them in chat.</small>}
     <label className="lform-field">Account name<input value={acct} maxLength={120} onChange={e=>setAcct(e.target.value)}/></label>
     <label className="lform-field">Account number<input value={acctNo} inputMode="numeric" placeholder="00-0000-0000000-00" onChange={e=>setAcctNo(e.target.value)}/><small className="muted">NZ format, e.g. 00-0000-0000000-00(0)</small></label>
     <label className="lform-field">Reference<input value={reference} maxLength={120} onChange={e=>setReference(e.target.value)}/></label>

@@ -1,3 +1,5 @@
+import {useWorkPrice} from '../lib/useWorkPrice'
+import {requestBadgeRefresh} from '../lib/badgeEvents'
 import React, { useRef, useState } from 'react'
 import { Alert, StyleSheet, Text, TextInput, View } from 'react-native'
 import Button from './Button'
@@ -11,13 +13,16 @@ import {
 
 const MATERIALS = [[true, 'Included'], [false, 'Extra'], [null, 'Not said']]
 
-// The agreed price on a confirmed booking (20261226090000). Either person can
-// set or change it; each change is recorded in the booking's history, posted as
-// a chat line and sent to the other person. The estimate stays underneath as
-// the "Original estimate" (the screen's summary card).
-export default function AgreedPriceCard({ booking, viewerRole, setByName, otherFirstName, onSaved }) {
+export default function AgreedPriceCard({booking:original,bidId,viewerRole,setByName,otherFirstName,onSaved}){
+  const enabled=bidId || canSetAgreedPrice(original,viewerRole)
+  const state=useWorkPrice(bidId,enabled&&!bidId?original.id:null,original?.status)
+  const terms=state?.data,pending=terms?.pending
+  const booking={...original,status:bidId?'confirmed':original?.status,
+    agreed_price:terms?.total??original?.agreed_price,
+    agreed_price_note:terms?.note??original?.agreed_price_note,
+    agreed_price_materials_included:terms?.materials??original?.agreed_price_materials_included}
   const agreed = hasAgreedPrice(booking)
-  const canSet = canSetAgreedPrice(booking, viewerRole)
+  const canSet = !terms?.paid && canSetAgreedPrice(booking, viewerRole)
   const [editing, setEditing] = useState(false)
   const [amount, setAmount] = useState('')
   const [note, setNote] = useState('')
@@ -26,7 +31,9 @@ export default function AgreedPriceCard({ booking, viewerRole, setByName, otherF
   const [saving, setSaving] = useState(false)
   const busy = useRef(false)
 
+  if(state?.error)return <Text accessibilityRole="alert">Could not check the price. Reopen this screen to try again.</Text>
   if (!agreed && !canSet) return null
+  if(enabled&&!terms)return <Text>Checking price…</Text>
 
   function startEdit() {
     setAmount(agreed ? String(Number(booking.agreed_price)) : '')
@@ -36,22 +43,25 @@ export default function AgreedPriceCard({ booking, viewerRole, setByName, otherF
     setEditing(true)
   }
 
-  async function save() {
+  async function save(action='propose') {
     if (busy.current) return
-    const value = parseAgreedAmount(amount)
-    if (value === null) { setError('Enter the agreed price in dollars, e.g. 450.'); return }
-    busy.current = true
+    const value=action==='propose'?parseAgreedAmount(amount):null
+    if(action==='propose'&&value===null){setError('Enter a valid proposed total.');return}
+    busy.current=true
     setSaving(true)
     setError('')
-    const { error: rpcError } = await supabase.rpc('set_booking_agreed_price', {
-      p_booking: booking.id, p_amount: value, p_note: note.trim() || null, p_materials_included: materials,
-    })
-    busy.current = false
-    setSaving(false)
-    if (rpcError) { setError("Couldn't save the agreed price. Please try again."); return }
-    setEditing(false)
-    Alert.alert('Agreed price saved', `${otherFirstName || 'The other person'} has been told.`)
-    onSaved?.()
+    try{
+      const result=await supabase.rpc('work_price_action',{
+        p_bid:bidId||null,p_booking:bidId?null:booking.id,p_action:action,
+        p_change:pending?.id||null,p_amount:value,p_note:note.trim()||null,
+        p_materials:materials,p_expected:terms.total,
+      })
+      if(result.error)throw result.error
+      setEditing(false)
+      if(action==='propose')Alert.alert('Price sent for approval','The current price stays in place until the other person agrees.')
+      onSaved?.()
+    }catch{setError('Could not update the price. Check for a payment, issued invoice or newer proposal.')}
+    finally{busy.current=false;setSaving(false);requestBadgeRefresh()}
   }
 
   return (
@@ -64,12 +74,22 @@ export default function AgreedPriceCard({ booking, viewerRole, setByName, otherF
           {!!booking.agreed_price_note && <Text style={styles.body}>{booking.agreed_price_note}</Text>}
         </>
       ) : (
-        <Text style={styles.body}>Once you've agreed a price with {otherFirstName || 'the other person'}, record it here. Payment is still sorted between you.</Text>
+        <Text style={styles.body}>Propose a total for {otherFirstName || 'the other person'} to approve. You pay each other directly.</Text>
       )}
-      {canSet && !editing && (
+      {!!error && <Text accessibilityRole="alert" style={styles.error}>{error}</Text>}
+      {!!pending&&<>
+        <Text style={styles.line}>Proposed total · {formatMoney(pending.amount)}</Text>
+        {!!pending.note&&<Text style={styles.body}>{pending.note}</Text>}
+        {!!materialsLabel(pending.materials)&&<Text>{materialsLabel(pending.materials)}</Text>}
+        {pending.mine?<><Text>Waiting for approval.</Text>
+          <Button variant="secondary" title="Withdraw proposal" disabled={saving} onPress={()=>save('withdraw')}/></>
+          :<><Button title={'Agree to '+formatMoney(pending.amount)} disabled={saving} onPress={()=>save('accept')}/>
+            <Button variant="secondary" title="Decline proposal" disabled={saving} onPress={()=>save('decline')}/></>}
+      </>}
+      {canSet && !pending && !editing && (
         <Button variant="secondary" title={agreed ? 'Change agreed price' : 'Set agreed price'} onPress={startEdit} style={styles.button} />
       )}
-      {editing && (
+      {canSet && !pending && editing && (
         <View style={styles.form}>
           <Text style={styles.inputLabel}>Amount (NZD) *</Text>
           <TextInput style={styles.input} value={amount} onChangeText={setAmount} keyboardType="decimal-pad"
@@ -84,10 +104,9 @@ export default function AgreedPriceCard({ booking, viewerRole, setByName, otherF
           <TextInput style={[styles.input, styles.note]} value={note} onChangeText={setNote} multiline maxLength={AGREED_PRICE_NOTE_MAX}
             placeholder="e.g. 120 m of 7-wire, two days" placeholderTextColor={colors.textMuted} textAlignVertical="top"
             accessibilityLabel="What's included, optional" />
-          {!!error && <Text accessibilityRole="alert" style={styles.error}>{error}</Text>}
-          <Button title={saving ? 'Saving…' : 'Save agreed price'} onPress={save} loading={saving} disabled={saving} style={styles.button} />
+          <Button title={saving ? 'Saving…' : 'Send for approval'} onPress={()=>save()} loading={saving} disabled={saving} style={styles.button} />
           <Button variant="secondary" title="Cancel" onPress={() => setEditing(false)} disabled={saving} style={styles.button} />
-          {agreed && <Text style={styles.hint}>Was {formatMoney(booking.agreed_price)}. The change is recorded and {otherFirstName || 'the other person'} is told.</Text>}
+          {agreed && <Text style={styles.hint}>Was {formatMoney(booking.agreed_price)}. This price stays in place until both people agree.</Text>}
         </View>
       )}
     </View>

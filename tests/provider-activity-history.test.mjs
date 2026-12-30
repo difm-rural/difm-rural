@@ -1,6 +1,6 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { pastOffers, historyFilter, workFilters } from '../shared/workHistory.ts'
+import { pastOffers, historyFilter, workFilters, historyOptions, reviewsDue } from '../shared/workHistory.ts'
 
 const receipt = {job_id:'f', reason:'Tractor repair', withdrawn_at:'2026-12-16T20:00:00Z'}
 const jobs = status => new Map([['f',{id:'f',title:'Fence',status}]])
@@ -36,7 +36,29 @@ test('newer bids override an earlier withdrawal and active work stays out of his
  }
 })
 
-test('work history has five filters and unknown links open All',()=>{
- assert.deepEqual(workFilters.map(f=>f.label),['All','Completed','Withdrawn','Not selected','Cancelled'])
+test('work history has six filters and unknown links open All',()=>{
+ assert.deepEqual(workFilters.map(f=>f.label),['All','Reviews due','Completed','Withdrawn','Not selected','Cancelled'])
  assert.equal(historyFilter('bad-link').key,'all')
+})
+
+test('reviews due are scoped to the viewer, role and work type, and exclude skipped work',async()=>{
+ const rows={reviews:[{job_id:'shared',reviewer_id:'me',reviewer_role:'provider'},
+  {booking_id:'shared',reviewer_id:'other',reviewer_role:'requester'}],
+  review_prompt_dismissals:[{booking_id:'skip',user_id:'me',reviewer_role:'provider'}],
+  bids:[{job_id:'shared',status:'accepted'}]}
+ const db={from(table){
+  let data=rows[table]||[]
+  return {select(){return this},eq(k,v){data=data.filter(r=>r[k]===v);return this},
+   in(k,ids){data=data.filter(r=>ids.includes(r[k]));return this},order(){return this},
+   range(){return {data,error:rows[table]?null:new Error("offline")}}}
+ }}
+ const completed=id=>({id,status:'completed'})
+ const jobs=[completed('shared'),completed('second'),{...completed('withdrawn'),outcome:'withdrawn'}]
+ const bookings=[completed('shared'),completed('skip'),{id:'cancelled',status:'cancelled'}]
+ assert.deepEqual(await reviewsDue(db,'me','provider',jobs,bookings),new Set(['job:second','booking:shared']))
+ assert.deepEqual(await reviewsDue(db,'me','requester',jobs,bookings),new Set(['job:shared','booking:shared','booking:skip']))
+ assert.deepEqual(historyOptions(false,3).map(f=>f.label),['All','Reviews due (3)','Completed'])
+ assert.equal(historyOptions(true,null)[1].label,'Reviews due')
+ rows.reviews=null
+ assert.equal(await reviewsDue(db,'me','provider',jobs,bookings),null)
 })

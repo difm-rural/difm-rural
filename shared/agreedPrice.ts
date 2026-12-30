@@ -5,6 +5,7 @@ import {formatDate, formatMoney} from './formatting.js'
 
 export type AgreedPriceBooking = {
   status?: string | null
+  payment_received_at?: string | null
   agreed_price?: number | string | null
   agreed_price_note?: string | null
   agreed_price_materials_included?: boolean | null
@@ -21,7 +22,7 @@ export function hasAgreedPrice(b: AgreedPriceBooking | null | undefined): boolea
 
 // Either person may set or change it once the booking is confirmed.
 export function canSetAgreedPrice(b: AgreedPriceBooking | null | undefined, role: string | null | undefined): boolean {
-  return (role === 'provider' || role === 'requester') && AGREED_PRICE_STATUSES.includes(String(b?.status || ''))
+  return !b?.payment_received_at && (role === 'provider' || role === 'requester') && AGREED_PRICE_STATUSES.includes(String(b?.status || ''))
 }
 
 // "Agreed price $450 · set by Pat Provider · 11 Dec 2026"

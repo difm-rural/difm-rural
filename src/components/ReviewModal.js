@@ -1,3 +1,4 @@
+import {reviewVisibility} from '../../shared/jobReviewStatus'
 import React, { useEffect, useState } from 'react'
 import {
   Keyboard,
@@ -64,6 +65,7 @@ export default function ReviewModal({
           {forTitle ? <Text style={styles.forLine}>For: {forTitle}</Text> : null}
           {subtitle ? <Text style={styles.subtitle}>{subtitle}</Text> : null}
 
+          <Text style={styles.subtitle}>{reviewVisibility}</Text>
           <View style={styles.starsRow}>
             {[1, 2, 3, 4, 5].map(value => {
               const selected = value <= rating

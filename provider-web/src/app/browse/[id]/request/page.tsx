@@ -6,7 +6,6 @@ import {notFound} from 'next/navigation'
 import {requireProvider} from '@/lib/auth'
 import {AppShell} from '@/components/app-shell'
 import {RequestForm} from './request-form'
-import {addOnDisplay} from '@shared/listingPricing'
 import {selectedRate} from '@/lib/booking-detail'
 import {listingAvailability, ESTIMATED_TIMING_NOTE, PAUSED_REQUEST_MESSAGE} from '@shared/listingAvailability'
 import {bookingQuantityLimits} from '@shared/bookingQuantity'
@@ -44,7 +43,6 @@ export default async function RequestPage({params,searchParams}:{params:Promise<
  {availability.lead&&<p><strong>{availability.lead}</strong>{availability.estimate&&<>. {ESTIMATED_TIMING_NOTE}</>}</p>}
  {invalid&&<p role="alert">That rate option is unavailable. Review the standard rate or choose another option below.</p>}
  {s.pricing_terms&&<section className="card"><h3>Pricing terms</h3><p className="work-description">{s.pricing_terms}</p></section>}
- {!!s.pricing_add_ons?.length&&<section className="card"><h3>Extra charges — not included in the estimate</h3>{s.pricing_add_ons.map((a:Parameters<typeof addOnDisplay>[0],i:number)=><p key={i}>{addOnDisplay(a)}</p>)}</section>}
  <RequestForm member={user.id} listing={s} requestId={crypto.randomUUID()} initialVariant={index} initialQuantity={initialQuantity} initialDuration={repeat?.ok?repeat.duration:''} previousAddress={previousAddress}/>
  </>}
  </section></AppShell>

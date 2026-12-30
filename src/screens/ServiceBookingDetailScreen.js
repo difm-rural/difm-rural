@@ -1,3 +1,4 @@
+import {reviewVisibility} from '../../shared/jobReviewStatus'
 import { UnreadMessages, useUnreadThreads } from '../components/UnreadMessages'
 import {repeatBooking} from '../../shared/repeatWork'
 import SaveWork from '../components/SaveWork'
@@ -188,20 +189,21 @@ export default function ServiceBookingDetailScreen({ route, navigation }) {
       setMyReview(review)
       // The review the other party left about you (for this booking).
       const fromRole = viewerRole === 'provider' ? 'requester' : 'provider'
-      const { data } = await supabase
+      const { data,error } = await supabase
         .from('reviews')
         .select('rating, comment')
         .eq('booking_id', booking.id)
         .eq('reviewee_id', user.id)
         .eq('reviewer_role', fromRole)
         .maybeSingle()
+      if(error)throw error
       setReceivedReview(data || null)
     } catch {setReviewLoadError(true)}
     finally {setReviewsLoaded(true)}
   }
 
   // Reputation of the other party — the requester's rating/reviews for a
-  // provider viewer, and vice versa. Reviews are publicly readable.
+  // provider viewer, and vice versa. Visibility is enforced by the database.
   useEffect(() => {
     const otherId = viewerRole === 'provider' ? booking?.requester_id : booking?.provider_id
     if (otherId) fetchOtherReputation(otherId)
@@ -513,6 +515,7 @@ Complete & Close: ${GRAZING_COMPLETION.close}`, [
       setReviewsLoaded(true)
       setReviewLoadError(false)
       setReviewVisible(false)
+      loadMyReview()
       Alert.alert('Review saved', 'Thanks for your feedback.')
     } catch (e) {
       Alert.alert('Could not save review', e.message)
@@ -693,8 +696,8 @@ Complete & Close: ${GRAZING_COMPLETION.close}`, [
         {canReview && (
           <ReceivedReview review={receivedReview} fromLabel={otherFirst} forTitle={workTitle} />
         )}
-        {canReview && reviewsLoaded && !reviewLoadError && !myReview && (
-          <Text style={styles.blindHint}>Their review will appear once you've posted yours.</Text>
+        {canReview && reviewsLoaded && !reviewLoadError && !receivedReview && (
+          <Text style={styles.blindHint}>{reviewVisibility}</Text>
         )}
 
         {viewerRole==='requester'&&booking.status==='completed'&&signedInId===booking.requester_id&&<>
@@ -781,10 +784,12 @@ Complete & Close: ${GRAZING_COMPLETION.close}`, [
             ? <DetailRow label="When" value={scheduledLabel(booking.delivery_date, booking.delivery_window)} />
             : <DetailRow label="Preferred timing" value={preferredTimingLabel(booking.scheduled_date)} />}
           <DetailRow label="Quantity" value={durationSummary.quantityLabel} />
+          {durationSummary.charges?.map((a,i)=><DetailRow key={i} label={a.label} value={a.detail}/>)}
           {showDuration&&<><DetailRow label="Expected duration" value={durationSummary.duration}/>
             {(durationSummary.period||(grazingPrice&&!hasExpectedDuration))&&<DetailRow label={durationSummary.period?durationSummary.periodLabel:'Estimated weekly cost'} value={periodCost==null?'Not recorded':nzMoney(periodCost)}/>}
             <DetailRow muted={hasAgreedPrice(booking)} label={hasAgreedPrice(booking) ? 'Original estimate' : 'Estimated total'} value={durationSummary.totalLabel}/><Text style={styles.pricingExplanation}>{BOOKING_PRICING_EXPLANATION}</Text></>}
-          {(!hideBaseEstimate||booking.quote_amount!=null)&&<DetailRow muted={hasAgreedPrice(booking)} label={hasAgreedPrice(booking) ? 'Original estimate' : booking.quote_amount != null ? 'Quote' : estimateLabel(booking)} value={isQuoteRequired && booking.quote_amount == null ? 'Quote required' : formatMoney(booking.quote_amount ?? booking.total_amount, service)} />}
+          {!showDuration&&!!durationSummary.charges?.length&&!isQuoteRequired&&<DetailRow label={estimateLabel(booking,'Estimated total')} value={durationSummary.totalLabel}/>}
+          {(!hideBaseEstimate||booking.quote_amount!=null)&&<DetailRow muted={hasAgreedPrice(booking)} label={hasAgreedPrice(booking) ? 'Original estimate' : booking.quote_amount != null ? 'Quote' : durationSummary.charges?.length?'Base estimate':estimateLabel(booking)} value={isQuoteRequired && booking.quote_amount == null ? 'Quote required' : formatMoney(booking.quote_amount ?? booking.pricing_snapshot?.base_amount ?? booking.total_amount, service)} />}
           <DetailRow label="Quote note" value={booking.quote_notes} />
           <DetailRow label="Requester note" value={booking.notes} />
         </View>

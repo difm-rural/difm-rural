@@ -1,3 +1,4 @@
+import * as jobReviewStatus from '../shared/jobReviewStatus.ts'
 import * as repeatWork from '../shared/repeatWork.ts'
 import * as displayLocation from '../shared/displayLocation.ts'
 import * as bookingPayment from '../shared/bookingPayment.ts'
@@ -143,6 +144,7 @@ function nativeDetail(role,privateLocation=false,status='pending',overrides={}){
  }
  const code=require('@babel/core').transformSync(source('src/screens/ServiceBookingDetailScreen.js'),{configFile:false,babelrc:false,presets:[['@babel/preset-react',{runtime:'automatic'}]],plugins:['@babel/plugin-transform-modules-commonjs']}).code
  new Function('exports','require',code)(exports,name=>{
+  if(name==='../../shared/jobReviewStatus')return jobReviewStatus
   if(name in imports)return imports[name]
   if(name.endsWith('/useAreaSummary'))return {__esModule:true,default:()=>({})}
   if(name.endsWith('/shared/patchSummary'))return {patchKind:()=>null,PATCH_FILTER_LABELS:{},PATCH_KINDS:[]}

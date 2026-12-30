@@ -1,7 +1,7 @@
 import {BOOKING_COLUMNS} from '../../shared/selectColumns'
 import {bookingRequestKey,savedTerms} from '../../shared/bookingRecovery'
 import ExpectedDurationControl from '../components/ExpectedDurationControl'
-import {durationPolicy,durationFields,durationEstimate,durationLabel,validateGrazingQuantity,mobilePricingSnapshot,DURATION_AGREEMENT} from '../../shared/bookingDuration'
+import {bookingCost,durationPolicy,durationFields,durationEstimate,durationLabel,validateGrazingQuantity,mobilePricingSnapshot,DURATION_AGREEMENT} from '../../shared/bookingDuration'
 import {saveGuestIntent} from '../lib/guestIntent'
 import SignInPrompt from '../components/SignInPrompt'
 import {listingAvailability, LISTING_AVAILABILITY_COLUMNS, ESTIMATED_TIMING_NOTE, PAUSED_REQUEST_MESSAGE, isPausedRequestError} from '../../shared/listingAvailability'
@@ -35,7 +35,7 @@ import {newJobId} from '../lib/draftId'
 import {bookingSubmission,bookingSuccess,readableRate,quantityUnit} from '../../shared/findLocalHelp'
 import {bookingOptionLabel,optionPrice,quantityPrompt} from '../../shared/listingPricing'
 import { bookingRequestCopy } from '../lib/bookingRequestCopy'
-import { listingEstimate, reviewBookingQuantity, formatExtraCharge, BASE_ESTIMATE_EXPLANATION, EXTRA_CHARGES_EXPLANATION, bookingQuantityLimits } from '../lib/listingEstimate'
+import { listingEstimate, reviewBookingQuantity, BASE_ESTIMATE_EXPLANATION, EXTRA_CHARGES_EXPLANATION, bookingQuantityLimits } from '../lib/listingEstimate'
 
 function formatDisplayDate(d) {
   return nzDate(d)
@@ -96,6 +96,7 @@ export default function BookingConfirmScreen({ route, navigation }) {
   const isQuoteRequired = effectivePricingType === 'quote_required'
   const requestCopy = bookingRequestCopy(isQuoteRequired)
   const total = showPrice ? review.amount?.toFixed(2) : null
+  const cost=bookingCost(durationRate,Number(qty),duration,durationRules.unit,estimate.baseAmount)
   const durationCost=durationEstimate(durationRate,Number(qty),duration,durationRules.unit)
   function quantityProblem() {
     if (showPrice) return ''
@@ -191,7 +192,7 @@ export default function BookingConfirmScreen({ route, navigation }) {
     validateGrazingQuantity(durationRate,qty)
     const expected=durationFields(durationRate,duration,duration?durationRules.unit:null,qty)
     return {
-      ...(durationRules.enabled?{...expected,pricing_snapshot:mobilePricingSnapshot(service,option,qty)}:{}),
+      ...expected, pricing_snapshot:mobilePricingSnapshot(service,option,qty),
       // The chosen rate, kept on the booking (Water test 4): "<title> — <option>".
       option_label:   bookingOptionLabel(service,option),
       option_price:   optionPrice(option?.rate ?? service.rate),
@@ -200,7 +201,7 @@ export default function BookingConfirmScreen({ route, navigation }) {
       requester_id:   requesterId,
       provider_id:    service.provider_id,
       quantity:       estimate.quantity,
-      total_amount:   estimate.baseAmount ?? 0,
+      total_amount:   cost.total ?? estimate.baseAmount ?? 0,
       payment_timing: service.payment_timing,
       status:         'pending',
       scheduled_date: scheduleType === 'specific' ? toLocalIsoDate(date) : scheduleType,
@@ -419,7 +420,7 @@ export default function BookingConfirmScreen({ route, navigation }) {
           )}
           {!showPrice && !isQuoteRequired && <Text accessibilityRole="alert">{quantityProblem()}</Text>}
           <SummaryRow label={isQuoteRequired?'Price':durationCost.period?`Estimated ${durationCost.period==='week'?'weekly':durationCost.period==='month'?'monthly':durationCost.period==='day'?'daily':'hourly'} cost`:'Base estimate'} value={isQuoteRequired?'Awaiting quote':showPrice?nzMoney(durationCost.period?durationCost.periodAmount:total):'Unavailable until the quantity is valid'} />
-          {durationRules.enabled&&<><SummaryRow label="Expected duration" value={durationLabel(duration,durationRules.unit)}/><SummaryRow label="Estimated total" value={!showPrice?'Unavailable until the quantity is valid':durationCost.total===null?'To be agreed':nzMoney(durationCost.total)}/><Text style={styles.paymentInfoText}>{DURATION_AGREEMENT}</Text></>}
+          {durationRules.enabled&&<><SummaryRow label="Expected duration" value={durationLabel(duration,durationRules.unit)}/><SummaryRow label="Estimated total" value={!showPrice?'Unavailable until the quantity is valid':cost.total===null?'To be agreed':nzMoney(cost.total)}/><Text style={styles.paymentInfoText}>{DURATION_AGREEMENT}</Text></>}
           {!isQuoteRequired && estimate.minimumCharge > 0 && (
             <SummaryRow label={durationRules.enabled?'Minimum charge':'Minimum charge included'} value={`${nzMoney(estimate.minimumCharge.toFixed(2))}`} />
           )}
@@ -439,8 +440,8 @@ export default function BookingConfirmScreen({ route, navigation }) {
             <Text style={styles.paymentInfoText}>{EXTRA_CHARGES_EXPLANATION}</Text>
             {service.pricing_add_ons.map((charge, index) => (
               <SummaryRow key={index}
-                label={`${charge.label || 'Extra'}${charge.optional ? ' (optional)' : ''}`}
-                value={formatExtraCharge(charge)} last={index === service.pricing_add_ons.length - 1} />
+                label={cost.charges[index].label}
+                value={cost.charges[index].detail} last={index === service.pricing_add_ons.length - 1} />
             ))}
           </View>
         )}
@@ -577,8 +578,8 @@ export default function BookingConfirmScreen({ route, navigation }) {
         {/* Total + payment explanation */}
         <View style={styles.totalCard}>
           <View style={styles.totalRow}>
-            <Text style={styles.totalLabel}>{isQuoteRequired?'Price':durationRules.enabled?'Estimated total':'Total base estimate'}</Text>
-            <Text style={styles.totalAmount}>{isQuoteRequired?'Quote':!showPrice?'—':durationRules.enabled?(durationCost.total===null?'To be agreed':nzMoney(durationCost.total)):nzMoney(total)}</Text>
+            <Text style={styles.totalLabel}>{isQuoteRequired?'Price':durationRules.enabled||cost.charges.length?'Estimated total':'Total base estimate'}</Text>
+            <Text style={styles.totalAmount}>{isQuoteRequired?'Quote':!showPrice?'—':durationRules.enabled?(cost.total===null?'To be agreed':nzMoney(cost.total)):nzMoney(cost.total)}</Text>
           </View>
           <View style={styles.paymentInfoBox}>
             <Text style={[styles.paymentInfoText, { marginBottom: 8 }]}>{requestCopy.nextStep}</Text>

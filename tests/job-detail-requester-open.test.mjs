@@ -144,7 +144,7 @@ const acceptedOffer={...bid('q'),status:'accepted',amount:375,message:'Agreed wo
 test('accepted requester shows only the accepted provider, correct agreed amount, reputation and primary chat before payment',async()=>{
  const app=await openScreen({job:{status:'accepted'},bids:[{...bid('p'),status:'rejected'},acceptedOffer],stats:{q:{ratingCount:12,ratingAvg:4.8,jobsDone:18}}})
  assert.ok(app.text().includes('Your provider'));assert.ok(!app.text().includes('Offer Received'));assert.ok(!app.text().includes('Provider p'))
- assert.ok(app.text().includes('Agreed price: $375'));assert.ok(app.text().includes('4.8 (12)'));assert.ok(app.text().includes('18 done'))
+ assert.ok(app.text().includes('Original offer: $375'));assert.ok(app.text().includes('4.8 (12)'));assert.ok(app.text().includes('18 done'))
  const all=app.all(),chat=all.find(n=>n.props?.title==='Chat with Provider'),payment=all.find(n=>n.type==='JobPaymentHandoff')
  assert.equal(chat.props.variant,'primary');assert.equal(payment,undefined)
  assert.equal(all.filter(n=>n.type==='NextMoveBanner').length,1)
@@ -177,7 +177,7 @@ test('successful acceptance feedback expires while provider coordination remains
 test('accepted requester long names and prices can wrap vertically without a fixed line limit',async()=>{
  const app=await openScreen({job:{status:'accepted'},bids:[{...acceptedOffer,amount:1234567}],providerName:'Long provider name '.repeat(20)})
  const name=app.all().find(n=>n.type==='Text'&&text(n)==='Long provider name '.repeat(20));assert.equal(name.props.numberOfLines,undefined)
- const price=app.all().find(n=>n.type==='Text'&&text(n).startsWith('Agreed price:'));assert.equal(price.props.numberOfLines,undefined)
+ const price=app.all().find(n=>n.type==='Text'&&text(n).startsWith('Original offer:'));assert.equal(price.props.numberOfLines,undefined)
 })
 
 test('accepted provider keeps the existing provider-specific coordination view',async()=>{

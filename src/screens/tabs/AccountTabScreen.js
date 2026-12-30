@@ -1,3 +1,4 @@
+import BankSettings from '../../components/BankSettings'
 import {publicNameError,PUBLIC_NAME_MAX,businessNameError,cleanBusinessName,BUSINESS_NAME_MAX,BUSINESS_NAME_HELP} from '../../../shared/profileName'
 import { markRestartingForUpdate } from '../../lib/restartFlag'
 import React, { useCallback, useEffect, useState } from 'react'
@@ -792,6 +793,7 @@ export default function AccountTabScreen({ navigation, route }) {
             onPress={() => setSection('profile')} />
           <MenuRow icon="call-outline" label="Contact & login" sub="Email and phone"
             onPress={() => setSection('account')} />
+          <BankSettings/>
           <MenuRow icon="lock-closed-outline" label="Privacy & security" sub="Biometric login, terms and privacy" last={!showAssistants}
             onPress={() => setSection('privacy')} />
           {showAssistants && <MenuRow icon="sparkles-outline" label="Connected assistants" sub="Connect, check permissions and review AI activity" last

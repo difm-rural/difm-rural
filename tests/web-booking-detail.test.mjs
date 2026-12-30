@@ -73,7 +73,7 @@ test('grazing booking creation rejects a quantity above capacity and stores the 
 test('request submission stores minimum-adjusted variant pricing and opens that exact request',async()=>{
  const supabase=client({services_public:[listing],bookings:[]});globalThis.__bookingTestAuth={supabase,user:{id:requester}}
  assert.equal((await requestBooking({error:''},form(requestValues))).sent,id)
- const payload=supabase.calls.find(c=>c[0]==='insert')[2];assert.equal(payload.requester_id,requester);assert.equal(payload.provider_id,provider);assert.equal(payload.quantity,2);assert.equal(payload.total_amount,300);assert.equal(payload.pricing_snapshot.option_label,'Specialist work');assert.equal(payload.status,'pending')
+ const payload=supabase.calls.find(c=>c[0]==='insert')[2];assert.equal(payload.requester_id,requester);assert.equal(payload.provider_id,provider);assert.equal(payload.quantity,2);assert.equal(payload.pricing_snapshot.base_amount,300);assert.equal(payload.total_amount,340);assert.equal(payload.pricing_snapshot.option_label,'Specialist work');assert.equal(payload.status,'pending')
 })
 test('request submission rejects changed pricing and malformed locations/dates without inserting',async()=>{
  for(const patch of [{pricing_revision:'old-price'},{schedule_type:'specific',date:'2026-02-30'},{latitude:'91',longitude:'1'}]){
@@ -137,7 +137,7 @@ test('optional grazing duration persists structured terms without changing the b
  const item={...listing,kind:'grazing',pricing_type:'per_unit',unit_label:'head/week',rate:50,min_charge:0,pricing_variants:[]}
  const db=client({services_public:[item],bookings:[]});globalThis.__bookingTestAuth={supabase:db,user:{id:requester}}
  assert.equal((await requestBooking({error:''},form({...requestValues,variant_index:'',quantity:2,expected_duration:'4',expected_duration_unit:'week',location:'',notes:'Bring water',pricing_revision:pricingRevision(item)}))).sent,id)
- const row=db.calls.find(c=>c[0]==='insert')[2];assert.equal(row.expected_duration,4);assert.equal(row.expected_duration_unit,'week');assert.equal(row.total_amount,100);assert.equal(row.notes,'Bring water');assert.equal(row.status,'pending')
+ const row=db.calls.find(c=>c[0]==='insert')[2];assert.equal(row.expected_duration,4);assert.equal(row.expected_duration_unit,'week');assert.equal(row.pricing_snapshot.base_amount,100);assert.equal(row.total_amount,440);assert.equal(row.notes,'Bring water');assert.equal(row.status,'pending')
 })
 
 test('web derives location ownership from listing and ignores forged grazing coordinates',async()=>{

@@ -25,8 +25,8 @@ do $$ begin
  assert not exists(select from public.messages where job_id='ace00000-0000-4000-8000-000000000004');
 end $$;
 reset role;
-insert into public.bids(id,job_id,provider_id,amount) values
- ('ace00000-0000-4000-8000-000000000005','ace00000-0000-4000-8000-000000000004','ace00000-0000-4000-8000-000000000002',100),('ace00000-0000-4000-8000-000000000006','ace00000-0000-4000-8000-000000000004','ace00000-0000-4000-8000-000000000003',120);
+insert into public.bids(id,job_id,provider_id,amount,pricing_type) values
+ ('ace00000-0000-4000-8000-000000000005','ace00000-0000-4000-8000-000000000004','ace00000-0000-4000-8000-000000000002',100,'fixed'),('ace00000-0000-4000-8000-000000000006','ace00000-0000-4000-8000-000000000004','ace00000-0000-4000-8000-000000000003',120,'fixed');
 set local role authenticated;
 set local request.jwt.claim.sub='ace00000-0000-4000-8000-000000000001';
 select public.accept_job_offer('ace00000-0000-4000-8000-000000000005');
@@ -55,10 +55,23 @@ do $$ begin
 end $$;
 set local request.jwt.claims='{}';
 set local request.jwt.claim.sub='ace00000-0000-4000-8000-000000000003';
+select public.work_price_action(p_bid=>'ace00000-0000-4000-8000-000000000006',p_action=>'propose',p_amount=>115,p_expected=>120);
+set local request.jwt.claim.sub='ace00000-0000-4000-8000-000000000001';
+do $$ declare b uuid:='ace00000-0000-4000-8000-000000000006'; t jsonb;
+begin
+ t:=public.work_price_action(p_bid=>b);
+ assert (t->>'total')::numeric=120;
+ perform public.work_price_action(p_bid=>b,p_action=>'accept',p_change=>(t->'pending'->>'id')::uuid);
+ assert (public.work_price_action(p_bid=>b)->>'total')::numeric=115;
+end $$;
+set local request.jwt.claim.sub='ace00000-0000-4000-8000-000000000003';
 select public.confirm_job('ace00000-0000-4000-8000-000000000006',now()+interval '1 day','bank_transfer',
  E'Please pay by bank transfer.\nAccount name: Test\nAccount number: 000-000\nReference: Fence',null);
 do $$ begin
- assert (select account_name='Test' and account_number='000-000' from public.previous_job_bank_details());
+ assert exists(select from public.messages where content like '%Payment: $115 by bank transfer%');
+ assert not exists(select from public.previous_job_bank_details()),'Never infer saved details from chat';
+ insert into public.member_bank_details(account_name,account_number) values('Test','00-0000-0000000-00');
+ assert (select account_name='Test' and account_number='00-0000-0000000-00' from public.previous_job_bank_details());
  begin
   perform public.finish_job('ace00000-0000-4000-8000-000000000004','Test',110,false);
   raise exception 'Missing agreement accepted';
@@ -73,6 +86,14 @@ do $$ begin
 end $$;
 set local request.jwt.claim.sub='ace00000-0000-4000-8000-000000000003';
 select public.finish_job('ace00000-0000-4000-8000-000000000004','Fixed gate',110,true);
+set local request.jwt.claim.sub='ace00000-0000-4000-8000-000000000001';
+do $$ declare b uuid:='ace00000-0000-4000-8000-000000000006'; t jsonb;
+begin
+ t:=public.work_price_action(p_bid=>b);
+ assert (t->'pending'->>'amount')::numeric=110 and (t->>'total')::numeric=115;
+ perform public.work_price_action(p_bid=>b,p_action=>'accept',p_change=>(t->'pending'->>'id')::uuid);
+end $$;
+set local request.jwt.claim.sub='ace00000-0000-4000-8000-000000000003';
 do $$ begin
  assert exists(select from jsonb_array_elements(public.business_diary(false)->'past') h
    where h->>'id'='ace00000-0000-4000-8000-000000000004' and (h->>'agreed')::numeric=110 and (h->>'final_total')::numeric=110);
@@ -96,8 +117,35 @@ end $$;
 set local request.jwt.claim.sub='ace00000-0000-4000-8000-000000000002';
 do $$ begin assert not exists(select from public.job_completions); end $$;
 set local request.jwt.claim.sub='ace00000-0000-4000-8000-000000000003';
+do $$ declare b uuid:='ace00000-0000-4000-8000-000000000006';
+begin
+ begin
+  perform public.work_price_action(p_bid=>b,p_action=>'receive',p_amount=>120,p_day=>current_date);
+  assert false,'Original bid is stale';
+ exception when raise_exception then null; end;
+ perform public.work_price_action(p_bid=>b,p_action=>'receive',p_amount=>110,p_day=>current_date);
+ assert exists(select from public.messages where content='Payment marked received ✓ · $110 NZD');
+ assert (public.work_price_action(p_bid=>b)->'receipt'->>'amount')::numeric=110;
+ begin
+  perform public.work_price_action(p_bid=>b,p_action=>'propose',p_expected=>110,p_amount=>130);
+  assert false,'Paid job is locked';
+ exception when raise_exception then null; end;
+end $$;
 set local request.jwt.claims='{"sub":"ace00000-0000-4000-8000-000000000003","role":"authenticated","client_id":"test-client"}';
-do $$ begin assert public.is_assistant_token() and not exists(select from public.job_completions); end $$;
+do $$ begin
+ assert public.is_assistant_token() and not exists(select from public.job_completions);
+ assert not exists(select from public.member_bank_details);
+ begin
+  perform public.previous_job_bank_details();
+  assert false,'Assistant read payment settings';
+ exception when insufficient_privilege then null;
+ end;
+ begin
+  perform public.work_price_action(p_bid=>'ace00000-0000-4000-8000-000000000006');
+  assert false,'Assistant read private prices';
+ exception when insufficient_privilege then null;
+ end;
+end $$;
 set local request.jwt.claim.sub='ace00000-0000-4000-8000-000000000001';
 set local request.jwt.claims='{"sub":"ace00000-0000-4000-8000-000000000001","role":"authenticated","client_id":"test-client"}';
 do $$ begin assert public.is_assistant_token() and not exists(select from public.user_activity where event_type='job_posted'); end $$;

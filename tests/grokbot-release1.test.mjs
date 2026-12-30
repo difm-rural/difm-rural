@@ -1,3 +1,4 @@
+import {receivedReviewTitle} from '../shared/jobReviewStatus.ts'
 import * as jobMapTargetModule from '../shared/jobMapTarget.ts'
 import * as propertyNetworkJobs from '../shared/propertyNetworkJobs.ts'
 import {agreedJobDetails} from '../shared/agreedJobDetails.ts'
@@ -44,10 +45,14 @@ test('NZ offer dates display day/month/year and preserve the canonical date',()=
  assert.equal(dates.formatNzDateOnly(null),'')
 })
 
-test('job review indicators keep each person and an unavailable lookup independent',()=>{
- assert.deepEqual(jobReviewStatus(true,false,'Provider'),['Your review: submitted','Provider review: not yet submitted'])
- assert.deepEqual(jobReviewStatus(false,true,'Requester'),['Your review: not yet submitted','Requester review: submitted'])
- assert.deepEqual(jobReviewStatus(undefined,true,'Provider'),[null,'Provider review: submitted'])
+test('blind status never infers whether the other party has reviewed',()=>{
+ const hint='Reviews become public once both people submit or 14 days after completion, whichever comes first.'
+ assert.deepEqual(jobReviewStatus(true,false),['You’ve submitted your review.',hint])
+ assert.deepEqual(jobReviewStatus(false,true),[])
+ assert.deepEqual(jobReviewStatus(false,false),[hint])
+ assert.deepEqual(jobReviewStatus(undefined,true),[])
+ assert.equal(receivedReviewTitle('Paul Croft'),'Paul Croft’s review of you')
+ assert.equal(receivedReviewTitle(null),'Their review of you')
 })
 
 test('the initial login hint distinguishes email, password and email-code steps',()=>{
@@ -375,7 +380,7 @@ test('posted job displays separate category and location labels and verified acc
   '@/lib/messaging-data':{loadConversation:async()=>null},
   '@/lib/notification-read':{markNotificationsReadFor:async()=>{}},
   '@/lib/auth':{requireProvider:async()=>({user:{id:userId},supabase:{
-   rpc(name){assert.equal(name,'previous_job_bank_details');return {maybeSingle:async()=>({data:null})}},
+   rpc(name){if(name==='work_price_action')return {data:{total:125}};assert.equal(name,'previous_job_bank_details');return {maybeSingle:async()=>({data:null})}},
    from(table){
     return {select(){return this},eq(){return this},order(){return this},in(){return this},not(){return this},neq(){return this},
      async maybeSingle(){return {data:rows[table]??null}},
