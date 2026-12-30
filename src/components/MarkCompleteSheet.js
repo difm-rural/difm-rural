@@ -52,7 +52,7 @@ export default function MarkCompleteSheet({
             <Text style={styles.body}>Completion note for the customer (optional)</Text>
             <TextInput style={styles.input} multiline maxLength={1000} value={note} onChangeText={setNote}
               accessibilityLabel="Completion note" placeholder="Work done, materials or follow-up" />
-            <Text style={styles.body}>Final total in NZD (optional). Leave blank to keep the agreed price. Changes go to the customer for approval.</Text>
+            <Text style={styles.body}>Final total in NZD (optional). Agree any changes directly with the customer first. They’ll be asked to confirm the new total.</Text>
             <TextInput style={styles.input} keyboardType="decimal-pad" value={total} onChangeText={value => { setTotal(value.trim()); setAgreed(false) }}
               accessibilityLabel="Final total" placeholder="Full amount including any changes" />
             {invalid && <Text accessibilityRole="alert" style={styles.error}>{withDate ? 'Enter a booking total between $0.01 and $999,999.99.' : 'Enter the full amount in dollars and cents.'}</Text>}

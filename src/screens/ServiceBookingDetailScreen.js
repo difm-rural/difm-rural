@@ -767,7 +767,6 @@ Complete & Close: ${GRAZING_COMPLETION.close}`, [
           booking={booking}
           viewerRole={viewerRole}
           setByName={booking.agreed_price_set_by === booking.requester_id ? requester?.full_name : booking.agreed_price_set_by === booking.provider_id ? provider?.full_name : null}
-          otherFirstName={otherFirst}
           onSaved={fetchBooking}
         />
 
