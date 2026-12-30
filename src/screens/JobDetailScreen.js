@@ -1454,6 +1454,7 @@ export default function JobDetailScreen({ route, navigation }) {
           job={job}
           availableFrom={myBid?.available_from}
           availableTime={myBid?.available_time}
+          availablePeriod={myBid?.available_period}
           amount={myBid?.amount}
           pricingType={myBid?.pricing_type}
           onClose={() => setConfirmJobVisible(false)}
