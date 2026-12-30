@@ -61,3 +61,12 @@ test('web: threads, a follow-up form under your own question with the contact wa
  const app=read('src/screens/JobDetailScreen.js')
  assert.match(app,/confirmContactDetails\(text, \{ context: 'question', jobId: job\.id \}\)/)
 })
+
+test('web keeps the inline public form and private chat without a duplicate Ask publicly shortcut',()=>{
+ const page=read('provider-web/src/app/jobs/[id]/page.tsx')
+ assert.doesNotMatch(page,/Ask publicly/)
+ assert.ok(page.includes('id="questions"'))
+ assert.ok(page.includes('label="Post question"'))
+ assert.ok(page.includes('Message privately · Ask the requester for quote details'))
+ assert.ok(page.includes('<ShareJob '))
+})
