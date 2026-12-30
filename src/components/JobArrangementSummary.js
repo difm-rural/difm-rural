@@ -5,7 +5,7 @@ import {agreedJobDetails} from '../../shared/agreedJobDetails'
 import {colors} from '../theme/tokens'
 
 export function JobArrangementSummary({arrival,duration,offer}){
- const details=agreedJobDetails(arrival,duration,offer?.available_from,offer?.available_time)
+ const details=agreedJobDetails(arrival,duration,offer?.available_from,offer?.available_time,offer?.available_period)
  if(!offer&&!details.arrival&&!details.duration)return null
  return <View style={{backgroundColor:colors.white,padding:16,borderRadius:12,gap:6,marginBottom:12}}>
   <Text accessibilityRole="header" style={{color:colors.textPrimary,fontSize:18,fontWeight:'700'}}>Agreed arrangements</Text>

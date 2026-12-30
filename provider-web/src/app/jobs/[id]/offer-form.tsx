@@ -4,13 +4,13 @@ import {LoaderCircle} from 'lucide-react'
 import {useState,useEffect,useRef,useActionState} from 'react'
 import {useRouter} from 'next/navigation'
 import Link from '@/components/navigation-link'
-import {OFFER_PRICING_TYPES,OFFER_MATERIALS_OPTIONS,pricingGuidance,fixedJobAmount,setOfferAmount,addOfferLine,START_TIME_HINT,initialOfferLines,updateOfferPricingDescription,editOfferPriceDescription,formatOfferAmount,isSeparateQuote,QUOTE_SENT_VIA_OPTIONS,SEPARATE_QUOTE_HELP,SEPARATE_QUOTE_MESSAGE_PLACEHOLDER} from '@shared/offers'
+import {OFFER_PRICING_TYPES,OFFER_MATERIALS_OPTIONS,pricingGuidance,fixedJobAmount,setOfferAmount,addOfferLine,OFFER_PERIODS,OFFER_CHAT_HINT,formatOfferAvailability,initialOfferLines,updateOfferPricingDescription,editOfferPriceDescription,formatOfferAmount,isSeparateQuote,QUOTE_SENT_VIA_OPTIONS,SEPARATE_QUOTE_HELP,SEPARATE_QUOTE_MESSAGE_PLACEHOLDER} from '@shared/offers'
 import {nzToday,type JobSchedule} from '@shared/postingDates'
 import {offerDefaultDay,requestedLabel} from '@shared/requestedDate'
 import {sendOffer,changeOffer} from '../../work-actions'
 import {DateInput} from '@/components/date-input'
 import {PendingNote} from '@/components/pending-note'
-type Offer={id:string;amount:number|null;message:string|null;line_items:{label:string;amount:number}[]|null;pricing_type:string|null;quote_sent_via?:string|null;materials:string|null;available_from:string|null;available_time?:string|null;estimated_duration:string|null}
+type Offer={id:string;amount:number|null;message:string|null;line_items:{label:string;amount:number}[]|null;pricing_type:string|null;quote_sent_via?:string|null;materials:string|null;available_from:string|null;available_time?:string|null;available_period?:string|null;estimated_duration:string|null}
 export function OfferForm({jobId,offer,priceType,price,providerMaterials,schedule}:{jobId:string;priceType?:string|null;price?:number|string|null;offer?:Offer;providerMaterials:boolean;schedule:JobSchedule}){
  const router=useRouter()
  // A new offer starts "Available from" on the requested (first) date when it is today or later.
@@ -30,6 +30,7 @@ export function OfferForm({jobId,offer,priceType,price,providerMaterials,schedul
  const separate=isSeparateQuote(pricing)
  const [available,setAvailable]=useState(availableDefault)
  const [availableTime,setAvailableTime]=useState(()=>offer?.available_time?.slice(0,5) || '')
+ const [period,setPeriod]=useState(offer?.available_period || '')
  const [duration,setDuration]=useState(offer?.estimated_duration || '')
  function changePricing(value:string){
   setPricing(value)
@@ -69,8 +70,24 @@ export function OfferForm({jobId,offer,priceType,price,providerMaterials,schedul
   {providerMaterials&&!separate&&<label className="lform-field">Materials pricing<select name="materials" value={materials} onChange={e=>setMaterials(e.target.value)}>{OFFER_MATERIALS_OPTIONS.map(m=><option value={m.id} key={m.id}>{m.label}</option>)}</select></label>}
   <label className="lform-field">Message (optional)<textarea name="message" maxLength={5000} rows={4} value={message} onChange={e=>setMessage(e.target.value)} placeholder={separate?SEPARATE_QUOTE_MESSAGE_PLACEHOLDER:"Explain how you can help and what your price includes."}/></label>
   <p className="muted requested-date">Requested: <strong>{requestedLabel(schedule,today)}</strong></p>
-  <div className="lform-repeat-grid"><label className="lform-field">{availableDefault&&!offer?'Available from (start of job window)':'Available from (optional)'}<DateInput name="available_from" min={today} value={available} onChange={e=>{setAvailable(e.target.value);if(!e.target.value)setAvailableTime('')}}/>{pastDate&&<span className="form-error" role="alert">Available from can&apos;t be in the past. Choose today or later.</span>}</label><label className="lform-field">Start time (optional)<input name="available_time" type="time" step={60} value={availableTime} disabled={!available} onChange={e=>setAvailableTime(e.target.value)}/><small className="muted">{available?'You’ll confirm the exact arrival after acceptance.':START_TIME_HINT}</small></label></div><label className="lform-field">Estimated duration (optional)<input name="estimated_duration" maxLength={150} value={duration} onChange={e=>setDuration(e.target.value)} placeholder="e.g. Half a day"/></label>
-  <p className="muted">The requester chooses an offer. If they accept yours, you confirm your arrival time. Agree any changes directly in private messages.</p>
+  <div className="lform-repeat-grid">
+   <label className="lform-field">{availableDefault&&!offer?'Available from (start of job window)':'Available from (optional)'}
+    <DateInput name="available_from" min={today} value={available} onChange={e=>{setAvailable(e.target.value);if(!e.target.value)setAvailableTime('')}}/>
+    {pastDate&&<span className="form-error" role="alert">Available from can&apos;t be in the past. Choose today or later.</span>}
+   </label>
+   <fieldset className="upfront-methods">
+    <legend>Time of day (optional)</legend>
+    {OFFER_PERIODS.map(option=><label key={option} className={period===option?'selected':undefined}>
+     <input type="radio" name="available_period" value={option} checked={period===option}
+       onChange={()=>{setPeriod(option);setAvailableTime('')}}/>{option}
+    </label>)}
+    {availableTime&&<><input type="hidden" name="available_time" value={availableTime}/>
+     <span>Previously proposed: {formatOfferAvailability(available,availableTime)}</span></>}
+    {(period||availableTime)&&<button type="button" className="card-link" onClick={()=>{setPeriod('');setAvailableTime('')}}>Clear time</button>}
+   </fieldset>
+  </div>
+  <p className="muted">{OFFER_CHAT_HINT}</p>
+  <label className="lform-field">Estimated duration (optional)<input name="estimated_duration" maxLength={150} value={duration} onChange={e=>setDuration(e.target.value)} placeholder="e.g. Half a day"/></label>
  </fieldset>
  {state.error&&<p className="form-error" role="alert">{state.error}</p>}
  <button className="lform-save" disabled={pending||pastDate}>{pending?<><LoaderCircle className="spin" size={15} aria-hidden="true"/>{offer?'Saving changes…':'Sending offer…'}</>:(offer?'Save offer changes':'Send offer')}</button>{pending&&<PendingNote pending/>}
