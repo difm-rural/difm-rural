@@ -264,7 +264,7 @@ export default function ManageTaskScreen({ navigation, route }) {
   async function fetchAcceptedBid() {
     const { data: bidData } = await supabase
       .from('bids')
-      .select('id, provider_id, amount, line_items, pricing_type, quote_sent_via, available_from, available_time, estimated_duration, materials, payment_method, payment_sorted_at, payment_sorted_by')
+      .select('id, provider_id, amount, line_items, pricing_type, quote_sent_via, available_from, available_time, available_period, estimated_duration, materials, payment_method, payment_sorted_at, payment_sorted_by')
       .eq('job_id', job.id)
       .eq('status', 'accepted')
       .single()
@@ -284,7 +284,7 @@ export default function ManageTaskScreen({ navigation, route }) {
         pricingType: bidData.pricing_type,
         quoteSentVia: bidData.quote_sent_via || null,
         duration: bidData.estimated_duration,
-        terms: {available_from:bidData.available_from,available_time:bidData.available_time,
+        terms: {available_from:bidData.available_from,available_time:bidData.available_time,available_period:bidData.available_period,
           amount:bidData.amount,pricing_type:bidData.pricing_type,quote_sent_via:bidData.quote_sent_via},
         materials: bidData.materials,
         paymentMethod: bidData.payment_method || null,
@@ -300,7 +300,7 @@ export default function ManageTaskScreen({ navigation, route }) {
     try {
       const { data: bidsData, error } = await supabase
         .from('bids')
-        .select('id, provider_id, amount, status, message, created_at, line_items, available_from, available_time, estimated_duration, pricing_type, quote_sent_via, materials, edited_at')
+        .select('id, provider_id, amount, status, message, created_at, line_items, available_from, available_time, available_period, estimated_duration, pricing_type, quote_sent_via, materials, edited_at')
         .eq('job_id', job.id)
         .not('status', 'eq', 'rejected')
         .order('created_at', { ascending: false })   // newest first, not cheapest — fit over price
@@ -1164,10 +1164,10 @@ export default function ManageTaskScreen({ navigation, route }) {
                     {!!bid.message && (
                       <Text style={styles.bidMessage}>{bid.message}</Text>
                     )}
-                    {!!bid.available_from && (
+                    {!!(bid.available_from || bid.available_period) && (
                       <View style={styles.bidMetaRow}>
                         <Icon name="calendar-outline" size={13} color={colors.textMuted} />
-                        <Text style={styles.bidMeta}>Available from: {formatOfferAvailability(bid.available_from,bid.available_time)}</Text>
+                        <Text style={styles.bidMeta}>{bid.available_from?'Available from':'Time of day'}: {formatOfferAvailability(bid.available_from,bid.available_time,bid.available_period)}</Text>
                       </View>
                     )}
                     {!!bid.estimated_duration && (

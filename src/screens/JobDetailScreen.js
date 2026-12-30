@@ -3,7 +3,7 @@ import { UnreadMessages, useUnreadThreads } from '../components/UnreadMessages'
 import {JobArrangementSummary,JobStatusNotice} from '../components/JobArrangementSummary'
 import {JobPrivateGallery} from '../components/JobPrimaryImage'
 import {jobGpsLine,jobLocationNote,jobMapTarget} from '../../shared/jobMapTarget'
-import {acceptanceDetails,pricingGuidance,formatOfferAvailability,fixedJobAmount,setOfferAmount,addOfferLine,START_TIME_HINT} from '../../shared/offers'
+import {acceptanceDetails,pricingGuidance,formatOfferAvailability,fixedJobAmount,setOfferAmount,addOfferLine,OFFER_PERIODS,OFFER_CHAT_HINT} from '../../shared/offers'
 import {formatDate as nzDate,formatMoney as nzMoney} from '../../shared/formatting.js'
 import {toLocalIsoDate} from '../../shared/dates'
 import { NOT_INTERESTED, PASSED_CHOICE, canPassOnJob, hasPassed } from '../../shared/notInterested'
@@ -164,16 +164,7 @@ export default function JobDetailScreen({ route, navigation }) {
   const [availableFrom,     setAvailableFrom]     = useState(null)
   const [showDatePicker,    setShowDatePicker]    = useState(false)
   const [availableTime, setAvailableTime] = useState('')
-  const [showTimePicker, setShowTimePicker] = useState(false)
-
-  function timePickerOptions() {
-    const [hour, minute] = (availableTime || '09:00').split(':').map(Number)
-    const value = new Date()
-    value.setHours(hour, minute, 0, 0)
-    return { mode:'time', value, onSelect: time => setAvailableTime(
-      [time.getHours(),time.getMinutes()].map(n => String(n).padStart(2,'0')).join(':')
-    ) }
-  }
+  const [availablePeriod, setAvailablePeriod] = useState('')
 
   const amountInput = useRef(null)
   const defaultedJobId = useRef(null)
@@ -194,7 +185,6 @@ export default function JobDetailScreen({ route, navigation }) {
   }
 
   function openAvailabilityDatePicker() {
-    setShowTimePicker(false)
     openDateTimePicker({ ...availabilityPickerOptions(), onShow: () => setShowDatePicker(true) })
   }
 
@@ -320,6 +310,7 @@ export default function JobDetailScreen({ route, navigation }) {
       setQuoteTotal(isSeparateQuote(existingBid.pricing_type) && existingBid.amount != null ? String(existingBid.amount) : '')
       setQuoteSentVia(existingBid.quote_sent_via || null)
       setAvailableFrom(localDate(existingBid.available_from))
+      setAvailablePeriod(existingBid.available_period || '')
       setAvailableTime(existingBid.available_time?.slice(0,5) || '')
     } else {
       setAlreadyBid(false)
@@ -564,9 +555,10 @@ export default function JobDetailScreen({ route, navigation }) {
         message:            bidMessage,
         status:             'pending',
         available_from:     toLocalIsoDate(availableFrom),
+        available_period:   availablePeriod || null,
         available_time:     availableFrom ? availableTime || null : null,
         estimated_duration: estimatedDuration || null,
-      }).select('id, amount, status, message, line_items, available_from, available_time, estimated_duration, pricing_type, quote_sent_via, materials').single()
+      }).select('id, amount, status, message, line_items, available_from, available_time, available_period, estimated_duration, pricing_type, quote_sent_via, materials').single()
       if (error || !data) {
         Alert.alert('Could not send offer', error?.message || 'Your details are kept. Please try again.')
       } else {
@@ -596,6 +588,7 @@ export default function JobDetailScreen({ route, navigation }) {
         ...price,
         message:            bidMessage,
         available_from:     toLocalIsoDate(availableFrom),
+        available_period:   availablePeriod || null,
         available_time:     availableFrom ? availableTime || null : null,
         estimated_duration: estimatedDuration || null,
       }).eq('id', myBid.id).eq('status', 'pending').select('id').maybeSingle()
@@ -1162,7 +1155,7 @@ export default function JobDetailScreen({ route, navigation }) {
             <Text style={styles.summaryLine}>Original offer: {formatOfferAmount(myBid.amount, myBid.pricing_type)}{isSeparateQuote(myBid.pricing_type) ? ` · ${offerQuoteLine(myBid)}` : ''}</Text>
             {workSchedule?.arrival_start_at
               ? <Text style={styles.summaryLine}>Arrival: {formatArrivalWindow(workSchedule)}</Text>
-              : !isCompleted&&myBid.available_from&&<Text style={styles.summaryLine}>Proposed start: {formatOfferAvailability(myBid.available_from,myBid.available_time)}</Text>}
+              : !isCompleted&&(myBid.available_from||myBid.available_period)&&<Text style={styles.summaryLine}>Proposed start: {formatOfferAvailability(myBid.available_from,myBid.available_time,myBid.available_period)}</Text>}
             {!!myBid.estimated_duration&&<Text style={styles.summaryLine}>Estimated duration: {myBid.estimated_duration}</Text>}
             {!isCompleted&&jobConfirmed&&providerMove?.detail&&<Text style={styles.summaryLine}>Next · Complete the work, then mark it complete.</Text>}
             {jobMapTarget(job) && !isCompleted
@@ -1493,7 +1486,7 @@ export default function JobDetailScreen({ route, navigation }) {
       <View style={styles.privacyNote}>
         <Icon name="lock-closed-outline" size={14} color={colors.primary} />
         <Text style={styles.privacyNoteText}>
-          Only you and the requester see your offer. If they accept, you confirm your arrival time. Agree any changes in private messages.
+          Only you and the requester see your offer.
         </Text>
       </View>
 
@@ -1628,7 +1621,7 @@ export default function JobDetailScreen({ route, navigation }) {
             : 'Set availability date (optional)'}
         </Text>
         {availableFrom && (
-          <TouchableOpacity accessibilityRole="button" accessibilityLabel="Clear available date" style={{minHeight:44,justifyContent:'center'}} onPress={() => {setAvailableFrom(null);setAvailableTime('');setShowTimePicker(false)}}
+          <TouchableOpacity accessibilityRole="button" accessibilityLabel="Clear available date" style={{minHeight:44,justifyContent:'center'}} onPress={() => {setAvailableFrom(null);setAvailableTime('')}}
             hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}>
             <Icon name="close" size={16} color={colors.textMuted} />
           </TouchableOpacity>
@@ -1639,18 +1632,21 @@ export default function JobDetailScreen({ route, navigation }) {
         {...availabilityPickerOptions()}
         onDone={() => setShowDatePicker(false)}
       />
-      {availableFrom ? <>
-        <TouchableOpacity accessibilityRole="button" style={{minHeight:48,justifyContent:'center'}}
-          accessibilityLabel={availableTime ? 'Change proposed start time, '+formatOfferAvailability(toLocalIsoDate(availableFrom),availableTime) : 'Add start time (optional)'}
-          onPress={()=>{setShowDatePicker(false);openDateTimePicker({...timePickerOptions(),onShow:()=>setShowTimePicker(true)})}}>
-          <Text style={{color:colors.textSecondary,fontSize:14}}>{availableTime ? 'Proposed start: '+formatOfferAvailability(toLocalIsoDate(availableFrom),availableTime) : 'Add start time (optional)'}</Text>
-        </TouchableOpacity>
-        {showTimePicker && <NativeDateTimePicker visible {...timePickerOptions()} onDone={()=>{
-          if(!availableTime)setAvailableTime('09:00')
-          setShowTimePicker(false)
-        }}/>}
-        {!!availableTime && <Button variant="secondary" title="Clear start time" onPress={()=>{setAvailableTime('');setShowTimePicker(false)}}/>}
-      </> : <Text style={styles.bidMeta}>{START_TIME_HINT}</Text>}
+      <Text style={styles.offerLabel}>Time of day (optional)</Text>
+      <View style={styles.offerSegRow}>
+        {OFFER_PERIODS.map(option => (
+          <TouchableOpacity key={option} accessibilityRole="button" accessibilityState={{selected:availablePeriod===option}}
+            style={[styles.offerSeg,{minHeight:44,justifyContent:'center'},availablePeriod===option && styles.offerSegActive]}
+            onPress={()=>{setAvailableTime('');setAvailablePeriod(availablePeriod===option?'':option)}}>
+            <Text style={[styles.offerSegText,availablePeriod===option && styles.offerSegTextActive]}>{option}</Text>
+          </TouchableOpacity>
+        ))}
+      </View>
+      {!!availableTime && <>
+        <Text style={styles.bidMeta}>Previously proposed: {formatOfferAvailability(toLocalIsoDate(availableFrom),availableTime)}</Text>
+        <Button variant="secondary" title="Clear time" onPress={()=>setAvailableTime('')}/>
+      </>}
+      <Text style={styles.offersHint}>{OFFER_CHAT_HINT}</Text>
 
       <TextInput
         style={styles.input}
@@ -1918,8 +1914,8 @@ export default function JobDetailScreen({ route, navigation }) {
                   </View>
                 )}
                 {bid.message ? <Text style={styles.bidMessage}>{bid.message}</Text> : null}
-                {bid.available_from && (
-                  <Text style={styles.bidMeta}><Icon name="calendar-outline" size={12} color={colors.textMuted} /> Available: {formatOfferAvailability(bid.available_from,bid.available_time)}</Text>
+                {(bid.available_from || bid.available_period) && (
+                  <Text style={styles.bidMeta}><Icon name="calendar-outline" size={12} color={colors.textMuted} /> {bid.available_from?'Available from':'Time of day'}: {formatOfferAvailability(bid.available_from,bid.available_time,bid.available_period)}</Text>
                 )}
                 {!requesterAccepted && bid.estimated_duration && (
                   <Text style={styles.bidMeta}><Icon name="time-outline" size={12} color={colors.textMuted} /> Est. duration: {bid.estimated_duration}</Text>
@@ -2269,8 +2265,8 @@ export default function JobDetailScreen({ route, navigation }) {
                     </View>
                   )}
                   {myBid?.message ? <Text style={styles.myBidMessage}>{myBid.message}</Text> : null}
-                  {myBid?.available_from && (
-                    <Text style={styles.myBidMeta}><Icon name="calendar-outline" size={12} color={colors.textMuted} /> Available from: {formatOfferAvailability(myBid.available_from,myBid.available_time)}</Text>
+                  {(myBid?.available_from || myBid?.available_period) && (
+                    <Text style={styles.myBidMeta}><Icon name="calendar-outline" size={12} color={colors.textMuted} /> {myBid.available_from?'Available from':'Time of day'}: {formatOfferAvailability(myBid.available_from,myBid.available_time,myBid.available_period)}</Text>
                   )}
                   {myBid?.estimated_duration && (
                     <Text style={styles.myBidMeta}><Icon name="time-outline" size={12} color={colors.textMuted} /> Est. duration: {myBid.estimated_duration}</Text>

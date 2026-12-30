@@ -533,7 +533,7 @@ test('new fixed-price offers match the requester, allow a different amount and n
  const app=await openScreen({userId:'p',params:{},job:{price:100},bids:[],questions:[]})
  const amount=()=>field(app,'Line item 1 amount').props.value
  assert.equal(amount(),'100')
- assert.ok(app.text().includes(offers.START_TIME_HINT))
+ assert.ok(app.text().includes(offers.OFFER_CHAT_HINT))
  await chip(app,'Hourly rate').props.onPress();await app.settle()
  assert.equal(amount(),'')
  await chip(app,'Fixed price').props.onPress();await app.settle()
@@ -548,17 +548,20 @@ test('new fixed-price offers match the requester, allow a different amount and n
  await app.press('Submit offer')
  assert.equal(app.log.updates.find(u=>u.insert).insert.amount,125)
 })
-test('app provider can suggest a start time and save it with the chosen day',async()=>{
+test('app provider can suggest a time of day without setting an exact arrival',async()=>{
  const app=await openScreen({userId:'p',params:{},bids:[],questions:[]})
  const date=new Date(2099,3,5,9,15)
  app.all().find(n=>n.type==='DateChips').props.onSelect(date);await app.settle()
- chip(app,'Add start time (optional)').props.onPress();await app.settle()
- const time=app.all().find(n=>n.type==='NativeDateTimePicker'&&n.props.mode==='time')
- time.props.onSelect(date);await app.settle()
+ for(const label of ['Morning','Midday','Afternoon'])assert.ok(chip(app,label))
+ chip(app,'Morning').props.onPress();await app.settle()
+ chip(app,'Afternoon').props.onPress();await app.settle()
+ assert.equal(chip(app,'Morning').props.accessibilityState.selected,false)
+ assert.equal(chip(app,'Afternoon').props.accessibilityState.selected,true)
  await app.press('Submit offer')
  const sent=app.log.updates.find(u=>u.insert).insert
  assert.equal(sent.available_from,'2099-04-05')
- assert.equal(sent.available_time,'09:15')
+ assert.equal(sent.available_time,null)
+ assert.equal(sent.available_period,'Afternoon')
  assert.equal(sent.amount,250)
 })
 test('editing a saved offer keeps its price and removes its proposed time when the date is cleared',async()=>{
