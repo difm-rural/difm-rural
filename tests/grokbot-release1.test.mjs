@@ -193,6 +193,12 @@ test('new web arrival requires time; Change time retains the confirmed value',as
  clock=Date.now()
  const fresh=nodes(ConfirmJob({...props,arrivalStart:null}))
  const freshFields=fields(fresh)
+ assert.deepEqual(freshFields.filter(node=>node.props.role==='group').map(node=>node.props['aria-label']),['Morning','Midday','Afternoon'])
+ const arrivalFields=fresh.find(node=>node.type?.name==='ArrivalFields')
+ let picked=''
+ const choices=nodes(arrivalFields.type({...arrivalFields.props,onPick:value=>{picked=value}}))
+ choices.find(node=>node.type==='button'&&node.props.children==='1 pm').props.onClick()
+ assert.equal(picked,'2099-03-07T13:00')
  const date=freshFields.find(node=>typeof node.type==='function'&&node.type.name==='DateInput')
  const time=freshFields.find(node=>node.type==='input'&&node.props.type==='time')
  assert.equal(date.props.value,'2099-03-07')

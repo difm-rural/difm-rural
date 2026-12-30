@@ -37,6 +37,8 @@ export async function postJob(_: ActionState, data: FormData): Promise<ActionSta
 export async function editJob(_: ActionState,data:FormData):Promise<ActionState & {jobId?:string}>{return saveJob(data,true)}
 async function saveJob(data:FormData,editing:boolean):Promise<ActionState & {jobId?:string}>{
   const {supabase,user}=await requireProvider(),id=text(data,'job_id'),source=text(data,'repeated_from_job_id'),invite=text(data,'invite_provider_id')
+  const revision=text(data,'relist_revision')
+  if(revision&&(!validId(revision)||!source||editing||invite))return {error:'Refresh the paused job before re-listing.'}
   if(!validId(id) || (source&&!validId(source)) || (invite&&(!validId(invite)||invite===user.id||editing)))return {error:'This draft reference is invalid. Start a new job from Jobs.'}
   let propertyOrigin=null
   try{propertyOrigin=!editing?propertyJobOrigin(text(data,'property_owner')||text(data,'property_area')?{ownerId:text(data,'property_owner'),area:text(data,'property_area')}:null,user.id):null}
@@ -47,6 +49,7 @@ async function saveJob(data:FormData,editing:boolean):Promise<ActionState & {job
     if(error || !job)return {error:'Could not load your job. Refresh and try again.'}
     const {data:exact}=await supabase.from('job_private_locations').select('location_name,latitude,longitude,location_note,area_polygon').eq('job_id',job.id).maybeSingle()
     if(exact)Object.assign(job,exact)
+    if(!editing&&(job.status==='paused')!==!!revision)return {error:'The job has changed. Refresh before re-listing.'}
     if(!jobOwnerActions(job.status,0)[editing?'edit':'repeat'])return {error:'This job has changed. Only open jobs can be edited, and closed jobs can be repeated.'}
     current=job as JobSeed & {area_polygon:unknown;area_hectares:number|null}
   }
@@ -101,7 +104,7 @@ async function saveJob(data:FormData,editing:boolean):Promise<ActionState & {job
     const {data:existing,error:lookupError}=await supabase.from('jobs').select('id').eq('id',id).eq('requester_id',user.id).maybeSingle()
     if(lookupError)return failed()
     if(!existing){
-      const {error}=await supabase.from('jobs').insert({...input.value,category:await resolveCategory(),area_polygon:!moved?current?.area_polygon || null:null,area_hectares:!moved?current?.area_hectares ?? null:null,id,requester_id:user.id,status:'open',visibility:'public',recurrence_frequency:'one_time',repeated_from_job_id:source || null})
+      const {error}=await supabase.from('jobs').insert({...input.value,...(revision?{relist_after_pause:revision}:{}),category:await resolveCategory(),area_polygon:!moved?current?.area_polygon || null:null,area_hectares:!moved?current?.area_hectares ?? null:null,id,requester_id:user.id,status:'open',visibility:'public',recurrence_frequency:'one_time',repeated_from_job_id:source || null})
       if(error){
         if(error.code!=='23505')return failed()
         // Two requests for this draft can both miss the first lookup.

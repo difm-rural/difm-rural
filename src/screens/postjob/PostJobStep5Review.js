@@ -466,7 +466,7 @@ export default function PostJobStep5Review({ navigation, route }) {
     return true
   }
 
-  const submitLabel = uploadStatus || (isEditMode ? 'Save changes' : (isInvite ? 'Send invitation' : isRepeatMode ? 'Post repeated job' : 'Post job'))
+  const submitLabel = uploadStatus || (isEditMode ? 'Save changes' : (isInvite ? 'Send invitation' : jobData.relistRevision ? 'Re-list job' : isRepeatMode ? 'Post repeated job' : 'Post job'))
 
   return (
     <View style={styles.screen}>
@@ -486,7 +486,7 @@ export default function PostJobStep5Review({ navigation, route }) {
           <View style={styles.repeatNotice}>
             <Icon name="refresh-outline" size={18} color={colors.primary} />
             <Text style={styles.repeatNoticeText}>
-              Based on your previous job. Check the details below before posting it again.
+              {jobData.relistRevision ? 'Posting makes this new listing public and moves the paused job to history. Check photos, location and dates.' : 'Based on your previous job. Check the details below before posting it again.'}
             </Text>
           </View>
         )}

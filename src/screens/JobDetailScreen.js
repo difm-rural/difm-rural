@@ -1,3 +1,4 @@
+import PausedJob from '../components/PausedJob'
 import AgreedPriceCard from '../components/AgreedPriceCard'
 import { UnreadMessages, useUnreadThreads } from '../components/UnreadMessages'
 import {JobArrangementSummary,JobStatusNotice} from '../components/JobArrangementSummary'
@@ -981,6 +982,16 @@ export default function JobDetailScreen({ route, navigation }) {
     return <View style={styles.container}>{headerJSX}<Text style={styles.title}>{jobUnavailable ? 'This job is unavailable.' : 'Loading job…'}</Text></View>
   }
 
+  if (job.status === 'paused') {
+    return <View style={{flex:1}}>{headerJSX}
+      <ScrollView style={styles.container}>
+        {isJobOwner ? <Button title="Manage paused job" onPress={()=>navigation.navigate('ManageTask',{job})}/>
+          : <PausedJob key={job.id} job={job} onRefresh={fetchData}/>}
+        <Text style={styles.sectionTitle}>Original job</Text><Text>{job.description}</Text>
+      </ScrollView>
+    </View>
+  }
+
   // Opened from Home / Activity with only an id and title: until the first load
   // knows your role, show a brief loading state rather than the wrong layout.
   if (!roleKnown && (initialJob._viewerRole === 'provider' || (initialJob.status && initialJob.status !== 'open'))) {
@@ -1002,7 +1013,7 @@ export default function JobDetailScreen({ route, navigation }) {
       })
     }
 
-    // The job reopens for offers; the requester sees the reason (withdraw_from_accepted_job).
+    // The requester decides whether to re-list after withdrawal.
     async function withdrawFromJob(reason, note) {
       const { error } = await supabase.rpc('withdraw_from_accepted_job', {
         p_job_id: job.id, p_reason: note ? `${reason} (${note.slice(0, 300)})` : reason,
@@ -1455,6 +1466,7 @@ export default function JobDetailScreen({ route, navigation }) {
           job={job}
           availableFrom={myBid?.available_from}
           availableTime={myBid?.available_time}
+          availablePeriod={myBid?.available_period}
           amount={myBid?.amount}
           pricingType={myBid?.pricing_type}
           onClose={() => setConfirmJobVisible(false)}
@@ -1481,6 +1493,10 @@ export default function JobDetailScreen({ route, navigation }) {
   }) : null
   const acceptedProviderName = acceptedBid?.profiles?.full_name || 'the provider'
 
+  const pendingOffer = !isJobOwner && currentUser && job.status === 'open' && myBid?.status === 'pending'
+  const openQuoteChat = () => navigation.navigate('Chat', {
+    quoteHelp:true, jobId:job.id, jobTitle:job.title, otherUserId:job.requester_id, otherUserName:requesterProfile?.full_name || 'Requester',
+  })
   const suggested = myBid ? '' : fixedJobAmount(job.price_type, job.price)
   const bidFormJSX = (
     <>
@@ -1841,12 +1857,10 @@ export default function JobDetailScreen({ route, navigation }) {
         {job.status === 'open' && (
           <View style={styles.section} onLayout={event => { qaSectionY.current = event.nativeEvent.layout.y }}>
             <Text style={styles.sectionTitle}>Questions & Answers</Text>
-            {!isJobOwner && currentUser && job.status === 'open' && (
+            {!pendingOffer && !isJobOwner && currentUser && job.status === 'open' && (
               myBid || myInvite || questions.some(q => q.asker_id === currentUser.id && !q.removed_at)
                 ? <><Text style={styles.questionPublicHint}>Need photos, measurements or access details? Ask the requester in a private message.</Text>
-                  <Button title="Message privately" variant="secondary" onPress={() => navigation.navigate('Chat', {
-                    quoteHelp:true, jobId:job.id, jobTitle:job.title, otherUserId:job.requester_id, otherUserName:requesterProfile?.full_name || 'Requester',
-                  })}/></>
+                  <Button title="Message privately" variant="secondary" onPress={openQuoteChat}/></>
                 : <Text style={styles.questionPublicHint}>You can message privately once invited or after posting a question or making an offer.</Text>
             )}
             {questions.length === 0 && (
@@ -2107,6 +2121,11 @@ export default function JobDetailScreen({ route, navigation }) {
       <ScrollView ref={openJobScrollRef} style={styles.container} keyboardShouldPersistTaps="handled" automaticallyAdjustKeyboardInsets={true}>
           <UnreadMessages threads={threads} navigation={navigation} jobId={job.id} title={job.title}/>
 
+        {pendingOffer && <View style={styles.pendingOffer}>
+          <Text accessibilityRole="header" style={styles.pendingOfferTitle}>{jobNextMove(job,'provider',{hasPendingBid:true}).detail}</Text>
+          <Text style={styles.pendingOfferHint}>Private messaging is now available. Ask the requester any follow-up questions.</Text>
+          <Button title="Message privately" onPress={openQuoteChat}/>
+        </View>}
         {isJobOwner && acceptedBid && ['accepted','in_progress','awaiting_completion','completed'].includes(job.status) &&
           <AgreedPriceCard bidId={acceptedBid.id} viewerRole="requester" onSaved={fetchData}/>}
         {notSelected && <>
@@ -2536,6 +2555,9 @@ const styles = StyleSheet.create({
   questionOwnActions: { flexDirection: 'row', gap: spacing.md, marginBottom: spacing.xs },
   questionOwnBtn:     { minHeight: touchTarget.minHeight, justifyContent: 'center', paddingRight: spacing.sm },
   questionOwnBtnText: { fontSize: typography.sizeSm, color: colors.primary, fontWeight: '600' },
+  pendingOffer: { backgroundColor:'#ffedc2', borderLeftWidth:5, borderLeftColor:'#ba7517', borderRadius:radius.md, padding:spacing.md, marginBottom:spacing.md },
+  pendingOfferTitle: { color:'#613c00', fontSize:17, fontWeight:'700', marginBottom:4 },
+  pendingOfferHint: { color:'#613c00', fontSize:14, lineHeight:21, marginBottom:12 },
   notSelectedBanner: { backgroundColor: colors.white, borderLeftWidth: 4, borderLeftColor: colors.border, borderRadius: radius.md, padding: spacing.md, marginBottom: spacing.md },
   notSelectedEyebrow: { fontSize: 12, fontWeight: '700', color: colors.textMuted, textTransform: 'uppercase', marginBottom: 4 },
   notSelectedTitle: { fontSize: 16, fontWeight: '800', color: colors.textPrimary },

@@ -78,6 +78,11 @@ where f.reachable and (b.oid is null or not b.reachable or f.definition<>b.defin
  and not (f.nspname='public' and f.signature='owns_work_file(text)' and f.lanname='sql'
   and not f.prosecdef and f.provolatile='s' and f.proconfig is not distinct from array['search_path=""']
   and encode(sha256(convert_to(f.prosrc,'UTF8')),'hex')='a206bd1ba73b113464f468b520d56d9b820947671da54eef45d7bead9afba856')
+ -- Paused-job visibility is a read-only predicate. It returns false for an
+ -- assistant on a paused or pause-cancelled job, and otherwise follows can_view_job.
+ and not (f.nspname='public' and f.signature='can_view_listed_job(uuid)' and f.lanname='sql'
+  and f.prosecdef and f.provolatile='s' and f.proconfig is not distinct from array['search_path=""']
+  and encode(sha256(convert_to(f.prosrc,'UTF8')),'hex')='c003a05ec9705298ace2af3d6e5d549be80e2d487cb3107909144934059b7bf8')
 union all
 select 'Missing or modified token helper '||b.signature
 from prior_functions b left join checked_functions f using(oid)

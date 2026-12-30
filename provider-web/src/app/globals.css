@@ -319,6 +319,9 @@ a.row:hover { background: var(--sage); }
 .work-workspace { display: grid; grid-template-columns: 1fr; gap: 20px; align-items: start; }
 .work-main { display: grid; align-content: start; gap: 20px; min-width: 0; }
 @media(min-width:1024px){ .work-workspace { grid-template-columns: minmax(0,1.6fr) minmax(320px,1fr); } .work-conversation { position: sticky; top: 16px; } }
+.pending-offer { display:flex; align-items:center; flex-wrap:wrap; gap:12px; padding:16px; border-radius:12px; background:#ffedc2; border-left:5px solid var(--job-icon); color:#613c00; font-size:14px; line-height:1.5; }
+.pending-offer > div { flex:1 1 320px; }
+.pending-offer strong { display:block; font-size:17px; margin-bottom:3px; }
 .work-nextstep { display: flex; flex-direction: column; gap: 2px; padding: 12px 16px; border-radius: 12px; border: 1px solid var(--line); background: var(--sage); }
 .work-nextstep strong { color: var(--forest-deep); font-size: 15px; }
 .work-nextstep span { color: var(--muted); font-size: 13px; }

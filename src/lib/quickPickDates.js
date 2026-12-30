@@ -1,5 +1,5 @@
 import { toLocalIsoDate } from '../../shared/dates'
-import { arrivalInputValue, parseArrivalInput } from '../../shared/arrivalTime'
+import { arrivalGroups, arrivalHourLabel, arrivalInputValue, parseArrivalInput } from '../../shared/arrivalTime'
 
 // Native controls use Date objects in the device timezone. These adapters
 // keep the displayed clock fields separate from the saved Auckland instant.
@@ -60,11 +60,7 @@ export function quickPickDays({ now = new Date(), minimumDate = now, arrival = f
 }
 
 // Quick arrival times: 7 am – 4 pm on the hour.
-export const QUICK_PICK_HOURS = [7, 8, 9, 10, 11, 12, 13, 14, 15, 16]
-
-function hourLabel(hour) {
-  return `${hour % 12 || 12} ${hour < 12 ? 'am' : 'pm'}`
-}
+export const QUICK_PICK_HOURS = arrivalGroups.flatMap(group => group.hours)
 
 // Time chips for the chosen day. On today, times that have already passed (or
 // are happening right now) are hidden; any other day shows them all. A day
@@ -77,7 +73,7 @@ export function quickPickTimes({ day, now = new Date() } = {}) {
     .map(hour => {
       const date = new Date(chosen)
       date.setHours(hour, 0, 0, 0)
-      return { hour, label: hourLabel(hour), date }
+      return { hour, label: arrivalHourLabel(hour), date }
     })
     .filter(({ date }) => date.getTime() > now.getTime())
 }

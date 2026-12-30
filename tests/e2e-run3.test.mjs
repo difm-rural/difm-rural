@@ -40,14 +40,15 @@ test('Mark complete waits until the provider has confirmed the job (app and web)
  assert.match(readFileSync(new URL('../src/screens/JobDetailScreen.js',import.meta.url),'utf8'),/!isCompleted && !isCancelled && jobConfirmed\) \? \(\s*<Button\s*icon="checkmark"\s*title="Mark as completed"/)
 })
 
-test('the accepted provider can withdraw: the job reopens and the other offers come back',async()=>{
+test('the accepted provider can withdraw: the job pauses and previous offers stay inactive',async()=>{
  const {readFileSync}=await import('node:fs')
  const read=path=>readFileSync(new URL('../'+path,import.meta.url),'utf8')
  const sql=read('supabase/migrations/20261208090000_provider_withdraw_and_photo_lookup.sql')
  assert.match(sql,/offer\.provider_id is distinct from auth\.uid\(\) then raise exception 'Only the accepted provider can withdraw\.'/)
  assert.match(sql,/if reason is null then raise exception/)
- assert.match(sql,/delete from public\.bids where id = offer\.id;\s*delete from public\.work_schedules where job_id = job\.id;\s*update public\.jobs set status = 'open', accepted_at = null/)
- assert.match(sql,/update public\.bids set status = 'pending' where job_id = job\.id and status = 'rejected'/)
+ const withdrawal=read('supabase/migrations/20270129090000_paused_jobs.sql').split('function public.withdraw_from_accepted_job')[1].split('create function public.paused_job')[0]
+ assert.match(withdrawal,/delete from public\.bids where id=offer\.id;\s*delete from public\.work_schedules where job_id=job\.id;\s*update public\.jobs set status='paused',accepted_at=null/)
+ assert.doesNotMatch(withdrawal,/update public\.bids|job_reopened/)
  // The offer-status exception is only for rejected → pending on the job being reopened.
  assert.match(sql,/new\.status='pending' and old\.status='rejected'\s*and current_setting\('rc\.reopening_job', true\) = new\.job_id::text/)
  assert.match(sql,/grant execute on function public\.withdraw_from_accepted_job\(uuid, text\) to authenticated/)

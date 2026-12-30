@@ -28,6 +28,13 @@ function sheet(props){
 }
 const future=postingDates.nzToday(new Date(Date.now()+3*864e5))
 
+test('an offered period is a reminder, not a confirmed hour',()=>{
+ const s=sheet({availableFrom:future,availablePeriod:'Morning'})
+ assert.match(text(s.tree),/Time you offered ·\s+Morning/)
+ assert.equal(s.all.find(n=>n.type==='ArrivalWhen').props.timeSelected,false)
+ assert.equal(s.footer.find(n=>n.type==='Button').props.disabled,true)
+})
+
 test('the offer day and start time are prefilled, so Confirm is ready straight away',()=>{
  const s=sheet({availableFrom:future,availableTime:'09:00:00'})
  const when=s.all.find(n=>n.type==='ArrivalWhen')

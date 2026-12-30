@@ -17,7 +17,7 @@ export const WITHDRAW_JOB_REASONS=['I can no longer do it','The timing no longer
 const ACTIONS: Record<Exclude<WorkAction,'review'>,{label:string;detail:string}>={
   complete:{label:'Mark complete',detail:'Mark this work complete when it has finished. Both people can then leave a review.'},
   cancel:{label:'Cancel job',detail:'This closes the job. If an offer has been accepted, the provider will be notified.'},
-  withdraw_job:{label:'Withdraw from this job',detail:'Your offer is removed and the job opens for offers again. The requester sees your reason.'},
+  withdraw_job:{label:'Withdraw from this job',detail:'The job will be paused. The requester will see your reason and decide whether to re-list.'},
   withdraw:{label:'Withdraw request',detail:'This request has not been accepted. You can withdraw it now; the provider will be notified.'},
   request_cancel:{label:'Request cancellation',detail:'The provider needs to confirm cancellation. The arrangement remains active until they do.'},
   confirm_cancel:{label:'Confirm cancellation',detail:'The requester has asked to cancel. Confirming ends this arrangement.'},

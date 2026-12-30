@@ -148,9 +148,52 @@ create trigger protect_job_location
 -- member roles not to hold TRUNCATE.
 revoke truncate on table public.jobs, public.profiles, public.job_questions from anon, authenticated;
 drop policy if exists "Assistants cannot read raw jobs" on public.jobs;
+
+-- Paused jobs, and jobs cancelled after a pause, stay off the marketplace.
+-- This predicate reads job_pauses, which members cannot select directly.
+create function public.can_view_listed_job(p_job uuid)
+returns boolean
+language sql
+stable
+security definer
+set search_path = ''
+as $$
+  select exists (
+    select 1
+      from public.jobs j
+     where j.id = p_job
+       and case
+         when j.status = 'paused' then
+           not public.is_assistant_token()
+           and (
+             j.requester_id = auth.uid()
+             or exists (
+               select 1
+                 from public.job_pauses p
+                 join public.bids b on b.job_id = p.job_id
+                where p.job_id = j.id
+                  and b.provider_id = auth.uid()
+                  and p.responses ->> b.id::text in ('asked', 'confirmed', 'declined')
+             )
+           )
+         when j.status = 'cancelled' and exists (
+           select 1
+             from public.job_pauses p
+            where p.job_id = j.id
+              and p.outcome in ('closed', 'relisted')
+         ) then
+           j.requester_id = auth.uid()
+           and not public.is_assistant_token()
+         else public.can_view_job(j.id)
+       end
+  );
+$$;
+revoke all on function public.can_view_listed_job(uuid) from public;
+grant execute on function public.can_view_listed_job(uuid) to anon, authenticated, service_role;
+
 create policy "Audience reads masked jobs" on public.jobs
   for select to anon, authenticated
-  using (public.can_view_job(id));
+  using (public.can_view_listed_job(id));
 
 -- Matching keeps using the exact pin, including jobs whose public area is hidden.
 create or replace function public.saved_interest_matches_job(
@@ -420,7 +463,7 @@ select j.id, j.requester_id, j.title, j.description, j.category, j.price_type, j
  j.open_to_recommendations
 from public.jobs j
 left join public.job_private_locations p on p.job_id = j.id
-where public.can_view_job(j.id);
+where public.can_view_listed_job(j.id);
 
 create or replace view public.profiles_public
   with (security_invoker = true) as

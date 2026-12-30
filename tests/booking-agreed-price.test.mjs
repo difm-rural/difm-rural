@@ -5,7 +5,7 @@ import {createRequire} from 'node:module'
 import vm from 'node:vm'
 import * as agreedPrice from '../shared/agreedPrice.ts'
 import {chatEventText,isChatEvent} from '../shared/chatEvents.ts'
-const {agreedPriceLine,canSetAgreedPrice,estimateLabel,hasAgreedPrice,materialsLabel,parseAgreedAmount}=agreedPrice
+const {agreedPriceLine,canReviewTotal,estimateLabel,hasAgreedPrice,materialsLabel}=agreedPrice
 const require=createRequire(import.meta.url),ts=require('typescript')
 const webRequire=createRequire(new URL('../provider-web/package.json',import.meta.url))
 const React=webRequire('react'),jsx=webRequire('react/jsx-runtime'),{renderToStaticMarkup}=webRequire('react-dom/server')
@@ -22,20 +22,13 @@ test('agreed price line, materials and the estimate label',()=>{
  assert.equal(hasAgreedPrice({agreed_price:null}),false)
 })
 
-test('either person can set it once the booking is confirmed',()=>{
+test('participants can review outstanding totals on confirmed work',()=>{
  for(const status of ['confirmed','in_progress','completed']){
-  assert.equal(canSetAgreedPrice({status},'provider'),true)
-  assert.equal(canSetAgreedPrice({status},'requester'),true)
+  assert.equal(canReviewTotal({status},'provider'),true)
+  assert.equal(canReviewTotal({status},'requester'),true)
  }
- for(const status of ['pending','quote_sent','cancelled','withdrawn'])assert.equal(canSetAgreedPrice({status},'provider'),false)
- assert.equal(canSetAgreedPrice({status:'confirmed'},null),false)
-})
-
-test('amount parsing',()=>{
- assert.equal(parseAgreedAmount('450'),450)
- assert.equal(parseAgreedAmount('$1,200.50'),1200.5)
- assert.equal(parseAgreedAmount('450 NZD'),450)
- for(const bad of ['','0','-5','abc','4.555','1000000'])assert.equal(parseAgreedAmount(bad),null,bad)
+ for(const status of ['pending','quote_sent','cancelled','withdrawn'])assert.equal(canReviewTotal({status},'provider'),false)
+ assert.equal(canReviewTotal({status:'confirmed'},null),false)
 })
 
 test('agreed price chat lines read as status lines naming who set it',()=>{
@@ -60,15 +53,58 @@ vm.runInNewContext(source,{exports:mod.exports,String,Number,require(name){
 }})
 const render=props=>renderToStaticMarkup(React.createElement(mod.exports.AgreedPriceSection,{bookingId:'b1',role:'requester',otherFirst:'Pat Provider',...props}))
 
-test('web: either person sees and can change the agreed price; nothing before confirmation',()=>{
- let html=render({booking:agreed,setByName:'Pat Provider'})
- assert.match(html,/<strong>Agreed price \$450 · set by Pat Provider · 11 Dec 2026<\/strong>/)
+test('web: no standalone price controls on jobs or bookings, historical amounts remain readable',()=>{
+ for(const role of ['provider','requester']){
+  for(const status of ['pending','confirmed','in_progress','completed']){
+   assert.equal(render({booking:{status},role}),'')
+   assert.equal(render({booking:{status,agreed_price:450},bidId:'bid',role,terms:{total:450}}),'')
+  }
+ }
+ const html=render({booking:agreed,setByName:'Pat Provider'})
+ assert.match(html,/Agreed price \$450/)
  assert.match(html,/Materials included/)
- assert.match(html,/Change agreed price/)
- assert.match(html,/name="amount"[^>]*value="450"/)
- html=render({booking:{status:'confirmed'},role:'provider'})
- assert.match(html,/Set agreed price/)
- assert.equal(render({booking:{status:'pending'}}),'')
+ assert.doesNotMatch(html,/<form|<button|<input/)
+})
+
+test('existing final totals can be confirmed or withdrawn without a counteroffer',()=>{
+ for(const bidId of [undefined,'bid']){
+  const pending={id:'change',mine:false,amount:520}
+  const props={booking:{status:'completed'},bidId,terms:{pending}}
+  assert.match(render(props),/Agree to \$520/)
+  assert.doesNotMatch(render(props),/name="amount"|Withdraw proposal/)
+  pending.mine=true
+  assert.match(render(props),/Withdraw proposal/)
+  props.terms.paid=true
+  assert.equal(render(props),'')
+ }
+})
+
+test('app: active work has no price prompt and a final total can only be confirmed or declined',async()=>{
+ const code=ts.transpileModule(await readFile(new URL('../src/components/AgreedPriceCard.js',import.meta.url),'utf8'),
+  {fileName:'card.jsx',compilerOptions:{jsx:ts.JsxEmit.ReactJSX,module:ts.ModuleKind.CommonJS,target:ts.ScriptTarget.ES2022}}).outputText
+ const data={total:null,pending:null}
+ const mocks={
+  react:React,'react/jsx-runtime':jsx,'react-native':{View:({children})=>children,Text:'span',StyleSheet:{create:value=>value}},
+  '../theme/tokens':{colors:{}},'../lib/useWorkPrice':{useWorkPrice:()=>({data})},
+  '../lib/badgeEvents':{},'../lib/supabase':{},'../../shared/agreedPrice':agreedPrice,
+  '../../shared/formatting.js':{formatMoney:n=>'$'+n},
+  './Button':{default:({title})=>React.createElement('button',null,title)}
+ }
+ const exports={}
+ vm.runInNewContext(code,{exports,require:name=>mocks[name]})
+ const card=props=>renderToStaticMarkup(React.createElement(exports.default,props))
+ for(const viewerRole of ['provider','requester']){
+  for(const total of [null,450]){
+   data.total=total
+   assert.equal(card({viewerRole,bidId:'bid'}),'')
+   assert.equal(card({viewerRole,booking:{id:'booking',status:'confirmed'}}),'')
+  }
+ }
+ data.pending={id:'change',mine:false,amount:520}
+ const html=card({viewerRole:'requester',bidId:'bid'})
+ assert.match(html,/Agree to \$520/)
+ assert.match(html,/Decline proposal/)
+ assert.doesNotMatch(html,/Set agreed price|Change agreed price/)
 })
 
 test('every notification icon key has an app Ionicon and a web icon', async () => {

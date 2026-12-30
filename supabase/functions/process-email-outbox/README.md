@@ -22,7 +22,7 @@ secrets. Invoke it with `x-email-secret` set to the latter.
 ## Schedule
 
 Run every five minutes through Supabase Cron. The schedule is managed by
-`20270129091000_environment_cron_urls.sql`. It reads `supabase_url` and
+`20270130091000_environment_cron_urls.sql`. It reads `supabase_url` and
 `email_function_secret` from Vault, so the project ref is not stored in
 `cron.job`. Set the Edge Function secret `PROVIDER_WEB_URL` to the member
 console origin for that environment. The request is:

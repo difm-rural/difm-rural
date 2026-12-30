@@ -3,6 +3,7 @@ import type {PriceState} from '@shared/workPayment'
 import { UnreadMessages, UnreadBadge } from '@/components/unread-messages'
 import {SaveWork} from '../../my-property/schedule'
 import {historySeed,workSeed} from '@shared/maintenance'
+import {PausedJob} from './paused-job'
 import {EnsureMode} from '@/components/ensure-mode'
 import {agreedJobDetails} from '@shared/agreedJobDetails'
 import {ACTIVE_JOB_INVITATIONS, invitationLabel} from '@shared/jobInvitations'
@@ -35,7 +36,7 @@ import { OfferForm } from './offer-form'
 import { SaveJobButton } from '@/components/save-job-button'
 import { ShareJob } from './share-job'
 import { loadConversation } from '@/lib/messaging-data'
-import { Conversation } from '@/components/conversation/conversation'
+import { Conversation, OpenQuoteChat } from '@/components/conversation/conversation'
 import { ManageActions } from '@/components/work/manage-actions'
 import { ReviewsSection } from '@/components/work/reviews-section'
 import { PropertyNetworkSuggestion } from '@/components/work/property-network-suggestion'
@@ -90,6 +91,18 @@ export default async function JobPage({params,searchParams}:{params:Promise<{id:
   notFound()
  }
  const own=job.requester_id===user.id
+ if(job.status==='paused'){
+  const {data,error:pauseError}=await supabase.rpc('paused_job',{p_job:id})
+  await markedRead
+  endRenderTiming()
+  return <AppShell providerName={profile?.full_name||'Member'}><EnsureMode mode={own?'property':'work'}/>
+   <section className="page work-page"><Link href="/activity" className="card-link">Back to Activity</Link>
+    <header className="work-head"><div><p className="eyebrow">Job paused</p><h1>{job.title}</h1></div><LiveRefresh/></header>
+    {pauseError||!data?<p role="alert">Could not load this paused job. Refresh to try again.</p>
+      :<PausedJob id={id} pause={data}/>}
+    <section className="card work-detail"><h2>Original job</h2><p>{job.location_area}</p><p className="work-description">{job.description}</p></section>
+   </section></AppShell>
+ }
  const {data:completedWork}=own&&job.status==='completed'?await supabase.from('jobs').select('completed_at').eq('id',id).eq('requester_id',user.id).maybeSingle():{data:null}
  const canAskQuestion=!own&&job.status==='open'
  let offerQuery=supabase.from('bids').select('id,provider_id,amount,message,status,available_from,available_time,available_period,estimated_duration,line_items,pricing_type,quote_sent_via,materials,payment_method,payment_sorted_at,payment_sorted_by,edited_at').eq('job_id',id).order('created_at',{ascending:false})
@@ -199,7 +212,7 @@ export default async function JobPage({params,searchParams}:{params:Promise<{id:
  const terms:PriceState|null=hasArrangement&&acceptedOffer
    ? (await supabase.rpc('work_price_action',{p_bid:acceptedOffer.id})).data : null
  const confirmationCard=hasArrangement&&acceptedOffer&&isAcceptedProvider&&['accepted','in_progress'].includes(job.status)
-   ? <ConfirmJob key={acceptedOffer.id} bank={bank} bidId={acceptedOffer.id} jobId={id} jobTitle={job.title} requesterFirst={otherFirst} schedule={jobSchedule} availableFrom={acceptedOffer.available_from} availableTime={acceptedOffer.available_time} arrivalStart={workArrival} amount={terms?.total??acceptedOffer.amount} pricingType={terms?.total!=null?'fixed':acceptedOffer.pricing_type}/>
+   ? <ConfirmJob key={acceptedOffer.id} bank={bank} bidId={acceptedOffer.id} jobId={id} jobTitle={job.title} requesterFirst={otherFirst} schedule={jobSchedule} availableFrom={acceptedOffer.available_from} availableTime={acceptedOffer.available_time} availablePeriod={acceptedOffer.available_period} arrivalStart={workArrival} amount={terms?.total??acceptedOffer.amount} pricingType={terms?.total!=null?'fixed':acceptedOffer.pricing_type}/>
    : null
  const agreed=hasArrangement?agreedJobDetails(workArrival,acceptedOffer?.estimated_duration,acceptedOffer?.available_from,acceptedOffer?.available_time,acceptedOffer?.available_period):null
  const providerFirst=(acceptedProviderId?names.get(acceptedProviderId):'')?.trim().split(/\s+/)[0] || 'the provider'
@@ -317,13 +330,20 @@ export default async function JobPage({params,searchParams}:{params:Promise<{id:
   {posted==='1'&&own&&<><p className="status-banner" role="status">Job posted.</p>{SHOW_POST_FEEDBACK&&<PostFeedback jobId={id}/>}</>}
   {accepted==='1'&&own&&job.status==='accepted'&&acceptedOffer&&<p className="status-banner job-success" role="status">Offer accepted.</p>}
   {edited==='1'&&own&&<p className="status-banner" role="status">Job changes saved.</p>}
-  {next&&<div className={'work-nextstep'+(next.needsAction?' needs-action':'')}>{nextMoveHeading(next)&&<strong>{nextMoveHeading(next)}</strong>}<span>{next.detail}</span></div>}
+  {next && !own && job.status==='open' && myOffer?.status==='pending'
+    ? <div className="pending-offer">
+        <div><strong>{next.detail}</strong>
+          {conversation && !conversation.closed && <div>Private messaging is now available. Ask the requester any follow-up questions.</div>}
+        </div>
+        {conversation && !conversation.closed && <OpenQuoteChat/>}
+      </div>
+    : next&&<div className={'work-nextstep'+(next.needsAction?' needs-action':'')}>{nextMoveHeading(next)&&<strong>{nextMoveHeading(next)}</strong>}<span>{next.detail}</span></div>}
   {arrangements}
   {confirmationCard}
   {/* Mark complete is the next step once work is underway — keep it near the top, not under earlier offers. */}
   {actions.includes('complete')&&<ManageActions kind="job" id={id} actions={actions} otherFirst={otherFirst} arrivalStart={workSchedule?.arrival_start_at||null}/>}
   {hasArrangement&&acceptedOffer&&<AgreedPriceSection bookingId={id} bidId={acceptedOffer.id} terms={terms}
-    booking={{status:job.status==='completed'?'completed':'confirmed',agreed_price:terms?.total,agreed_price_note:terms?.note,agreed_price_materials_included:terms?.materials}}
+    booking={{status:job.status}}
     role={own?'requester':'provider'} otherFirst={otherFirst}/>}
   {completionError&&<p role="alert">Could not load the final job details. Refresh before settling payment.</p>}
   {completion&&(completion.note||completion.final_total!=null)&&<section className="card">

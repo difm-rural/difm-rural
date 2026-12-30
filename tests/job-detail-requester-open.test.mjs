@@ -58,6 +58,12 @@ async function openScreen({receipt=null,review=null,schedule=null,stats={},provi
  const app={db,log,render,settle,all:()=>nodes(tree),text:()=>text(tree),press:async label=>{const n=nodes(tree).find(n=>n.props?.accessibilityLabel===label||n.props?.title===label);assert.ok(n,label);await n.props.onPress();return settle()},type:async value=>{nodes(tree).find(n=>n.props?.accessibilityLabel==='Answer').props.onChangeText(value);return settle()},focus:async value=>{focused=value;dirty=true;return settle()}}
  await settle();return app
 }
+test('a previous provider sees the availability request without an open offer form',async()=>{
+ const app=await openScreen({userId:'q',job:{status:'paused'},bids:[{...bid('q'),status:'rejected'}]})
+ assert.ok(app.all().some(n=>n.type==='PausedJob'))
+ assert.doesNotMatch(app.text(),/Not selected|Make an offer|Send offer/)
+})
+
 test('provider sees their withdrawal reason through reassignment, without the replacement or offer form',async()=>{
  const app=await openScreen({userId:'p',receipt:{reason:'Unavailable (tractor repair)'},bids:[bid('q')]})
  assert.match(app.text(),/You withdrew from this job/)
@@ -503,7 +509,11 @@ test('single-line offers show the work and an engaged provider can ask privately
  const offer={...bid('q'),line_items:[{label:'Replace trough valve',amount:200}]}
  const owner=await openScreen({bids:[offer]})
  assert.match(owner.text(),/Replace trough valve/)
+ assert.doesNotMatch(owner.text(),/Private messaging is now available/)
  const provider=await openScreen({userId:'q',bids:[offer]})
+ assert.match(provider.text(),/Your offer is being considered/)
+ assert.match(provider.text(),/Private messaging is now available/)
+ assert.equal(provider.all().filter(n=>n.props?.title==='Message privately').length,1)
  assert.match(provider.text(),/Replace trough valve/)
  await provider.press('Message privately')
  assert.equal(provider.log.navigate.at(-1)[0],'Chat')

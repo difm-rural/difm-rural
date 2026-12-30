@@ -22,6 +22,8 @@ export const NOTIFICATION_ICON_KEYS: Record<string, NotificationIconKey> = {
   bid_rejected:                    'declined',
   job_cancelled:                   'alert',
   job_reopened:                    'alert',
+  job_paused: 'alert',
+  job_availability_request: 'alert',
   job_ready:                       'bell',
   job_completed:                   'done',
   review_received:                 'star',

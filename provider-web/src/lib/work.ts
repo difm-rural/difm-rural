@@ -1,4 +1,4 @@
-export const ACTIVE_JOBS = ['open', 'accepted']
+export const ACTIVE_JOBS = ['open', 'accepted', 'paused']
 export const ACTIVE_BOOKINGS = ['pending', 'quote_sent', 'confirmed', 'in_progress', 'awaiting_completion', 'cancellation_requested']
 // True while an agreed arrival time is still ahead (the request time on the
 // server). Used by server components, which render once per request.
@@ -8,7 +8,7 @@ export function arrivalStillAhead(arrivalStart: string | null | undefined, now =
 
 export function statusLabel(status: string) {
   return ({ pending: 'Booking request', quote_sent: 'Quote to review', confirmed: 'Confirmed', in_progress: 'In progress',
-    cancellation_requested: 'Cancellation requested', completed: 'Completed', open: 'Open', accepted: 'Accepted',
+    cancellation_requested: 'Cancellation requested', completed: 'Completed', open: 'Open', paused: 'Paused', accepted: 'Accepted',
     cancelled: 'Cancelled', withdrawn: 'Withdrawn', declined: 'Declined' } as Record<string,string>)[status] || status.replaceAll('_', ' ')
 }
 // For someone who is not a party to the job (job board, saved jobs): an
