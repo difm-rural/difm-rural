@@ -330,7 +330,7 @@ export default async function JobPage({params,searchParams}:{params:Promise<{id:
   {/* Mark complete is the next step once work is underway — keep it near the top, not under earlier offers. */}
   {actions.includes('complete')&&<ManageActions kind="job" id={id} actions={actions} otherFirst={otherFirst} arrivalStart={workSchedule?.arrival_start_at||null}/>}
   {hasArrangement&&acceptedOffer&&<AgreedPriceSection bookingId={id} bidId={acceptedOffer.id} terms={terms}
-    booking={{status:job.status==='completed'?'completed':'confirmed',agreed_price:terms?.total,agreed_price_note:terms?.note,agreed_price_materials_included:terms?.materials}}
+    booking={{status:job.status}}
     role={own?'requester':'provider'} otherFirst={otherFirst}/>}
   {completionError&&<p role="alert">Could not load the final job details. Refresh before settling payment.</p>}
   {completion&&(completion.note||completion.final_total!=null)&&<section className="card">
