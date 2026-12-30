@@ -160,6 +160,7 @@ function provider(){
   useRef:init=>{const at=i++;slots[at]??={current:init};return slots[at]}}
  const {PostJobProvider}=load('context/PostJobContext.js',{react:{...react,default:react,__esModule:true},
   'react/jsx-runtime':{jsx:(type,props)=>({type,props}),jsxs:(type,props)=>({type,props})},
+  '../lib/useJobDraft':{useJobDraft:()=>null},
   '../lib/draftId':{newJobId:()=>'draft'},'../../shared/postJobCancel':cancelLogic})
  return memberId=>{i=0;return PostJobProvider({children:null,memberId}).props.value}
 }

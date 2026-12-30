@@ -1,3 +1,4 @@
+import {JobDrafts} from '@/components/job-drafts'
 import { UnreadMessages } from '@/components/unread-messages'
 import {homeMaintenance} from '@shared/maintenance'
 import {CalendarDays} from 'lucide-react'
@@ -180,6 +181,7 @@ export default async function HomePage() {
     <UnreadMessages fallback={messageLink}/>
     <header className="home-heading"><div><h1>{HOME_MODES[0].heading}</h1></div></header>
     {actions(false)}
+    <JobDrafts userId={user.id} compact/>
     {suggestions?.property&&<Link className="home-network-row" href="/my-property?inbox=1">Property Inbox · {suggestions.property} →</Link>}
     {propertyActivity()}
     {optionalReviews('requester')}

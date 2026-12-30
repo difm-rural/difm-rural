@@ -128,7 +128,7 @@ test('profile count lines: singular, plural, hidden at 0 or junk', () => {
 
 test('Phase 2 wiring: toggle on public posts and edits, prompt card, tag, profile counts', () => {
   const review = read('src/screens/postjob/PostJobStep5Review.js')
-  assert.match(review, /useState\(isEditMode \? !!editJob\?\.open_to_recommendations : false\)/, 'off by default; edit keeps the saved value')
+  assert.match(review, /useState\(isEditMode \? !!editJob\?\.open_to_recommendations : !!jobData\.openToRecommendations\)/, 'only an explicit draft or existing job choice turns on recommendations')
   assert.match(review, /const recommendationsAllowed = canAskForRecommendations\(postVisibility\)/)
   assert.match(review, /\{recommendationsAllowed && \(\s*<View style=\{styles\.recommendToggle\}>/, 'hidden for invite-only jobs')
   assert.match(review, /saveOpenToRecommendations\(newJob\.id, user\.id, true\)/)
