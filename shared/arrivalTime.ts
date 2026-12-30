@@ -1,5 +1,17 @@
 import { nzCalendarDay } from './postingDates'
 
+// Group the same hourly shortcuts on both platforms. An offer period is
+// a hint only, never a default hour or a restriction on custom times.
+export const arrivalGroups = [
+  {period:'Morning', hours:[7,8,9,10]},
+  {period:'Midday', hours:[11,12,13]},
+  {period:'Afternoon', hours:[14,15,16]},
+]
+
+export function arrivalHourLabel(hour:number) {
+  return `${hour % 12 || 12} ${hour < 12 ? 'am' : 'pm'}`
+}
+
 const clock = new Intl.DateTimeFormat('en-NZ', {
   timeZone: 'Pacific/Auckland', hour: '2-digit', minute: '2-digit', hourCycle: 'h23',
 })

@@ -10,7 +10,7 @@ import {formatWorkDateTime as nzDateTime} from '@shared/formatting'
 import {paymentLine} from '@shared/offers'
 import {nzToday,type JobSchedule} from '@shared/postingDates'
 import {arrivalDayChoices,arrivalDayNote,WRAP_CHIPS_UP_TO} from '@shared/requestedDate'
-import {arrivalInputValue,parseArrivalInput} from '@shared/arrivalTime'
+import {arrivalGroups,arrivalHourLabel,arrivalInputValue,parseArrivalInput} from '@shared/arrivalTime'
 import {confirmJob,changeJobArrival} from '../../work-actions'
 
 const METHOD_LABELS:Record<string,string>={bank_transfer:'Bank transfer',cash:'Cash',invoice:"I'll send an invoice",agreed:'Arrange directly'}
@@ -22,20 +22,32 @@ const bankMessage=(choice:string,acct:string,acctNo:string,reference:string)=>ch
 function ArrivalFields({schedule,offerDay,offerTime=null,arrival,onPick}:{schedule:JobSchedule;offerDay:string|null;offerTime?:string|null;arrival:string;onPick:(value:string)=>void}){
  const days=arrivalDayChoices(schedule,{today:nzToday(),offerDay})
  const [day,time='']=arrival.split('T')
+ const now=useNow()
+ const localNow=now===null?'':arrivalInputValue(new Date(now))
  return <>
   <p className="muted requested-date">Requested: <strong>{days.requestedLabel}</strong></p>
   {/* The whole job window; past a week, one sideways-scrolling row. */}
   {days.chips.length>0&&<div className="payment-options" style={days.chips.length>WRAP_CHIPS_UP_TO?{flexWrap:'nowrap',overflowX:'auto',paddingBottom:6}:undefined}>{days.chips.map(chip=>
    <button key={chip.day} type="button" style={{flexShrink:0}} aria-pressed={day===chip.day} className={'lform-kind'+(day===chip.day?' active':'')} onClick={()=>onPick(chip.day+'T'+(chip.day===offerDay&&offerTime?offerTime.slice(0,5):time))}>{chip.label}</button>)}</div>}
   <label className="lform-field">Arrival date<DateInput required value={day} onChange={e=>onPick(e.target.value+'T'+time)}/></label>
-  <label className="lform-field">Arrival time (New Zealand time)<input type="time" required value={time} aria-describedby={time?undefined:'arrival-time-hint'} onChange={e=>onPick(day+'T'+e.target.value)}/>{!time&&<small id="arrival-time-hint" className="muted">Choose a time</small>}</label>
+  {arrivalGroups.map(({period,hours})=>{
+   const choices=hours.map(hour=>({hour,value:String(hour).padStart(2,'0')+':00'}))
+    .filter(({value})=>!day||day+'T'+value>localNow)
+   return choices.length?<div key={period} role="group" aria-label={period}>
+    <strong>{period}</strong>
+    <div className="payment-options">{choices.map(({hour,value})=>
+     <button key={hour} type="button" aria-pressed={time===value} className={'lform-kind'+(time===value?' active':'')}
+      onClick={()=>onPick(day+'T'+value)}>{arrivalHourLabel(hour)}</button>)}</div>
+   </div>:null
+  })}
+  <label className="lform-field">Arrival time (or enter another time)<input type="time" required value={time} aria-describedby={time?undefined:'arrival-time-hint'} onChange={e=>onPick(day+'T'+e.target.value)}/>{!time&&<small id="arrival-time-hint" className="muted">Choose a time</small>}</label>
  </>
 }
 
 // Provider card for an accepted job: one step to confirm arrival + payment, then
 // a summary with "Change time" / "Change payment".
-export function ConfirmJob({bank,bidId,jobId,jobTitle,requesterFirst,schedule,availableFrom,availableTime=null,arrivalStart,amount,pricingType}:{
- bank?:{account_name:string|null;account_number:string}|null;bidId:string;jobId:string;jobTitle:string;requesterFirst:string;schedule:JobSchedule;availableFrom:string|null;availableTime?:string|null;arrivalStart:string|null;amount:number|null;pricingType:string|null}){
+export function ConfirmJob({bank,bidId,jobId,jobTitle,requesterFirst,schedule,availableFrom,availableTime=null,availablePeriod,arrivalStart,amount,pricingType}:{
+ bank?:{account_name:string|null;account_number:string}|null;bidId:string;jobId:string;jobTitle:string;requesterFirst:string;schedule:JobSchedule;availableFrom:string|null;availableTime?:string|null;availablePeriod?:string|null;arrivalStart:string|null;amount:number|null;pricingType:string|null}){
  // ── Confirm form (not yet confirmed) ──
  const [state,submit,pending]=useActionState(confirmJob,{error:''})
  // null on the server render and hydration (not past yet), then the live time.
@@ -83,9 +95,10 @@ export function ConfirmJob({bank,bidId,jobId,jobTitle,requesterFirst,schedule,av
   <input type="hidden" name="method" value={choice||'agreed'}/><input type="hidden" name="message" value={message}/>
   <fieldset disabled={pending} className="work-fieldset">
    <p className="payment-substep">When will you arrive?</p>
+   {availablePeriod&&<p>Time you offered · <strong>{availablePeriod}</strong></p>}
    <ArrivalFields schedule={schedule} offerDay={availableFrom} offerTime={availableTime} arrival={arrival} onPick={setArrival}/>
    {isPast&&<p className="form-error" role="alert">That time has already passed. Pick a time later today or another day.</p>}
-   {invalidTime&&<p className="form-error" role="alert">Choose a valid New Zealand arrival time.</p>}
+   {invalidTime&&<p className="form-error" role="alert">Choose a valid arrival time.</p>}
    <p className="payment-substep">Payment method (optional)</p>
    <div className="payment-options">{Object.entries(METHOD_LABELS).map(([id,label])=>
     <button key={id} type="button" aria-pressed={choice===id} className={'lform-kind'+(choice===id?' active':'')} onClick={()=>setChoice(choice===id?'':id)}>{label}</button>)}</div>
@@ -119,7 +132,7 @@ function ChangeTime({jobId,schedule,availableFrom,arrivalStart}:{jobId:string;sc
   <fieldset disabled={pending} className="work-fieldset"><ArrivalFields schedule={schedule} offerDay={availableFrom} arrival={arrival} onPick={setArrival}/></fieldset>
   {state.success&&<p className="home-clear" role="status">{state.success}</p>}
   {isPast&&<p className="form-error" role="alert">That time has already passed. Pick a time later today or another day.</p>}
-  {!d&&arrival.split('T').every(Boolean)&&<p className="form-error" role="alert">Choose a valid New Zealand arrival time.</p>}
+  {!d&&arrival.split('T').every(Boolean)&&<p className="form-error" role="alert">Choose a valid arrival time.</p>}
   {state.error&&<p className="form-error" role="alert">{state.error}</p>}
   <button className="lform-save" disabled={now===null||isPast||pending||!d}>{pending?'Saving…':'Update time'}</button>
  </form>

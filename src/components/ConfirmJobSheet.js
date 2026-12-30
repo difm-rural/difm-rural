@@ -42,7 +42,7 @@ function initialArrival(job, availableFrom, availableTime) {
   return { day, start, timeKnown: !!m }
 }
 
-export default function ConfirmJobSheet({ visible, bidId, jobTitle, requesterFirst, job, availableFrom, availableTime, amount, pricingType, onClose, onConfirmed }) {
+export default function ConfirmJobSheet({ visible, bidId, jobTitle, requesterFirst, job, availableFrom, availableTime, availablePeriod, amount, pricingType, onClose, onConfirmed }) {
   const seed = initialArrival(job, availableFrom, availableTime)
   const initialDay = seed.day
   const [start, setStart] = useState(() => seed.start)
@@ -143,6 +143,7 @@ export default function ConfirmJobSheet({ visible, bidId, jobTitle, requesterFir
         <Button title={busy ? 'Saving…' : 'Confirm job'} onPress={confirm} loading={busy} disabled={blocked} />
       </>}>
       <Text style={styles.section}>1. When will you arrive?</Text>
+      {!!availablePeriod && <Text>Time you offered · {availablePeriod}</Text>}
       <ArrivalWhen alwaysOpen value={start} onChange={setStart} job={job} offerDay={availableFrom} resetKey={visible} daySelected={daySelected} onDaySelected={setDaySelected} timeSelected={timeSelected} onTimeSelected={setTimeSelected} />
 
       <Text style={styles.section}>2. How would you like to be paid? <Text style={styles.optional}>(optional)</Text></Text>

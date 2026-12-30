@@ -199,7 +199,7 @@ export default async function JobPage({params,searchParams}:{params:Promise<{id:
  const terms:PriceState|null=hasArrangement&&acceptedOffer
    ? (await supabase.rpc('work_price_action',{p_bid:acceptedOffer.id})).data : null
  const confirmationCard=hasArrangement&&acceptedOffer&&isAcceptedProvider&&['accepted','in_progress'].includes(job.status)
-   ? <ConfirmJob key={acceptedOffer.id} bank={bank} bidId={acceptedOffer.id} jobId={id} jobTitle={job.title} requesterFirst={otherFirst} schedule={jobSchedule} availableFrom={acceptedOffer.available_from} availableTime={acceptedOffer.available_time} arrivalStart={workArrival} amount={terms?.total??acceptedOffer.amount} pricingType={terms?.total!=null?'fixed':acceptedOffer.pricing_type}/>
+   ? <ConfirmJob key={acceptedOffer.id} bank={bank} bidId={acceptedOffer.id} jobId={id} jobTitle={job.title} requesterFirst={otherFirst} schedule={jobSchedule} availableFrom={acceptedOffer.available_from} availableTime={acceptedOffer.available_time} availablePeriod={acceptedOffer.available_period} arrivalStart={workArrival} amount={terms?.total??acceptedOffer.amount} pricingType={terms?.total!=null?'fixed':acceptedOffer.pricing_type}/>
    : null
  const agreed=hasArrangement?agreedJobDetails(workArrival,acceptedOffer?.estimated_duration,acceptedOffer?.available_from,acceptedOffer?.available_time,acceptedOffer?.available_period):null
  const providerFirst=(acceptedProviderId?names.get(acceptedProviderId):'')?.trim().split(/\s+/)[0] || 'the provider'
