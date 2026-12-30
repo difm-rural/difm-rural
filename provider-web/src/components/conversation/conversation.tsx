@@ -14,6 +14,15 @@ import {quoteRequests} from '@shared/offers'
 import type { ConversationContext } from '@/lib/messaging-data'
 import { readConversation, sendChatMessage } from './actions'
 
+export function OpenQuoteChat(){
+  return <button type="button" className="lform-save" aria-controls="quote-chat" onClick={()=>{
+    const chat=document.querySelector<HTMLDetailsElement>('#quote-chat')
+    if(!chat)return
+    chat.open=true
+    chat.querySelector('textarea')?.focus()
+  }}>Message privately</button>
+}
+
 export function Conversation({context,compact=false,heading,quoteHelp=false}:{context:ConversationContext;quoteHelp?:boolean;compact?:boolean;heading?:string}){
   const [text,setText]=useState(''),[sending,setSending]=useState(false),[error,setError]=useState(''),[readError,setReadError]=useState('')
   const [local,setLocal]=useState<ChatMessage[]>([]),[file,setFile]=useState<File|null>(null)
