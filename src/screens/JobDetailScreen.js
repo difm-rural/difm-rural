@@ -1,3 +1,4 @@
+import AgreedPriceCard from '../components/AgreedPriceCard'
 import { UnreadMessages, useUnreadThreads } from '../components/UnreadMessages'
 import {JobArrangementSummary,JobStatusNotice} from '../components/JobArrangementSummary'
 import {JobPrivateGallery} from '../components/JobPrimaryImage'
@@ -1141,6 +1142,7 @@ export default function JobDetailScreen({ route, navigation }) {
             </View>
           </View>}
           {isCompleted && <JobCompletion record={completion} />}
+          <AgreedPriceCard bidId={myBid.id} viewerRole="provider" onSaved={fetchData}/>
           {providerPaymentJSX}
           <View style={styles.acceptedCard}>
             {!isCompleted && <View style={styles.acceptedCardHeader}>
@@ -1155,7 +1157,7 @@ export default function JobDetailScreen({ route, navigation }) {
               <Text style={styles.summaryLine}>Requester: <Text style={styles.summaryLinkText}>{requesterProfile?.full_name || 'Requester'}</Text></Text>
               <Icon name="chevron-forward" size={16} color={colors.textMuted} />
             </TouchableOpacity>
-            <Text style={styles.summaryLine}>{completion?.final_total!=null?'Original offer: ':'Agreed: '}{formatOfferAmount(myBid.amount, myBid.pricing_type)}{isSeparateQuote(myBid.pricing_type) ? ` · ${offerQuoteLine(myBid)}` : ''}</Text>
+            <Text style={styles.summaryLine}>Original offer: {formatOfferAmount(myBid.amount, myBid.pricing_type)}{isSeparateQuote(myBid.pricing_type) ? ` · ${offerQuoteLine(myBid)}` : ''}</Text>
             {workSchedule?.arrival_start_at
               ? <Text style={styles.summaryLine}>Arrival: {formatArrivalWindow(workSchedule)}</Text>
               : !isCompleted&&myBid.available_from&&<Text style={styles.summaryLine}>Proposed start: {formatOfferAvailability(myBid.available_from,myBid.available_time)}</Text>}
@@ -1228,7 +1230,7 @@ export default function JobDetailScreen({ route, navigation }) {
             {detailsExpanded && <>
               <Text style={styles.description}>{job.description}</Text>
               <Text style={styles.detailValue}>Budget: {budgetText}</Text>
-              <Text style={styles.detailValue}>{completion?.final_total!=null?'Original offer: ':'Agreed offer: '}{formatOfferAmount(myBid.amount, myBid.pricing_type)}</Text>
+              <Text style={styles.detailValue}>Original offer: {formatOfferAmount(myBid.amount, myBid.pricing_type)}</Text>
               {isSeparateQuote(myBid.pricing_type) && <Text style={styles.detailValue}>{offerQuoteLine(myBid)}</Text>}
               {!!myBid.message && <Text style={styles.detailValue}>{myBid.message}</Text>}
               {myBid.line_items?.map((item, index) => <Text key={index} style={styles.detailValue}>{item.label}: {nzMoney(item.amount)}</Text>)}
@@ -1357,6 +1359,7 @@ export default function JobDetailScreen({ route, navigation }) {
           </View>
 
           {isCompleted && <JobCompletion record={completion} />}
+          <AgreedPriceCard bidId={myBid.id} viewerRole="provider" onSaved={fetchData}/>
           {providerPaymentJSX}
           {['accepted','in_progress','awaiting_completion','completed'].includes(job.status)&&
            <Button title="Create business record" variant="secondary"
@@ -1972,7 +1975,7 @@ export default function JobDetailScreen({ route, navigation }) {
                       </Text>
                     </View>
                   </TouchableOpacity>
-                  <Text style={styles.bidAmount}>{requesterAccepted ? (bid.pricing_type==='fixed'?'Agreed price: ':'Accepted offer: ') : ''}{formatOfferAmount(bid.amount, bid.pricing_type)}</Text>
+                  <Text style={styles.bidAmount}>{requesterAccepted ? 'Original offer: ' : ''}{formatOfferAmount(bid.amount, bid.pricing_type)}</Text>
                 </View>
                 {!requesterAccepted && offerDetails(bid)}
                 {bid.status === 'pending' && job.status === 'open' && (
@@ -2106,6 +2109,8 @@ export default function JobDetailScreen({ route, navigation }) {
       <ScrollView ref={openJobScrollRef} style={styles.container} keyboardShouldPersistTaps="handled" automaticallyAdjustKeyboardInsets={true}>
           <UnreadMessages threads={threads} navigation={navigation} jobId={job.id} title={job.title}/>
 
+        {isJobOwner && acceptedBid && ['accepted','in_progress','awaiting_completion','completed'].includes(job.status) &&
+          <AgreedPriceCard bidId={acceptedBid.id} viewerRole="requester" onSaved={fetchData}/>}
         {notSelected && <>
           <View style={styles.notSelectedBanner} accessibilityRole="summary">
             <Text style={styles.notSelectedEyebrow}>{NOT_SELECTED.eyebrow}</Text>

@@ -1,3 +1,7 @@
+import * as workPayment from '../shared/workPayment.ts'
+import * as postingDates from '../shared/postingDates.ts'
+import * as dates from '../shared/dates.ts'
+import * as formatting from '../shared/formatting.js'
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import {readFile} from 'node:fs/promises'
@@ -24,6 +28,9 @@ function card({total=120,customerPaidAt,detailsSentAt,sortedAt=null,canUpdate=tr
  vm.runInNewContext(code,{exports:module.exports,require(name){
   if(name==='react/jsx-runtime')return jsx
   if(name==='react')return {useActionState:()=>[state,()=>{},pending],useEffect:()=>{},useId:()=>`id-${++nextId}`,useRef:current=>({current})}
+  if(name==='@shared/postingDates')return postingDates
+  if(name==='@shared/workPayment')return workPayment
+  if(name==='@shared/formatting')return formatting
   if(name==='@shared/paymentAcknowledgement')return paymentModule
   if(name==='../../work-actions')return {markJobPaymentSorted:()=>{}}
   if(name==='@/components/pending-note')return {PendingNote:()=>null}
@@ -132,9 +139,15 @@ test('mobile mark and Undo use one RPC, preserve status on errors, and restore t
   if(name==='react/jsx-runtime')return jsx
   if(name==='react')return react
   if(name==='react-native')return {Alert:{alert(...args){confirmation=args}},StyleSheet:{create:x=>x},Text:'NativeText',View:'NativeView'}
+  if(name==='../lib/useWorkPrice')return {useWorkPrice:()=>({data:{total:120}})}
+  if(name==='../lib/badgeEvents')return {requestBadgeRefresh(){}}
+  if(name==='../../shared/workPayment')return workPayment
+  if(name==='../../shared/postingDates')return postingDates
+  if(name==='../../shared/dates')return dates
+  if(name==='../../shared/formatting.js')return formatting
   if(name==='../theme/tokens')return {colors:{}}
   if(name==='../lib/supabase')return {supabase:{rpc(name,args){
-   calls.push([name,args.p_bid,args.p_undo])
+   calls.push([name,args.p_bid,args.p_action,args.p_amount,args.p_day])
    if(fail)return Promise.resolve({error:new Error('fixture failure')})
    return new Promise(resolve=>{respond=()=>resolve({error:null})})
   }}}
@@ -149,8 +162,10 @@ test('mobile mark and Undo use one RPC, preserve status on errors, and restore t
 
  // Mark asks first; Cancel sends nothing.
  act(copy.jobPrompt).props.onPress()
+ assert.equal(confirmation,undefined)
+ act('Confirm payment received').props.onPress()
  assert.equal(confirmation[0],copy.markTitle)
- assert.equal(confirmation[1],copy.jobCheck+copy.markDetail(undefined))
+ assert.ok(confirmation[1].includes(copy.jobCheck+copy.markDetail(undefined)))
  assert.equal(confirmation[2][0].text,'Cancel')
  assert.equal(confirmation[2][1].text,copy.markConfirm)
  assert.equal(calls.length,0)
@@ -158,11 +173,11 @@ test('mobile mark and Undo use one RPC, preserve status on errors, and restore t
  await confirmation[2][1].onPress()
  assert.ok(has(copy.providerReminder)&&has(copy.error))
  fail=false
- act(copy.jobPrompt).props.onPress()
+ act('Confirm payment received').props.onPress()
  const confirmMark=confirmation[2][1].onPress
  const marking=confirmMark()
  await confirmMark()
- assert.deepEqual(calls.slice(1),[['mark_job_payment_sorted','award',false]])
+ assert.deepEqual(calls.slice(1),[['work_price_action','award','receive',120,postingDates.nzToday()]])
  assert.ok(act('Saving…').props.disabled)
  respond()
  await marking
@@ -179,7 +194,7 @@ test('mobile mark and Undo use one RPC, preserve status on errors, and restore t
  fail=false
  act(copy.undo).props.onPress()
  const undoing=confirmation[2][1].onPress()
- assert.deepEqual(calls.at(-1),['mark_job_payment_sorted','award',true])
+ assert.deepEqual(calls.at(-1),['work_price_action','award','undo',null,null])
  respond()
  await undoing
  assert.ok(has(copy.providerReminder)&&has(copy.removed)&&!marked())

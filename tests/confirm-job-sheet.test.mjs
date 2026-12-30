@@ -15,7 +15,7 @@ const text=n=>nodes(n).flatMap(v=>[v.props?.children].flat()).filter(v=>typeof v
 // Renders ConfirmJobSheet once with real date logic and stubbed UI parts.
 function sheet(props){
  const react={useState:v=>[typeof v==='function'?v():v,()=>{}],useEffect(){},useRef:v=>({current:v})};react.default=react
- const mods={react:{...react,__esModule:true},'react/jsx-runtime':{jsx,jsxs:jsx,Fragment:'Fragment'},
+ const mods={'../lib/useWorkPrice':{useWorkPrice:()=>({data:{total:props.agreed}})},react:{...react,__esModule:true},'react/jsx-runtime':{jsx,jsxs:jsx,Fragment:'Fragment'},
   'react-native':{StyleSheet:{create:v=>v},...Object.fromEntries(['View','Text','TextInput','TouchableOpacity'].map(n=>[n,n]))},
   '../../shared/formatting.js':formatting,'../../shared/postingDates':postingDates,'../../shared/requestedDate':requestedDate,
   '../lib/quickPickDates':quickPick,'../lib/supabase':{supabase:{}},'../../shared/offers':offers,'../theme/tokens':{colors:{}},
@@ -48,4 +48,10 @@ test('with no day to start from, it asks for both',()=>{
  const s=sheet({})
  assert.match(text(s.footer),/Choose a day and an arrival time to confirm\./)
  assert.match(text(s.tree),/\(optional\)/)
+})
+
+test('an approved revision replaces the hourly rate in the confirmation preview',()=>{
+ const s=sheet({availableFrom:future,availableTime:'09:00:00',agreed:250})
+ assert.match(text(s.tree),/Payment: \$250 /)
+ assert.doesNotMatch(text(s.tree),/\/hr/)
 })

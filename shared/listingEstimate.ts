@@ -1,7 +1,7 @@
 import {bookingQuantityLimits, validateBookingQuantity, type QuantityOption} from './bookingQuantity.ts'
 import {formatMoney as nzMoney} from './formatting.js'
 export const BASE_ESTIMATE_EXPLANATION = 'Extra charges may apply — agree the final price with the provider.'
-export const EXTRA_CHARGES_EXPLANATION = 'These charges are not included in the base estimate. Agree which apply with the provider.'
+export const EXTRA_CHARGES_EXPLANATION = 'Required flat fees are included once in the estimated total. Agree optional extras and any unmeasured charges separately.'
 
 // Old requests fall back to the listing; new requests keep the pricing reviewed
 // at creation even if the provider changes the live listing later.

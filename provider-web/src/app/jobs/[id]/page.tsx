@@ -1,3 +1,5 @@
+import {AgreedPriceSection} from '@/components/work/agreed-price'
+import type {PriceState} from '@shared/workPayment'
 import { UnreadMessages, UnreadBadge } from '@/components/unread-messages'
 import {SaveWork} from '../../my-property/schedule'
 import {historySeed,workSeed} from '@shared/maintenance'
@@ -194,8 +196,10 @@ export default async function JobPage({params,searchParams}:{params:Promise<{id:
  const {data:completion,error:completionError}=hasArrangement&&job.status==='completed'
    ? await supabase.from('job_completions').select('note,final_total').eq('job_id',id).maybeSingle()
    : {data:null,error:null}
+ const terms:PriceState|null=hasArrangement&&acceptedOffer
+   ? (await supabase.rpc('work_price_action',{p_bid:acceptedOffer.id})).data : null
  const confirmationCard=hasArrangement&&acceptedOffer&&isAcceptedProvider&&['accepted','in_progress'].includes(job.status)
-   ? <ConfirmJob key={acceptedOffer.id} bank={bank} bidId={acceptedOffer.id} jobId={id} jobTitle={job.title} requesterFirst={otherFirst} schedule={jobSchedule} availableFrom={acceptedOffer.available_from} availableTime={acceptedOffer.available_time} arrivalStart={workArrival} amount={acceptedOffer.amount} pricingType={acceptedOffer.pricing_type}/>
+   ? <ConfirmJob key={acceptedOffer.id} bank={bank} bidId={acceptedOffer.id} jobId={id} jobTitle={job.title} requesterFirst={otherFirst} schedule={jobSchedule} availableFrom={acceptedOffer.available_from} availableTime={acceptedOffer.available_time} arrivalStart={workArrival} amount={terms?.total??acceptedOffer.amount} pricingType={terms?.total!=null?'fixed':acceptedOffer.pricing_type}/>
    : null
  const agreed=hasArrangement?agreedJobDetails(workArrival,acceptedOffer?.estimated_duration,acceptedOffer?.available_from,acceptedOffer?.available_time):null
  const providerFirst=(acceptedProviderId?names.get(acceptedProviderId):'')?.trim().split(/\s+/)[0] || 'the provider'
@@ -203,7 +207,7 @@ export default async function JobPage({params,searchParams}:{params:Promise<{id:
  const startPending=agreed?.proposedStart?'from '+agreed.proposedStart+(isAcceptedProvider?' (confirm your arrival time below)':' (waiting for '+providerFirst+' to confirm)'):''
  const arrangements=agreed&&acceptedOffer&&<section className="card"><h2>Agreed arrangements</h2>
   <p><strong>{job.title}</strong> · {own?'Provider':'Requester'} · {nextOtherName||(own?'Provider':'Requester')}</p>
-  <p>{completion?.final_total!=null?'Original offer · ':''}{offerTerms(acceptedOffer)}</p>
+  <p>{'Original offer · '}{offerTerms(acceptedOffer)}</p>
   {!agreed.arrival&&!agreed.proposedStart&&job.status==='accepted'&&<p>Arrival to be confirmed by the provider.</p>}
   {agreed.arrival&&<p><strong>Arrival:</strong> {agreed.arrival}</p>}
   {agreed.proposedStart&&<p><strong>Start:</strong> {startPending}</p>}
@@ -215,7 +219,7 @@ export default async function JobPage({params,searchParams}:{params:Promise<{id:
  const conversation=await conversationRead
  const twoCol=convPlacement==='side'&&!!conversation
  const paymentCard=job.status==='completed'&&hasArrangement&&acceptedOffer
-   ? <PaymentSorted hasMessages={twoCol} key={acceptedOffer.id} bidId={acceptedOffer.id} jobId={id} sortedAt={acceptedOffer.payment_sorted_at}
+   ? <PaymentSorted terms={terms} hasMessages={twoCol} key={acceptedOffer.id} bidId={acceptedOffer.id} jobId={id} sortedAt={acceptedOffer.payment_sorted_at}
        actor={paymentAcknowledgementActor(acceptedOffer.payment_sorted_by,job.requester_id,acceptedProviderId)}
        total={completion?.final_total??(acceptedOffer.pricing_type==='fixed'?acceptedOffer.amount:null)}
        methodLabel={payMethod ? agreedPaymentMethodLabels[payMethod] : undefined}
@@ -248,7 +252,7 @@ export default async function JobPage({params,searchParams}:{params:Promise<{id:
  const locationPrivateNote=jobLocationNote(job,isAcceptedProvider,own&&acceptedProviderId&&job.status!=='open'?providerFirst:null)
  const gpsLine=jobGpsLine(job)
  const detailsCard=<article className="card work-detail">{job.category&&<p>Category: {job.category}</p>}<LocationMap location={jobDisplayLocation(job)} kind="job" note={locationPrivateNote} fallback={<><p>Location: {job.location_area || job.location_name || 'To be arranged'}</p>{locationPrivateNote&&<p className="muted">{locationPrivateNote}</p>}</>}/><p className="work-description">{job.description}</p>{acceptedOffer&&job.status!=='cancelled'
-   ? <><strong>{(completion?.final_total!=null?'Original offer: ':'Agreed: ')+(isSeparateQuote(acceptedOffer.pricing_type)?formatOfferAmount(acceptedOffer.amount,acceptedOffer.pricing_type)+' · '+offerQuoteLine(acceptedOffer):acceptedOffer.amount?formatOfferAmount(acceptedOffer.amount,acceptedOffer.pricing_type):'price to be confirmed')}</strong><p className="muted">{'Posted as: '+(job.price_type==='fixed'?'fixed price '+nzMoney(job.price):'open to offers')}</p></>
+   ? <><strong>{('Original offer: ')+(isSeparateQuote(acceptedOffer.pricing_type)?formatOfferAmount(acceptedOffer.amount,acceptedOffer.pricing_type)+' · '+offerQuoteLine(acceptedOffer):acceptedOffer.amount?formatOfferAmount(acceptedOffer.amount,acceptedOffer.pricing_type):'price to be confirmed')}</strong><p className="muted">{'Posted as: '+(job.price_type==='fixed'?'fixed price '+nzMoney(job.price):'open to offers')}</p></>
    : <strong>{job.price_type==='fixed'?'Fixed price: '+nzMoney(job.price):'Open to offers'}</strong>}{agreed?.arrival?<><p>Start: {agreed.arrival}</p><p className="muted">Requested: {schedule}</p></>
    :agreed?.proposedStart?<><p>Start: {startPending}</p><p className="muted">Requested: {schedule}</p></>
    :<p>{schedule}</p>}<p className="muted">Posted by <Link href={'/people/'+job.requester_id} className="card-link">{names.get(job.requester_id) || 'a community member'}</Link></p>
@@ -318,11 +322,14 @@ export default async function JobPage({params,searchParams}:{params:Promise<{id:
   {confirmationCard}
   {/* Mark complete is the next step once work is underway — keep it near the top, not under earlier offers. */}
   {actions.includes('complete')&&<ManageActions kind="job" id={id} actions={actions} otherFirst={otherFirst} arrivalStart={workSchedule?.arrival_start_at||null}/>}
+  {hasArrangement&&acceptedOffer&&<AgreedPriceSection bookingId={id} bidId={acceptedOffer.id} terms={terms}
+    booking={{status:job.status==='completed'?'completed':'confirmed',agreed_price:terms?.total,agreed_price_note:terms?.note,agreed_price_materials_included:terms?.materials}}
+    role={own?'requester':'provider'} otherFirst={otherFirst}/>}
   {completionError&&<p role="alert">Could not load the final job details. Refresh before settling payment.</p>}
   {completion&&(completion.note||completion.final_total!=null)&&<section className="card">
     <h2>Completion details</h2>
     {completion.note&&<p className="work-description">{completion.note}</p>}
-    {completion.final_total!=null&&<p><strong>Agreed final total · {nzMoney(completion.final_total)}</strong> · Recorded by the provider</p>}
+    {completion.final_total!=null&&<p><strong>Agreed final total · {nzMoney(completion.final_total)}</strong></p>}
   </section>}
   {!completionError&&paymentCard}
   {job.visibility==='invite_only'&&<p className="account-current">Private invited job — visible to the requester and invited providers.</p>}

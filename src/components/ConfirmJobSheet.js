@@ -1,3 +1,4 @@
+import {useWorkPrice} from '../lib/useWorkPrice'
 import React, { useEffect, useRef, useState } from 'react'
 import { StyleSheet, Text, TextInput, TouchableOpacity, View } from 'react-native'
 import ArrivalWhen from './ArrivalWhen'
@@ -51,6 +52,7 @@ export default function ConfirmJobSheet({ visible, bidId, jobTitle, requesterFir
   // Nothing preselected: payment is optional (tester feedback).
   const [choice, setChoice] = useState('')
   const bankEdited = useRef(false)
+  const total=useWorkPrice(visible?bidId:null,null)?.data?.total
   const [acct, setAcct] = useState('')
   const [acctNo, setAcctNo] = useState('')
   const [reference, setReference] = useState('Payment for ' + (jobTitle || 'the job'))
@@ -90,7 +92,7 @@ export default function ConfirmJobSheet({ visible, bidId, jobTitle, requesterFir
     ? `Confirmed: I'll be there around ${formatWorkDateTime(arrival)}${dayNote.suffix}.`
     : 'Choose an arrival date and time to complete this preview.')
     + (dayNote.line ? `\n${dayNote.line}` : '')
-    + `\n${paymentLine(amount, pricingType, choice)}`
+    + `\n${paymentLine(total??amount, total!=null?'fixed':pricingType, choice)}`
     + (noteText ? `\nNote: ${noteText}` : '')
     + (paymentMessage ? `\n\n${paymentMessage}` : '')
   const blocked = !arrival || isPast || busy

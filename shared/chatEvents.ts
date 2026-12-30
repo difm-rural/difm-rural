@@ -81,9 +81,11 @@ function personName(name?: string | null) {
   return displayName(name ?? '', 'The other person')
 }
 
+const RECEIPT = /^Payment marked received ✓ · (\$[\d,]+(?:\.\d{2})? NZD)$/
+
 export function isChatEvent(content: unknown): boolean {
   if (typeof content !== 'string') return false
-  return Object.prototype.hasOwnProperty.call(PAYMENT_EVENTS, content.trim()) || content.startsWith(CONFIRMED_PREFIX)
+  return RECEIPT.test(content) || Object.prototype.hasOwnProperty.call(PAYMENT_EVENTS, content.trim()) || content.startsWith(CONFIRMED_PREFIX)
     || content.startsWith(PAYMENT_DETAILS_PREFIX) || content.startsWith(BOOKING_CONFIRMED_PREFIX) || isScheduledLine(content)
     || isStatusLine(content) || !!arrivalLine(content) || !!agreedLine(content)
 }
@@ -118,6 +120,8 @@ export function chatEventText(content: unknown, mine: boolean, otherName?: strin
   const agreed = agreedLine(text)
   if (agreed) return who + agreed[1] + text.slice(agreed[0].length)
   if (isStatusLine(text)) return who + ' ' + text.charAt(0).toLowerCase() + text.slice(1)
+  const received = RECEIPT.exec(text)
+  if (received) return who + ' confirmed receiving ' + received[1]
   const event = PAYMENT_EVENTS[text.trim()]
   const line = mine ? event.mine : event.theirs(who)
   const stamp = STAMPED.has(text.trim()) ? paymentReceivedStamp(at) : ''

@@ -781,10 +781,12 @@ Complete & Close: ${GRAZING_COMPLETION.close}`, [
             ? <DetailRow label="When" value={scheduledLabel(booking.delivery_date, booking.delivery_window)} />
             : <DetailRow label="Preferred timing" value={preferredTimingLabel(booking.scheduled_date)} />}
           <DetailRow label="Quantity" value={durationSummary.quantityLabel} />
+          {durationSummary.charges?.map((a,i)=><DetailRow key={i} label={a.label} value={a.detail}/>)}
           {showDuration&&<><DetailRow label="Expected duration" value={durationSummary.duration}/>
             {(durationSummary.period||(grazingPrice&&!hasExpectedDuration))&&<DetailRow label={durationSummary.period?durationSummary.periodLabel:'Estimated weekly cost'} value={periodCost==null?'Not recorded':nzMoney(periodCost)}/>}
             <DetailRow muted={hasAgreedPrice(booking)} label={hasAgreedPrice(booking) ? 'Original estimate' : 'Estimated total'} value={durationSummary.totalLabel}/><Text style={styles.pricingExplanation}>{BOOKING_PRICING_EXPLANATION}</Text></>}
-          {(!hideBaseEstimate||booking.quote_amount!=null)&&<DetailRow muted={hasAgreedPrice(booking)} label={hasAgreedPrice(booking) ? 'Original estimate' : booking.quote_amount != null ? 'Quote' : estimateLabel(booking)} value={isQuoteRequired && booking.quote_amount == null ? 'Quote required' : formatMoney(booking.quote_amount ?? booking.total_amount, service)} />}
+          {!showDuration&&!!durationSummary.charges?.length&&!isQuoteRequired&&<DetailRow label={estimateLabel(booking,'Estimated total')} value={durationSummary.totalLabel}/>}
+          {(!hideBaseEstimate||booking.quote_amount!=null)&&<DetailRow muted={hasAgreedPrice(booking)} label={hasAgreedPrice(booking) ? 'Original estimate' : booking.quote_amount != null ? 'Quote' : durationSummary.charges?.length?'Base estimate':estimateLabel(booking)} value={isQuoteRequired && booking.quote_amount == null ? 'Quote required' : formatMoney(booking.quote_amount ?? booking.pricing_snapshot?.base_amount ?? booking.total_amount, service)} />}
           <DetailRow label="Quote note" value={booking.quote_notes} />
           <DetailRow label="Requester note" value={booking.notes} />
         </View>
