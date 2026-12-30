@@ -35,7 +35,7 @@ import { OfferForm } from './offer-form'
 import { SaveJobButton } from '@/components/save-job-button'
 import { ShareJob } from './share-job'
 import { loadConversation } from '@/lib/messaging-data'
-import { Conversation } from '@/components/conversation/conversation'
+import { Conversation, OpenQuoteChat } from '@/components/conversation/conversation'
 import { ManageActions } from '@/components/work/manage-actions'
 import { ReviewsSection } from '@/components/work/reviews-section'
 import { PropertyNetworkSuggestion } from '@/components/work/property-network-suggestion'
@@ -317,7 +317,14 @@ export default async function JobPage({params,searchParams}:{params:Promise<{id:
   {posted==='1'&&own&&<><p className="status-banner" role="status">Job posted.</p>{SHOW_POST_FEEDBACK&&<PostFeedback jobId={id}/>}</>}
   {accepted==='1'&&own&&job.status==='accepted'&&acceptedOffer&&<p className="status-banner job-success" role="status">Offer accepted.</p>}
   {edited==='1'&&own&&<p className="status-banner" role="status">Job changes saved.</p>}
-  {next&&<div className={'work-nextstep'+(next.needsAction?' needs-action':'')}>{nextMoveHeading(next)&&<strong>{nextMoveHeading(next)}</strong>}<span>{next.detail}</span></div>}
+  {next && !own && job.status==='open' && myOffer?.status==='pending'
+    ? <div className="pending-offer">
+        <div><strong>{next.detail}</strong>
+          {conversation && !conversation.closed && <div>Private messaging is now available. Ask the requester any follow-up questions.</div>}
+        </div>
+        {conversation && !conversation.closed && <OpenQuoteChat/>}
+      </div>
+    : next&&<div className={'work-nextstep'+(next.needsAction?' needs-action':'')}>{nextMoveHeading(next)&&<strong>{nextMoveHeading(next)}</strong>}<span>{next.detail}</span></div>}
   {arrangements}
   {confirmationCard}
   {/* Mark complete is the next step once work is underway — keep it near the top, not under earlier offers. */}

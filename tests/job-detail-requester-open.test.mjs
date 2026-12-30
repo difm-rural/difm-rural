@@ -503,7 +503,11 @@ test('single-line offers show the work and an engaged provider can ask privately
  const offer={...bid('q'),line_items:[{label:'Replace trough valve',amount:200}]}
  const owner=await openScreen({bids:[offer]})
  assert.match(owner.text(),/Replace trough valve/)
+ assert.doesNotMatch(owner.text(),/Private messaging is now available/)
  const provider=await openScreen({userId:'q',bids:[offer]})
+ assert.match(provider.text(),/Your offer is being considered/)
+ assert.match(provider.text(),/Private messaging is now available/)
+ assert.equal(provider.all().filter(n=>n.props?.title==='Message privately').length,1)
  assert.match(provider.text(),/Replace trough valve/)
  await provider.press('Message privately')
  assert.equal(provider.log.navigate.at(-1)[0],'Chat')
