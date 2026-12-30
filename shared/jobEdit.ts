@@ -60,6 +60,7 @@ export function jobPayload(data:Row,category:string){
   hide_exact_location:!!data.hideExactLocation,
   location_area:(data.locationArea||localityFromAddress(data.jobAddress))||null,
   repeated_from_job_id:data.repeatedFromJobId||null,
+  ...(data.relistRevision?{relist_after_pause:data.relistRevision}:{}),
   recurrence_frequency:data.recurrenceFrequency||'one_time',
  }
 }

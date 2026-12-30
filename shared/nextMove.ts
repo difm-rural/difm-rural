@@ -29,6 +29,7 @@ export type NextMove = {
 type Scheduleable = { scheduled_date?: string | null; date_from?: string | null }
 
 type JobLike = Scheduleable & {
+  pause_acknowledged?: boolean
   status?: string
   bidCount?: number
   unansweredQuestionCount?: number
@@ -111,6 +112,12 @@ export function jobNextMove(
 ): NextMove | null {
   if (!job) return null
   const other = firstName(otherName, viewerRole === 'requester' ? 'the provider' : 'the requester')
+
+  if (job.status === 'paused' && viewerRole === 'requester') {
+    return job.pause_acknowledged
+      ? move('Job paused','Job paused','Private until you decide what to do next')
+      : move('Job paused','Job paused','Review previous offers, re-list or close this job', {needsAction:true,tone:'attention',actionLabel:'Review job'})
+  }
 
   if (job.status === 'open') {
     if (viewerRole === 'requester' && unansweredQuestionCount > 0) {

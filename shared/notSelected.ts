@@ -11,7 +11,7 @@ export const NOT_SELECTED = {
 // Awarded to someone else: your offer was declined and the job moved on
 // (a cancelled job keeps its own cancelled view).
 export function isNotSelectedView({ own, offerStatus, jobStatus }: { own: boolean; offerStatus?: string | null; jobStatus?: string | null }): boolean {
-  return !own && offerStatus === 'rejected' && !!jobStatus && jobStatus !== 'open' && jobStatus !== 'cancelled'
+  return !own && offerStatus === 'rejected' && !!jobStatus && jobStatus !== 'open' && jobStatus !== 'paused' && jobStatus !== 'cancelled'
 }
 
 // Live updates only matter while the job is open or to someone with a part in it.
@@ -33,6 +33,6 @@ export function withdrawalSummary(reason?: string | null, status?: string | null
     : status === 'completed' ? 'This job has been completed.'
     : ['accepted', 'in_progress', 'awaiting_completion'].includes(status || '')
       ? 'The requester accepted another offer.'
-      : 'The current job status is unavailable.'
+      : 'The requester decides whether to re-list. The current job status is unavailable.'
   return { title: 'You withdrew from this job', reason, message }
 }

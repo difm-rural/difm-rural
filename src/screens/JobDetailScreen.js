@@ -1,3 +1,4 @@
+import PausedJob from '../components/PausedJob'
 import AgreedPriceCard from '../components/AgreedPriceCard'
 import { UnreadMessages, useUnreadThreads } from '../components/UnreadMessages'
 import {JobArrangementSummary,JobStatusNotice} from '../components/JobArrangementSummary'
@@ -980,6 +981,16 @@ export default function JobDetailScreen({ route, navigation }) {
     return <View style={styles.container}>{headerJSX}<Text style={styles.title}>{jobUnavailable ? 'This job is unavailable.' : 'Loading job…'}</Text></View>
   }
 
+  if (job.status === 'paused') {
+    return <View style={{flex:1}}>{headerJSX}
+      <ScrollView style={styles.container}>
+        {isJobOwner ? <Button title="Manage paused job" onPress={()=>navigation.navigate('ManageTask',{job})}/>
+          : <PausedJob key={job.id} job={job} onRefresh={fetchData}/>}
+        <Text style={styles.sectionTitle}>Original job</Text><Text>{job.description}</Text>
+      </ScrollView>
+    </View>
+  }
+
   // Opened from Home / Activity with only an id and title: until the first load
   // knows your role, show a brief loading state rather than the wrong layout.
   if (!roleKnown && (initialJob._viewerRole === 'provider' || (initialJob.status && initialJob.status !== 'open'))) {
@@ -1001,7 +1012,7 @@ export default function JobDetailScreen({ route, navigation }) {
       })
     }
 
-    // The job reopens for offers; the requester sees the reason (withdraw_from_accepted_job).
+    // The requester decides whether to re-list after withdrawal.
     async function withdrawFromJob(reason, note) {
       const { error } = await supabase.rpc('withdraw_from_accepted_job', {
         p_job_id: job.id, p_reason: note ? `${reason} (${note.slice(0, 300)})` : reason,

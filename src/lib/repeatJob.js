@@ -27,6 +27,7 @@ export function repeatJobToJobData(job) {
     hideExactLocation:  !!job.hide_exact_location,
     locationArea:       job.location_area || '',
     repeatedFromJobId:  job.id,
+    ...(job.status==='paused' && job.relistRevision ? {relistRevision:job.relistRevision} : {}),
     recurrenceFrequency: 'one_time',
   }
 }

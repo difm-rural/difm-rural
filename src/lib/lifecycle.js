@@ -14,6 +14,7 @@
 // jobs (bookings still use them).
 export const JOB_STATUS = {
   OPEN:                'open',
+  PAUSED:              'paused',
   ACCEPTED:            'accepted',
   COMPLETED:           'completed',
   CANCELLED:           'cancelled',
@@ -22,6 +23,7 @@ export const JOB_STATUS = {
 // In flight (show in "active" lists / dashboards).
 export const JOB_ACTIVE_STATUSES = [
   JOB_STATUS.OPEN,
+  JOB_STATUS.PAUSED,
   JOB_STATUS.ACCEPTED,
 ]
 // Finished (show in "past" / history lists).
@@ -114,6 +116,7 @@ export function bookingStatusLabel(status) {
 //   withdrawn/declined/cancelled → as named
 export function statusLabel(status, bidCount = 0) {
   switch (status) {
+    case JOB_STATUS.PAUSED: return 'Paused'
     case JOB_STATUS.OPEN:
       return bidCount > 0 ? `${bidCount} offer${bidCount > 1 ? 's' : ''}` : 'Open'
     case BOOKING_STATUS.PENDING:                return 'Requested'

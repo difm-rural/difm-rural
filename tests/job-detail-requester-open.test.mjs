@@ -58,6 +58,12 @@ async function openScreen({receipt=null,review=null,schedule=null,stats={},provi
  const app={db,log,render,settle,all:()=>nodes(tree),text:()=>text(tree),press:async label=>{const n=nodes(tree).find(n=>n.props?.accessibilityLabel===label||n.props?.title===label);assert.ok(n,label);await n.props.onPress();return settle()},type:async value=>{nodes(tree).find(n=>n.props?.accessibilityLabel==='Answer').props.onChangeText(value);return settle()},focus:async value=>{focused=value;dirty=true;return settle()}}
  await settle();return app
 }
+test('a previous provider sees the availability request without an open offer form',async()=>{
+ const app=await openScreen({userId:'q',job:{status:'paused'},bids:[{...bid('q'),status:'rejected'}]})
+ assert.ok(app.all().some(n=>n.type==='PausedJob'))
+ assert.doesNotMatch(app.text(),/Not selected|Make an offer|Send offer/)
+})
+
 test('provider sees their withdrawal reason through reassignment, without the replacement or offer form',async()=>{
  const app=await openScreen({userId:'p',receipt:{reason:'Unavailable (tractor repair)'},bids:[bid('q')]})
  assert.match(app.text(),/You withdrew from this job/)

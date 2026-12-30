@@ -3,6 +3,7 @@ import type {PriceState} from '@shared/workPayment'
 import { UnreadMessages, UnreadBadge } from '@/components/unread-messages'
 import {SaveWork} from '../../my-property/schedule'
 import {historySeed,workSeed} from '@shared/maintenance'
+import {PausedJob} from './paused-job'
 import {EnsureMode} from '@/components/ensure-mode'
 import {agreedJobDetails} from '@shared/agreedJobDetails'
 import {ACTIVE_JOB_INVITATIONS, invitationLabel} from '@shared/jobInvitations'
@@ -90,6 +91,18 @@ export default async function JobPage({params,searchParams}:{params:Promise<{id:
   notFound()
  }
  const own=job.requester_id===user.id
+ if(job.status==='paused'){
+  const {data,error:pauseError}=await supabase.rpc('paused_job',{p_job:id})
+  await markedRead
+  endRenderTiming()
+  return <AppShell providerName={profile?.full_name||'Member'}><EnsureMode mode={own?'property':'work'}/>
+   <section className="page work-page"><Link href="/activity" className="card-link">Back to Activity</Link>
+    <header className="work-head"><div><p className="eyebrow">Job paused</p><h1>{job.title}</h1></div><LiveRefresh/></header>
+    {pauseError||!data?<p role="alert">Could not load this paused job. Refresh to try again.</p>
+      :<PausedJob id={id} pause={data}/>}
+    <section className="card work-detail"><h2>Original job</h2><p>{job.location_area}</p><p className="work-description">{job.description}</p></section>
+   </section></AppShell>
+ }
  const {data:completedWork}=own&&job.status==='completed'?await supabase.from('jobs').select('completed_at').eq('id',id).eq('requester_id',user.id).maybeSingle():{data:null}
  const canAskQuestion=!own&&job.status==='open'
  let offerQuery=supabase.from('bids').select('id,provider_id,amount,message,status,available_from,available_time,available_period,estimated_duration,line_items,pricing_type,quote_sent_via,materials,payment_method,payment_sorted_at,payment_sorted_by,edited_at').eq('job_id',id).order('created_at',{ascending:false})
