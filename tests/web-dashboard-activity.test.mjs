@@ -71,6 +71,7 @@ async function dashboard({mode='work',suggestions={owner:'viewer',property:0,bus
   '@/lib/auth':{requireProvider:async()=>({supabase:client,user:{id:'viewer'},profile:{full_name:'Fixture',region:'Test'}})},
   '@/components/unread-messages':{UnreadMessages:({fallback})=>fallback,UnreadBadge:()=>null},
   '@/components/app-shell':{AppShell:({children})=>children},
+  '@/components/job-drafts':{JobDrafts:()=>null},
   '@/components/live-refresh':{LiveRefresh:()=>null},
   '@/components/dismiss-review':{DismissReview:()=>null},
   '@/lib/work':{ACTIVE_JOBS:['open','accepted'],ACTIVE_BOOKINGS:['pending']},

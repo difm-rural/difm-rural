@@ -118,7 +118,7 @@ async function saveOpenToRecommendations(jobId, userId, value) {
 
 export default function PostJobStep5Review({ navigation, route }) {
   const insets = useSafeAreaInsets()
-  const { jobData, updateJobData, resetJobData } = usePostJob()
+  const { cloud, jobData, updateJobData, resetJobData } = usePostJob()
 
   const isEditMode   = route.params?.mode === 'edit'
   const isRepeatMode = route.params?.mode === 'repeat'
@@ -149,7 +149,7 @@ export default function PostJobStep5Review({ navigation, route }) {
   const [showAuthSheet, setShowAuthSheet] = useState(false)
   const [alsoPublic,    setAlsoPublic]    = useState(false)
   // Referrals Phase 2: "Open to recommendations" (public jobs only; off by default).
-  const [openToRecommendations, setOpenToRecommendations] = useState(isEditMode ? !!editJob?.open_to_recommendations : false)
+  const [openToRecommendations, setOpenToRecommendations] = useState(isEditMode ? !!editJob?.open_to_recommendations : !!jobData.openToRecommendations)
   const postVisibility = isEditMode ? (editJob?.visibility || 'public') : (isInvite ? (alsoPublic ? 'public' : 'invite_only') : 'public')
   const recommendationsAllowed = canAskForRecommendations(postVisibility)
   const [mapFailed,     setMapFailed]     = useState(false)
@@ -246,7 +246,7 @@ export default function PostJobStep5Review({ navigation, route }) {
     // the auth and location checks can't start a second insert.
     if (submittingRef.current || !shownCategory) return
     await runSubmission(submittingRef,submitJob,
-      ()=>setUploadStatus(isEditMode?'Saving changes…':'Posting job…'),()=>setUploadStatus(''),
+      ()=>setUploadStatus(isEditMode?'Saving changes…':'Posting job…'),()=>{cloud?.reopen();setUploadStatus('')},
       ()=>Alert.alert('Could not save job','Your changes are kept. Check your connection and try again.'))
   }
 
@@ -284,6 +284,10 @@ export default function PostJobStep5Review({ navigation, route }) {
 
     if (primaryPhotoRequired && (!user || !primaryPhoto || photos.length)) {
       Alert.alert('Primary photo required', 'Sign in and choose one primary photo, or continue without a photo.')
+      return
+    }
+    if(cloud&&(!user||!await cloud.save('post',true))){
+      if(!user)Alert.alert('Sign in again','Reopen your draft from Jobs.')
       return
     }
     if (!user) {
@@ -359,7 +363,7 @@ export default function PostJobStep5Review({ navigation, route }) {
     // (its response was lost), the id clashes — that job is ours, so carry on
     // with it rather than posting a second copy.
     let newJob, insertError
-    const privateGallery = isInvite && photos.length > 0
+    const privateGallery = (isInvite || !!cloud) && photos.length > 0
     if (primaryPhotoRequired || privateGallery) {
       setUploadStatus('Uploading primary photo…')
       const {checksum}=await jobPrimaryPhotoRequest('job-primary-media',primaryPhoto || photos[0],draftJobId)
@@ -526,7 +530,7 @@ export default function PostJobStep5Review({ navigation, route }) {
               <Text style={styles.recommendToggleTitle}>{OPEN_TO_RECOMMENDATIONS_LABEL}</Text>
               <Text style={styles.recommendToggleHelp}>{OPEN_TO_RECOMMENDATIONS_HELP}</Text>
             </View>
-            <Switch value={openToRecommendations} onValueChange={setOpenToRecommendations}
+            <Switch value={openToRecommendations} onValueChange={value=>{setOpenToRecommendations(value);if(cloud)updateJobData({openToRecommendations:value})}}
               trackColor={{ false: colors.border, true: colors.primary }} thumbColor={colors.white}
               ios_backgroundColor={colors.border} accessibilityLabel={OPEN_TO_RECOMMENDATIONS_LABEL} />
           </View>

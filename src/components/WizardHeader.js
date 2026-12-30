@@ -26,7 +26,7 @@ import Icon from './Icon'
 //   busy         disables Cancel and step jumps (e.g. while uploading)
 export default function WizardHeader({
   mode = 'property', flow, title, step = 1, steps = [], onBack, onCancel, onStepPress,
-  busy = false, cancelLabel = 'Cancel', cancelHint,
+  busy = false, cancelLabel = 'Cancel', cancelHint, draftStatus, onSaveExit,
 }) {
   const insets = useSafeAreaInsets()
   const theme = modeTheme(mode)
@@ -75,6 +75,12 @@ export default function WizardHeader({
               : <View key={n} style={styles.segmentHit}>{bar}</View>
           })}
         </View>
+      </View>}
+      {draftStatus&&<View style={styles.actions}>
+        <Text accessibilityLiveRegion="polite" style={[styles.progressText,{flex:1}]}>{draftStatus}</Text>
+        <TouchableOpacity accessibilityRole="button" disabled={busy} style={styles.ghostBtn} onPress={onSaveExit}>
+          <Text style={[styles.ghostText,{color:theme.primary}]}>Save &amp; exit</Text>
+        </TouchableOpacity>
       </View>}
     </View>
   )

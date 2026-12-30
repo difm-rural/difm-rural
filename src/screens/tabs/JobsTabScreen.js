@@ -18,6 +18,7 @@ import {
 import { useFocusEffect, useScrollToTop } from '@react-navigation/native'
 import { useSafeAreaInsets } from 'react-native-safe-area-context'
 import { supabase } from '../../lib/supabase'
+import JobDrafts from '../../components/JobDrafts'
 import { colors } from '../../theme/tokens'
 import { useModeTheme } from '../../theme/modeTheme'
 import ModeStrip from '../../components/ModeStrip'
@@ -421,6 +422,7 @@ export default function JobsTabScreen({ navigation, route }) {
         </View>}
       </View>
 
+      {propertyMode&&<JobDrafts/>}
       {/* Post a job — compact intro + full-width button. Shown for everyone,
           since anyone can request (post jobs) now. */}
       {propertyEmpty && (

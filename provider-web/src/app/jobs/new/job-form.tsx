@@ -16,6 +16,7 @@ import {formatMoney as nzMoney,formatWorkDate} from '@shared/formatting'
 import {publicAreaError} from '@shared/publicArea'
 import {POSTING_TITLE_MAX,POSTING_DESCRIPTION_MAX,postingTextError} from '@shared/postingText'
 import {hasJobDraftChanges,readJobDraft} from '@shared/jobDraft'
+import {DraftWriter,formBody,draftError,type DraftRow} from '@shared/privateJobDraft'
 import {FieldFeedback,invalidField} from '@/components/field-feedback'
 import {runSubmission} from '@shared/submission'
 import {uploadPhoto} from '@/lib/photo-thumbs'
@@ -33,10 +34,20 @@ import { postJob, editJob } from '../../work-actions'
 
 type Draft={primary_photo_required:boolean;also_public:boolean;category:string;title:string;description:string;price_type:string;price:string;location:string;area:string;location_note:string;hide_exact_location:boolean;latitude:string;longitude:string;schedule_type:string;scheduled_date:string;date_from:string;date_to:string;materials_type:string;access_conditions:string[];photos:string[]}
 export type LastJobLocation={location_name:string;location_area:string|null;location_note:string|null;hide_exact_location:boolean|null;latitude:number|null;longitude:number|null}
-export function JobForm({userId,seed,mode='new',offerCount=0,inviteProvider,privatePhotos,initialCategory,initialTitle,propertyOrigin,lastLocation}:{userId:string;seed?:JobSeed;mode?:'new'|'edit'|'repeat';offerCount?:number;inviteProvider?:{id:string;name:string};privatePhotos?:JobPrivatePhoto[];initialCategory?:string;initialTitle?:string;propertyOrigin?:PropertyJobOrigin|null;lastLocation?:LastJobLocation}){
+async function encodePhoto(file:File){
+ const blob=await prepareJobPhoto(file)
+ return new Promise<string>((resolve,reject)=>{
+  const reader=new FileReader()
+  reader.onerror=()=>reject(reader.error)
+  reader.onload=()=>resolve(String(reader.result).split(',')[1])
+  reader.readAsDataURL(blob)
+ })
+}
+export function JobForm({recovery,userId,seed,mode='new',offerCount=0,inviteProvider,privatePhotos,initialCategory,initialTitle,propertyOrigin,lastLocation}:{recovery?:DraftRow;userId:string;seed?:JobSeed;mode?:'new'|'edit'|'repeat';offerCount?:number;inviteProvider?:{id:string;name:string};privatePhotos?:JobPrivatePhoto[];initialCategory?:string;initialTitle?:string;propertyOrigin?:PropertyJobOrigin|null;lastLocation?:LastJobLocation}){
  const place=seed || lastLocation
  const [primaryPhoto,setPrimaryPhoto]=useState<File|null>(null)
- const privateGallery = !!privatePhotos || !!inviteProvider
+ const cloud=mode==='new'&&!inviteProvider&&!propertyOrigin&&!seed
+ const privateGallery = !!privatePhotos || !!inviteProvider || cloud
  const [editPhotos,setEditPhotos]=useState<JobEditablePhoto[]>(privatePhotos??[])
  // The action state a submission started from. Submitting lasts until a failure
  // replaces it; a save that succeeds (same state, or a result with the job id)
@@ -79,12 +90,22 @@ export function JobForm({userId,seed,mode='new',offerCount=0,inviteProvider,priv
  },{error:''})
  const heading=useRef<HTMLHeadingElement>(null),router=useRouter(),key='rural-job:'+userId+':'+mode+':'+(seed?.id || 'new')+':'+(inviteProvider?.id || 'public')+(propertyOrigin?':property:'+propertyOrigin.ownerId+':'+propertyOrigin.area:'')
  const locationWarning=usePublishingLocationWarning(userId),submissionLock=useRef(false)
+ const writer=useRef<DraftWriter<File>|null>(null)
  const submitting=submittedFrom!==null&&(submittedFrom===state||!!state.jobId)
  const steps=['The job','Location','Details & photos','Budget','Review']
  useEffect(()=>{
   let active=true
   Promise.resolve().then(()=>{
    if(!active)return
+   if(recovery){
+    const files=recovery.photos.map((encoded,index)=>new File([Uint8Array.from(atob(encoded),c=>c.charCodeAt(0))], 'photo-'+index+'.jpg',{type:'image/jpeg'}))
+    const restored={...initial,...formBody(recovery.body)}
+    setDraft(restored)
+    if(restored.primary_photo_required)setPrimaryPhoto(files[0]??null)
+    else setEditPhotos(files.map((file,slot)=>({id:crypto.randomUUID(),slot,file})))
+    setStep(recovery.step);setFurthest(recovery.step);setJobId(recovery.id);setReady(true)
+    return
+   }
    setJobId(id=>id || crypto.randomUUID())
    try{
     const value=readJobDraft(sessionStorage.getItem(key),baseline)
@@ -113,13 +134,13 @@ export function JobForm({userId,seed,mode='new',offerCount=0,inviteProvider,priv
  // eslint-disable-next-line react-hooks/exhaustive-deps
  },[key,baseline])
  useEffect(()=>{
-  if(!ready||saved||!jobId||state.jobId)return
+  if(cloud||!ready||saved||!jobId||state.jobId)return
   try{
    if(hasJobDraftChanges(draft,baseline))sessionStorage.setItem(key,JSON.stringify({draft,id:jobId,step}))
    else sessionStorage.removeItem(key)
   }catch{queueMicrotask(()=>setStorageFailed(true))}
- },[draft,jobId,key,ready,saved,baseline,state.jobId,step])
- useEffect(()=>{if(state.error){submissionLock.current=false;try{if(hasJobDraftChanges(draft,baseline))sessionStorage.setItem(key,JSON.stringify({draft,id:jobId,step}))}catch{}}if(state.jobId){try{sessionStorage.removeItem(key)}catch{}router.push('/jobs/'+state.jobId+(mode==='edit'?'?edited=1':'?posted=1'))}},[state,key,router,mode])  // eslint-disable-line react-hooks/exhaustive-deps -- draft/jobId are re-saved only at the moment a failure arrives
+ },[cloud,draft,jobId,key,ready,saved,baseline,state.jobId,step])
+ useEffect(()=>{if(state.error){submissionLock.current=false;writer.current?.reopen();try{if(!cloud&&hasJobDraftChanges(draft,baseline))sessionStorage.setItem(key,JSON.stringify({draft,id:jobId,step}))}catch{}}if(state.jobId){try{sessionStorage.removeItem(key)}catch{}router.push('/jobs/'+state.jobId+(mode==='edit'?'?edited=1':'?posted=1'))}},[cloud,state,key,router,mode])  // eslint-disable-line react-hooks/exhaustive-deps -- draft/jobId are re-saved only at the moment a failure arrives
  useEffect(()=>{heading.current?.focus();heading.current?.scrollIntoView({block:'start'})},[step])
  const [suggestionFeedback,setSuggestionFeedback]=useState('')
  function applySuggestion(value:Pick<PhotoSuggestion,'title'|'description'|'category'>&{area?:string|null;stated_budget?:number|null}){
@@ -193,6 +214,55 @@ export function JobForm({userId,seed,mode='new',offerCount=0,inviteProvider,priv
   setDraft(current => ({...current,latitude:String(lat),longitude:String(lng)}))
  }, [])
  const scheduleLabel=draft.schedule_type==='specific'?formatWorkDate(draft.scheduled_date):draft.schedule_type==='range'?formatWorkDate(draft.date_from)+' – '+formatWorkDate(draft.date_to):SCHEDULES[draft.schedule_type as keyof typeof SCHEDULES]
+
+ const [status,setStatus]=useState('')
+ const [retry,setRetry]=useState(0)
+ const [exiting,setExiting]=useState(false)
+ const activeDraft=cloud&&ready&&!saved&&!!jobId&&(!!recovery||hasJobDraftChanges(draft,baseline)||!!primaryPhoto||editPhotos.length>0||!!status)
+ const revision=recovery?.revision??0
+ useEffect(()=>{
+  if(!cloud||!jobId)return
+  writer.current=new DraftWriter<File>(args=>createClient().rpc('write_job_draft',args),userId,jobId,revision,()=>crypto.randomUUID(),encodePhoto)
+ },[cloud,jobId,userId,revision])
+ const persist=useCallback(async(action:'save'|'post')=>{
+  if(!writer.current)throw Error('Draft not ready')
+  const area=recovery?.body
+  const keepArea=area&&draft.latitude===area.latitude&&draft.longitude===area.longitude
+  const body={...draft,photos:[],area_polygon:keepArea?area.area_polygon:[],area_hectares:keepArea?area.area_hectares:null}
+  const files=primaryPhoto?[primaryPhoto]:[...editPhotos].sort((a,b)=>a.slot-b.slot).map(photo=>photo.file!)
+  await writer.current.write(action,body,step,files)
+  if(!recovery)try{sessionStorage.removeItem(key)}catch{}
+ },[draft,step,primaryPhoto,editPhotos,key,recovery])
+ const savedLabel='Saved privately · Find this draft in Jobs on any device.'
+ const started=useRef(false)
+ useEffect(()=>{
+  if(!activeDraft||exiting||pending||submitting||state.jobId)return
+  let active=true
+  if(recovery&&!started.current){
+   started.current=true
+   const files=primaryPhoto?[primaryPhoto]:editPhotos.map(photo=>photo.file!)
+   writer.current?.restore({...draft,photos:[],area_polygon:recovery.body.area_polygon,area_hectares:recovery.body.area_hectares},step,files)
+   queueMicrotask(()=>setStatus(savedLabel));return
+  }
+  queueMicrotask(()=>{if(active)setStatus('Saving privately…')})
+  const timer=setTimeout(()=>{if(!submissionLock.current)void persist('save').then(()=>{
+   if(active)setStatus(savedLabel)
+  },e=>{if(active)setStatus(draftError(e))})},900)
+  function retryOnline(){setRetry(n=>n+1)}
+  window.addEventListener('online',retryOnline)
+  return ()=>{active=false;clearTimeout(timer);window.removeEventListener('online',retryOnline)}
+ },[activeDraft,exiting,pending,submitting,state.jobId,persist,retry,recovery,primaryPhoto,editPhotos,draft,step])
+ useEffect(()=>{
+  if(!activeDraft||exiting||pending||submitting||status===savedLabel)return
+  function warn(event:BeforeUnloadEvent){event.preventDefault();event.returnValue=true}
+  window.addEventListener('beforeunload',warn)
+  return ()=>window.removeEventListener('beforeunload',warn)
+ },[activeDraft,exiting,pending,submitting,status])
+ async function saveExit(){
+  setExiting(true)
+  try{await persist('save');router.push('/jobs')}
+  catch(e){setStatus(draftError(e));setExiting(false)}
+ }
  const postingStatus=state.jobId?'Saved. Opening your job…':mode==='edit'?'Saving changes…':'Posting job…'
  async function reviewSubmit(e:FormEvent<HTMLFormElement>){
   e.preventDefault()
@@ -206,15 +276,15 @@ export function JobForm({userId,seed,mode='new',offerCount=0,inviteProvider,priv
   const data=new FormData(e.currentTarget)
   await runSubmission(submissionLock,async()=>{
    if(!await locationWarning.check({latitude:draft.latitude,longitude:draft.longitude,area:draft.area,kind:'job'})){setStep(1);return false}
-   // The form data is snapshotted, so drop the stored draft now: success
-   // navigates away server-side, and a failure re-saves it (state.error effect).
+   if(cloud)try{await persist('post')}catch(e){setStatus(draftError(e));return false}
+   // Legacy tab drafts are removed on submission.
    try{sessionStorage.removeItem(key)}catch{}
    if(primaryPhoto){
     const photo=await prepareJobPhoto(primaryPhoto)
     const {checksum}=await jobPhotoRequest<{checksum:string}>('job-primary-media',photo,jobId)
     data.set('primary_photo_checksum',checksum)
    }
-   if(inviteProvider&&!primaryPhoto&&editPhotos.length){
+   if((cloud||inviteProvider)&&!primaryPhoto&&editPhotos.length){
     const ordered=[...editPhotos].sort((a,b)=>a.slot-b.slot)
     const files=ordered.map(photo=>photo.file)
     const {checksum}=await jobPhotoRequest<{checksum:string}>('job-primary-media',await prepareJobPhoto(files[0]!),jobId)
@@ -237,7 +307,7 @@ export function JobForm({userId,seed,mode='new',offerCount=0,inviteProvider,priv
    }
    startTransition(()=>action(data))
    return true
-  },()=>{setSubmittedFrom(state);setError('')},()=>setSubmittedFrom(null),()=>setError('Could not save the job. Your changes are kept. Check your connection and try again.'))
+  },()=>{setSubmittedFrom(state);setError('')},()=>{writer.current?.reopen();setSubmittedFrom(null)},()=>setError('Could not save the job. Your changes are kept. Check your connection and try again.'))
  }
  return <form noValidate className="lform" onSubmit={reviewSubmit}>
   {locationWarning.prompt}
@@ -253,7 +323,7 @@ export function JobForm({userId,seed,mode='new',offerCount=0,inviteProvider,priv
   {mode==='new'&&propertyOrigin&&<><input type="hidden" name="property_owner" value={propertyOrigin.ownerId}/><input type="hidden" name="property_area" value={propertyOrigin.area}/></>}
   <input type="hidden" name="job_id" value={jobId}/>{inviteProvider&&<input type="hidden" name="invite_provider_id" value={inviteProvider.id}/>}{mode==='repeat'&&<input type="hidden" name="repeated_from_job_id" value={seed?.id}/>}
   {Object.entries(draft).map(([name,value])=>(name==='category'||step===0&&(name==='schedule_type'||name==='title'))?null:Array.isArray(value)?value.map((v,i)=><input type="hidden" name={name} value={v} key={name+i}/>):typeof value==='boolean'?<input type="hidden" key={name} name={name} value={value?'on':'off'}/>:<input type="hidden" key={name} name={name} value={value}/>)}
-  <fieldset disabled={pending||busy||submitting||!ready||!!saved} aria-busy={submitting||pending} className="work-fieldset">
+  <fieldset disabled={exiting||pending||busy||submitting||!ready||!!saved} aria-busy={submitting||pending} className="work-fieldset">
   {step===0&&<div className="lform-step job-basics">
    {firstPhoto&&<details className="job-photo-start card">
     <summary style={{cursor:'pointer'}}><strong>Start with a photo</strong> (optional)</summary>
@@ -290,6 +360,8 @@ export function JobForm({userId,seed,mode='new',offerCount=0,inviteProvider,priv
    {draft.schedule_type==='specific'&&<label className="lform-field">Preferred date *<DateInput type="date" min={mode==='edit'&&draft.scheduled_date===seed?.scheduled_date?undefined:nzToday()} {...field('scheduled_date')} value={draft.scheduled_date} onChange={e=>set('scheduled_date',e.target.value)}/>{issue('scheduled_date')}</label>}
    {draft.schedule_type==='range'&&<div className="lform-repeat-grid"><label className="lform-field">From *<DateInput type="date" min={mode==='edit'&&draft.date_from===seed?.date_from?undefined:nzToday()} {...field('date_from')} value={draft.date_from} onChange={e=>set('date_from',e.target.value)}/>{issue('date_from')}</label><label className="lform-field">To *<DateInput type="date" min={mode==='edit'&&draft.date_to===seed?.date_to?undefined:draft.date_from>nzToday()?draft.date_from:nzToday()} value={draft.date_to} {...field('date_to')} onChange={e=>set('date_to',e.target.value)}/>{issue('date_to')}</label></div>}
   </div>}
+  {(step===1||step===4)&&Array.isArray(recovery?.body.area_polygon)&&recovery.body.area_polygon.length>=3&&
+   <p className="muted">{draft.latitude===recovery.body.latitude&&draft.longitude===recovery.body.longitude?'Includes the work area traced in the App. Moving the pin will remove it.':'The pin has moved. The previously traced work area will be removed.'}</p>}
   {step===1&&<div className="lform-step">{lastLocation&&draft.location===lastLocation.location_name&&<p className="muted">Filled in from your last job. <button type="button" className="lform-review-edit" onClick={()=>setDraft(d=>({...d,location:'',area:'',location_note:'',latitude:'',longitude:''}))}>Clear</button></p>}<JobAddressInput value={draft.location} onChange={changeJobAddress}/><label className="lform-field">Public town or area (optional)<input {...field('area')} value={draft.area} maxLength={150} autoComplete="off" onChange={e=>set('area',e.target.value)} placeholder="e.g. Cambridge, Waikato"/><TownSuggestions query={draft.area} onPick={town=>set('area',town)}/>{issue('area')}<small className="muted">Town or area only, e.g. Waitoki or Te Kūiti.</small></label>
    <label className="account-setting"><input type="checkbox" checked={draft.hide_exact_location} onChange={e=>set('hide_exact_location',e.target.checked)}/><span><strong>Hide my approximate distance too</strong><small>{draft.hide_exact_location?'Providers see only the public area, not how far away it is.':'Providers see the public area and roughly how far away it is (to about 1 km).'} The exact location, GPS and location note go only to the provider you accept.</small></span></label>
    <JobLocationMap latitude={draft.latitude} longitude={draft.longitude} onPick={pickJobLocation}/>
@@ -329,6 +401,7 @@ export function JobForm({userId,seed,mode='new',offerCount=0,inviteProvider,priv
   </fieldset>
   {(error||(!submitting&&state.error))&&<p role="alert" className="form-error">{error||state.error}</p>}{busy&&<p role="status">Working… Please wait.</p>}
   <p className="muted" role="status">{submitting||pending?postingStatus:null}</p>
-  <div className="lform-actions lform-wizard-actions"><Link href={seed?'/jobs/'+seed.id:'/jobs'} className="lform-cancel" aria-disabled={submitting||pending} onClick={e=>{if(submitting||pending)e.preventDefault()}}>{mode==='edit'? 'Cancel editing':!storageFailed&&hasJobDraftChanges(draft,baseline)?'Save & exit':'Cancel'}</Link>{step>0&&<button type="button" className="lform-cancel" disabled={pending||busy||submitting||!!saved} onClick={()=>{setError('');setStep(s=>s-1)}}>Back</button>}{step<4?<button type="button" className="lform-save" disabled={pending||busy||submitting||!ready||!!saved} key="next" onClick={next}>{step===0?'Next — Location':'Next'}</button>:<button key="review-submit" id="job-review-submit" type="submit" className="lform-save" disabled={pending||busy||submitting||!ready||!!saved||!selectedCategory}>{(pending||submitting||!selectedCategory)&&<LoaderCircle size={16} className="spin" aria-hidden="true"/>}{!selectedCategory&&!pending&&!submitting?'Choosing a category…':pending||submitting?(mode==='edit'?'Saving changes…':'Posting job…'):mode==='edit'?'Save changes':inviteProvider?'Post job & send invitation':seed?.relistRevision?'Re-list job':mode==='repeat'?'Post repeated job':'Post job'}</button>}</div><p className="muted">{storageFailed?'Could not save your draft. Keep this tab open.':'Drafts stay in this tab only. Select local photos again after resuming.'}</p>
+  <div className="lform-actions lform-wizard-actions">{activeDraft?<button type="button" className="lform-cancel" disabled={busy||pending||submitting||exiting} onClick={saveExit}>Save &amp; exit</button>:<Link href={seed?'/jobs/'+seed.id:'/jobs'} className="lform-cancel" aria-disabled={submitting||pending} onClick={e=>{if(submitting||pending)e.preventDefault()}}>{mode==='edit'? 'Cancel editing':!storageFailed&&hasJobDraftChanges(draft,baseline)?'Save & exit':'Cancel'}</Link>}{step>0&&<button type="button" className="lform-cancel" disabled={pending||busy||submitting||!!saved} onClick={()=>{setError('');setStep(s=>s-1)}}>Back</button>}{step<4?<button type="button" className="lform-save" disabled={pending||busy||submitting||!ready||!!saved} key="next" onClick={next}>{step===0?'Next — Location':'Next'}</button>:<button key="review-submit" id="job-review-submit" type="submit" className="lform-save" disabled={pending||busy||submitting||!ready||!!saved||!selectedCategory}>{(pending||submitting||!selectedCategory)&&<LoaderCircle size={16} className="spin" aria-hidden="true"/>}{!selectedCategory&&!pending&&!submitting?'Choosing a category…':pending||submitting?(mode==='edit'?'Saving changes…':'Posting job…'):mode==='edit'?'Save changes':inviteProvider?'Post job & send invitation':seed?.relistRevision?'Re-list job':mode==='repeat'?'Post repeated job':'Post job'}</button>}</div>
+  {cloud?<p className="muted" role="status">{status||'Autosaved privately. Only you can see this job until you post it.'} {status&&status!==savedLabel&&status!=='Saving privately…'&&<button type="button" onClick={()=>setRetry(n=>n+1)}>Retry</button>}</p>:<p className="muted">{storageFailed?'Could not save your draft. Keep this tab open.':'Drafts stay in this tab only. Select local photos again after resuming.'}</p>}
  </form>
 }

@@ -54,7 +54,7 @@ export default function PostJobStep2Location({ navigation, route }) {
 
   // GPS on mount for new jobs with no location yet
   useEffect(() => {
-    if (isEditMode || jobData.latitude) {
+    if (isEditMode || jobData.draftRevision || jobData.latitude) {
       if (jobData.latitude) {
         setTimeout(() => {
           mapRef.current?.animateToRegion({
@@ -126,7 +126,9 @@ export default function PostJobStep2Location({ navigation, route }) {
   // exact address is hidden, keep it in sync — this is what shows publicly, and
   // is the short text the address field displays. An edit keeps the saved area until
   // the address or this choice changes.
-  const savedJob = isEditMode ? route.params?.job : null
+  const savedJob = isEditMode ? route.params?.job : jobData.draftRevision ? {
+    location_name:jobData.jobAddress,location_area:jobData.locationArea,hide_exact_location:jobData.hideExactLocation
+  } : null
   useEffect(() => {
     if (savedJob && jobAddress === (savedJob.location_name || '') && hideExactLocation === !!savedJob.hide_exact_location) {
       setLocationArea(savedJob.location_area || '')

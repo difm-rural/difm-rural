@@ -1,5 +1,6 @@
 import React, { createContext, useContext, useRef, useState } from 'react'
 import { newJobId } from '../lib/draftId'
+import {useJobDraft} from '../lib/useJobDraft'
 import { jobDraftChanged } from '../../shared/postJobCancel'
 
 const PostJobContext = createContext({})
@@ -52,6 +53,12 @@ export function PostJobProvider({ children, memberId }) {
   // Never persist private notes, coordinates or photo bytes to device storage.
   const [paused,setPaused] = useState(null)
   const savedJob = memberId && paused?.owner === memberId ? paused.data : null
+  const jobChanged=jobDraftChanged(baseline.current,jobData)
+  const cloud=useJobDraft(memberId,jobData,jobChanged)
+  function resumeAccountDraft(data){
+    baseline.current={...INITIAL_STATE}
+    setJobData({...INITIAL_STATE,...data})
+  }
   function pauseJob() { setPaused({owner:memberId,data:jobData}) }
   function clearPausedJob() { setPaused(null) }
 
@@ -75,7 +82,7 @@ export function PostJobProvider({ children, memberId }) {
 
   return (
     <PostJobContext.Provider value={{ jobData, savedJob, clearPausedJob, pauseJob:memberId?pauseJob:null, updateJobData, resetJobData, startJobBaseline, markAutomatic,
-      jobChanged: jobDraftChanged(baseline.current, jobData) }}>
+      jobChanged,cloud,resumeAccountDraft,memberId }}>
       {children}
     </PostJobContext.Provider>
   )

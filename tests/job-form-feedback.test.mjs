@@ -11,6 +11,7 @@ import {readFile} from 'node:fs/promises'
 import {createRequire} from 'node:module'
 import vm from 'node:vm'
 import * as jobDraft from '../shared/jobDraft.ts'
+import * as privateDraft from '../shared/privateJobDraft.ts'
 import * as dates from '../shared/postingDates.ts'
 import * as money from '../shared/postingMoney.ts'
 import * as categories from '../shared/categories.ts'
@@ -20,8 +21,9 @@ const source=await readFile(new URL('../provider-web/src/app/jobs/new/job-form.t
 const code=ts.transpileModule(source,{compilerOptions:{jsx:ts.JsxEmit.ReactJSX,module:ts.ModuleKind.CommonJS,target:ts.ScriptTarget.ES2022}}).outputText
 function harness(storage,seed,{
  check=async()=>true,suggest=async()=>({data:{category:'Water & Drainage'}}),jobExists=false,
- photoEnabled=false,uploadPhoto=async()=>({checksum:'a'.repeat(64)}),privatePhotos,propertyOrigin,
+ recovery,photoEnabled=false,uploadPhoto=async()=>({checksum:'a'.repeat(64)}),privatePhotos,propertyOrigin,
 }={}){
+ let timer
  const state=[],refs=[],effects=[],dependencies=[],cleanups=[],submissions=[],destinations=[]
  let index=0,refIndex=0,effectIndex=0,tree,actionState={error:''}
  const router={push:path=>destinations.push(path)}
@@ -48,6 +50,7 @@ function harness(storage,seed,{
   if(name==='@shared/propertyNetworkJobs')return propertyNetworkJobs
  if(name==='@shared/jobSuggestion')return {fillJobDraftFields}
   if(name==='@shared/jobDraft')return jobDraft
+  if(name==='@shared/privateJobDraft')return privateDraft
   if(name==='@shared/postingDates')return dates
   if(name==='@shared/postingMoney')return money
   if(name==='@shared/categories')return categories
@@ -57,7 +60,10 @@ function harness(storage,seed,{
   if(name==='next/navigation')return {useRouter:()=>router}
   if(name==='@/components/navigation-link')return {default:'a'}
   if(name==='@/lib/job-input')return {SCHEDULES:{flexible:'Flexible',specific:'Specific date',range:'Date range'},MATERIALS:{none:'None'},ACCESS:{}}
-  if(name==='@/lib/supabase/client')return {createClient:()=>({functions:{invoke:suggest},from:()=>({select:()=>({eq:(column,value)=>({maybeSingle:async()=>({data:jobExists?{id:value}:null,error:null})})})})})}
+  if(name==='@/lib/supabase/client')return {createClient:()=>({rpc:async(_,args)=>{
+   storage.row={id:args.p_id,revision:args.p_revision+1,body:args.p_body,step:args.p_step,photos:args.p_photos||storage.row?.photos||[]}
+   return {data:storage.row.revision}
+  },functions:{invoke:suggest},from:()=>({select:()=>({eq:(column,value)=>({maybeSingle:async()=>({data:jobExists?{id:value}:null,error:null})})})})})}
   if(name==='../../work-actions')return {}
   if(name==='@/lib/photo-thumbs')return {uploadThumbnail:async()=>true,removeThumbnails:async()=>{}}
   if(name==='@shared/categoryArtwork')return {categoryArtwork:()=>'/images/general.png'}
@@ -67,8 +73,10 @@ function harness(storage,seed,{
   throw Error(name)
  },Date,console,process:{env:{NEXT_PUBLIC_PHOTO_TO_JOB:photoEnabled?'true':'false'}},AbortController,
  FormData:class {constructor(fields){Object.assign(this,fields)}set(key,value){this[key]=value}},
+ FileReader:class{readAsDataURL(){this.result='data:image/jpeg;base64,/9j/';this.onload()}},
+ setTimeout:fn=>{timer=fn},clearTimeout:()=>{timer=null},window:{addEventListener(){},removeEventListener(){}},queueMicrotask,
  sessionStorage:storage,crypto:{randomUUID:()=> 'test-job-id'},document:{querySelector:()=>null}})
- const render=()=>{index=0;refIndex=0;effectIndex=0;tree=module.exports.JobForm({userId:'test',seed,mode:seed?'edit':'new',privatePhotos,propertyOrigin});effects.splice(0).forEach(fn=>fn())}
+ const render=()=>{index=0;refIndex=0;effectIndex=0;tree=module.exports.JobForm({recovery,userId:'test',seed,mode:seed?'edit':'new',privatePhotos,propertyOrigin});effects.splice(0).forEach(fn=>fn())}
  const nodes=(node=tree)=>!node||typeof node!=='object'?[]:[node,...[node.props?.children].flat(Infinity).filter(c=>c!==undefined).flatMap(c=>nodes(c))]
  const text=node=>typeof node==='string'?node:[node?.props?.children].flat(Infinity).map(c=>typeof c==='object'?text(c):String(c??'')).join('')
  const click=label=>{nodes().find(n=>n.type==='button'&&(text(n)===label||label==='Next'&&text(n)==='Next — Location')).props.onClick();render()}
@@ -80,6 +88,7 @@ function harness(storage,seed,{
   return result
  }
  render();return {nodes,click,change,submit,text,submissions,destinations,render,
+  async autosave(){timer?.();await new Promise(resolve=>setImmediate(resolve));render()},
   result(value){actionState=value;render();render()},
   async flush(){await Promise.resolve();render()},hasResume:()=>nodes().some(n=>n.type==='h2'&&text(n)==='Resume your draft?')}
 }
@@ -144,9 +153,9 @@ test('legacy empty draft is cleared and the title field is enabled immediately',
 })
 test('real job edits are saved and offered on the next visit',async()=>{
  const storage=storageWith();const first=harness(storage);await first.flush();first.change('job-title','Repair the fence')
- assert.ok(storage.getItem(draftKey))
- const second=harness(storage);await second.flush();assert.equal(second.hasResume(),true)
- second.click('Resume draft')
+ await first.autosave()
+ assert.equal(storage.getItem(draftKey),null)
+ const second=harness(storageWith(),undefined,{recovery:storage.row});await second.flush()
  assert.equal(second.nodes().find(n=>n.props?.id==='job-title').props.value,'Repair the fence')
  assert.equal(second.hasResume(),false)
  second.change('job-title','')
@@ -241,7 +250,7 @@ test('Post job immediately goes busy, ignores duplicate submits and keeps the dr
  await h.flush()
  reachReview(h)
  await h.flush()
- assert.ok(storage.getItem(draftKey))
+ await h.autosave();assert.equal(storage.row.body.title,'Repair a drain')
  const button=()=>h.nodes().find(node=>node.props.id==='job-review-submit')
  const started=h.submit()
  assert.equal(button().props.disabled,true)
@@ -256,12 +265,10 @@ test('Post job immediately goes busy, ignores duplicate submits and keeps the dr
  assert.equal(h.submissions[0].job_id,'test-job-id')
  assert.equal(h.submissions[0].title,'Repair a drain')
  assert.equal(h.destinations.length,0)
- // The submitted snapshot owns the data now; success navigates server-side,
- // so the stored draft is dropped at dispatch…
+ // Keep the account copy until the insert actually commits.
  assert.equal(storage.getItem(draftKey),null)
  h.result({error:'The server could not save the job.'})
- // …and restored the moment a failure comes back.
- assert.equal(JSON.parse(storage.getItem(draftKey)).draft.title,'Repair a drain')
+ assert.equal(storage.row.body.title,'Repair a drain')
  assert.equal(button().props.disabled,false)
  assert.ok(h.nodes().some(node=>node.props.role==='alert'&&h.text(node)==='The server could not save the job.'))
  await h.submit()
@@ -314,7 +321,7 @@ test('Review labels the automatic category, persists the override and does not s
  await h.flush()
  assert.equal(calls,1)
  assert.equal(category().props.value,'Fencing & Gates')
- assert.equal(JSON.parse(storage.getItem(draftKey)).draft.category,'Fencing & Gates')
+ await h.autosave();assert.equal(storage.row.body.category,'Fencing & Gates')
  await h.submit()
  assert.equal(h.submissions[0].category,'Fencing & Gates')
 })
@@ -398,9 +405,9 @@ test('a sentence and pipe details survive a browser resume without duplicating t
  input.props.onChange({target:{value:'25 mm black poly'}})
  first.render()
  first.change('job-description','Repair the trough joint')
- const second=harness(storage)
+ await first.autosave()
+ const second=harness(storageWith(),undefined,{recovery:storage.row})
  await second.flush()
- second.click('Resume draft')
  assert.equal(second.nodes().find(n=>n.props.id==='job-description').props.value,'Repair the trough joint')
  assert.equal(second.nodes().find(n=>n.props.placeholder?.includes('25 mm black poly')).props.value,'25 mm black poly')
  second.click('Next')

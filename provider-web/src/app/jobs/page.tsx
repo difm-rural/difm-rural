@@ -1,3 +1,4 @@
+import {JobDrafts} from '@/components/job-drafts'
 import {formatMoney as nzMoney,formatDistance} from '@shared/formatting'
 import {ListingCard} from '../listings/listing-card'
 import {SaveJobButton} from '@/components/save-job-button'
@@ -35,6 +36,7 @@ export default async function JobsPage({searchParams}:{searchParams:Promise<Reco
  const {supabase,user,profile}=await requireProvider('/jobs'),params=await searchParams
  const {mode}=await viewerMode()
  if(mode==='property')return <AppShell providerName={profile?.full_name || 'Member'}><section className="page work-page mode-tab"><header className="home-heading work-head job-head"><div><SideKicker side="job" label="Jobs · wanted"/><h1>Your jobs</h1><p className="muted">Jobs you&apos;ve posted and how they&apos;re going</p></div></header>
+ <JobDrafts userId={user.id}/>
  <YourJobs supabase={supabase} userId={user.id}/>
  </section></AppShell>
  // Home's "Your patch this week" stats link here with ?patch=new|offered|need_offer.
