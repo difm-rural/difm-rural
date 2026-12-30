@@ -290,7 +290,7 @@ test('My Work history filters past offers and opens withdrawal details by id',()
   {id:'k',title:'Shed',outcome:'not-selected',_viewerRole:'provider'}]
  const states=activityStates({6:'withdrawn',7:rows,8:[{...booking('b','provider'),status:'cancelled'}],9:'history'})
  const work=renderTab('ActivityTabScreen.js',{mode:'work',states})
- for(const f of workHistory.workFilters)assert.ok(work.text.includes(f.label))
+ for(const f of workHistory.historyOptions(true,0))assert.ok(work.text.includes(f.label))
  assert.ok(work.text.includes('Withdrawn · 17 Dec 2026'))
  assert.ok(work.text.includes('Your reason · Broken tractor'))
  assert.ok(work.text.includes(rows[0].message))
@@ -378,4 +378,17 @@ test('older accepted work survives 200 newer completed jobs, and blur invalidate
  leave()
  await new Promise(resolve=>setImmediate(resolve))
  assert.deepEqual(states[4].map(j=>j.id),['j200'])
+})
+
+test('Reviews due shows only outstanding work for the current side',()=>{
+ const states=activityStates({6:'reviews',9:'history',
+  7:[{id:'one',status:'completed',_viewerRole:'provider',reviewDue:true},
+     {id:'two',status:'completed',_viewerRole:'requester',reviewDue:false}],
+  8:[{...booking('b','requester'),status:'completed',reviewDue:true}]})
+ for(const mode of ['work','property']){
+  const view=renderTab('ActivityTabScreen.js',{mode,states})
+  assert.ok(view.text.includes('Reviews due (1)'))
+  const cards=view.all.filter(n=>n.type==='JobServiceCard'||n.type?.name==='BookingWorkCard')
+  assert.deepEqual(cards.map(n=>(n.props.item||n.props.booking).id),[mode==='work'?'one':'b'])
+ }
 })

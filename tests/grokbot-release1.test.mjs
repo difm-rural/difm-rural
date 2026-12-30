@@ -1,3 +1,4 @@
+import {receivedReviewTitle} from '../shared/jobReviewStatus.ts'
 import * as jobMapTargetModule from '../shared/jobMapTarget.ts'
 import * as propertyNetworkJobs from '../shared/propertyNetworkJobs.ts'
 import {agreedJobDetails} from '../shared/agreedJobDetails.ts'
@@ -44,10 +45,14 @@ test('NZ offer dates display day/month/year and preserve the canonical date',()=
  assert.equal(dates.formatNzDateOnly(null),'')
 })
 
-test('job review indicators keep each person and an unavailable lookup independent',()=>{
- assert.deepEqual(jobReviewStatus(true,false,'Provider'),['Your review: submitted','Provider review: not yet submitted'])
- assert.deepEqual(jobReviewStatus(false,true,'Requester'),['Your review: not yet submitted','Requester review: submitted'])
- assert.deepEqual(jobReviewStatus(undefined,true,'Provider'),[null,'Provider review: submitted'])
+test('blind status never infers whether the other party has reviewed',()=>{
+ const hint='Reviews become public once both people submit or 14 days after completion, whichever comes first.'
+ assert.deepEqual(jobReviewStatus(true,false),['You’ve submitted your review.',hint])
+ assert.deepEqual(jobReviewStatus(false,true),[])
+ assert.deepEqual(jobReviewStatus(false,false),[hint])
+ assert.deepEqual(jobReviewStatus(undefined,true),[])
+ assert.equal(receivedReviewTitle('Paul Croft'),'Paul Croft’s review of you')
+ assert.equal(receivedReviewTitle(null),'Their review of you')
 })
 
 test('the initial login hint distinguishes email, password and email-code steps',()=>{
@@ -76,12 +81,19 @@ test('offer form keeps entered values and shows hourly guidance only for hourly'
  assert.equal(field(render(),'item_label').props.value,'Fixed price')
  assert.equal(field(render(),'item_label').props.placeholder,'e.g. Labour')
  assert.equal(field(render(),'item_amount').props.value,'100')
- assert.equal(field(render(),'available_time').props.disabled,true)
- assert.ok(render().some(n=>n.props.children===offers.START_TIME_HINT))
+ const periods=()=>render().filter(n=>n.props.name==='available_period')
+ assert.deepEqual([...periods().map(n=>n.props.value)],['Morning','Midday','Afternoon'])
+ assert.ok(!render().some(n=>n.props.type==='time'))
+ assert.ok(render().some(n=>n.props.children===offers.OFFER_CHAT_HINT))
+ periods()[1].props.onChange()
+ assert.equal(periods()[1].props.checked,true)
  change('available_from','2026-03-07')
- change('available_time','09:15')
+ periods()[2].props.onChange()
+ assert.equal(periods()[1].props.checked,false)
+ assert.equal(periods()[2].props.checked,true)
+ render().find(n=>n.props.children==='Clear time').props.onClick()
+ assert.equal(periods().some(n=>n.props.checked),false)
  change('available_from','')
- assert.equal(field(render(),'available_time').props.value,'')
  change('pricing_type','hourly')
  assert.equal(field(render(),'item_amount').props.value,'')
  change('pricing_type','fixed')
@@ -375,7 +387,7 @@ test('posted job displays separate category and location labels and verified acc
   '@/lib/messaging-data':{loadConversation:async()=>null},
   '@/lib/notification-read':{markNotificationsReadFor:async()=>{}},
   '@/lib/auth':{requireProvider:async()=>({user:{id:userId},supabase:{
-   rpc(name){assert.equal(name,'previous_job_bank_details');return {maybeSingle:async()=>({data:null})}},
+   rpc(name){if(name==='work_price_action')return {data:{total:125}};assert.equal(name,'previous_job_bank_details');return {maybeSingle:async()=>({data:null})}},
    from(table){
     return {select(){return this},eq(){return this},order(){return this},in(){return this},not(){return this},neq(){return this},
      async maybeSingle(){return {data:rows[table]??null}},
@@ -390,6 +402,9 @@ test('posted job displays separate category and location labels and verified acc
  function locationLine(tree){return tree.some(node=>node.type===LocationMap&&nodes(node.props.fallback).some(n=>n.type==='p'&&content(n)==='Location: Waitoki'))}
  for(const label of ['Category: Water & Drainage','Location: Waitoki','Available from: Fri 20 Nov 2026','Offer accepted.'])
   assert.ok(label==='Location: Waitoki'?locationLine(tree):tree.some(node=>node.type==='p'&&content(node)===label),label)
+ bid.available_period='Morning'
+ assert.ok((await render()).some(n=>n.type==='p'&&content(n)==='Available from: Fri 20 Nov 2026, Morning'))
+ delete bid.available_period
  // A public area becomes an approximate-area map (no pin); the Location line is only its fallback.
  const map=tree.find(node=>node.type===LocationMap)
  assert.deepEqual([map.props.location.mode,map.props.location.label,map.props.kind],['area','Waitoki','job'])

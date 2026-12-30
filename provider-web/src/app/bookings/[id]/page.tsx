@@ -1,3 +1,4 @@
+import type {PriceState} from '@shared/workPayment'
 import { UnreadMessages } from '@/components/unread-messages'
 import {SaveWork} from '../../my-property/schedule'
 import {historySeed,workSeed} from '@shared/maintenance'
@@ -22,7 +23,7 @@ import { ManageActions } from '@/components/work/manage-actions'
 import { ReviewsSection } from '@/components/work/reviews-section'
 import { PropertyNetworkSuggestion } from '@/components/work/property-network-suggestion'
 import { PaidInAdvanceSummary, UpfrontBookingPanel } from '../../activity/upfront-booking'
-import { agreedStartAt, parsePaymentDetails, scheduledLabel, upfrontStage, type PaymentForm } from '@shared/bookingPayment'
+import { agreedStartAt, scheduledLabel, upfrontStage, type PaymentForm } from '@shared/bookingPayment'
 import { displayName } from '@shared/profileName'
 import { workDatePrefill } from '@shared/bookingCompletion'
 import { formatWorkDate } from '@shared/formatting'
@@ -71,11 +72,12 @@ export default async function BookingWorkspace({params,searchParams}:{params:Pro
   let previousPayment:Partial<PaymentForm>={}
   if(upfront==='send_details'&&role==='provider'){
     try{
-      const {data:last}=await supabase.from('bookings').select('payment_message_id').eq('provider_id',user.id).not('payment_message_id','is',null).order('payment_details_sent_at',{ascending:false}).limit(1)
-      const msgId=last?.[0]?.payment_message_id
-      if(msgId){const {data:msg}=await supabase.from('service_booking_messages').select('content').eq('id',msgId).maybeSingle();previousPayment=parsePaymentDetails(msg?.content)}
+      const {data}=await supabase.rpc('previous_job_bank_details').maybeSingle<{account_name:string;account_number:string}>()
+      if(data)previousPayment={accountName:data.account_name,accountNumber:data.account_number}
     }catch{/* prefill is optional */}
   }
+  const terms:PriceState|null=role&&['confirmed','in_progress','completed'].includes(work.status)
+    ? (await supabase.rpc('work_price_action',{p_booking:id})).data : null
   const history=['completed','cancelled','withdrawn','declined'].includes(work.status)
 
   const headerCard=<div><p>{role==='provider'?'Requester':'Provider'}: {person?.full_name || (other?'Name unavailable':'—')}</p>
@@ -104,12 +106,12 @@ export default async function BookingWorkspace({params,searchParams}:{params:Pro
     {!stepBanner&&next&&work.listingKind!=='grazing'&&<div className={'work-nextstep'+(next.needsAction?' needs-action':'')}>{nextMoveHeading(next)&&<strong>{nextMoveHeading(next)}</strong>}<span>{next.detail}</span></div>}
     {upfront&&<UpfrontBookingPanel bookingId={id} stage={upfront} role={role} otherFirst={otherFirst==='the other person'?(role==='provider'?'The requester':'The provider'):otherFirst} title={work.title} previous={previousPayment} requestedDate={b.scheduled_date}/>}
     {!upfront&&!!b.payment_details_sent_at&&['confirmed','in_progress','completed','cancellation_requested'].includes(work.status)&&<PaidInAdvanceSummary role={role} otherFirst={otherFirst==='the other person'?(role==='provider'?'The requester':'The provider'):otherFirst} detailsSentAt={b.payment_details_sent_at} paidAt={b.requester_paid_at||null}/>}
-    {role&&<AgreedPriceSection booking={b} bookingId={id} role={role} otherFirst={otherFirst} setByName={b.agreed_price_set_by===user.id?'you':b.agreed_price_set_by?person?.full_name:null}/>}
+    {role&&<AgreedPriceSection terms={terms} booking={{...b,agreed_price:terms?.total??b.agreed_price}} bookingId={id} role={role} otherFirst={otherFirst} setByName={b.agreed_price_set_by===user.id?'you':b.agreed_price_set_by?person?.full_name:null}/>}
     <BookingDetails booking={work.booking!} userId={user.id} participant={headerCard} privateLocation={listingLocation} includeResponses={false} providerFirst={role==='requester'&&otherFirst!=='the other person'?otherFirst:null}/>
     {work.listingKind!=='grazing' && ['confirmed','in_progress','completed'].includes(work.status) && <BookingSchedule bookingId={id} userId={user.id} providerId={work.providerId!} status={work.status} requested={b.delivery_date||b.scheduled_date} delivery={b.delivery_date?scheduledLabel(b.delivery_date,b.delivery_window):''}/>}
     {work.status==='completed'&&b.completion?.note&&<section className="card"><h2>Completion note</h2><p className="work-description">{b.completion.note}</p></section>}
     {work.status==='completed'&&b.work_done_on&&<p className="muted">Work done on {formatWorkDate(b.work_done_on)}</p>}
-    {work.status==='completed'&&other&&<PaymentSorted hasMessages={twoCol} bookingId={id} sortedAt={b.payment_received_at||null}
+    {work.status==='completed'&&other&&<PaymentSorted terms={terms} hasMessages={twoCol} bookingId={id} sortedAt={b.payment_received_at||null}
       total={b.agreed_price??(b.quote_accepted_at?b.quote_amount:null)}
       customerPaidAt={b.requester_paid_at} detailsSentAt={b.payment_details_sent_at}
       methodLabel={b.payment_method?agreedPaymentMethodLabels[b.payment_method]:undefined}

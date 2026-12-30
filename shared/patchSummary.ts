@@ -5,9 +5,9 @@
 //
 // The tiles (rolling PATCH_DAYS window):
 //   New nearby    open matching jobs near you posted in the window
-//   You offered   your offers made in the window on matching jobs, whatever
+//   Offers made   your offers made in the window on matching jobs, whatever
 //                 the job's posted date (so not a subset of New nearby)
-//   Need an offer open matching jobs near you with no active offer from you
+//   Available to quote open matching jobs near you with no active offer from you
 
 // One window for the app and the website.
 export const PATCH_DAYS = 7
@@ -30,15 +30,15 @@ export type PatchKind = 'new' | 'offered' | 'need_offer'
 export const PATCH_KINDS: PatchKind[] = ['new', 'offered', 'need_offer']
 export const PATCH_STAT_LABELS: Record<PatchKind, string> = {
   new: 'New nearby',
-  offered: 'You offered',
-  need_offer: 'Need an offer',
+  offered: 'Offers made',
+  need_offer: 'Available to quote',
 }
-// Banner on the filtered Jobs board. "Need an offer" = open matching jobs near
+// Banner on the filtered Jobs board. "Available to quote" = open matching jobs near
 // you that you haven't offered on (other providers' offers stay private).
 export const PATCH_FILTER_LABELS: Record<PatchKind, string> = {
   new: 'New near you this week',
   offered: 'Jobs you offered on this week (any posted date)',
-  need_offer: 'Open near you, no offer from you yet',
+  need_offer: 'Local jobs available for you to quote',
 }
 
 export function patchKind(value: unknown): PatchKind | null {
@@ -74,7 +74,7 @@ export function quietPatch(s: AreaSummary,hasLocation:boolean){
 }
 
 export function patchVerdict(s: AreaSummary): string {
-  if (s.need_offer > 0) return `${jobs(s.need_offer)} near you ${s.need_offer === 1 ? 'needs' : 'need'} an offer`
+  if (s.need_offer > 0) return `${s.need_offer} local ${s.need_offer === 1 ? 'job' : 'jobs'} available for you to quote`
   if (s.new_nearby > 0) return `${s.new_nearby} new ${s.new_nearby === 1 ? 'job' : 'jobs'} near you this week`
   // Nothing new, but you've been offering: don't read as a dead week.
   if (s.offered > 0) return `No new jobs this week · you offered on ${jobs(s.offered)}`
@@ -101,7 +101,7 @@ export function patchFooter(s: AreaSummary): string {
 export function patchAccessibilityLabel(s: AreaSummary): string {
   return [
     patchVerdict(s),
-    `${s.new_nearby} new nearby, you offered on ${s.offered}, ${s.need_offer} need an offer`,
+    `${s.new_nearby} new nearby, ${s.offered} ${s.offered === 1 ? 'offer' : 'offers'} made, ${s.need_offer} available to quote`,
     `within ${s.radius_km_used} kilometres${s.radius_widened ? ', widened for a quiet week' : ''}`,
     `new jobs ${patchTrend(s).label}`,
   ].join('. ')

@@ -1,8 +1,9 @@
+import AgreedPriceCard from '../components/AgreedPriceCard'
 import { UnreadMessages, useUnreadThreads } from '../components/UnreadMessages'
 import {JobArrangementSummary,JobStatusNotice} from '../components/JobArrangementSummary'
 import {JobPrivateGallery} from '../components/JobPrimaryImage'
 import {jobGpsLine,jobLocationNote,jobMapTarget} from '../../shared/jobMapTarget'
-import {acceptanceDetails,pricingGuidance,formatOfferAvailability,fixedJobAmount,setOfferAmount,addOfferLine,START_TIME_HINT} from '../../shared/offers'
+import {acceptanceDetails,pricingGuidance,formatOfferAvailability,fixedJobAmount,setOfferAmount,addOfferLine,OFFER_PERIODS,OFFER_CHAT_HINT} from '../../shared/offers'
 import {formatDate as nzDate,formatMoney as nzMoney} from '../../shared/formatting.js'
 import {toLocalIsoDate} from '../../shared/dates'
 import { NOT_INTERESTED, PASSED_CHOICE, canPassOnJob, hasPassed } from '../../shared/notInterested'
@@ -29,7 +30,7 @@ import { jobStatusLabel } from '../lib/lifecycle'
 import { jobNextMove } from '../lib/nextMove'
 import { markJobComplete, acceptBid } from '../lib/jobActions'
 import { initialOfferLines, updateOfferPricingDescription, editOfferPriceDescription, OFFER_PRICING_TYPES, OFFER_MATERIALS_OPTIONS, QUOTE_SENT_VIA_OPTIONS, SEPARATE_QUOTE, SEPARATE_QUOTE_HELP, SEPARATE_QUOTE_MESSAGE_PLACEHOLDER, isSeparateQuote, offerQuoteLine, separateQuoteInput, OFFER_MATERIALS_LABELS, formatOfferAmount, offerStatusLabel } from '../lib/offers'
-import { jobReviewStatus } from '../../shared/jobReviewStatus'
+import { jobReviewStatus, reviewVisibility } from '../../shared/jobReviewStatus'
 import ReceivedReview from '../components/ReceivedReview'
 import Icon from '../components/Icon'
 import SideHeader from '../components/SideHeader'
@@ -164,16 +165,7 @@ export default function JobDetailScreen({ route, navigation }) {
   const [availableFrom,     setAvailableFrom]     = useState(null)
   const [showDatePicker,    setShowDatePicker]    = useState(false)
   const [availableTime, setAvailableTime] = useState('')
-  const [showTimePicker, setShowTimePicker] = useState(false)
-
-  function timePickerOptions() {
-    const [hour, minute] = (availableTime || '09:00').split(':').map(Number)
-    const value = new Date()
-    value.setHours(hour, minute, 0, 0)
-    return { mode:'time', value, onSelect: time => setAvailableTime(
-      [time.getHours(),time.getMinutes()].map(n => String(n).padStart(2,'0')).join(':')
-    ) }
-  }
+  const [availablePeriod, setAvailablePeriod] = useState('')
 
   const amountInput = useRef(null)
   const defaultedJobId = useRef(null)
@@ -194,7 +186,6 @@ export default function JobDetailScreen({ route, navigation }) {
   }
 
   function openAvailabilityDatePicker() {
-    setShowTimePicker(false)
     openDateTimePicker({ ...availabilityPickerOptions(), onShow: () => setShowDatePicker(true) })
   }
 
@@ -320,6 +311,7 @@ export default function JobDetailScreen({ route, navigation }) {
       setQuoteTotal(isSeparateQuote(existingBid.pricing_type) && existingBid.amount != null ? String(existingBid.amount) : '')
       setQuoteSentVia(existingBid.quote_sent_via || null)
       setAvailableFrom(localDate(existingBid.available_from))
+      setAvailablePeriod(existingBid.available_period || '')
       setAvailableTime(existingBid.available_time?.slice(0,5) || '')
     } else {
       setAlreadyBid(false)
@@ -458,6 +450,7 @@ export default function JobDetailScreen({ route, navigation }) {
       })
       setProviderReview(review)
       setProviderReviewVisible(false)
+      fetchReceivedReview(accepted.provider_id, 'provider')
       Alert.alert('Review saved', 'Thanks for your feedback.')
     } catch (error) {
       Alert.alert('Could not save review', error.message)
@@ -563,9 +556,10 @@ export default function JobDetailScreen({ route, navigation }) {
         message:            bidMessage,
         status:             'pending',
         available_from:     toLocalIsoDate(availableFrom),
+        available_period:   availablePeriod || null,
         available_time:     availableFrom ? availableTime || null : null,
         estimated_duration: estimatedDuration || null,
-      }).select('id, amount, status, message, line_items, available_from, available_time, estimated_duration, pricing_type, quote_sent_via, materials').single()
+      }).select('id, amount, status, message, line_items, available_from, available_time, available_period, estimated_duration, pricing_type, quote_sent_via, materials').single()
       if (error || !data) {
         Alert.alert('Could not send offer', error?.message || 'Your details are kept. Please try again.')
       } else {
@@ -595,6 +589,7 @@ export default function JobDetailScreen({ route, navigation }) {
         ...price,
         message:            bidMessage,
         available_from:     toLocalIsoDate(availableFrom),
+        available_period:   availablePeriod || null,
         available_time:     availableFrom ? availableTime || null : null,
         estimated_duration: estimatedDuration || null,
       }).eq('id', myBid.id).eq('status', 'pending').select('id').maybeSingle()
@@ -766,6 +761,7 @@ export default function JobDetailScreen({ route, navigation }) {
       })
       setRequesterReview(review)
       setReviewVisible(false)
+      fetchReceivedReview(job.requester_id, 'requester')
       Alert.alert('Review saved', 'Thanks for leaving feedback.')
     } catch (error) {
       Alert.alert('Could not save review', error.message)
@@ -1142,6 +1138,7 @@ export default function JobDetailScreen({ route, navigation }) {
             </View>
           </View>}
           {isCompleted && <JobCompletion record={completion} />}
+          <AgreedPriceCard bidId={myBid.id} viewerRole="provider" onSaved={fetchData}/>
           {providerPaymentJSX}
           <View style={styles.acceptedCard}>
             {!isCompleted && <View style={styles.acceptedCardHeader}>
@@ -1156,10 +1153,10 @@ export default function JobDetailScreen({ route, navigation }) {
               <Text style={styles.summaryLine}>Requester: <Text style={styles.summaryLinkText}>{requesterProfile?.full_name || 'Requester'}</Text></Text>
               <Icon name="chevron-forward" size={16} color={colors.textMuted} />
             </TouchableOpacity>
-            <Text style={styles.summaryLine}>{completion?.final_total!=null?'Original offer: ':'Agreed: '}{formatOfferAmount(myBid.amount, myBid.pricing_type)}{isSeparateQuote(myBid.pricing_type) ? ` · ${offerQuoteLine(myBid)}` : ''}</Text>
+            <Text style={styles.summaryLine}>Original offer: {formatOfferAmount(myBid.amount, myBid.pricing_type)}{isSeparateQuote(myBid.pricing_type) ? ` · ${offerQuoteLine(myBid)}` : ''}</Text>
             {workSchedule?.arrival_start_at
               ? <Text style={styles.summaryLine}>Arrival: {formatArrivalWindow(workSchedule)}</Text>
-              : !isCompleted&&myBid.available_from&&<Text style={styles.summaryLine}>Proposed start: {formatOfferAvailability(myBid.available_from,myBid.available_time)}</Text>}
+              : !isCompleted&&(myBid.available_from||myBid.available_period)&&<Text style={styles.summaryLine}>Proposed start: {formatOfferAvailability(myBid.available_from,myBid.available_time,myBid.available_period)}</Text>}
             {!!myBid.estimated_duration&&<Text style={styles.summaryLine}>Estimated duration: {myBid.estimated_duration}</Text>}
             {!isCompleted&&jobConfirmed&&providerMove?.detail&&<Text style={styles.summaryLine}>Next · Complete the work, then mark it complete.</Text>}
             {jobMapTarget(job) && !isCompleted
@@ -1182,9 +1179,8 @@ export default function JobDetailScreen({ route, navigation }) {
                 shows it read-only once the window after payment has passed. */}
             <Button title={`Chat with ${requesterFirstName}`} icon="chatbubble-ellipses-outline" variant="secondary" size="sm" style={{ marginTop: 10 }}
               onPress={handleChat} accessibilityLabel={`Chat with ${requesterFirstName}`} />
-            {/* The banner already says whether you've reviewed. Their review of you
-                shows once you've left yours, so it doesn't read as a leftover. */}
-            {requesterReview && <ReceivedReview review={receivedReview} fromLabel={requesterProfile?.full_name?.trim() || 'the requester'} forTitle={job.title} />}
+            {requesterReview !== undefined && !receivedReview && <Text style={styles.detailLabel}>{reviewVisibility}</Text>}
+            <ReceivedReview review={receivedReview} fromLabel={requesterProfile?.full_name?.trim() || 'The requester'} forTitle={job.title} />
           </View>}
           {/* One main action per stage; Chat and Directions sit side by side. */}
           {!isCompleted && (() => {
@@ -1229,7 +1225,7 @@ export default function JobDetailScreen({ route, navigation }) {
             {detailsExpanded && <>
               <Text style={styles.description}>{job.description}</Text>
               <Text style={styles.detailValue}>Budget: {budgetText}</Text>
-              <Text style={styles.detailValue}>{completion?.final_total!=null?'Original offer: ':'Agreed offer: '}{formatOfferAmount(myBid.amount, myBid.pricing_type)}</Text>
+              <Text style={styles.detailValue}>Original offer: {formatOfferAmount(myBid.amount, myBid.pricing_type)}</Text>
               {isSeparateQuote(myBid.pricing_type) && <Text style={styles.detailValue}>{offerQuoteLine(myBid)}</Text>}
               {!!myBid.message && <Text style={styles.detailValue}>{myBid.message}</Text>}
               {myBid.line_items?.map((item, index) => <Text key={index} style={styles.detailValue}>{item.label}: {nzMoney(item.amount)}</Text>)}
@@ -1323,8 +1319,8 @@ export default function JobDetailScreen({ route, navigation }) {
           ) : null}
 
           {isCompleted && <>
-            {jobReviewStatus(requesterReview === undefined ? undefined : !!requesterReview, receivedReview === undefined ? undefined : !!receivedReview, 'Requester').filter(Boolean).map(label => <Text key={label} style={styles.detailLabel}>{label}</Text>)}
-            <ReceivedReview review={receivedReview} fromLabel={requesterProfile?.full_name?.trim() || 'the requester'} forTitle={job.title} />
+            {jobReviewStatus(requesterReview === undefined ? undefined : !!requesterReview, receivedReview === undefined ? undefined : !!receivedReview).filter(Boolean).map(label => <Text key={label} style={styles.detailLabel}>{label}</Text>)}
+            <ReceivedReview review={receivedReview} fromLabel={requesterProfile?.full_name?.trim() || 'The requester'} forTitle={job.title} />
           </>}
 
           <View style={styles.section}>
@@ -1358,6 +1354,7 @@ export default function JobDetailScreen({ route, navigation }) {
           </View>
 
           {isCompleted && <JobCompletion record={completion} />}
+          <AgreedPriceCard bidId={myBid.id} viewerRole="provider" onSaved={fetchData}/>
           {providerPaymentJSX}
           {['accepted','in_progress','awaiting_completion','completed'].includes(job.status)&&
            <Button title="Create business record" variant="secondary"
@@ -1490,7 +1487,7 @@ export default function JobDetailScreen({ route, navigation }) {
       <View style={styles.privacyNote}>
         <Icon name="lock-closed-outline" size={14} color={colors.primary} />
         <Text style={styles.privacyNoteText}>
-          Only you and the requester see your offer. If they accept, you confirm your arrival time. Agree any changes in private messages.
+          Only you and the requester see your offer.
         </Text>
       </View>
 
@@ -1625,7 +1622,7 @@ export default function JobDetailScreen({ route, navigation }) {
             : 'Set availability date (optional)'}
         </Text>
         {availableFrom && (
-          <TouchableOpacity accessibilityRole="button" accessibilityLabel="Clear available date" style={{minHeight:44,justifyContent:'center'}} onPress={() => {setAvailableFrom(null);setAvailableTime('');setShowTimePicker(false)}}
+          <TouchableOpacity accessibilityRole="button" accessibilityLabel="Clear available date" style={{minHeight:44,justifyContent:'center'}} onPress={() => {setAvailableFrom(null);setAvailableTime('')}}
             hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}>
             <Icon name="close" size={16} color={colors.textMuted} />
           </TouchableOpacity>
@@ -1636,18 +1633,21 @@ export default function JobDetailScreen({ route, navigation }) {
         {...availabilityPickerOptions()}
         onDone={() => setShowDatePicker(false)}
       />
-      {availableFrom ? <>
-        <TouchableOpacity accessibilityRole="button" style={{minHeight:48,justifyContent:'center'}}
-          accessibilityLabel={availableTime ? 'Change proposed start time, '+formatOfferAvailability(toLocalIsoDate(availableFrom),availableTime) : 'Add start time (optional)'}
-          onPress={()=>{setShowDatePicker(false);openDateTimePicker({...timePickerOptions(),onShow:()=>setShowTimePicker(true)})}}>
-          <Text style={{color:colors.textSecondary,fontSize:14}}>{availableTime ? 'Proposed start: '+formatOfferAvailability(toLocalIsoDate(availableFrom),availableTime) : 'Add start time (optional)'}</Text>
-        </TouchableOpacity>
-        {showTimePicker && <NativeDateTimePicker visible {...timePickerOptions()} onDone={()=>{
-          if(!availableTime)setAvailableTime('09:00')
-          setShowTimePicker(false)
-        }}/>}
-        {!!availableTime && <Button variant="secondary" title="Clear start time" onPress={()=>{setAvailableTime('');setShowTimePicker(false)}}/>}
-      </> : <Text style={styles.bidMeta}>{START_TIME_HINT}</Text>}
+      <Text style={styles.offerLabel}>Time of day (optional)</Text>
+      <View style={styles.offerSegRow}>
+        {OFFER_PERIODS.map(option => (
+          <TouchableOpacity key={option} accessibilityRole="button" accessibilityState={{selected:availablePeriod===option}}
+            style={[styles.offerSeg,{minHeight:44,justifyContent:'center'},availablePeriod===option && styles.offerSegActive]}
+            onPress={()=>{setAvailableTime('');setAvailablePeriod(availablePeriod===option?'':option)}}>
+            <Text style={[styles.offerSegText,availablePeriod===option && styles.offerSegTextActive]}>{option}</Text>
+          </TouchableOpacity>
+        ))}
+      </View>
+      {!!availableTime && <>
+        <Text style={styles.bidMeta}>Previously proposed: {formatOfferAvailability(toLocalIsoDate(availableFrom),availableTime)}</Text>
+        <Button variant="secondary" title="Clear time" onPress={()=>setAvailableTime('')}/>
+      </>}
+      <Text style={styles.offersHint}>{OFFER_CHAT_HINT}</Text>
 
       <TextInput
         style={styles.input}
@@ -1915,8 +1915,8 @@ export default function JobDetailScreen({ route, navigation }) {
                   </View>
                 )}
                 {bid.message ? <Text style={styles.bidMessage}>{bid.message}</Text> : null}
-                {bid.available_from && (
-                  <Text style={styles.bidMeta}><Icon name="calendar-outline" size={12} color={colors.textMuted} /> Available: {formatOfferAvailability(bid.available_from,bid.available_time)}</Text>
+                {(bid.available_from || bid.available_period) && (
+                  <Text style={styles.bidMeta}><Icon name="calendar-outline" size={12} color={colors.textMuted} /> {bid.available_from?'Available from':'Time of day'}: {formatOfferAvailability(bid.available_from,bid.available_time,bid.available_period)}</Text>
                 )}
                 {!requesterAccepted && bid.estimated_duration && (
                   <Text style={styles.bidMeta}><Icon name="time-outline" size={12} color={colors.textMuted} /> Est. duration: {bid.estimated_duration}</Text>
@@ -1973,7 +1973,7 @@ export default function JobDetailScreen({ route, navigation }) {
                       </Text>
                     </View>
                   </TouchableOpacity>
-                  <Text style={styles.bidAmount}>{requesterAccepted ? (bid.pricing_type==='fixed'?'Agreed price: ':'Accepted offer: ') : ''}{formatOfferAmount(bid.amount, bid.pricing_type)}</Text>
+                  <Text style={styles.bidAmount}>{requesterAccepted ? 'Original offer: ' : ''}{formatOfferAmount(bid.amount, bid.pricing_type)}</Text>
                 </View>
                 {!requesterAccepted && offerDetails(bid)}
                 {bid.status === 'pending' && job.status === 'open' && (
@@ -2107,6 +2107,8 @@ export default function JobDetailScreen({ route, navigation }) {
       <ScrollView ref={openJobScrollRef} style={styles.container} keyboardShouldPersistTaps="handled" automaticallyAdjustKeyboardInsets={true}>
           <UnreadMessages threads={threads} navigation={navigation} jobId={job.id} title={job.title}/>
 
+        {isJobOwner && acceptedBid && ['accepted','in_progress','awaiting_completion','completed'].includes(job.status) &&
+          <AgreedPriceCard bidId={acceptedBid.id} viewerRole="requester" onSaved={fetchData}/>}
         {notSelected && <>
           <View style={styles.notSelectedBanner} accessibilityRole="summary">
             <Text style={styles.notSelectedEyebrow}>{NOT_SELECTED.eyebrow}</Text>
@@ -2231,8 +2233,9 @@ export default function JobDetailScreen({ route, navigation }) {
         {isJobOwner && job.status === 'completed' && acceptedBid && (
           <View style={styles.section}>
             <Text style={styles.sectionTitle}>Reviews</Text>
-            {/* Their review of you shows once you've left yours (same as the provider side). */}
-            {providerReview && <ReceivedReview review={receivedReview} fromLabel={acceptedProviderName || 'the provider'} forTitle={job.title} />}
+            {jobReviewStatus(providerReview === undefined ? undefined : !!providerReview, !!receivedReview).map(label =>
+              <Text key={label} style={styles.detailLabel}>{label}</Text>)}
+            <ReceivedReview review={receivedReview} fromLabel={acceptedProviderName || 'The provider'} forTitle={job.title} />
             <Button
               title={providerReview ? `Edit review (${providerReview.rating}/5)` : `Review ${acceptedProviderName}`}
               onPress={() => setProviderReviewVisible(true)}
@@ -2263,8 +2266,8 @@ export default function JobDetailScreen({ route, navigation }) {
                     </View>
                   )}
                   {myBid?.message ? <Text style={styles.myBidMessage}>{myBid.message}</Text> : null}
-                  {myBid?.available_from && (
-                    <Text style={styles.myBidMeta}><Icon name="calendar-outline" size={12} color={colors.textMuted} /> Available from: {formatOfferAvailability(myBid.available_from,myBid.available_time)}</Text>
+                  {(myBid?.available_from || myBid?.available_period) && (
+                    <Text style={styles.myBidMeta}><Icon name="calendar-outline" size={12} color={colors.textMuted} /> {myBid.available_from?'Available from':'Time of day'}: {formatOfferAvailability(myBid.available_from,myBid.available_time,myBid.available_period)}</Text>
                   )}
                   {myBid?.estimated_duration && (
                     <Text style={styles.myBidMeta}><Icon name="time-outline" size={12} color={colors.textMuted} /> Est. duration: {myBid.estimated_duration}</Text>

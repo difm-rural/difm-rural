@@ -1,5 +1,5 @@
 import {ActivityMode} from './activity-mode'
-import {historyFilter, outcomeLabel, pastOffers, workFilters} from '@shared/workHistory'
+import {historyFilter, outcomeLabel, pastOffers, historyOptions, reviewsDue} from '@shared/workHistory'
 import {formatDate,formatMoney as nzMoney,formatDateTime as nzDateTime} from '@shared/formatting'
 import {formatOfferAmount,isSeparateQuote,offerQuoteLine} from '@shared/offers'
 import Link from '@/components/navigation-link'
@@ -67,8 +67,7 @@ export default async function ActivityPage({searchParams}:{searchParams:Promise<
   // your offers, bookings on your listings, enquiries on your listings, and the
   // focused views (Home's My Work summary; Listings' "Booking requests").
   const {mode}=await viewerMode(),work=mode==='work'
-  const selected=historyFilter(work&&history?filter:undefined)
-  const matches=(status:string)=>selected.key==='all'||selected.key===status
+  const selected=historyFilter(history&&(work||filter==='reviews'||filter==='completed')?filter:undefined)
   const focus=history||!work?null:requestedFocus==='requests'?'requests' as const:homeWorkFocus(requestedFocus)
   const none={data:[],error:null}
   const party=work?'provider_id':'requester_id'
@@ -109,14 +108,17 @@ export default async function ActivityPage({searchParams}:{searchParams:Promise<
   const names=new Map((people.data || []).map(p=>[p.id,p.full_name]))
   const activeJobs=(jobs.data || []).filter(j=>activityIsActive('job',j.status))
   const offerJobById=new Map((offerJobs.data||[]).map(job=>[job.id,job]))
-  const past=history&&work&&!offers.error?pastOffers(offers.data||[],receipts.data||[],offerJobById).filter(row=>matches(row.outcome)):[]
+  const pastRows=history&&work&&!offers.error?pastOffers(offers.data||[],receipts.data||[],offerJobById):[]
+  const due=history?await reviewsDue(supabase,user.id,work?'provider':'requester',work?pastRows:baseJobs,bookings.data):new Set<string>()
+  const matches=(status:string,key:string)=>selected.key==='reviews'?due?.has(key):selected.key==='all'||selected.key===status
+  const past=pastRows.filter(row=>matches(row.outcome,'job:'+row.id))
   const activeOffers=(offers.data || []).filter(o=>activityIsActive('offer',o.status,offerJobById.get(o.job_id)?.status))
   const activeBookings=(bookings.data || []).filter(b=>activityIsActive('booking',b.status))
   const scheduledIds=history?[]:[...acceptedBid.keys(),...activeOffers.filter(o=>o.status==='accepted').map(o=>o.job_id)]
   const schedules=await activityRelated(scheduledIds,ids=>supabase.from('work_schedules').select('job_id,arrival_start_at').in('job_id',ids).order('job_id'),'job_id')
   const arrivals=new Map((schedules.data||[]).map(row=>[row.job_id,row.arrival_start_at]))
   const unavailable=[
-    jobs.error&&'your jobs', (offers.error||offerJobs.error)&&'your offers',
+    !due&&'reviews', jobs.error&&'your jobs', (offers.error||offerJobs.error)&&'your offers',
     (bookings.error||otherBookings.error)&&'bookings', schedules.error&&'arrival times',
     (receipts.error||receiptIds.error)&&'withdrawals', ownBids.error&&'offers on your jobs',
     questions.error&&'questions', people.error&&'names', inboxError&&'messages',
@@ -132,7 +134,7 @@ export default async function ActivityPage({searchParams}:{searchParams:Promise<
    }):history?[]:activeOffers
   const baseBookings=focus?activeBookings.filter(booking=>booking.provider_id===user.id&&focus!=='offers'&&
    (focus!=='upcoming'||bookingNextMove(booking,'provider')?.tone==='scheduled')):
-   (bookings.data || []).filter(b=>activityIsActive('booking',b.status)!==history&&matches(b.status))
+   (bookings.data || []).filter(b=>activityIsActive('booking',b.status)!==history&&matches(b.status,'booking:'+b.id))
   const activeWork=activeJobs.length+activeOffers.length+(history?otherBookings.count||0:activeBookings.length)
   const offeredIds=new Set((offers.data||[]).map(o=>o.job_id))
   const withdrawalCount=((history?receipts:receiptIds).data||[]).filter(r=>!offeredIds.has(r.job_id)).length
@@ -160,7 +162,7 @@ export default async function ActivityPage({searchParams}:{searchParams:Promise<
   const bookingGroup=(b:typeof baseBookings[number])=>activeBucket(bookingMove(b),b.status)
   const filters=activeFilters([...baseJobs.map(jobGroup),...baseOffers.map(offerGroup),...baseBookings.map(bookingGroup)])
   const chosen=(!history&&!focus&&!hasError&&filters.find(f=>f.key===filter)?.key)||'all'
-  const shownJobs=baseJobs.filter(j=>chosen==='all'||jobGroup(j)===chosen)
+  const shownJobs=baseJobs.filter(j=>history?matches(j.status,'job:'+j.id):chosen==='all'||jobGroup(j)===chosen)
   const shownOffers=baseOffers.filter(o=>chosen==='all'||offerGroup(o)===chosen)
   const shownBookings=baseBookings.filter(b=>chosen==='all'||bookingGroup(b)===chosen)
   const visibleQuestions=pendingQuestions.filter(q=>shownJobs.some(j=>j.id===q.job_id))
@@ -183,8 +185,8 @@ export default async function ActivityPage({searchParams}:{searchParams:Promise<
       {filters.map(f=><Link key={f.key} href={f.key==='all'?'/activity':'/activity?filter='+f.key}
         aria-current={chosen===f.key?'page':undefined}>{f.label} ({f.key==='all'?activeCount:f.count})</Link>)}
     </nav>}
-    {history&&work&&<nav className="work-history-filters" aria-label="Filter work history">
-      {workFilters.map(f=><Link key={f.key} href={'/activity?view=history'+(f.key==='all'?'':'&filter='+f.key)}
+    {history&&<nav className="work-history-filters" aria-label="Filter work history">
+      {historyOptions(work,hasError?null:due?.size??null).map(f=><Link key={f.key} href={'/activity?view=history'+(f.key==='all'?'':'&filter='+f.key)}
         aria-current={selected.key===f.key?'page':undefined}>{f.label}</Link>)}
     </nav>}
     {hasError && <p className="home-load-error" role="alert">Could not load {unavailable.join(', ')}. Refresh to try again.</p>}
@@ -204,16 +206,16 @@ export default async function ActivityPage({searchParams}:{searchParams:Promise<
         </article>
       })}</div>
     </section>}
-    {shownJobs.length>0 && <section><h2>Your jobs</h2><div className="work-grid">{shownJobs.slice(0,history?limit:undefined).map(j=><Link className="card" key={j.id} href={'/jobs/'+j.id+(visibleQuestions.some(q=>q.job_id===j.id)?'#questions':pendingBidCount.get(j.id)?'#offer':'')}><h3>{j.title}{(unread.get('job:'+j.id) || 0)>0&&<span className="web-badge" aria-label={unread.get('job:'+j.id)+' unread messages'}> {unread.get('job:'+j.id)}</span>}</h3><TurnLabel fallback={statusLabel(j.status)} next={jobMove(j)}/><span className="card-link">View details & actions →</span></Link>)}</div></section>}
+    {shownJobs.length>0 && <section><h2>Your jobs</h2><div className="work-grid">{shownJobs.slice(0,history?limit:undefined).map(j=><Link className="card" key={j.id} href={'/jobs/'+j.id+(selected.key==='reviews'?'#reviews':visibleQuestions.some(q=>q.job_id===j.id)?'#questions':pendingBidCount.get(j.id)?'#offer':'')}><h3>{j.title}{(unread.get('job:'+j.id) || 0)>0&&<span className="web-badge" aria-label={unread.get('job:'+j.id)+' unread messages'}> {unread.get('job:'+j.id)}</span>}</h3><TurnLabel fallback={statusLabel(j.status)} next={jobMove(j)}/><span className="card-link">{selected.key==='reviews'?'Leave a review':'View details & actions'} →</span></Link>)}</div></section>}
     {past.length>0&&<section><h2>Your jobs and offers</h2><div className="work-grid">
-      {past.slice(0,history?limit:undefined).map(row=><Link className="card work-detail" key={row.id} href={'/jobs/'+row.id}>
+      {past.slice(0,history?limit:undefined).map(row=><Link className="card work-detail" key={row.id} href={'/jobs/'+row.id+(selected.key==='reviews'?'#reviews':'')}>
         <h3>{row.title}</h3>
         <p className="work-badge">{outcomeLabel(row.outcome)}{row.withdrawnAt&&' · '+formatDate(row.withdrawnAt)}</p>
         {row.reason&&<p className="work-description">Your reason · {row.reason}</p>}
         {row.message&&<p className="muted">{row.message}</p>}
         {row.offer&&<p>{formatOfferAmount(row.offer.amount,row.offer.pricing_type)}</p>}
         {row.offer&&isSeparateQuote(row.offer.pricing_type)&&<p className="muted">{offerQuoteLine(row.offer)}</p>}
-        <span className="card-link">{row.outcome==='completed'?'View details & reviews':'View details'} →</span>
+        <span className="card-link">{selected.key==='reviews'?'Leave a review':row.outcome==='completed'?'View details & reviews':'View details'} →</span>
       </Link>)}
     </div></section>}
     {shownOffers.length>0 && <section><h2>Your offers</h2><div className="work-grid">{shownOffers.map(o=>{const job=offerJobs.data?.find(j=>j.id===o.job_id);return <article className="card" key={o.id}><h3><Link href={o.status==='accepted'?'/jobs/'+o.job_id+'#manage':'/jobs/'+o.job_id}>{job?.title || 'Job'}</Link>{(unread.get('job:'+o.job_id) || 0)>0&&<span className="web-badge" aria-label={unread.get('job:'+o.job_id)+' unread messages'}> {unread.get('job:'+o.job_id)}</span>}</h3><p>{formatOfferAmount(o.amount,o.pricing_type)}</p>{isSeparateQuote(o.pricing_type)&&<p className="muted">{offerQuoteLine(o)}</p>}<TurnLabel fallback={o.status==='pending'?'Awaiting response':statusLabel(o.status)} next={offerMove(o)}/>{o.status==='accepted' && <Link className="card-link" href={'/jobs/'+o.job_id+'#conversation'}>Open conversation →</Link>}</article>})}</div></section>}
@@ -221,7 +223,7 @@ export default async function ActivityPage({searchParams}:{searchParams:Promise<
       <div className="work-grid">{shownBookings.slice(0,history?limit:undefined).map(b=>{const provider=b.provider_id===user.id, other=provider?b.requester_id:b.provider_id;return <article key={b.id} id={'booking-'+b.id} className="card work-detail"><p className="eyebrow">{provider?'Providing':'Requested by you'}</p><h3><Link href={'/bookings/'+b.id}>{b.service?.title || 'Booking'}</Link>{(unread.get('booking:'+b.id) || 0)>0&&<span className="web-badge" aria-label={unread.get('booking:'+b.id)+' unread messages'}> {unread.get('booking:'+b.id)}</span>}</h3><TurnLabel fallback={statusLabel(b.status)} next={bookingMove(b)}/><p>{names.get(other) || 'Community member'}</p>{b.total_amount!=null&&<p>Estimate: {nzMoney(b.total_amount)}</p>}<p>{b.location_name}</p><p>{b.scheduled_date&&formatDate(b.scheduled_date)}</p>{b.notes && <p className="work-description">{b.notes}</p>}
         {b.quote_amount!=null && <p>Quote: {nzMoney(b.quote_amount)}</p>}{b.quote_notes && <p>{b.quote_notes}</p>}
         {b.status==='confirmed' && <p>{b.service?.kind==='grazing'?'Grazing arrangement accepted. Use Chat to agree ongoing dates, details and payment.':'Your booking is confirmed. Use Chat to arrange details and payment.'}</p>}
-        <Link href={'/bookings/'+b.id+'#manage'} aria-label={(b.status==='completed'?'View details & reviews':'View details & actions')+' · '+(b.service?.title||'Booking')} className="lform-save">{b.status==='completed'?'View details & reviews':'View details & actions'}</Link>
+        <Link href={'/bookings/'+b.id+(selected.key==='reviews'?'#reviews':'#manage')} aria-label={(selected.key==='reviews'?'Leave a review':b.status==='completed'?'View details & reviews':'View details & actions')+' · '+(b.service?.title||'Booking')} className="lform-save">{selected.key==='reviews'?'Leave a review':b.status==='completed'?'View details & reviews':'View details & actions'}</Link>
         <Link href={'/bookings/'+b.id+'#conversation'} className="card-link">Open conversation →</Link>
       </article>})}</div>
     </section>}
@@ -230,11 +232,11 @@ export default async function ActivityPage({searchParams}:{searchParams:Promise<
     {history&&Math.max(shownJobs.length,shownBookings.length,past.length)>limit&&
       <Link className="card-link" href={'/activity?view=history&filter='+selected.key+'&more='+(limit/50+1)}>Show more history</Link>}
     {!hasError&&focus&&!anyItems&&<p className="muted">No matching work is currently active.</p>}
-    {history&&work&&!hasError&&!anyItems&&<div className="home-empty">
+    {history&&(work||selected.key!=='all')&&!hasError&&!anyItems&&<div className="home-empty">
       <h2>{selected.key==='all'?'No work history yet':'No matches for “'+selected.label+'”'}</h2>
       {selected.key!=='all'&&<Link className="card-link" href="/activity?view=history">Show all history</Link>}
     </div>}
-    {!focus&&chosen==='all'&&!hasError&&!(history&&work) && (anyItems
+    {!focus&&chosen==='all'&&!hasError&&!(history&&(work||selected.key!=='all')) && (anyItems
       ? someWorkEmpty && <p className="muted">Nothing else on the go — {ctaLinks}</p>
       : <div className="home-empty"><h2>{history?'Nothing in your history yet':'Nothing on the go yet'}</h2><p>{history
         ?(work?'Jobs and bookings you did for others will show here once they’re done.':'Jobs and bookings you got help with will show here once they’re done.')

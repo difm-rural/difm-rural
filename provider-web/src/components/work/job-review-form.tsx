@@ -13,6 +13,6 @@ export function JobReviewForm({id,rating:initialRating,comment:initialComment,ed
     <input type="hidden" name="id" value={id}/><input type="hidden" name="kind" value="job"/>
     <StarRatingInput rating={rating} onRating={setRating}/>
     <label className="lform-field">Comments (optional)<textarea name="comment" rows={4} value={comment} onChange={event=>setComment(event.target.value)}/></label>
-    <p className="muted">Your rating and comments are public.</p>
+    <p className="muted">Your rating and comments will be public once published.</p>
   </ActionForm>
 }

@@ -26,3 +26,11 @@ test('quick requests only contain editable non-sensitive wording',()=>{
  for(const {draft} of quoteRequests)assert.ok(draft.length>10&&draft.length<1000)
  assert.match(quoteRequests[0].draft,/leave out people, addresses, gate codes/)
 })
+
+test('time of day is a suggestion with or without a proposed date',()=>{
+ const flexible=acceptanceDetails({pricing_type:'fixed',amount:125,available_period:'Midday'})
+ assert.match(flexible,/Time of day: Midday/)
+ const dated=acceptanceDetails({pricing_type:'fixed',amount:125,available_from:'2027-02-03',available_period:'Morning'})
+ assert.match(dated,/3 Feb 2027, Morning/)
+ assert.doesNotMatch(dated,/9:00/)
+})

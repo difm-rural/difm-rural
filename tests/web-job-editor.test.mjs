@@ -119,3 +119,13 @@ test('an offer edit preserves its saved past date but cannot introduce another p
  assert.equal(offerInput(form(values),false).ok,false)
  assert.equal(offerInput(form(values),false,'2020-03-06').ok,false)
 })
+
+test('an offer can propose a period without a date or a clock time',()=>{
+ for(const values of [{pricing_type:'fixed',item_label:['Work'],item_amount:['25']},{pricing_type:'separate_quote',quote_sent_via:'email'}]){
+  const result=offerInput(form({...values,available_period:'Midday'}),false)
+  assert.equal(result.value.available_period,'Midday')
+  assert.equal(result.value.available_time,null)
+  assert.equal(offerInput(form({...values,available_period:'Evening'}),false).ok,false)
+  assert.equal(offerInput(form({...values,available_from:'2099-04-05',available_time:'12:00',available_period:'Morning'}),false).ok,false)
+ }
+})

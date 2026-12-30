@@ -7,7 +7,7 @@ import NativeDateTimePicker, { openDateTimePicker } from './NativeDateTimePicker
 import { colors } from '../theme/tokens'
 import { supabase } from '../lib/supabase'
 import {
-  DELIVERY_WINDOWS, PAYMENT_METHODS, initialDeliveryDay, nzLongDate, parsePaymentDetails, paymentDetailsText, paymentFormError,
+  DELIVERY_WINDOWS, PAYMENT_METHODS, initialDeliveryDay, nzLongDate, paymentDetailsText, paymentFormError,
 } from '../../shared/bookingPayment'
 
 // Paid-in-advance bookings (shared/bookingPayment.ts):
@@ -27,22 +27,6 @@ function Chips({ options, value, onChange }) {
   )
 }
 
-// The details from the last payment message this provider sent (any booking).
-async function lastPaymentDetails(providerId) {
-  if (!providerId) return {}
-  try {
-    const { data } = await supabase.from('bookings').select('payment_message_id')
-      .eq('provider_id', providerId).not('payment_message_id', 'is', null)
-      .order('payment_details_sent_at', { ascending: false }).limit(1)
-    const id = data?.[0]?.payment_message_id
-    if (!id) return {}
-    const { data: msg } = await supabase.from('service_booking_messages').select('content').eq('id', id).maybeSingle()
-    return parsePaymentDetails(msg?.content)
-  } catch {
-    return {}
-  }
-}
-
 export function BookingPaymentSheet({ visible, bookingId, providerId, title, requesterFirst, onClose, onSent }) {
   const [method, setMethod] = useState('bank_transfer')
   const [accountName, setAccountName] = useState('')
@@ -56,16 +40,16 @@ export function BookingPaymentSheet({ visible, bookingId, providerId, title, req
   useEffect(() => {
     if (!visible) return
     setError(''); setNote(''); setReference(title ? `Booking: ${title}`.slice(0, 120) : '')
-    // Prefill from last time; the provider can change anything.
-    let active = true
-    lastPaymentDetails(providerId).then(prev => {
-      if (!active) return
-      if (prev.method) setMethod(prev.method)
-      setAccountName(prev.accountName || '')
-      setAccountNumber(prev.accountNumber || '')
-    })
-    return () => { active = false }
-  }, [visible])
+    setAccountName('');setAccountNumber('');setMethod('bank_transfer')
+    edited.current=false
+    let active=true
+    supabase.rpc('previous_job_bank_details').maybeSingle().then(({data})=>{
+      if(!active||edited.current||!data)return
+      setAccountName(data.account_name);setAccountNumber(data.account_number)
+    },()=>{})
+    return ()=>{active=false}
+  }, [visible,providerId,bookingId,title])
+  const edited=useRef(false)
 
   const form = { method, accountName, accountNumber, reference, note }
   const problem = paymentFormError(form)
@@ -95,9 +79,9 @@ export function BookingPaymentSheet({ visible, bookingId, providerId, title, req
       {method === 'bank_transfer' && (
         <View>
           <Text style={styles.label}>Account name</Text>
-          <TextInput style={styles.input} value={accountName} onChangeText={setAccountName} maxLength={120} accessibilityLabel="Account name" />
+          <TextInput style={styles.input} value={accountName} onChangeText={v=>{edited.current=true;setAccountName(v)}} maxLength={120} accessibilityLabel="Account name" />
           <Text style={styles.label}>Account number</Text>
-          <TextInput style={styles.input} value={accountNumber} onChangeText={setAccountNumber} maxLength={40}
+          <TextInput style={styles.input} value={accountNumber} onChangeText={v=>{edited.current=true;setAccountNumber(v)}} maxLength={40}
             placeholder="00-0000-0000000-00" placeholderTextColor={colors.textMuted} keyboardType="numbers-and-punctuation" accessibilityLabel="Account number" />
           <Text style={styles.label}>Reference</Text>
           <TextInput style={styles.input} value={reference} onChangeText={setReference} maxLength={120} accessibilityLabel="Reference" />

@@ -2,7 +2,7 @@
 //   node --import ./tests/support/ts-resolve.mjs shared/patchSummary.test.ts
 import assert from 'node:assert/strict'
 import {
-  normaliseAreaSummary, patchFooter, patchKind, patchTrend, patchVerdict, type AreaSummary,
+  PATCH_STAT_LABELS, PATCH_FILTER_LABELS, patchAccessibilityLabel, normaliseAreaSummary, patchFooter, patchKind, patchTrend, patchVerdict, type AreaSummary,
 } from './patchSummary.ts'
 
 let passed = 0
@@ -17,11 +17,16 @@ const base: AreaSummary = {
 }
 const s = (over: Partial<AreaSummary>) => ({ ...base, ...over })
 
-// ---- Verdict: need an offer first, then new jobs, then your offers (never a dead week) ----
-check('need offer, plural', patchVerdict(s({ need_offer: 3 })), '3 jobs near you need an offer')
-check('need offer, singular', patchVerdict(s({ need_offer: 1 })), '1 job near you needs an offer')
-check('need offer wins over praise', patchVerdict(s({ need_offer: 1, offered: 4 })), '1 job near you needs an offer')
-// "You offered" isn't a subset of New nearby any more, so no "2 of 4" ratio.
+check('tile labels', PATCH_STAT_LABELS, {new:'New nearby', offered:'Offers made', need_offer:'Available to quote'})
+check('quote filter', PATCH_FILTER_LABELS.need_offer, 'Local jobs available for you to quote')
+assert.match(patchAccessibilityLabel(s({need_offer:2})), /1 offer made, 2 available to quote/)
+assert.match(patchAccessibilityLabel(s({offered:0})), /0 offers made, 0 available to quote/)
+
+// Prioritise local jobs available to quote.
+check('need offer, plural', patchVerdict(s({ need_offer: 3 })), '3 local jobs available for you to quote')
+check('need offer, singular', patchVerdict(s({ need_offer: 1 })), '1 local job available for you to quote')
+check('need offer wins over praise', patchVerdict(s({ need_offer: 1, offered: 4 })), '1 local job available for you to quote')
+// "Offers made" isn't a subset of New nearby any more, so no "2 of 4" ratio.
 check('new jobs headline kept', patchVerdict(s({ offered: 2 })), '4 new jobs near you this week')
 check('offers above new jobs: still the count', patchVerdict(s({ offered: 9 })), '4 new jobs near you this week')
 check('nothing new but you offered (fence test)', patchVerdict(s({ new_nearby: 0, offered: 1 })), 'No new jobs this week · you offered on 1 job')

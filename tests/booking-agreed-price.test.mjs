@@ -54,6 +54,7 @@ vm.runInNewContext(source,{exports:mod.exports,String,Number,require(name){
  if(name==='react/jsx-runtime')return jsx
  if(name==='@/components/action-form')return {ActionForm}
  if(name==='@/app/bookings/agreed-price-actions')return {setBookingAgreedPrice:async()=>({error:''})}
+ if(name==='@shared/formatting')return {formatMoney:n=>'$'+n}
  if(name==='@shared/agreedPrice')return agreedPrice
  throw Error(name)
 }})

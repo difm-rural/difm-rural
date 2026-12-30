@@ -144,7 +144,7 @@ const acceptedOffer={...bid('q'),status:'accepted',amount:375,message:'Agreed wo
 test('accepted requester shows only the accepted provider, correct agreed amount, reputation and primary chat before payment',async()=>{
  const app=await openScreen({job:{status:'accepted'},bids:[{...bid('p'),status:'rejected'},acceptedOffer],stats:{q:{ratingCount:12,ratingAvg:4.8,jobsDone:18}}})
  assert.ok(app.text().includes('Your provider'));assert.ok(!app.text().includes('Offer Received'));assert.ok(!app.text().includes('Provider p'))
- assert.ok(app.text().includes('Agreed price: $375'));assert.ok(app.text().includes('4.8 (12)'));assert.ok(app.text().includes('18 done'))
+ assert.ok(app.text().includes('Original offer: $375'));assert.ok(app.text().includes('4.8 (12)'));assert.ok(app.text().includes('18 done'))
  const all=app.all(),chat=all.find(n=>n.props?.title==='Chat with Provider'),payment=all.find(n=>n.type==='JobPaymentHandoff')
  assert.equal(chat.props.variant,'primary');assert.equal(payment,undefined)
  assert.equal(all.filter(n=>n.type==='NextMoveBanner').length,1)
@@ -177,7 +177,7 @@ test('successful acceptance feedback expires while provider coordination remains
 test('accepted requester long names and prices can wrap vertically without a fixed line limit',async()=>{
  const app=await openScreen({job:{status:'accepted'},bids:[{...acceptedOffer,amount:1234567}],providerName:'Long provider name '.repeat(20)})
  const name=app.all().find(n=>n.type==='Text'&&text(n)==='Long provider name '.repeat(20));assert.equal(name.props.numberOfLines,undefined)
- const price=app.all().find(n=>n.type==='Text'&&text(n).startsWith('Agreed price:'));assert.equal(price.props.numberOfLines,undefined)
+ const price=app.all().find(n=>n.type==='Text'&&text(n).startsWith('Original offer:'));assert.equal(price.props.numberOfLines,undefined)
 })
 
 test('accepted provider keeps the existing provider-specific coordination view',async()=>{
@@ -533,7 +533,7 @@ test('new fixed-price offers match the requester, allow a different amount and n
  const app=await openScreen({userId:'p',params:{},job:{price:100},bids:[],questions:[]})
  const amount=()=>field(app,'Line item 1 amount').props.value
  assert.equal(amount(),'100')
- assert.ok(app.text().includes(offers.START_TIME_HINT))
+ assert.ok(app.text().includes(offers.OFFER_CHAT_HINT))
  await chip(app,'Hourly rate').props.onPress();await app.settle()
  assert.equal(amount(),'')
  await chip(app,'Fixed price').props.onPress();await app.settle()
@@ -548,17 +548,20 @@ test('new fixed-price offers match the requester, allow a different amount and n
  await app.press('Submit offer')
  assert.equal(app.log.updates.find(u=>u.insert).insert.amount,125)
 })
-test('app provider can suggest a start time and save it with the chosen day',async()=>{
+test('app provider can suggest a time of day without setting an exact arrival',async()=>{
  const app=await openScreen({userId:'p',params:{},bids:[],questions:[]})
  const date=new Date(2099,3,5,9,15)
  app.all().find(n=>n.type==='DateChips').props.onSelect(date);await app.settle()
- chip(app,'Add start time (optional)').props.onPress();await app.settle()
- const time=app.all().find(n=>n.type==='NativeDateTimePicker'&&n.props.mode==='time')
- time.props.onSelect(date);await app.settle()
+ for(const label of ['Morning','Midday','Afternoon'])assert.ok(chip(app,label))
+ chip(app,'Morning').props.onPress();await app.settle()
+ chip(app,'Afternoon').props.onPress();await app.settle()
+ assert.equal(chip(app,'Morning').props.accessibilityState.selected,false)
+ assert.equal(chip(app,'Afternoon').props.accessibilityState.selected,true)
  await app.press('Submit offer')
  const sent=app.log.updates.find(u=>u.insert).insert
  assert.equal(sent.available_from,'2099-04-05')
- assert.equal(sent.available_time,'09:15')
+ assert.equal(sent.available_time,null)
+ assert.equal(sent.available_period,'Afternoon')
  assert.equal(sent.amount,250)
 })
 test('editing a saved offer keeps its price and removes its proposed time when the date is cleared',async()=>{

@@ -1,5 +1,5 @@
 'use client'
-import {GRAZING_WEEKS,durationPolicy,durationEstimate,durationLabel,DURATION_AGREEMENT} from '@shared/bookingDuration'
+import {bookingCost,GRAZING_WEEKS,durationPolicy,durationEstimate,durationLabel,DURATION_AGREEMENT} from '@shared/bookingDuration'
 import {ARRIVAL_DIRECTIONS_HINT,BOOKING_LOCATION_PRIVACY,BOOKING_NOTES_HINT,BOOKING_NOTES_PRIVACY,bookingLocationPolicy,bookingPublicArea} from '@shared/bookingLocation'
 import {readableRate} from '@shared/findLocalHelp'
 import {DateInput} from '@/components/date-input'
@@ -21,6 +21,7 @@ export function RequestForm({member,listing,requestId,initialVariant='',initialQ
  const [index,setIndex]=useState(initialVariant),[quantity,setQuantity]=useState(String(initialQuantity)),[schedule,setSchedule]=useState('flexible'),[date,setDate]=useState(''),[notes,setNotes]=useState(''),[duration,setDuration]=useState(()=>{const rate=selectedRate(listing,initialVariant).rate;return durationPolicy(rate).quantityIsTime?String(bookingEstimate(rate,initialQuantity).quantity):initialDuration}),[location,setLocation]=useState(''),[locationNote,setLocationNote]=useState('')
  const [coords,setCoords]=useState<{latitude:number;longitude:number}|null>(null),[locating,setLocating]=useState(false),[error,setError]=useState('')
  const choice=selectedRate(listing,index),rate=choice.rate,rules=durationPolicy(rate),requestedQuantity=rules.quantityIsTime&&duration?Number(duration):quantity,perQuantity=['hourly','day_rate','per_unit'].includes(rate.pricing_type),wholeHead=bookingQuantityLimits(rate).wholeHead,review=reviewBookingQuantity(rate,null,perQuantity?requestedQuantity:1),estimate=bookingEstimate(rate,review.ok?review.quantity:bookingQuantityLimits(rate).minimum),durationCost=durationEstimate(rate,estimate.quantity,duration,rules.unit),quote=rate.pricing_type==='quote_required',unit=unitName(rate)
+ const cost=bookingCost(rate,estimate.quantity,duration,rules.unit,estimate.amount)
  function gps(){if(!navigator.geolocation){setError('GPS is unavailable in this browser. Enter the address manually.');return}setLocating(true);setError('');navigator.geolocation.getCurrentPosition(p=>{setCoords({latitude:p.coords.latitude,longitude:p.coords.longitude});setLocating(false)},()=>{setLocating(false);setError('Could not read your location. Allow location access or continue with the address.')},{timeout:15000,enableHighAccuracy:true})}
  const [saved,setSaved]=useState<SavedRequest|null>(null)
  const [checking,setChecking]=useState(false)
@@ -93,7 +94,9 @@ export function RequestForm({member,listing,requestId,initialVariant='',initialQ
  {perQuantity&&!rules.quantityIsTime?<label className="lform-field">Quantity ({unit})<input name="quantity" type="number" inputMode={wholeHead?'numeric':'decimal'} min={review.minimum} max={review.maximum ?? undefined} step={wholeHead?1:'any'} required value={quantity} aria-invalid={!review.ok} aria-describedby={!review.ok?'quantity-error':undefined} onChange={e=>setQuantity(e.target.value)}/></label>:<input type="hidden" name="quantity" value={rules.quantityIsTime?estimate.quantity:1}/>}
  {perQuantity&&!review.ok&&<p id="quantity-error" role="alert">{review.message}</p>}
  <div className="card"><h3>{quote?'Price to be quoted':!review.ok?'Enter a valid quantity to see the estimate':durationCost.period?`Estimated ${durationCost.period==='week'?'weekly':durationCost.period==='month'?'monthly':durationCost.period==='day'?'daily':'hourly'} cost: ${nzMoney(durationCost.periodAmount)}`:`Base estimate: ${nzMoney(estimate.amount)}`}</h3><p>{choice.label || 'Standard rate'} · {readableRate(rate.pricing_type,rate.rate,rate.unit_label,rate.min_charge)}</p>{rate.min_charge?<p>Minimum charge: {nzMoney(rate.min_charge)}</p>:null}
- {rules.enabled&&<><p>Expected duration: {durationLabel(duration,rules.unit)}</p><p><strong>Estimated total: {!review.ok?'Unavailable until the quantity is valid':durationCost.total===null?'To be agreed':nzMoney(durationCost.total)}</strong></p><p>{DURATION_AGREEMENT}</p></>}<p>Extra charges may apply — agree the final price with the provider.</p></div>
+ {review.ok&&!quote&&cost.charges.map((charge,i)=><p key={i}>{charge.label} · {charge.detail}</p>)}
+ {!rules.enabled&&review.ok&&!quote&&cost.charges.length>0&&<strong>Estimated total: {nzMoney(cost.total)}</strong>}
+ {rules.enabled&&<><p>Expected duration: {durationLabel(duration,rules.unit)}</p><p><strong>Estimated total: {!review.ok?'Unavailable until the quantity is valid':cost.total===null?'To be agreed':nzMoney(cost.total)}</strong></p><p>{DURATION_AGREEMENT}</p></>}<p>Extra charges may apply — agree the final price with the provider.</p></div>
  {locationPolicy.source!=='requester'&&<section className="card" aria-label={locationPolicy.label}><h3>{locationPolicy.label}</h3><p>{bookingPublicArea(listing.location_name)}</p><p>{locationPolicy.help}</p></section>}
  {locationPolicy.collectRequesterLocation&&<>
  {previousAddress&&<button type="button" className="lform-cancel" onClick={()=>{setLocation(previousAddress);setCoords(null)}}>Use previous booking address</button>}

@@ -1,3 +1,5 @@
+import ReceivedReview from '../components/ReceivedReview'
+import AgreedPriceCard from '../components/AgreedPriceCard'
 import { UnreadMessages, useUnreadThreads } from '../components/UnreadMessages'
 import SaveWork from '../components/SaveWork'
 import {JobArrangementSummary,JobStatusNotice} from '../components/JobArrangementSummary'
@@ -263,7 +265,7 @@ export default function ManageTaskScreen({ navigation, route }) {
   async function fetchAcceptedBid() {
     const { data: bidData } = await supabase
       .from('bids')
-      .select('id, provider_id, amount, line_items, pricing_type, quote_sent_via, available_from, available_time, estimated_duration, materials, payment_method, payment_sorted_at, payment_sorted_by')
+      .select('id, provider_id, amount, line_items, pricing_type, quote_sent_via, available_from, available_time, available_period, estimated_duration, materials, payment_method, payment_sorted_at, payment_sorted_by')
       .eq('job_id', job.id)
       .eq('status', 'accepted')
       .single()
@@ -283,7 +285,7 @@ export default function ManageTaskScreen({ navigation, route }) {
         pricingType: bidData.pricing_type,
         quoteSentVia: bidData.quote_sent_via || null,
         duration: bidData.estimated_duration,
-        terms: {available_from:bidData.available_from,available_time:bidData.available_time,
+        terms: {available_from:bidData.available_from,available_time:bidData.available_time,available_period:bidData.available_period,
           amount:bidData.amount,pricing_type:bidData.pricing_type,quote_sent_via:bidData.quote_sent_via},
         materials: bidData.materials,
         paymentMethod: bidData.payment_method || null,
@@ -299,7 +301,7 @@ export default function ManageTaskScreen({ navigation, route }) {
     try {
       const { data: bidsData, error } = await supabase
         .from('bids')
-        .select('id, provider_id, amount, status, message, created_at, line_items, available_from, available_time, estimated_duration, pricing_type, quote_sent_via, materials, edited_at')
+        .select('id, provider_id, amount, status, message, created_at, line_items, available_from, available_time, available_period, estimated_duration, pricing_type, quote_sent_via, materials, edited_at')
         .eq('job_id', job.id)
         .not('status', 'eq', 'rejected')
         .order('created_at', { ascending: false })   // newest first, not cheapest — fit over price
@@ -429,9 +431,9 @@ export default function ManageTaskScreen({ navigation, route }) {
         reviewerRole: 'requester',
       })
       setProviderReview(review)
-      const { data, error } = await supabase.from('reviews').select('id')
+      const { data, error } = await supabase.from('reviews').select('rating,comment')
         .eq('job_id', job.id).eq('reviewee_id', currentUserId).eq('reviewer_id', providerId).eq('reviewer_role', 'provider').maybeSingle()
-      setReceivedReview(error ? undefined : !!data)
+      setReceivedReview(error ? undefined : data)
     } catch {
       // If reviews is not provisioned yet, the submit path will show the user-facing error.
     }
@@ -513,7 +515,7 @@ export default function ManageTaskScreen({ navigation, route }) {
       <SummaryRow icon="pricetag-outline" label="Category" value={job.category} />
       <SummaryRow icon="location-outline" label="Location" value={job.location_name} />
       <SummaryRow icon="cash-outline" label="Budget" value={budgetText} />
-      {agreedText && <SummaryRow icon="checkmark-circle-outline" label="Agreed" value={agreedText} />}
+      {agreedText && <SummaryRow icon="checkmark-circle-outline" label="Original offer" value={agreedText} />}
       {acceptedBid?.lines?.map((line,i)=><Text key={i} style={styles.waitBody}>{line.label || 'Work'} · {nzMoney(line.amount)}</Text>)}
       <SummaryRow icon="calendar-outline" label="Posted" value={timeAgo(job.created_at)} />
       {!!job.description && <Text style={styles.waitBody}>{job.description}</Text>}
@@ -608,6 +610,7 @@ export default function ManageTaskScreen({ navigation, route }) {
       })
       setProviderReview(review)
       setReviewVisible(false)
+      fetchProviderReview(acceptedBid.providerId)
       Alert.alert('Review saved', 'Thanks for leaving feedback.')
     } catch (error) {
       Alert.alert('Could not save review', error.message)
@@ -797,6 +800,7 @@ export default function ManageTaskScreen({ navigation, route }) {
           showsVerticalScrollIndicator={false}>
 
           <UnreadMessages threads={threads} navigation={navigation} jobId={job.id} title={job.title}/>
+          {!!acceptedBid?.bidId&&job.status!=='cancelled'&&<AgreedPriceCard bidId={acceptedBid.bidId} viewerRole={isTaskOwner?'requester':'provider'} onSaved={fetchAcceptedBid}/>}
           <NextMoveBanner nextMove={nextMove} style={{ marginBottom: 12 }} />
           {!focusedAccepted&&job.status!=='cancelled'&&<JobArrangementSummary arrival={workSchedule?.arrival_start_at} duration={acceptedBid?.duration} offer={acceptedBid?.terms}/>}
 
@@ -889,7 +893,7 @@ export default function ManageTaskScreen({ navigation, route }) {
             <SummaryRow icon="location-outline" label="Location"  value={job.location_name} />
             <SummaryRow icon="cash-outline" label="Budget"    value={budgetText} />
             {agreedText ? (
-              <SummaryRow icon="checkmark-circle-outline" label="Agreed" value={agreedText} />
+              <SummaryRow icon="checkmark-circle-outline" label="Original offer" value={agreedText} />
             ) : null}
             <SummaryRow icon="calendar-outline" label="Posted" value={timeAgo(job.created_at)} last />
           </View>
@@ -1162,10 +1166,10 @@ export default function ManageTaskScreen({ navigation, route }) {
                     {!!bid.message && (
                       <Text style={styles.bidMessage}>{bid.message}</Text>
                     )}
-                    {!!bid.available_from && (
+                    {!!(bid.available_from || bid.available_period) && (
                       <View style={styles.bidMetaRow}>
                         <Icon name="calendar-outline" size={13} color={colors.textMuted} />
-                        <Text style={styles.bidMeta}>Available from: {formatOfferAvailability(bid.available_from,bid.available_time)}</Text>
+                        <Text style={styles.bidMeta}>{bid.available_from?'Available from':'Time of day'}: {formatOfferAvailability(bid.available_from,bid.available_time,bid.available_period)}</Text>
                       </View>
                     )}
                     {!!bid.estimated_duration && (
@@ -1249,6 +1253,7 @@ export default function ManageTaskScreen({ navigation, route }) {
             {!!job.cancellation_reason && <Text style={styles.cancelBoxText}>Reason: {job.cancellation_reason}</Text>}
             {!!job.cancellation_note && <Text style={styles.cancelBoxNote}>“{job.cancellation_note}”</Text>}
           </View>}
+          {showCompletedActions&&isTaskOwner&&!!acceptedBid?.bidId&&<AgreedPriceCard bidId={acceptedBid.bidId} viewerRole="requester" onSaved={fetchAcceptedBid}/>}
           {showCompletedActions && isTaskOwner && <JobCompletion record={completion} />}
         {showCompletedActions && isTaskOwner && completion && !completion.error && acceptedBid?.bidId && (
           <JobPaymentHandoff bidId={acceptedBid.bidId} method={acceptedBid.paymentMethod} onMessages={handleChat}
@@ -1257,7 +1262,9 @@ export default function ManageTaskScreen({ navigation, route }) {
             requesterId={job.requester_id} providerId={acceptedBid.providerId}
             providerName={acceptedBid.providerName} canUpdate={false} onChanged={fetchAcceptedBid}/>
         )}
-        {showCompletedActions && isTaskOwner && jobReviewStatus(providerReview === undefined ? undefined : !!providerReview, receivedReview, 'Provider')
+        {showCompletedActions && isTaskOwner && !!receivedReview &&
+          <ReceivedReview review={receivedReview} fromLabel={acceptedBid?.providerName || 'The provider'} forTitle={job.title}/>}
+        {showCompletedActions && isTaskOwner && jobReviewStatus(providerReview === undefined ? undefined : !!providerReview, !!receivedReview)
             .filter(Boolean).map(label => <Text key={label} style={styles.waitBody}>{label}</Text>)}
         </View>
 

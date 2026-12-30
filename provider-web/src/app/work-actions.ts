@@ -217,20 +217,12 @@ export async function changeJobArrival(_:ActionState,data:FormData):Promise<Acti
 export async function markJobPaymentSorted(_:ActionState,data:FormData):Promise<ActionState>{
  const {supabase}=await timed('payment.requireProvider',requireProvider())
  const bidId=text(data,'bid_id'),jobId=text(data,'job_id'),bookingId=text(data,'booking_id'),undo=data.get('undo')==='true'
- // Bookings: the same card with booking_id (mark_booking_payment_received).
- if(validId(bookingId)){
-  const {error}=await supabase.rpc('mark_booking_payment_received',{p_booking:bookingId,p_undo:undo})
-  if(error)return {error:'Could not update the payment record. Please try again.'}
-  revalidatePath('/bookings/'+bookingId);revalidatePath('/activity');revalidatePath('/')
-  return {error:'',success:undo?'Payment received removed.':'Payment received ✓'}
- }
- if(!validId(bidId))return failed()
- try {
-  const {error}=await timed('payment.rpc mark_job_payment_sorted',supabase.rpc('mark_job_payment_sorted',{p_bid:bidId,p_undo:undo}))
-  if(error)throw error
- } catch {
-  return {error:'Could not update the payment record. Please try again.'}
- }
+ if(!validId(bookingId)&&!validId(bidId))return failed()
+ const {error}=await supabase.rpc('work_price_action',{
+  p_booking:bookingId||null,p_bid:bidId||null,p_action:undo?'undo':'receive',
+  p_amount:undo?null:text(data,'amount'),p_day:undo?null:text(data,'day')})
+ if(error)return {error:'Check the amount and payment date, then refresh to see if the price changed.'}
+ if(validId(bookingId))revalidatePath('/bookings/'+bookingId)
  if(validId(jobId))revalidatePath('/jobs/'+jobId)
  revalidatePath('/activity');revalidatePath('/')
  // Must match paymentAcknowledgement.sorted / .removed (the card compares them).
@@ -398,7 +390,9 @@ export async function requestBooking(_:ActionState,data:FormData):Promise<Reques
   }
   let expected
  try{const rate=selectedRate(s,text(data,'variant_index')).rate;validateGrazingQuantity(rate,quantity);expected=durationFields(rate,text(data,'expected_duration'),text(data,'expected_duration_unit'),snapshot.quantity)}catch(error){return {error:error instanceof Error?error.message:'Check expected duration.'}}
- const {error:saveError}=await supabase.from('bookings').insert({...expected,id:requestId,service_id:id,provider_id:s.provider_id,requester_id:user.id,status:'pending',quantity:snapshot.quantity,total_amount:snapshot.base_amount ?? 0,payment_timing:s.payment_timing,pricing_snapshot:snapshot,option_label:bookingOptionLabel(s,snapshot.option_label?{label:snapshot.option_label}:null),option_price:optionPrice(snapshot.rate),...locationFields,scheduled_date:schedule==='specific'?isoDate:schedule,notes:notes||null})
+   const {bookingCost}=await import('@shared/bookingDuration')
+  const cost=bookingCost(snapshot,snapshot.quantity,expected.expected_duration,expected.expected_duration_unit,snapshot.base_amount)
+  const {error:saveError}=await supabase.from('bookings').insert({...expected,id:requestId,service_id:id,provider_id:s.provider_id,requester_id:user.id,status:'pending',quantity:snapshot.quantity,total_amount:cost.total ?? snapshot.base_amount ?? 0,payment_timing:s.payment_timing,pricing_snapshot:snapshot,option_label:bookingOptionLabel(s,snapshot.option_label?{label:snapshot.option_label}:null),option_price:optionPrice(snapshot.rate),...locationFields,scheduled_date:schedule==='specific'?isoDate:schedule,notes:notes||null})
   if(saveError){
     const retry=await recover()
     if(retry.saved||retry.error)return retry

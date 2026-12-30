@@ -5,8 +5,9 @@ import {parseNzDate} from './dates'
 // pricing model (see CreateServiceScreen / lib pricing).
 
 // "Tue 1 Dec 2026", or "Tue 1 Dec 2026, 9:00 am" when the offer gives a start time ("09:00[:00]").
-export function formatOfferAvailability(value: unknown, time?: unknown): string {
+export function formatOfferAvailability(value: unknown, time?: unknown, period?: string|null): string {
   const day = formatWorkDate(parseNzDate(value))
+  if (period) return day === '—' ? period : [day,period].join(', ')
   const m = typeof time === 'string' ? /^(\d{2}):(\d{2})/.exec(time) : null
   if (!m || day === '—') return day
   const hour = Number(m[1])
@@ -126,7 +127,8 @@ export function fixedJobAmount(type?: string | null, price?: number | string | n
     && Math.abs(amount * 100 - Math.round(amount * 100)) < 0.000001 ? String(amount) : ''
 }
 
-export const START_TIME_HINT = 'Choose an available date first to add a start time.'
+export const OFFER_PERIODS = ['Morning','Midday','Afternoon'] as const
+export const OFFER_CHAT_HINT = 'Use chat to confirm the actual day and time.'
 
 export function initialOfferLines(offer?: { line_items?: { label: string; amount: number }[] | null; amount?: number | null }, suggested = ''): OfferPriceLine[] {
   if (offer?.line_items?.length) return offer.line_items.map(line => ({ label: line.label, amount: String(line.amount) }))
@@ -168,7 +170,7 @@ export function pricingGuidance(type:string){
 }
 
 type Terms = {amount?:number|string|null;pricing_type?:string|null;quote_sent_via?:string|null;
-  available_from?:string|null;available_time?:string|null;estimated_duration?:string|null;materials?:string|null}
+  available_from?:string|null;available_time?:string|null;available_period?:string|null;estimated_duration?:string|null;materials?:string|null}
 export function offerTerms(bid:Terms){
   const type=bid.pricing_type
   const amount=Number.isFinite(Number(bid.amount))&&Number(bid.amount)>0?formatOfferAmount(bid.amount,type):''
@@ -179,14 +181,14 @@ export function offerTerms(bid:Terms){
 }
 
 export function acceptanceDetails(bid:Terms){
-  const start=bid.available_from?formatOfferAvailability(bid.available_from,bid.available_time):''
+  const start=bid.available_from||bid.available_period?formatOfferAvailability(bid.available_from,bid.available_time,bid.available_period):''
   const materials=OFFER_MATERIALS_OPTIONS.find(o=>o.id===bid.materials)
   const terms=bid.pricing_type==='quote'?'Agree the final price together.':
     bid.pricing_type==='hourly'?'The final cost depends on hours worked.':
     bid.pricing_type==='per_unit'?'The final cost depends on the quantity.':
     isSeparateQuote(bid.pricing_type)?'Check the separate quote or estimate before accepting.':''
   return [offerTerms(bid),terms,materials&&OFFER_MATERIALS_LABELS[materials.id as keyof typeof OFFER_MATERIALS_LABELS],
-    start&&start!=='—'?'Available from '+start:'',bid.estimated_duration?.trim()?'Estimated duration: '+bid.estimated_duration.trim():'',
+    start&&start!=='—'?(bid.available_from?'Available from ':'Time of day: ')+start:'',bid.estimated_duration?.trim()?'Estimated duration: '+bid.estimated_duration.trim():'',
     'The provider confirms arrival after acceptance.'].filter(Boolean).join('\n')
 }
 

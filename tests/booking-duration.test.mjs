@@ -53,7 +53,7 @@ test('native booking creation stores structured terms, frozen pricing and untouc
  assert.equal(screen.all().find(n=>n.props?.label==='Estimated weekly cost').props.value,'$100')
  await screen.press('Send booking request')
  const payload=screen.log.writes[0].payload
- assert.equal(payload.expected_duration,4);assert.equal(payload.expected_duration_unit,'week');assert.equal(payload.total_amount,100)
+ assert.equal(payload.expected_duration,4);assert.equal(payload.expected_duration_unit,'week');assert.equal(payload.pricing_snapshot.base_amount,100);assert.equal(payload.total_amount,400)
  assert.equal(payload.pricing_snapshot.rate,50);assert.equal(payload.notes,null);assert.equal(payload.status,'pending')
 })
 test('native unsure duration remains optional; time-only duration maps to existing quantity',async()=>{
@@ -62,7 +62,7 @@ test('native unsure duration remains optional; time-only duration maps to existi
  const fixed=openBooking({service:{...grazing,kind:'service',pricing_type:'fixed',unit_label:null}})
  assert.equal(fixed.find('ExpectedDurationControl'),undefined)
  fixed.find('AddressAutocomplete').props.onChangeText('Work address');await fixed.press('Send booking request')
- assert.ok(!('expected_duration' in fixed.log.writes[0].payload));assert.ok(!('pricing_snapshot' in fixed.log.writes[0].payload))
+ assert.equal(fixed.log.writes[0].payload.expected_duration,null);assert.equal(fixed.log.writes[0].payload.pricing_snapshot.pricing_type,'fixed')
  const hire=openBooking({service:{...grazing,kind:'hire',pricing_type:'day_rate',unit_label:'day'}})
  hire.find('ExpectedDurationControl').props.onChange('4');await hire.press('Send booking request')
  assert.equal(hire.log.writes[0].payload.quantity,4);assert.equal(hire.log.writes[0].payload.total_amount,200)
@@ -128,4 +128,19 @@ for(const quantity of [1.5,11])test(`combined web duration does not show an indi
  const html=webForm(grazing,'4',quantity)
  assert.match(html,/Estimated total: Unavailable until the quantity is valid/)
  assert.match(html,/role="alert"/)
+})
+
+test('hourly cost includes required call-out once and separates optional or unmeasured extras',()=>{
+ const rate={pricing_type:'hourly',rate:80,pricing_add_ons:[
+  {label:'Call-out',amount:40,basis:'flat'},{label:'Travel',amount:2,basis:'per_km'},
+  {label:'Disposal',amount:50,basis:'flat',optional:true}]}
+ const cost=duration.bookingCost(rate,3,3,'hour',240)
+ assert.equal(cost.total,280)
+ assert.deepEqual(cost.charges.map(c=>c.amount),[40,null,null])
+ assert.equal(duration.bookingCost(rate,3,null,null,240).total,280)
+ assert.equal(duration.bookingCost({...rate,min_charge:300},3,3,'hour',300).total,340)
+ const snapshot=mobilePricingSnapshot(rate,null,3)
+ rate.pricing_add_ons[0].amount=70
+ assert.equal(bookingDurationSummary({pricing_snapshot:snapshot,quantity:3,expected_duration:3,expected_duration_unit:'hour'}).total,280)
+ assert.equal(duration.bookingCost({...grazing,pricing_add_ons:rate.pricing_add_ons},2,null,null,100).total,null)
 })

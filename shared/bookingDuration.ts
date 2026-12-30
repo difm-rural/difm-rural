@@ -47,13 +47,36 @@ export function durationEstimate(rate:EstimateListing,quantity:number,value:unkn
  const total=valid&&periodAmount!==null&&Number.isFinite(periodAmount)?Number(Math.max(periodAmount*duration,Number(rate.min_charge)||0).toFixed(2)):null
  return {period,periodAmount:rate.pricing_type==='quote_required'?null:periodAmount,total:rate.pricing_type==='quote_required'?null:total}
 }
+// A minimum applies to the work first. Required flat charges apply once per
+// booking. Distances and independently measured extras need a separate agreement.
+export function bookingCost(rate:Rate,quantity:number,value:unknown,unit:unknown,base:number|null){
+ const policy=durationPolicy(rate)
+ const duration=durationEstimate(rate,quantity,value,unit)
+ const quantityOnly=policy.quantityIsTime && (value==null || value==='')
+ const subtotal=policy.enabled && !quantityOnly ? duration.total : base
+ const charges=(Array.isArray(rate.pricing_add_ons)?rate.pricing_add_ons:[]).map(raw=>{
+  const a=(raw || {}) as {amount?:number|string;basis?:string;optional?:boolean;label?:string;unit_label?:string}
+  const cost=Number(a.amount)
+  const label=String(a.label||'').trim()||'Extra'
+  const unitName=policy.quantityIsTime?policy.unit:rate.unit_label
+  const matches=unitName && a.unit_label && unitName.toLowerCase().replace(/s$/,'')===String(a.unit_label).trim().toLowerCase().replace(/s$/,'')
+  const multiplier=(a.basis||'flat')==='flat'?1:a.basis==='per_unit'&&matches?quantity:null
+  const amount=!a.optional && multiplier && Number.isFinite(cost) && cost>0 ? Math.round(cost*100*multiplier)/100 : null
+  const suffix=a.basis==='per_km'?'/km':a.basis==='per_unit'?'/'+(a.unit_label||'unit'):''
+  return {label,amount,detail:amount!=null?'+'+formatMoney(amount)+' included':formatMoney(a.amount)+suffix+(a.optional?' optional':' to agree')}
+ })
+ const cents=charges.reduce((sum,c)=>sum+Math.round((c.amount||0)*100),0)
+ return {charges,subtotal,total:subtotal==null?null:(Math.round(subtotal*100)+cents)/100}
+}
 export function bookingDurationSummary(booking:{quantity?:number;total_amount?:number;expected_duration?:number|string|null;expected_duration_unit?:string|null;pricing_snapshot?:unknown;service?:Rate|null;services?:Rate|null}){
  const service=booking.service||booking.services||{},snapshot=booking.pricing_snapshot as (Rate & {version?:number;base_amount?:number|null})|null
- const rate=snapshot?.version===1?{...service,...snapshot}:service
+ const rate=snapshot?.version===1?{...snapshot}:service
  const estimate=durationEstimate(rate,Number(booking.quantity)||1,booking.expected_duration,booking.expected_duration_unit)
  // Without a saved rate, a current listing edit cannot be presented as historical terms.
  if(snapshot?.version!==1){estimate.periodAmount=null;estimate.total=null}
- return {duration:durationLabel(booking.expected_duration,booking.expected_duration_unit),...estimate,
+ const cost=bookingCost(rate,Number(booking.quantity)||1,booking.expected_duration,booking.expected_duration_unit,snapshot?.base_amount??null)
+ if(snapshot?.version===1)estimate.total=cost.total
+ return {charges:snapshot?.version===1?cost.charges:[],duration:durationLabel(booking.expected_duration,booking.expected_duration_unit),...estimate,
   periodLabel:estimate.period?`Estimated ${({'hour':'hourly','day':'daily','week':'weekly','month':'monthly'} as const)[estimate.period]} cost`:'Estimated period cost',
   totalLabel:estimate.total===null?'To be agreed':formatMoney(estimate.total)}
 }
