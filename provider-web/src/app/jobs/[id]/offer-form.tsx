@@ -88,6 +88,7 @@ export function OfferForm({ownerId,jobId,offer,priceType,price,providerMaterials
  return <form action={submit} className="lform" aria-busy={pending} onSubmit={guardSubmit}>
   {!offer&&<div role="status" className="muted">
    {draft.failure||(!draft.ready?'Checking for a private draft…':draft.status||'Autosaved privately. The requester only sees your offer when you send it.')}
+   {draft.status?.startsWith('Draft not saved')&&<button type="button" className="card-link" disabled={blocked} onClick={()=>void draft.write('save')}>Retry saving</button>}
    {draft.failure&&<button type="button" className="card-link" onClick={draft.retry}>Retry</button>}
   </div>}
   <fieldset disabled={blocked} className="work-fieldset">

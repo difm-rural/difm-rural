@@ -558,7 +558,7 @@ export default function JobDetailScreen({ route, navigation }) {
     try {
       const sendId=await draft.write('post')
       if(!sendId){Alert.alert('Offer not sent','Check the draft status before trying again.');return}
-      const { data, error } = await supabase.from('bids').insert({
+      let { data, error } = await supabase.from('bids').insert({
         id:sendId,
         job_id:             job.id,
         provider_id:        currentUser.id,
@@ -571,8 +571,17 @@ export default function JobDetailScreen({ route, navigation }) {
         estimated_duration: estimatedDuration || null,
       }).select('id, amount, status, message, line_items, available_from, available_time, available_period, estimated_duration, pricing_type, quote_sent_via, materials').single()
       if (error || !data) {
+        setOfferFeedback('Checking whether your offer was sent…')
+        const saved=await supabase.from('bids')
+          .select('id, amount, status, message, line_items, available_from, available_time, available_period, estimated_duration, pricing_type, quote_sent_via, materials')
+          .eq('id',sendId).eq('provider_id',currentUser.id).eq('job_id',job.id).maybeSingle()
+        data=saved.data
+        error=saved.error
+        setOfferFeedback('')
+      }
+      if (error || !data) {
         draft.reopen()
-        Alert.alert('Could not send offer', error?.message || 'Your details are kept. Please try again.')
+        Alert.alert('Check Activity', 'Could not confirm your offer. Check Activity before retrying from this draft.')
       } else {
         trackEvent('bid_placed', { job_id: job.id, amount: price.amount, pricing_type: price.pricing_type })
         setMyBid(data)
@@ -583,7 +592,8 @@ export default function JobDetailScreen({ route, navigation }) {
       }
     } catch (e) {
       draft.reopen()
-      Alert.alert("Couldn't send offer", e?.message || 'Something went wrong. Please try again.')
+      setOfferFeedback('')
+      Alert.alert('Check Activity','Could not confirm your offer. Check Activity before retrying from this draft.')
     } finally {
       setLoading(false)
       submittingBidRef.current = false
@@ -2369,7 +2379,8 @@ export default function JobDetailScreen({ route, navigation }) {
                 </View>:<View pointerEvents={loading||draft.busy?'none':'auto'}>
                   {bidFormJSX}
                   {!editingBid&&draft.active&&<>
-                    <Text accessibilityLiveRegion="polite" style={styles.offersHint}>{draft.status}</Text>
+                    <Text accessibilityLiveRegion="polite" style={styles.offersHint}>{loading&&offerFeedback?offerFeedback:draft.status}</Text>
+                    {draft.status?.startsWith('Draft not saved')&&<Button title="Retry saving" disabled={loading||draft.busy} onPress={()=>draft.write('save')}/>}
                     <Button variant="secondary" title="Save & exit" disabled={loading||draft.busy} onPress={saveOfferAndExit}/>
                   </>}
                 </View>}

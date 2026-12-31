@@ -34,7 +34,7 @@ function harness(patch={},{recoveryId,accountRow={},defer=false,supabase,mode='e
  vm.runInNewContext(compiled,{exports:module.exports,require(name){
  if(name==='@shared/listingDraft')return {...account,
   loadListing:async()=>accountRow,
-  useListingDraft:(_,owner,id,revision,body,step)=>({busy:false,reopen(){},async write(action){
+  useListingDraft:(_,owner,id,revision,body,step)=>({busy:false,reopen(){},async release(){return true},async write(action){
    if(action==='save')Object.assign(accountRow,{id,revision:revision+1,body,step,photos:[]})
    return true
   }})}
@@ -282,9 +282,9 @@ test('a lost create response adopts the owned row instead of publishing a duplic
 test('a create that fails for another reason keeps the provider on the form',async()=>{
  const stub=saveStub({insertError:{code:'08006'}})
  const h=await publishNewHireListing(stub)
- assert.deepEqual(stub.calls.map(c=>c[0]),['insert'])
+ assert.deepEqual(stub.calls.map(c=>c[0]),['insert','lookup'])
  assert.ok(!h.calls.some(call=>call.startsWith('navigate:/listings?')))
- assert.match(h.alert(),/create/)
+ assert.match(h.alert(),/Check My offerings/)
 })
 test('My listings announces a publish and an edit separately',async()=>{
  const page=await readFile(new URL('../provider-web/src/app/listings/page.tsx',import.meta.url),'utf8')
@@ -349,7 +349,7 @@ test('a new Service can start from the provider website and publishes with the w
  assert.equal(insert.card_headline,'Gorse gone, fast');assert.equal(insert.card_style,'bold')
  assert.equal(insert.website_url,'https://smithspray.co.nz');assert.equal(insert.pricing_type,'quote_required')
  plain(invokes[1],['create-service-draft-from-photo',{copy_website_image:true,service_id:'new-listing-id',website_image_url:'https://smithspray.co.nz/hero.jpg'}])
- plain(stub.calls.find(c=>c[0]==='update')[1],{photos:['https://store/service-photos/rehosted/website.jpg']})
+ plain({photos:insert.photos},{photos:['https://store/service-photos/rehosted/website.jpg']})
  assert.ok(h.calls.includes('remove:service-photos/new-listing-id/website.jpg'),'the unresized copy is removed')
  assert.ok(h.calls.includes('navigate:/listings?published=1'))
 })
@@ -407,9 +407,18 @@ test('website photos: up to four go into Photos, minus any the provider unticks'
  h.click('Next');h.click('Next')
  assert.equal(h.heading(),'Photos')
  h.click('Next');h.click('Review')
+ const copy=stub.client.functions.invoke
+ stub.client.functions.invoke=async(name,args)=>args.body.website_image_url===urls[2]?{error:Error('offline')}:copy(name,args)
  await press('Publish')
+ assert.match(h.alert(),/private draft/)
+ assert.equal(stub.calls.length,0,'no live row on a partial upload')
+ assert.ok(h.calls.some(c=>c.startsWith('remove:service-photos')||c.startsWith('remove:new-listing-id/publish_')))
+ stub.client.functions.invoke=copy
+ invokes.length=0
+ await press('Retry publishing')
+ assert.deepEqual(stub.calls.map(c=>c[0]),['insert'])
  assert.deepEqual(invokes.filter(b=>b.copy_website_image).map(b=>b.website_image_url),[urls[0],urls[2],urls[3]])
- assert.deepEqual(JSON.parse(JSON.stringify(stub.calls.find(c=>c[0]==='update')[1])),{photos:['https://store/service-photos/rehosted/1.jpg','https://store/service-photos/rehosted/3.jpg','https://store/service-photos/rehosted/4.jpg']})
+ assert.deepEqual(JSON.parse(JSON.stringify(stub.calls.find(c=>c[0]==='insert')[1].photos)),['https://store/service-photos/rehosted/1.jpg','https://store/service-photos/rehosted/3.jpg','https://store/service-photos/rehosted/4.jpg'])
 })
 
 test('account recovery restores Location on a second device and an older browser copy can still be discarded',async()=>{
@@ -443,4 +452,27 @@ test('account recovery restores Location on a second device and an older browser
  const discard=await open()
  discard.click('Discard draft')
  assert.equal(storage.size,0)
+})
+
+test('website photos on a new offering require the owner reservation and never store a raw original',async()=>{
+ const source=await readFile(new URL('../supabase/functions/create-service-draft-from-photo/index.ts',import.meta.url),'utf8')
+ const js=ts.transpile(source.slice(source.indexOf('async function copyWebsiteImageToService'),source.indexOf('Deno.serve(')),{target:ts.ScriptTarget.ES2022})
+ const photo='https://example.org/fence.jpg'
+ const bytes=Buffer.alloc(30001,123)
+ let downloads=0
+ const copy=vm.runInNewContext(js+';copyWebsiteImageToService',{
+  btoa,Deno:{env:{get:()=> 'config'}},
+  downloadPublicWebsiteImage:async()=>{downloads++;return {bytes,contentType:'image/jpeg'}},
+  fetch:async(url,options)=>{
+   assert.equal(options.method,undefined)
+   if(url.includes('/services?'))return {ok:true,json:async()=>[]}
+   assert.match(url,/private_listing_drafts.*posting_until=gt.now/)
+   assert.equal(options.headers.Authorization,'Bearer owner')
+   return {ok:true,json:async()=>[{photos:[photo]}]}
+  },
+ })
+ const id=crypto.randomUUID(),req={headers:new Headers({authorization:'Bearer owner'})}
+ await assert.rejects(copy(id,'https://example.org/other.jpg','owner',req),/own service/)
+ assert.equal(downloads,0)
+ assert.equal(await copy(id,photo,'owner',req),'data:image/jpeg;base64,'+bytes.toString('base64'))
 })

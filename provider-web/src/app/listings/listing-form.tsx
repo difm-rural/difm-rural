@@ -1,6 +1,6 @@
 'use client'
 import {offeringDraftKey,readOffering,draftReminder} from '@shared/offeringDraft'
-import {listingCheck,listingConflict,listingSaved,listingStep,loadListing,recoverListing,useListingDraft} from '@shared/listingDraft'
+import {publicationUnknown,uploadInterrupted,listingCheck,listingConflict,listingSaved,listingStep,loadListing,recoverListing,useListingDraft} from '@shared/listingDraft'
 import {resizePhoto} from '@/lib/resize-photo'
 import {DateInput} from '@/components/date-input'
 import {formatDate as nzDate,formatMoney as nzMoney} from '@shared/formatting'
@@ -320,9 +320,7 @@ export function ListingForm({
   const [busy, setBusy] = useState(false)
   const [saveStatus,setSaveStatus]=useState('')
   const [error, setError] = useState('')
-  // Once a NEW listing's row exists (created below), hold its id so a re-save (e.g. after
-  // a partial photo-upload failure keeps us on the form) UPDATEs it rather than inserting
-  // a duplicate. On edit it starts as the existing id.
+  // Track the saved row while navigating away to stop private autosaves.
   const [savedId, setSavedId] = useState<string | null>(mode === 'edit' ? (listing?.id ?? null) : null)
   // The row id for a NEW listing is chosen client-side (like job drafts), so a
   // retry after a lost insert response finds the row it already created instead
@@ -615,7 +613,7 @@ export function ListingForm({
     await runSubmission(savingLocationRef,saveListing,
       ()=>{setBusy(true);setSaveStatus(mode==='edit'||savedId?'Saving changes…':'Publishing listing…');setError('')},
       ()=>{cloud.reopen();setBusy(false);setSaveStatus('')},
-      ()=>setError('Could not save your offering. Your changes are kept. Check your connection and try again.'))
+      ()=>setError(mode==='edit'?'Check your offering before retrying.':publicationUnknown))
   }
   async function saveListing() {
     for(const index of [0,1,3]){
@@ -722,14 +720,53 @@ export function ListingForm({
       ...availabilityPatch,
     }
 
-    // 1. Write the row first (mirrors RN: the id is needed for the photo storage path).
-    let serviceId: string
+    const serviceId = savedId || draftId
+    if(!savedId && !await cloud.write('post')){
+      setError('Check the draft status in My offerings before retrying.')
+      return
+    }
+    const finalUrls: string[] = []
+    const uploaded: string[] = []
+    try {
+      for (let i = 0; i < photos.length; i++) {
+        const item = photos[i]
+        if (typeof item === 'string') { finalUrls.push(item); continue }
+        setSaveStatus(`Uploading photo ${i+1} of ${photos.length}…`)
+        const path=`${serviceId}/publish_${crypto.randomUUID()}.jpg`
+        uploaded.push(path,path.replace('.jpg','_thumb.jpg'))
+        if ('website' in item) {
+          // The function checks the listing is ours, downloads the image and stores it.
+          const { data, error: copyError } = await supabase.functions.invoke(WEBSITE_DRAFT_FUNCTION, {
+            body: { copy_website_image: true, service_id: serviceId, website_image_url: item.website },
+          })
+          if (copyError || !data?.photo_url) throw Error('Photo upload interrupted')
+          // It stores the website's file as it is: resize it and add a thumbnail
+          // like any other photo, then remove that copy.
+          const copied = storagePathFromPublicUrl(data.photo_url, 'service-photos')
+          const source = await fetch(data.photo_url).then(r => (r.ok ? r.blob() : null)).catch(() => null)
+          const result = source ? await uploadPhoto(supabase, 'service-photos', path, source) : null
+          if (copied) await removeThumbnails(supabase, 'service-photos', [copied])
+          if (!result?.publicUrl) throw Error('Photo upload interrupted')
+          finalUrls.push(result.publicUrl)
+          continue
+        }
+        // 1600px JPEG + 400px thumbnail, a new name each time (shared/photos.ts).
+        const result = await uploadPhoto(supabase, 'service-photos', path, item.file)
+        if (!result.publicUrl) throw Error('Photo upload interrupted')
+        finalUrls.push(result.publicUrl)
+      }
+    } catch {
+      await removeThumbnails(supabase,'service-photos',uploaded)
+      if(!savedId)await cloud.release()
+      setError(savedId?'Photo upload interrupted. Your existing offering is unchanged. Retry saving.':uploadInterrupted)
+      return
+    }
+    setSaveStatus(savedId?'Saving changes…':'Publishing offering…')
     if (savedId) {
-      // Existing row (edit, or a NEW row already created on a prior save attempt).
       // Partial update: payment/materials only when their control is shown, so a hidden
       // field keeps its existing value. B2b fields, closed_at, close_reason, kind and
-      // direction are never included. Photos are handled separately below.
-      const fields: Record<string, unknown> = { ...base }
+      // direction are never included.
+      const fields: Record<string, unknown> = { ...base, photos: finalUrls }
       if (cfg.showPayment) {
         fields.payment_timing = paymentTiming
         fields.payment_methods = cleanPaymentMethods(paymentMethods)
@@ -744,19 +781,18 @@ export function ListingForm({
         .eq('id', savedId)
         .eq('provider_id', userId)
       if (e) { setError('Couldn’t save — retry.'); return }
-      serviceId = savedId
+      await removeThumbnails(supabase, 'service-photos', removedThumbPaths(listing?.photos, finalUrls, 'service-photos'))
     } else {
       // Create mirrors an RN create: payment_timing/materials always written (control
       // value when shown, RN default otherwise). B2b advanced columns are omitted so
       // they take their DB defaults ([] / [] / null / null).
-      if(!await cloud.write('post')){setError('Could not publish. Check the private draft status.');return}
       const { error: e } = await supabase.from('services').insert({
         id: draftId,
         provider_id: userId,
         kind,
         direction: 'offering',
         is_active: true,
-        ...base,
+        ...base, photos: finalUrls,
         payment_timing: cfg.showPayment ? paymentTiming : 'on_completion',
         ...(cfg.showPayment ? {
           payment_methods: cleanPaymentMethods(paymentMethods),
@@ -768,71 +804,17 @@ export function ListingForm({
       if (e) {
         // The id can already exist when an earlier attempt's response was lost;
         // only a row we own makes that a success.
-        if (e.code !== '23505') { setError('Couldn’t create — retry.'); return }
+        setSaveStatus('Checking whether your offering is live…')
         const { data: created, error: lookupError } = await supabase
           .from('services').select('id').eq('id', draftId).eq('provider_id', userId).maybeSingle()
-        if (lookupError || !created) { setError('Couldn’t create — retry.'); return }
+        if (lookupError || !created) {
+          if(!lookupError)await cloud.release()
+          setError(publicationUnknown)
+          return
+        }
       }
-      serviceId = draftId
       discard()
-      setSavedId(serviceId) // so a re-save (e.g. after partial photo failure) updates, not re-inserts
-    }
-
-    // 2. Photos (mirror RN uploadPhotos): iterate in order — existing URL strings pass
-    // through unchanged; new Files upload to `${serviceId}/${Date.now()}_${i}.${ext}`.
-    // Failed uploads are skipped (surfaced below), never block the save.
-    if(photos.some(p=>typeof p!=='string'))setSaveStatus('Uploading photos…')
-    const finalUrls: string[] = []
-    let failed = 0
-    for (let i = 0; i < photos.length; i++) {
-      const item = photos[i]
-      if (typeof item === 'string') { finalUrls.push(item); continue }
-      if ('website' in item) {
-        // The function checks the listing is ours, downloads the image and stores it.
-        const { data, error: copyError } = await supabase.functions.invoke(WEBSITE_DRAFT_FUNCTION, {
-          body: { copy_website_image: true, service_id: serviceId, website_image_url: item.website },
-        })
-        if (copyError || !data?.photo_url) { failed += 1; continue }
-        // It stores the website's file as it is: resize it and add a thumbnail
-        // like any other photo, then remove that copy.
-        const copied = storagePathFromPublicUrl(data.photo_url, 'service-photos')
-        const source = await fetch(data.photo_url).then(r => (r.ok ? r.blob() : null)).catch(() => null)
-        const result = source ? await uploadPhoto(supabase, 'service-photos', `${serviceId}/${crypto.randomUUID()}_${i}.jpg`, source) : null
-        if (copied) await removeThumbnails(supabase, 'service-photos', [copied])
-        if (!result?.publicUrl) { failed += 1; continue }
-        finalUrls.push(result.publicUrl)
-        continue
-      }
-      // 1600px JPEG + 400px thumbnail, a new name each time (shared/photos.ts).
-      const result = await uploadPhoto(supabase, 'service-photos', `${serviceId}/${crypto.randomUUID()}_${i}.jpg`, item.file)
-      if (!result.publicUrl) { failed += 1; continue }
-      finalUrls.push(result.publicUrl)
-    }
-
-    // 3. Write services.photos. For an existing row (edit, or a NEW row already created on
-    // a prior save) always write — preserves untouched, applies adds/removals, clears to []
-    // when emptied. For a first-time create only when non-empty (the row keeps its default
-    // otherwise), matching RN's "update photos only if urls.length > 0". savedId is still the
-    // pre-insert value in this call, so a brand-new create takes the length check.
-    if (savedId || finalUrls.length > 0) {
-      const { error: pErr } = await supabase
-        .from('services')
-        .update({ photos: finalUrls })
-        .eq('id', serviceId)
-        .eq('provider_id', userId)
-      if (pErr) { setError('Saved, but couldn’t update photos — retry.'); return }
-      // Edit: tidy the thumbnails of photos that were removed.
-      if (mode === 'edit') await removeThumbnails(supabase, 'service-photos', removedThumbPaths(listing?.photos, finalUrls, 'service-photos'))
-    }
-
-
-    // Partial photo failure: the listing + successful photos are saved. Reflect the saved
-    // set in state (so a retry re-uploads only what's re-added, not the already-saved ones)
-    // and keep the provider on the form with a notice instead of silently dropping them.
-    if (failed > 0) {
-      replacePhotos(finalUrls)
-      setError(`Offering saved, but ${failed} photo${failed === 1 ? '' : 's'} couldn’t upload. Add again to retry.`)
-      return
+      setSavedId(serviceId)
     }
 
     setSaveStatus('Saved. Opening My listings…')
@@ -863,7 +845,7 @@ export function ListingForm({
   if(mode==='new'&&!ready)return <p role="status">Checking for a saved offering…</p>
   return (
     <div className="lform" aria-busy={busy}>
-      {mode==='new'&&!savedId&&<p role="status">{storageError?'Device storage unavailable. ':''}{editable?cloud.status||'Saving privately…':'Only you can see this offering until you publish.'} {resumed&&listingCheck}</p>}
+      {mode==='new'&&!busy&&!savedId&&<p role="status">{storageError?'Device storage unavailable. ':''}{editable?cloud.status||'Saving privately…':'Only you can see this offering until you publish.'} {resumed&&listingCheck}</p>}
       {locationWarning.prompt}
       <fieldset disabled={busy||cloud.busy} className="listing-form-fields" aria-label="Offering editor">
       <nav className="lform-progress" aria-label="Offering progress">
@@ -1643,7 +1625,7 @@ export function ListingForm({
         </section>
       </section>}
       {busy && <p className="muted" role="status">{saveStatus}</p>}
-      {editable&&cloud.status&&<p className="muted">{cloud.status}</p>}
+      {!busy&&editable&&cloud.status?.startsWith('Draft not saved')&&<button type="button" className="lform-cancel" onClick={()=>void cloud.write('save')}>Retry saving</button>}
       {locationPin&&(step===3||step===4)&&<p className="muted">Publishing will include the map pin you chose in the App for {locationName}. Change the town to replace it.</p>}
       {error && <p className="form-error" role="alert">{error}</p>}
 
@@ -1654,7 +1636,7 @@ export function ListingForm({
         {step===1&&mode!=='edit'&&!cardHeadline&&!photos.length&&<button type="button" className="lform-cancel" disabled={busy} onClick={()=>nextStep(true)}>Skip photos and card</button>}
         {step < 4 ? !choosingStart && <button type="button" className="lform-save" onClick={()=>nextStep()} disabled={busy}>{step === 3 ? 'Review' : 'Next'}</button>
         : <button type="button" className="lform-save" onClick={onSave} disabled={busy}>
-          {busy && <LoaderCircle className="spin" size={15} />}{busy?saveStatus:mode === 'edit' || savedId ? 'Save changes' : 'Publish'}
+          {busy && <LoaderCircle className="spin" size={15} />}{busy?saveStatus:mode === 'edit' || savedId ? 'Save changes' : error===uploadInterrupted?'Retry publishing':'Publish'}
         </button>}
       </div>
       </fieldset>

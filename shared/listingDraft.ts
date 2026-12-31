@@ -10,6 +10,8 @@ export type ListingExtras={
  availabilityEnabled:boolean;listingAvailabilityDraft:ReturnType<typeof availabilityDraft>
 }
 export type ListingSummary={id:string;title:string;kind:string;updated_at:string;revision:number}
+export const uploadInterrupted='Photo upload interrupted. Your offering is still a private draft. Check your connection or change the photo, then retry publishing.'
+export const publicationUnknown='We could not confirm publication. Check My offerings before retrying. If it is already live, open it there.'
 export const listingCheck='Check your photos, location, prices and availability before publishing.'
 export const listingSaved='Saved privately · Resume in My offerings.'
 export const listingConflict='This draft changed, was discarded or was published elsewhere. Reopen My offerings to check.'
@@ -105,5 +107,9 @@ export function useListingDraft<T>({useState,useRef,useEffect}:Hooks,owner:strin
    const timer=setTimeout(()=>current.flush?.(),900)
    return ()=>clearTimeout(timer)
  },[owner,id,revision,serialized,step,photos])
- return {status,busy,write,flush:()=>session.current?.flush?.(),reopen:()=>session.current?.writer.reopen()}
+ async function release(){
+   session.current?.writer.reopen()
+   return write('save')
+ }
+ return {status,busy,write,release,flush:()=>session.current?.flush?.(),reopen:()=>session.current?.writer.reopen()}
 }
