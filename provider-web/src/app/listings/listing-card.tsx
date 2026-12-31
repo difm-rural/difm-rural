@@ -82,7 +82,7 @@ export type ListingCardData = {
 
 // `footer` lets a composing client card (e.g. the provider ManageCard) attach action
 // controls inside the same card; omitted, the card is the plain browse visual.
-export function ListingCard({ data, footer, href, ariaLabel }: { data: ListingCardData; footer?: ReactNode; href?:string; ariaLabel?:string }) {
+export function ListingCard({ data, footer, href, ariaLabel, prefetch }: { data: ListingCardData; footer?: ReactNode; href?:string; prefetch?:boolean; ariaLabel?:string }) {
   const copy=listingCardCopy(data.title,data.cardHeadline,data.cardSupporting,data.description)
   const content = <>
       <CardImage
@@ -106,5 +106,5 @@ export function ListingCard({ data, footer, href, ariaLabel }: { data: ListingCa
         )}
       </div>
   </>
-  return <div className="lcard">{href?<Link href={href} className="lcard-view" aria-label={ariaLabel || ('View offering: '+(data.title || 'Untitled offering'))}>{content}</Link>:content}{footer}</div>
+  return <div className="lcard">{href?<Link prefetch={prefetch} href={href} className="lcard-view" aria-label={ariaLabel || ('View offering: '+(data.title || 'Untitled offering'))}>{content}</Link>:content}{footer}</div>
 }

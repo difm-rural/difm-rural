@@ -103,7 +103,7 @@ export function JobForm({recovery,userId,seed,mode='new',offerCount=0,inviteProv
     setDraft(restored)
     if(restored.primary_photo_required)setPrimaryPhoto(files[0]??null)
     else setEditPhotos(files.map((file,slot)=>({id:crypto.randomUUID(),slot,file})))
-    setStep(recovery.step);setFurthest(recovery.step);setJobId(recovery.id);setReady(true)
+    setStep(0);setFurthest(recovery.step);setJobId(recovery.id);setReady(true)
     return
    }
    setJobId(id=>id || crypto.randomUUID())
@@ -224,11 +224,11 @@ export function JobForm({recovery,userId,seed,mode='new',offerCount=0,inviteProv
   if(!cloud||!jobId)return
   writer.current=new DraftWriter<File>(args=>createClient().rpc('write_job_draft',args),userId,jobId,revision,()=>crypto.randomUUID(),encodePhoto)
  },[cloud,jobId,userId,revision])
- const persist=useCallback(async(action:'save'|'post')=>{
+ const persist=useCallback(async(action:'save'|'post',reviewCategory?:string)=>{
   if(!writer.current)throw Error('Draft not ready')
   const area=recovery?.body
   const keepArea=area&&draft.latitude===area.latitude&&draft.longitude===area.longitude
-  const body={...draft,photos:[],area_polygon:keepArea?area.area_polygon:[],area_hectares:keepArea?area.area_hectares:null}
+  const body={...draft,category:reviewCategory||draft.category,photos:[],area_polygon:keepArea?area.area_polygon:[],area_hectares:keepArea?area.area_hectares:null}
   const files=primaryPhoto?[primaryPhoto]:[...editPhotos].sort((a,b)=>a.slot-b.slot).map(photo=>photo.file!)
   await writer.current.write(action,body,step,files)
   if(!recovery)try{sessionStorage.removeItem(key)}catch{}
@@ -259,9 +259,11 @@ export function JobForm({recovery,userId,seed,mode='new',offerCount=0,inviteProv
   return ()=>window.removeEventListener('beforeunload',warn)
  },[activeDraft,exiting,pending,submitting,status])
  async function saveExit(){
+  if(submissionLock.current||exiting)return
+  submissionLock.current=true
   setExiting(true)
-  try{await persist('save');router.push('/jobs')}
-  catch(e){setStatus(draftError(e));setExiting(false)}
+  try{await persist('save',selectedCategory);router.push('/jobs')}
+  catch(e){submissionLock.current=false;setStatus(draftError(e));setExiting(false)}
  }
  const [uploadProgress,setUploadProgress]=useState('')
  const postingStatus=uploadProgress||(state.jobId?'Saved. Opening your job…':mode==='edit'?'Saving changes…':'Posting job…')
@@ -270,7 +272,7 @@ export function JobForm({recovery,userId,seed,mode='new',offerCount=0,inviteProv
   if(step<4){next();return}
   const submitter = (e.nativeEvent as SubmitEvent).submitter
   if (submitter?.id !== 'job-review-submit') return
-  if(submissionLock.current||pending||busy||submitting||!ready||saved||!selectedCategory)return
+  if(submissionLock.current||pending||busy||submitting||exiting||!ready||saved||!selectedCategory)return
   for(let i=0;i<4;i++){const issue=validStep(i);if(issue){setAttempted(true);setError(issue);setStep(i);return}}
   if(primaryPhoto&&editPhotos.length){setError('Remove the other photos before using the AI photo as the primary image.');return}
   if(draft.primary_photo_required&&!primaryPhoto){setError('Choose a primary photo or continue without a photo.');return}
@@ -406,7 +408,10 @@ export function JobForm({recovery,userId,seed,mode='new',offerCount=0,inviteProv
   </fieldset>
   {(error||(!submitting&&state.error))&&<p role="alert" className="form-error">{error||state.error}</p>}{busy&&<p role="status">Working… Please wait.</p>}
   <p className="muted" role="status">{submitting||pending?postingStatus:null}</p>
-  <div className="lform-actions lform-wizard-actions">{activeDraft?<button type="button" className="lform-cancel" disabled={busy||pending||submitting||exiting} onClick={saveExit}>Save &amp; exit</button>:<Link href={seed?'/jobs/'+seed.id:'/jobs'} className="lform-cancel" aria-disabled={submitting||pending} onClick={e=>{if(submitting||pending)e.preventDefault()}}>{mode==='edit'? 'Cancel editing':!storageFailed&&hasJobDraftChanges(draft,baseline)?'Save & exit':'Cancel'}</Link>}{step>0&&<button type="button" className="lform-cancel" disabled={pending||busy||submitting||!!saved} onClick={()=>{setError('');setStep(s=>s-1)}}>Back</button>}{step<4?<button type="button" className="lform-save" disabled={pending||busy||submitting||!ready||!!saved} key="next" onClick={next}>{step===0?'Next — Location':'Next'}</button>:<button key="review-submit" id="job-review-submit" type="submit" className="lform-save" disabled={pending||busy||submitting||!ready||!!saved||!selectedCategory}>{(pending||submitting||!selectedCategory)&&<LoaderCircle size={16} className="spin" aria-hidden="true"/>}{!selectedCategory&&!pending&&!submitting?'Choosing a category…':pending||submitting?(mode==='edit'?'Saving changes…':'Posting job…'):mode==='edit'?'Save changes':inviteProvider?'Post job & send invitation':seed?.relistRevision?'Re-list job':mode==='repeat'?'Post repeated job':'Post job'}</button>}</div>
-  {cloud?<p className="muted" role="status">{status||'Autosaved privately. Only you can see this job until you post it.'} {status&&status!==savedLabel&&status!=='Saving privately…'&&<button type="button" onClick={()=>setRetry(n=>n+1)}>Retry</button>}</p>:<p className="muted">{storageFailed?'Could not save your draft. Keep this tab open.':'Drafts stay in this tab only. Select local photos again after resuming.'}</p>}
+  <div className="lform-actions lform-wizard-actions">
+    {step>0&&<button type="button" className="lform-cancel" disabled={pending||busy||submitting||exiting||!!saved} onClick={()=>{setError('');setStep(s=>s-1)}}>Back</button>}
+    {activeDraft?<button type="button" className="lform-cancel" disabled={busy||pending||submitting||exiting} onClick={saveExit}>{exiting?'Saving draft…':'Save draft'}</button>:<Link href={seed?'/jobs/'+seed.id:'/jobs'} className="lform-cancel" aria-disabled={submitting||pending} onClick={e=>{if(submitting||pending)e.preventDefault()}}>{mode==='edit'? 'Cancel editing':!storageFailed&&hasJobDraftChanges(draft,baseline)?'Save & exit':'Cancel'}</Link>}
+    {step<4?<button type="button" className="lform-save" disabled={pending||busy||submitting||exiting||!ready||!!saved} key="next" onClick={next}>{step===0?'Next — Location':'Next'}</button>:<button key="review-submit" id="job-review-submit" type="submit" className="lform-save" disabled={pending||busy||submitting||exiting||!ready||!!saved||!selectedCategory}>{(pending||submitting||!selectedCategory)&&<LoaderCircle size={16} className="spin" aria-hidden="true"/>}{!selectedCategory&&!pending&&!submitting?'Choosing a category…':pending||submitting?(mode==='edit'?'Saving changes…':'Posting job…'):mode==='edit'?'Save changes':inviteProvider?'Post job & send invitation':seed?.relistRevision?'Re-list job':mode==='repeat'?'Post repeated job':'Post job'}</button>}</div>
+  {cloud?(status&&status!==savedLabel&&status!=='Saving privately…'&&<p role="alert">{status} <button type="button" onClick={()=>setRetry(n=>n+1)}>Retry</button></p>):<p className="muted">{storageFailed?'Could not save your draft. Keep this tab open.':'Drafts stay in this tab only. Select local photos again after resuming.'}</p>}
  </form>
 }

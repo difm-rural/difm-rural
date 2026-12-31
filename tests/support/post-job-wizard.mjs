@@ -24,7 +24,7 @@ const contextCode=compile('context/PostJobContext.js')
 const nodes=node=>!node||typeof node!=='object'?[]:Array.isArray(node)?node.flatMap(nodes):[node,...nodes(node.props?.children)]
 export const flush=async()=>{for(let i=0;i<30;i++)await new Promise(resolve=>setImmediate(resolve))}
 
-export function openWizard({row,params,savedDraft}){
+export function openWizard({row,params,savedDraft,cloud=null}){
  const log={events:[],updates:[],inserts:[],rpc:[],alerts:[],gps:0,areaFails:false,links:[],postFails:false,linkFails:false,userId:'me'}
  const local=new Map(savedDraft?[['pendingJob',JSON.stringify(savedDraft)]]:[])
  log.local=local
@@ -50,7 +50,7 @@ export function openWizard({row,params,savedDraft}){
   rpc:async(name,args)=>{log.rpc.push([name,args]);if(log.postFails&&name==='create_invited_job')return {data:null,error:{message:'post failed'}};return {data:name==='list_job_private_photos'?[]:args.p_job??'new',error:null}},
   functions:{invoke:async()=>({data:null,error:null})}}
  const modules={
-  '../lib/useJobDraft':{useJobDraft:()=>null},
+  '../lib/useJobDraft':{useJobDraft:()=>cloud},
   react,'react/jsx-runtime':{jsx:element,jsxs:element,Fragment:'Fragment'},
   'react-native':{StyleSheet:{create:value=>value,absoluteFillObject:{}},Platform:{OS:'android',select:value=>value.android},Dimensions:{get:()=>({height:800,width:360})},
    Keyboard:{dismiss(){}},Alert:{alert:(...args)=>log.alerts.push(args)},Animated:{},
@@ -90,7 +90,7 @@ export function openWizard({row,params,savedDraft}){
  modules['../../context/PostJobContext']={usePostJob:context}
  const Screen=Object.fromEntries(Object.entries(code).map(([route,text])=>[route,load(text).default]))
 
- const names=['ActivityMain','ManageTask',...Object.keys(code),'JobPosted']
+ const names=['ActivityMain','ManageTask',...Object.keys(code),'JobPosted','JobsBoard']
  const router=StackRouter({}),options={routeNames:names,routeParamList:{},routeGetIdList:{}}
  let state=router.getInitialState(options)
  const run=(action,key)=>{

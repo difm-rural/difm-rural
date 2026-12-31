@@ -222,3 +222,19 @@ test('app paddock prompts publish only answered details, once, after going back'
  const written=await save(wizard)
  assert.equal(written.description,'Top the grass please.\nApproximate paddock area: 3 ha\nNumber of paddocks: 3')
 })
+
+test('Save draft keeps review on failure and returns to Jobs without posting on success',async()=>{
+ const calls=[]
+ const cloud={setStep(){},async save(...args){calls.push(args);return calls.length===2}}
+ const w=await openWizard({params:{origin:'Jobs'},cloud})
+ await w.type('Job title','Mow the lawn');await w.choose("I'm flexible");await w.next()
+ await w.map({latitude:-38,longitude:176});await w.next()
+ await w.type('Job description','About half a hectare.');await w.next();await w.choose('Open to offers');await w.next()
+ const review=w.step()
+ await w.press('Save draft')
+ assert.equal(w.step(),review)
+ await w.press('Save draft')
+ assert.deepEqual(calls.map(args=>args.slice(0,2)),[['save',true],['save',true]])
+ assert.equal(w.step(),'JobsBoard')
+ assert.deepEqual(w.log.inserts,[])
+})
