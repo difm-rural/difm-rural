@@ -26,7 +26,9 @@ export function bookingLocationPolicy(kind?:string|null) {
 }
 
 export function bookingPublicArea(location?:string|null) {
- const area=localityFromAddress(location)
+ // Address masking removes digits, including measurements embedded in
+ // addresses. Keep only the locality here. Scope belongs in the request note.
+ const area=localityFromAddress(location?.replace(/\s*\([^()]*\b(?:ha|hectares?)\b[^()]*\)\s*$/i,''))
  return area&&!/\b(road|rd|street|avenue|ave|lane|ln|drive|dr|highway|hwy|address)\b/i.test(area)?area:'Area to be confirmed with the provider'
 }
 
@@ -106,5 +108,5 @@ export function bookingJobLocation(b:BookingLocationInput|null|undefined,role:'r
 export const BOOKING_LOCATION_PRIVACY = 'The provider sees your area only until they accept. Your exact address, pin and arrival directions are shared once the booking is confirmed. Your notes go with the request.'
 export const BOOKING_NOTES_PRIVACY = 'Your notes are shared with the provider to review your request.'
 export const ARRIVAL_DIRECTIONS_HINT = 'Gate code, which gate, where to park. Kept private until the provider accepts.'
-export const BOOKING_NOTES_HINT = 'Seen with your request. Put gate codes in arrival directions.'
+export const BOOKING_NOTES_HINT = 'Seen with your request. Include block size or area to cover here if relevant, e.g. 3.5 ha. Put gate codes in arrival directions.'
 export const ARRIVAL_DIRECTIONS_PLACEHOLDER = 'Arrival directions, e.g. gate code (optional)'

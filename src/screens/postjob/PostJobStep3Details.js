@@ -39,7 +39,7 @@ function SummaryBar({ items }) {
 export default function PostJobStep3Details({ navigation, route }) {
   const insets = useSafeAreaInsets()
   const { jobData, updateJobData } = usePostJob()
-  const checkPhoto=process.env.EXPO_PUBLIC_JOB_PRIMARY_MEDIA==='true'&&route.params?.mode==='edit'&&!!route.params?.job?.id
+  const checkPhoto=process.env.EXPO_PUBLIC_JOB_PRIMARY_MEDIA!=='false'&&route.params?.mode==='edit'&&!!route.params?.job?.id
   const privateEdit=route.params?.mode==='edit'&&route.params?.job?.visibility==='invite_only'
   const [privateCount,setPrivateCount]=useState(null)
   useEffect(()=>{

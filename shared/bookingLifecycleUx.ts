@@ -11,7 +11,7 @@ export function savedBookingSummary(booking:Booking){
  const snapshot=booking.pricing_snapshot as {version?:number;pricing_type?:string;rate?:number|null;unit_label?:string|null;min_charge?:number|null}|null
  const saved=snapshot?.version===1&&snapshot.pricing_type&&'rate' in snapshot&&'unit_label' in snapshot?snapshot:null,service=booking.service||booking.services
  const pricing=saved?.pricing_type||service?.pricing_type
- const unit=pricing==='hourly'?'hour':pricing==='day_rate'?'day':saved?.unit_label||(service?.kind==='grazing'?'head':'unit'),quantity=booking.quantity??1
+ const unit=pricing==='hourly'?'hour':pricing==='day_rate'?'day':saved?.unit_label||(!saved&&service?.unit_label)||(service?.kind==='grazing'?'head':'unit'),quantity=booking.quantity??1
  return {...bookingDurationSummary({...booking,pricing_snapshot:saved}),quantityLabel:`${quantity} ${quantityUnit(unit,quantity)}`,
   unitRate:saved?readableRate(saved.pricing_type||'',saved.rate,saved.unit_label,saved.min_charge):'Not recorded'}
 }

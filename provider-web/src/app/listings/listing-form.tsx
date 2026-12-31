@@ -13,7 +13,7 @@ import {travelRangeError,travelRangeValue} from '@shared/travelRange'
 import {listingMoneyError} from '@shared/postingMoney'
 import {listingDateError,nzToday} from '@shared/postingDates'
 import {cleanPaymentMethods, normaliseListingWebsite, paymentMethodsLabel, PAYMENT_METHOD_OPTIONS, websiteDomain, websitePriceLabel, WEBSITE_LISTING_PRICING, WEBSITE_STILL_MESSAGE} from '@shared/listingWebsite'
-import {availabilityDraft, availableUntilError, AVAILABLE_UNTIL_HELP, workingHoursError, WORKING_HOURS_HELP, WORKING_HOURS_MAX, AVAILABILITY_OPT_IN_HELP, DISABLE_PAUSED_AVAILABILITY_MESSAGE, listingAvailabilityEditPatch, listingAvailabilityEnabled, listingBookingsPaused, type ListingAvailability} from '@shared/listingAvailability'
+import {serviceTowns,baseTownError,availabilityDraft, availableUntilError, AVAILABLE_UNTIL_HELP, workingHoursError, WORKING_HOURS_HELP, WORKING_HOURS_MAX, AVAILABILITY_OPT_IN_HELP, DISABLE_PAUSED_AVAILABILITY_MESSAGE, listingAvailabilityEditPatch, listingAvailabilityEnabled, listingBookingsPaused, type ListingAvailability} from '@shared/listingAvailability'
 import {createPublicAreaCache,lookupPublicArea} from '@shared/publicJobArea'
 import {removeThumbnails,uploadPhoto} from '@/lib/photo-thumbs'
 import {removedThumbPaths,storagePathFromPublicUrl} from '@shared/photos'
@@ -65,6 +65,7 @@ export type EditListing = ListingAvailability & {
   title: string | null
   category: string | null
   description: string | null
+  service_towns?: string | null
   location_name: string | null
   travel_range_km: number | null
   working_hours?: string | null
@@ -190,6 +191,8 @@ export function ListingForm({
     if(index===3){
       const areaError=publicAreaError(locationName)
       if(areaError)issues.location=areaError
+      else if(kind==='service'&&baseTownError(locationName,!!locationPin))issues.location=baseTownError(locationName,false)
+      if(towns.error)issues.towns=towns.error
       const travel=travelRangeError(travelRange);if(travel)issues.travel=travel
       const hours=workingHoursError(workingHours);if(hours)issues.hours=hours
       if(!(mode==='edit'&&availableUntil===(listing?.available_until??''))){
@@ -224,6 +227,7 @@ export function ListingForm({
   const category = kindCategories.includes(chosenCategory) ? chosenCategory
     : (suggested || (kind && kind !== 'service' ? kindCategories[0] : ''))
   const [description, setDescription] = useState(listing?.description ?? '')
+  const [otherTowns,setOtherTowns]=useState(listing?.service_towns??'')
   const [locationName, setLocationName] = useState(listing?.location_name ?? '')
   const [travelRange, setTravelRange] = useState(
     listing?.travel_range_km != null ? String(listing.travel_range_km) : '',
@@ -352,11 +356,12 @@ export function ListingForm({
   const [returnId,setReturnId]=useState('')
   const [revision,setRevision]=useState(0)
   const [loadFailed,setLoadFailed]=useState(false)
+  const towns=serviceTowns(kind==='service'?otherTowns:'',locationName)
   const [savedPin,setSavedPin]=useState<{name:string;latitude:number;longitude:number}|null>(null)
   const locationPin=savedPin&&savedPin.name===locationName?{latitude:savedPin.latitude,longitude:savedPin.longitude}:null
   const editable=ready&&mode==='new'&&!!kind&&!savedId
   const cloud=useListingDraft({useState,useRef,useEffect},editable?userId:'',draftId,revision,
-    {...snapshot,category,locationPin,availableFrom:availMode==='from'?availableFrom:'',availableUntil,availabilityEnabled,listingAvailabilityDraft},
+    {...snapshot,otherTowns,category,locationPin,availableFrom:availMode==='from'?availableFrom:'',availableUntil,availabilityEnabled,listingAvailabilityDraft},
     listingStep('web',step),photos,()=>supabase,()=>crypto.randomUUID(),encodeListingPhoto)
   useEffect(()=>{
     if(!editable)return
@@ -428,6 +433,7 @@ export function ListingForm({
             const {saved,extras,photos:images}=recoverListing(row,userId,snapshot,'web')
             setPhotos(images.map(restoredPhoto))
             setRevision(row.revision)
+            setOtherTowns(extras.otherTowns??'')
             setSavedPin(extras.locationPin?{...extras.locationPin,name:saved.locationName}:null)
             setAvailableFrom(extras.availableFrom);setAvailMode(extras.availableFrom?'from':'now')
             setAvailableUntil(extras.availableUntil)
@@ -696,6 +702,7 @@ export function ListingForm({
       category,
       description: description.trim() || null,
       location_name: locationName.trim(),
+      ...(kind==='service'?{service_towns:towns.value}:{}),
       ...pinFields,
       travel_range_km: parsedTravel,
       working_hours: workingHours.trim() || null,
@@ -1506,7 +1513,7 @@ export function ListingForm({
       <div className="lform-step" hidden={step !== 3}>
       {/* Location */}
       <div className="lform-field">
-        <label htmlFor="lf-location">Service area (town) <span className="req">*</span></label>
+        <label htmlFor="lf-location">{kind==='service'?'Base town':'Town or area'} <span className="req">*</span></label>
         <input
           {...field('location')}
           value={locationName}
@@ -1515,8 +1522,15 @@ export function ListingForm({
           onChange={e => setLocationName(e.target.value)}
           placeholder="Start typing a town, e.g. Cambridge"
         /><TownSuggestions query={locationName} onPick={setLocationName}/>{issue('location')}
-        <small className="muted">Pick your town from the suggestions. We put it on the map when you save, so people searching nearby can see your offering.</small>
+        <small className="muted">Choose one town for the map and nearby searches. Leave out your street address.</small>
       </div>
+
+      {kind==='service'&&<div className="lform-field">
+        <label htmlFor="lf-towns">Other towns served (optional)</label>
+        <input {...field('towns')} value={otherTowns} onChange={e=>setOtherTowns(e.target.value)} placeholder="e.g. Kaukapakapa, Wainui" />
+        {issue('towns')}
+        <small className="muted">Separate up to 10 towns with commas. People can search these names. Your travel radius stays centred on your base town.</small>
+      </div>}
 
       {/* Travel range */}
       <div className="lform-field">
@@ -1573,7 +1587,7 @@ export function ListingForm({
       </section>}
 
       <details className="lform-pricing lform-more" open={!!(listing?.working_hours || listing?.available_until) || !!issues.hours || !!issues.until}>
-        <summary>More details <span className="optional">(optional)</span></summary>
+        <summary>Working hours and season <span className="optional">(optional)</span></summary>
         <div className="lform-more-body">
         <div className="lform-field">
           <label htmlFor="lf-hours">Usual working hours</label>
@@ -1608,7 +1622,7 @@ export function ListingForm({
           {cfg?.showPayment && paymentMethods.length > 0 && <><dt>Takes</dt><dd>{paymentMethodsLabel(paymentMethods)}</dd></>}
           {cfg?.showPayment && websiteHandoff && normaliseListingWebsite(listingWebsite).url && <><dt>Booking</dt><dd>Book and pay on {websiteDomain(normaliseListingWebsite(listingWebsite).url)}</dd></>}
           {cfg?.showMaterials && <><dt>Materials</dt><dd>{MATERIALS_OPTIONS.find(option => option.id === materials)?.label || materials}</dd></>}
-          {pricingAddOns.some(a => a.label.trim() && a.amount.trim()) && <><dt>Extra charges</dt><dd>{pricingAddOns.filter(a => a.label.trim() && a.amount.trim()).map((a,i) => <p key={i}>{a.label}: {addOnDisplay(a)}</p>)}</dd></>}
+          {pricingAddOns.some(a => a.label.trim() && a.amount.trim()) && <><dt>Extra charges</dt><dd>{pricingAddOns.filter(a => a.label.trim() && a.amount.trim()).map((a,i) => <p key={i}>{addOnDisplay(a)}{a.optional?' (optional)':''}</p>)}</dd></>}
           {pricingVariants.some(isValidVariant) && <><dt>Rate options</dt><dd><p>{STANDARD_RATE_LABEL}: {pricingType === 'quote_required' ? 'Quote required' : formatRate(pricingType,rate,unitLabel,minCharge)}</p>{pricingVariants.filter(isValidVariant).map((v,i) => <p key={i}>{variantDisplay({ ...v, unit_label: v.unit_label || unitLabel })}</p>)}</dd></>}
           {pricingTerms.trim() && <><dt>Pricing terms</dt><dd className="lform-review-description">{pricingTerms}</dd></>}
           </dl>}<p className="muted">Customers arrange payment directly with you. Rural Connections does not handle payments.</p>
@@ -1621,7 +1635,7 @@ export function ListingForm({
         </section>
         <section className="lform-pricing">
           <div className="lform-review-heading"><h3>Location & availability</h3><button type="button" className="lform-review-edit" onClick={() => goToStep(3)}>Edit location</button></div>
-          <dl><dt>Location</dt><dd>{locationName}</dd>{travelRange && <><dt>Radius</dt><dd>{travelRange} km</dd></>}{workingHours.trim() && <><dt>Usual hours</dt><dd>{workingHours.trim()}</dd></>}{availableUntil && <><dt>Available until</dt><dd>{nzDate(new Date(availableUntil + 'T12:00:00'))}</dd></>}{availabilityEnabled ? <><dt>Availability management</dt><dd>Enabled</dd></> : <><dt>Available</dt><dd>{availMode === 'now' ? 'Now' : nzDate(new Date(availableFrom + 'T12:00:00'))}</dd></>}</dl>
+          <dl><dt>Location</dt><dd>{locationName}</dd>{towns.value&&<><dt>Other towns served</dt><dd>{towns.value}</dd></>}{travelRange && <><dt>Radius</dt><dd>{travelRange} km</dd></>}{workingHours.trim() && <><dt>Usual hours</dt><dd>{workingHours.trim()}</dd></>}{availableUntil && <><dt>Available until</dt><dd>{nzDate(new Date(availableUntil + 'T12:00:00'))}</dd></>}{availabilityEnabled ? <><dt>Availability management</dt><dd>Enabled</dd></> : <><dt>Available</dt><dd>{availMode === 'now' ? 'Now' : nzDate(new Date(availableFrom + 'T12:00:00'))}</dd></>}</dl>
         </section>
       </section>}
       {busy && <p className="muted" role="status">{saveStatus}</p>}

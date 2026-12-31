@@ -24,6 +24,7 @@ import { fetchProviderStats } from '../lib/providerStats'
 import { BOOKING_ACTIVE_STATUSES, isBookingWithdrawable } from '../lib/lifecycle'
 import { cancelBookingByRequester } from '../lib/bookingActions'
 import {bookingLocationPolicy} from '../../shared/bookingLocation'
+import {previewCost} from '../../shared/bookingDuration'
 import {readableRate,quantityUnit} from '../../shared/findLocalHelp'
 import Icon from '../components/Icon'
 import ServicePerformanceCard from '../components/ServicePerformanceCard'
@@ -129,6 +130,7 @@ export default function ServiceDetailScreen({ route, navigation }) {
   const pricedQuantity = clampBookingQuantity(Number(quantity) || quantityLimits.minimum, quantityLimits)
   const review = reviewBookingQuantity(service, selectedOption, pricedQuantity)
   const estimate = listingEstimate(service, selectedOption, review.ok ? review.quantity : pricedQuantity)
+  const preview=review.ok?previewCost(selectedOption?{...service,...selectedOption,minimum_units:selectedOption.min_units}:service,review.quantity,review.amount):null
   const atCapacity = !canIncreaseBookingQuantity(pricedQuantity, quantityLimits)
   const fractionalHead = quantityLimits.wholeHead && !Number.isInteger(pricedQuantity)
   const effectiveUnitLabel = effectivePricingType === 'hourly' ? 'hour'
@@ -679,13 +681,17 @@ export default function ServiceDetailScreen({ route, navigation }) {
               </TouchableOpacity>
             </View>}
             <View style={styles.estimateResult}>
-              <Text style={styles.estimateLabel}>{review.ok ? `Base estimate for ${review.quantity}` : 'Base estimate'}</Text>
+              <Text style={styles.estimateLabel}>{review.ok ? `Base estimate for ${review.quantity} ${quantityUnit(effectiveUnitLabel,review.quantity)}` : 'Base estimate'}</Text>
               <Text style={styles.estimateTotal}>{review.ok ? nzMoney(review.amount?.toFixed(2)) : '—'}</Text>
             </View>
             {!review.ok && !!review.message && <Text accessibilityRole="alert" style={styles.descText}>{review.message}</Text>}
             {estimate.minimumCharge > 0 && (
               <DetailRow label="Minimum charge included" value={`${nzMoney(estimate.minimumCharge.toFixed(2))}`} last />
             )}
+            {!!preview?.charges.length&&<>
+              {preview.charges.map((charge,i)=><DetailRow key={i} label={charge.label} value={charge.detail}/>)}
+              {preview.total!=null&&<DetailRow label={preview.label} value={nzMoney(preview.total)}/>}
+            </>}
             <Text style={styles.descText}>{BASE_ESTIMATE_EXPLANATION}</Text>
             {service.kind === 'grazing' && /\/(week|month)$/.test(effectiveUnitLabel || '') && (
               <Text style={styles.descText}>This estimate covers one {effectiveUnitLabel.endsWith('/week') ? 'week' : 'month'}. Agree the grazing duration and payment schedule with the provider.</Text>

@@ -27,7 +27,7 @@ function typeColour(kind: 'job' | 'listing') {
 type Point = {lat: number; lng: number}
 type Bounds = {north: number; south: number; east: number; west: number}
 type Overlay = {setMap(map: unknown): void}
-type MapView = {fitBounds(bounds: Bounds, padding?: number): void; setCenter(point: Point): void; setZoom(zoom: number): void}
+type MapView = {addListener:(event:string,callback:()=>void)=>{remove:()=>void}; fitBounds(bounds: Bounds, padding?: number): void; setCenter(point: Point): void; setZoom(zoom: number): void}
 type Maps = {
   Map: new (element: HTMLElement, options: object) => MapView
   Marker: new (options: object) => Overlay
@@ -76,10 +76,15 @@ export type LocationMapProps = {
   fallback?: ReactNode
 }
 
-export function LocationMap({location, kind = 'job', note, fallback = null}: LocationMapProps) {
+export function LocationMap(props:LocationMapProps){
+  const [attempt,retry]=useState(0)
+  return <MapAttempt key={attempt} {...props} retry={()=>retry(n=>n+1)}/>
+}
+function MapAttempt({retry,location, kind = 'job', note, fallback = null}: LocationMapProps & {retry:()=>void}) {
   const key = process.env.NEXT_PUBLIC_GOOGLE_MAPS_API_KEY
   const element = useRef<HTMLDivElement>(null)
   const [maps, setMaps] = useState<Maps>()
+  const [loaded,setLoaded]=useState('')
   const [failed, setFailed] = useState(false)
   const isArea = location?.mode === 'area'
   const centroid = useAreaCentroid(isArea && !location.polygon ? location.areaQuery : null)
@@ -110,6 +115,7 @@ export function LocationMap({location, kind = 'job', note, fallback = null}: Loc
       })}
     }
     const map = view.current.map
+    const tiles=map.addListener('tilesloaded',()=>setLoaded(geometry))
     const overlays: Overlay[] = []
     if (polygon) {
       overlays.push(new maps.Polygon({map, paths: polygon.map(toPoint), strokeColor: colour.stroke, strokeWeight: 2, fillColor: colour.fill, fillOpacity: colour.fillOpacity, clickable: false}))
@@ -123,20 +129,27 @@ export function LocationMap({location, kind = 'job', note, fallback = null}: Loc
       map.setZoom(EXACT_ZOOM)
     }
     if (location.mode === 'exact' && centre) overlays.push(new maps.Marker({map, position: toPoint(centre), clickable: false, title: location.label}))
-    return () => overlays.forEach(o => o.setMap(null))
+    return () => {tiles.remove();overlays.forEach(o => o.setMap(null))}
     // geometry stands in for location, polygon, centre and kind (new objects
     // on every render): redraw only when what's drawn changes.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [maps, geometry])
 
+  const ready=!!geometry&&loaded===geometry
+  const hasLocation=!!location
+  useEffect(()=>{
+    if(!hasLocation||ready||!key||failed)return
+    const timer=setTimeout(()=>setFailed(true),12000)
+    return ()=>clearTimeout(timer)
+  },[hasLocation,ready,key,failed,geometry])
   const noteLine = note ? <p className="muted location-map-note">{note}</p> : null
   if (!location) return fallback
-  // Still looking up the suburb centre (cached after the first time). Nothing
-  // yet, like the app: an empty frame read as a blank green map (E2E Dec 2026).
-  if (isArea && centroid === undefined) return null
-  if (!drawable || !key || failed) return fallback
-
   const label = location.mode === 'area' ? areaLabel(location) : location.label
+  const text=fallback??<p>{label}</p>
+  if (!key) return <>{text}{noteLine}</>
+  if (failed) return <>{text}{noteLine}<button type="button" className="card-link" onClick={retry}>Map unavailable · Retry map</button></>
+  if (isArea && centroid === undefined) return <>{text}<p role="status">Finding map area…</p></>
+  if (!drawable) return <>{text}{noteLine}</>
   return <div className="location-map" role="group" aria-label={'Location map. ' + label}>
     <Script
       id="job-google-maps"
@@ -148,7 +161,10 @@ export function LocationMap({location, kind = 'job', note, fallback = null}: Loc
       }}
       onError={() => setFailed(true)}
     />
-    <div ref={element} className="location-map-frame" aria-hidden="true" style={{height: MAP_HEIGHT}}/>
+    <div style={{position:'relative'}}>
+      <div ref={element} className="location-map-frame location-map-loading" aria-hidden="true" style={{height: MAP_HEIGHT}}/>
+      {!ready&&<div role="status" style={{position:'absolute',inset:0,display:'grid',placeItems:'center',background:'white'}}>Loading map…</div>}
+    </div>
     <p className="location-map-caption">{location.mode === 'area' ? <Crosshair size={14} aria-hidden="true"/> : <MapPin size={14} aria-hidden="true" className="location-map-pin"/>}<span>{label}</span></p>
     {noteLine}
   </div>

@@ -8,7 +8,7 @@ const id=crypto.randomUUID()
 const fields={id,step:0,title:'',kind:'',locationName:'Waitoki',rate:'12.',category:'General Rural Help',
  paymentMethods:['cash'],pricingAddOns:[{label:'Travel',amount:'',basis:'flat',optional:true,unit_label:''}],
  pricingVariants:[{label:'Large',rate:'100',pricing_type:'fixed',unit_label:'',min_units:'',min_charge:''}]}
-const extras={locationPin:{latitude:-36.62,longitude:174.55},availableFrom:'2030-05-05',availableUntil:'2030-08-01',
+const extras={otherTowns:'Wainui, Te Kūiti',locationPin:{latitude:-36.62,longitude:174.55},availableFrom:'2030-05-05',availableUntil:'2030-08-01',
  availabilityEnabled:true,listingAvailabilityDraft:{...availabilityDraft({}),message:'Weekdays only'}}
 const images=['/9j/','https://example.com/image.jpg']
 for(const {id:kind} of LISTING_KINDS){
@@ -19,6 +19,7 @@ for(const {id:kind} of LISTING_KINDS){
   assert.equal(web.saved.start,'manual')
   assert.equal(web.saved.chosenCategory,fields.category)
   assert.deepEqual(web.saved.pricingAddOns,fields.pricingAddOns)
+  assert.equal(web.extras.otherTowns,extras.otherTowns)
   assert.deepEqual(web.extras.locationPin,extras.locationPin)
   assert.deepEqual(web.photos,images)
   assert.equal(web.saved.rate,'12.')

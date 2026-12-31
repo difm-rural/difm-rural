@@ -59,12 +59,33 @@ function useAreaCentroid(query) {
 //  fallback: what to show instead when no map can be drawn (no location, or
 //            the area lookup failed and there is no rounded point). Default
 //            nothing: never an empty box, never a circle at 0,0.
-export default function LocationMap({ location, kind = 'job', onPress, badge, accessibilityLabel, note, fallback = null, style }) {
+export default function LocationMap(props) {
+  const [attempt,setAttempt]=useState(0)
+  const loc=props.location
+  return <MapAttempt key={[attempt,loc?.mode,loc?.areaQuery,loc?.lat,loc?.lng,loc?.radiusM].join(':')} {...props} retry={()=>setAttempt(n=>n+1)}/>
+}
+
+function MapAttempt({ retry, location, kind = 'job', onPress, badge, accessibilityLabel, note, fallback = null, style }) {
   const isArea = location?.mode === 'area'
   const centroid = useAreaCentroid(isArea && !location.polygon ? location.areaQuery : null)
+  const [loaded,setLoaded]=useState(false)
+  const [failed,setFailed]=useState(false)
+  useEffect(()=>{
+    if(loaded)return
+    const timer=setTimeout(()=>setFailed(true),12000)
+    return ()=>clearTimeout(timer)
+  },[loaded])
   if (!location) return fallback
+  const label = isArea ? areaLabel(location) : location.label
+  if(failed)return <View style={[styles.wrap,style]}>
+    <Text style={styles.note}>{label}</Text>
+    {!!note&&<Text style={styles.note}>{note}</Text>}
+    <Pressable accessibilityRole="button" onPress={retry} style={{padding:14}}>
+      <Text style={{color:colors.primary}}>Map unavailable · Retry map</Text>
+    </Pressable>
+  </View>
   // Still looking up the suburb centre (cached after the first time).
-  if (isArea && centroid === undefined) return null
+  if (isArea && centroid === undefined) return <Text style={styles.note}>{label} · Finding map area…</Text>
 
   const fill = kind === 'listing' ? colors.listingAreaFill : colors.jobAreaFill
   const stroke = kind === 'listing' ? colors.listingIcon : colors.jobIcon
@@ -78,7 +99,6 @@ export default function LocationMap({ location, kind = 'job', onPress, badge, ac
     centre = { latitude: location.lat, longitude: location.lng }
     region = polygon ? regionForPolygon([...polygon, centre]) : regionAround(centre)
   }
-  const label = isArea ? areaLabel(location) : location.label
   const tappable = !isArea && typeof onPress === 'function'
 
   const map = (
@@ -89,6 +109,8 @@ export default function LocationMap({ location, kind = 'job', onPress, badge, ac
         key={`${region.latitude},${region.longitude},${region.latitudeDelta}`}
         style={StyleSheet.absoluteFill}
         initialRegion={region}
+        onMapReady={Platform.OS==='ios'?()=>setLoaded(true):undefined}
+        onMapLoaded={()=>setLoaded(true)}
         liteMode={Platform.OS === 'android'}
         scrollEnabled={false}
         zoomEnabled={false}
@@ -106,6 +128,7 @@ export default function LocationMap({ location, kind = 'job', onPress, badge, ac
         ) : null}
         {!isArea && <Marker coordinate={centre} tracksViewChanges={false} />}
       </MapView>
+      {!loaded&&<View style={[StyleSheet.absoluteFill,{backgroundColor:colors.card,alignItems:'center',justifyContent:'center'}]}><Text accessibilityLiveRegion="polite">Loading map…</Text></View>}
       {!!badge && (
         <View style={styles.badge}>
           <Text style={styles.badgeText}>{badge}</Text>
@@ -122,7 +145,7 @@ export default function LocationMap({ location, kind = 'job', onPress, badge, ac
   const caption = (
     <View style={styles.caption}>
       <Icon name={isArea ? 'locate-outline' : 'location'} size={14} color={isArea ? colors.textMuted : colors.primary} />
-      <Text style={styles.captionText} numberOfLines={2}>{label}</Text>
+      <Text style={styles.captionText}>{label}</Text>
     </View>
   )
   const noteLine = note ? <Text style={styles.note}>{note}</Text> : null
