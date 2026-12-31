@@ -300,7 +300,9 @@ export async function sendOffer(_: ActionState, data: FormData): Promise<ActionS
   if(!input.ok)return {error:input.error}
   if (existing.error) return failed()
   if (existing.data?.length) return {error:'You already have an offer on this job. You can track it in Activity.'}
-  const { error } = await timed('sendOffer.insert',supabase.from('bids').insert({...input.value,job_id:id,provider_id:user.id,status:'pending'}))
+  const sendId=text(data,'draft_send_id')
+  if(sendId&&(!validId(sendId)||text(data,'draft_owner')!==user.id))return {error:'Sign in again and reopen your offer draft.'}
+  const { error } = await timed('sendOffer.insert',supabase.from('bids').insert({...(sendId?{id:sendId}:{}),...input.value,job_id:id,provider_id:user.id,status:'pending'}))
   if (error) return {error:'Could not send your offer. Your details are kept. Please try again.'}
   // Home's "Your patch this week" counts your offers.
   revalidatePath('/jobs/'+id)

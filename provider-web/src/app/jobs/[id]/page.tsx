@@ -297,7 +297,7 @@ export default async function JobPage({params,searchParams}:{params:Promise<{id:
    </article>)}
    {canPassOnJob({own,hasOffer:!!myOffer,status:job.status})&&(passed
     ?<div className="account-current"><p>{NOT_INTERESTED.passed}</p><ActionForm action={undoPassOnJob} label={NOT_INTERESTED.undo} pendingLabel="Undoing…"><input type="hidden" name="job_id" value={id}/></ActionForm></div>
-    :<><OfferForm jobId={id} priceType={job.price_type} price={job.price} providerMaterials={job.materials_type==='provider'} schedule={jobSchedule}/>
+    :<><OfferForm key={user.id+id} ownerId={user.id} jobId={id} priceType={job.price_type} price={job.price} providerMaterials={job.materials_type==='provider'} schedule={jobSchedule}/>
      <details className="activity-action"><summary>{NOT_INTERESTED.action}</summary><ActionForm action={passOnJob} label={NOT_INTERESTED.confirm} pendingLabel="Saving…"><input type="hidden" name="job_id" value={id}/><p>{NOT_INTERESTED.confirmBody}</p></ActionForm></details></>)}
    {!own&&!myOffer&&job.status!=='open'&&<p>This job is no longer accepting offers.</p>}
   </section>
