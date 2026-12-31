@@ -1,5 +1,5 @@
 import {offeringDraftKey,readOffering,draftReminder} from '../../shared/offeringDraft'
-import {listingCheck,listingSaved,listingConflict,listingStep,loadListing,recoverListing,useListingDraft} from '../../shared/listingDraft'
+import {publicationUnknown,uploadInterrupted,listingCheck,listingSaved,listingConflict,listingStep,loadListing,recoverListing,useListingDraft} from '../../shared/listingDraft'
 import {formatMoney as nzMoney,formatDate as nzDate} from '../../shared/formatting.js'
 import {POSTING_TITLE_MAX,POSTING_DESCRIPTION_MAX,postingTextError} from '../../shared/postingText'
 import {publicAreaError} from '../../shared/publicArea'
@@ -331,6 +331,8 @@ export default function CreateServiceScreen({ navigation, route }) {
     } catch (error) { return error.message }
   }
 
+  const [progress,setProgress]=useState('')
+  const [interrupted,setInterrupted]=useState(false)
   const [submitting, setSubmitting] = useState(false)
   const stepTranslateX = useRef(new Animated.Value(0)).current
 
@@ -994,8 +996,7 @@ export default function CreateServiceScreen({ navigation, route }) {
 
   async function uploadPhotos(serviceId) {
     const urls = []
-    let failed = 0
-    let firstError = ''
+    const uploaded = []
 
     for (let i = 0; i < photos.length; i++) {
       try {
@@ -1004,6 +1005,7 @@ export default function CreateServiceScreen({ navigation, route }) {
           urls.push(photo)
           continue
         }
+        setProgress(`Uploading photo ${i+1} of ${photos.length}…`)
         let source = photo
         let copied = null
         if (photo.fromWebsite) {
@@ -1022,22 +1024,18 @@ export default function CreateServiceScreen({ navigation, route }) {
           source = { uri: data.photo_url }
         }
         // 1600px JPEG + 400px thumbnail, a new name each time (shared/photos.ts).
-        const path = `${serviceId}/${Date.now()}_${i}.jpg`
+        const path = `${serviceId}/publish_${newJobId()}.jpg`
+        uploaded.push(path,path.replace('.jpg','_thumb.jpg'))
         const { publicUrl, error } = await uploadPhoto(supabase, 'service-photos', path, source)
         if (copied) await removeThumbnails(supabase, 'service-photos', [copied])
-        if (error) {
-          failed += 1
-          if (!firstError) firstError = error.message || 'Storage upload failed.'
-        } else {
-          urls.push(publicUrl)
-        }
-      } catch (error) {
-        failed += 1
-        if (!firstError) firstError = error?.message || 'Could not read the selected photo.'
+        if (error || !publicUrl) throw Error('Upload interrupted')
+        urls.push(publicUrl)
+      } catch {
+        await removeThumbnails(supabase,'service-photos',uploaded)
+        return null
       }
     }
-
-    return { urls, failed, firstError }
+    return urls
   }
 
   async function handlePublish() {
@@ -1049,7 +1047,7 @@ export default function CreateServiceScreen({ navigation, route }) {
   }
   async function saveOffering() {
     if (locationSelecting || publishingRef.current) return
-    await runSubmission(publishingRef,publishListing,()=>setSubmitting(true),()=>{cloud.reopen();setSubmitting(false)},()=>Alert.alert('Could not save offering','Your changes are kept. Check your connection and try again.'))
+    await runSubmission(publishingRef,publishListing,()=>{setSubmitting(true);setProgress('Preparing offering…')},()=>{cloud.reopen();setSubmitting(false);setProgress('')},()=>Alert.alert('Check My offerings',isEditing?'Check your changes before retrying.':publicationUnknown))
   }
   async function publishListing() {
     const textError=postingTextError(title,'title')||postingTextError(description,'description')
@@ -1164,6 +1162,15 @@ export default function CreateServiceScreen({ navigation, route }) {
       Alert.alert('Offering not published','Check your account and draft status before trying again.')
       return
     }
+    const savedPhotos=await uploadPhotos(isEditing?editingService.id:draftIdRef.current)
+    if(!savedPhotos){
+      if(!isEditing)await cloud.release()
+      setInterrupted(!isEditing)
+      Alert.alert('Upload interrupted',isEditing?'Your existing offering is unchanged. Retry saving.':uploadInterrupted)
+      return
+    }
+    setProgress(isEditing?'Saving changes…':'Publishing offering…')
+    payload.photos=savedPhotos
     const query = isEditing
       ? supabase
         .from('services')
@@ -1173,46 +1180,26 @@ export default function CreateServiceScreen({ navigation, route }) {
       : supabase.from('services').insert({ ...payload, id: draftIdRef.current })
 
     let { data: createdService, error } = await query.select().single()
-    // The id already exists: an earlier attempt at this same listing got through.
-    // It is ours, so carry on with it instead of publishing a second copy.
-    if (!isEditing && error?.code === '23505') {
-      const { data: existing } = await supabase
+    if (!isEditing && (error || !createdService)) {
+      setProgress('Checking whether your offering is live…')
+      const { data: existing, error: lookupError } = await supabase
         .from('services').select().eq('id', draftIdRef.current).eq('provider_id', user.id).maybeSingle()
-      if (existing) { createdService = existing; error = null }
+      if (!existing || lookupError) {
+        if (!lookupError) await cloud.release()
+        Alert.alert('Check My offerings',publicationUnknown)
+        return
+      }
+      createdService = existing
+      error = null
     }
-
-    if (error) {
-      setSubmitting(false)
-      Alert.alert('Error', error.message)
+    if (error || !createdService) {
+      Alert.alert('Check your offering','Check your changes in My offerings before retrying.')
       return
     }
-
     if(!isEditing)discardDraft()
-    let serviceForRoute = createdService
-    let photoProblem = ''
-    // The listing's photos once saved (null = unchanged), to tidy removed thumbnails.
-    let savedPhotos = photos.length === 0 ? [] : null
-    if (photos.length > 0) {
-      const { urls, failed, firstError } = await uploadPhotos(createdService.id)
-      if (urls.length > 0) savedPhotos = urls
-      if (urls.length > 0) {
-        const { data: updatedService } = await supabase
-          .from('services')
-          .update({ photos: urls })
-          .eq('id', createdService.id)
-          .select()
-          .single()
-        serviceForRoute = updatedService || { ...createdService, photos: urls }
-      }
-      // Reported in the one confirmation below, not as a second alert on top of it.
-      if (failed > 0) {
-        photoProblem = `${failed} photo${failed === 1 ? '' : 's'} did not upload${firstError ? ` (${firstError})` : ''}. Edit your offering to add ${failed === 1 ? 'it' : 'them'} again.`
-      }
-    }
-
-    if (isEditing && savedPhotos) {
-      await removeThumbnails(supabase, 'service-photos', removedThumbPaths(editingService.photos, savedPhotos, 'service-photos'))
-    }
+    else await removeThumbnails(supabase, 'service-photos', removedThumbPaths(editingService.photos, savedPhotos, 'service-photos'))
+    const serviceForRoute = createdService
+    setProgress(isEditing?'Saved':'Published')
 
     function leavePublishScreen() {
       if (isEditing) {
@@ -1239,7 +1226,7 @@ export default function CreateServiceScreen({ navigation, route }) {
       })
     }
 
-    Alert.alert(isEditing ? 'Offering updated' : 'Published', (isEditing ? 'Your offering has been updated.' : 'Your offering is now live.') + (photoProblem ? `\n\n${photoProblem}` : ''), [
+    Alert.alert(isEditing ? 'Offering updated' : 'Published', (isEditing ? 'Your offering has been updated.' : 'Your offering is now live.'), [
       { text: 'OK', onPress: leavePublishScreen },
     ])
     return true
@@ -2264,6 +2251,7 @@ export default function CreateServiceScreen({ navigation, route }) {
 
   const stepActions = (
     <SafeAreaView edges={editingWithKeyboard ? [] : ['bottom']} style={styles.footer}>
+        {submitting&&!!progress&&<Text accessibilityLiveRegion="polite">{progress}</Text>}
         {step === 1 ? (<>
           {!isEditing&&!description&&!photos.length&&!cardHeadline&&<Button theme={WORK} variant="secondary"
             title="Skip photos and description" onPress={()=>nextWithValidation(true)} disabled={submitting}/>}
@@ -2291,12 +2279,12 @@ export default function CreateServiceScreen({ navigation, route }) {
               />
             ) : (
               <Button theme={WORK}
-                title={submitting ? (isEditing ? 'Saving…' : 'Publishing…') : isEditing ? 'Save changes' : 'Publish'}
+                title={submitting ? (isEditing ? 'Saving…' : 'Publishing…') : isEditing ? 'Save changes' : interrupted ? 'Retry publishing' : 'Publish'}
                 onPress={handlePublish}
                 loading={submitting}
                 disabled={locationSelecting||submitting||cloud.busy}
                 style={{ flex: 1 }}
-                accessibilityLabel={isEditing?'Save changes':'Publish'}
+                accessibilityLabel={isEditing?'Save changes':interrupted?'Retry publishing':'Publish'}
               />
             )}
           </View>
@@ -2315,7 +2303,8 @@ export default function CreateServiceScreen({ navigation, route }) {
         onCancel={cancelCreation}
         onStepPress={i => { setAttempted(false); animateStep(i + 1, 'backward') }}
         busy={submitting||cloud.busy}
-        draftStatus={editable?cloud.status||'Saving privately…':null}
+        draftStatus={!submitting&&editable?cloud.status||'Saving privately…':null}
+        onRetryDraft={()=>cloud.write('save')}
         onSaveExit={finishLater}
         cancelLabel={isEditing ? 'Cancel editing service' : 'Cancel creating service'}
       />
@@ -2323,6 +2312,7 @@ export default function CreateServiceScreen({ navigation, route }) {
       {resumed&&<Text style={styles.locationHelp}>{listingCheck}</Text>}
 
       <KeyboardAvoidingView
+        pointerEvents={submitting?'none':'auto'}
         style={{ flex: 1 }}
         behavior={Platform.OS === 'ios' ? 'padding' : 'height'}
         keyboardVerticalOffset={0}>

@@ -91,3 +91,14 @@ test('a failed publication reservation keeps the editor open for retry',async()=
  assert.equal(await page.render(body).write('save'),true)
  page.close()
 })
+test('releasing a failed photo upload clears the reservation without losing photos',async()=>{
+ const writes=[]
+ const db={async rpc(name,args){writes.push(args);return {data:writes.length}}}
+ const page=editor(db)
+ const form=page.render({...fields,kind:'hire'})
+ assert.equal(await form.write('post'),true)
+ assert.equal(await form.release(),true)
+ assert.equal(await form.write('post'),true)
+ assert.deepEqual(writes.map(w=>[w.p_action,w.p_revision,w.p_photos]),[['post',0,images],['save',1,null],['post',2,null]])
+ page.close()
+})

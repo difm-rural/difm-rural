@@ -57,7 +57,12 @@ export class DraftWriter<T> {
    this.queue=task.catch(()=>{})
    return task
  }
- reopen(){this.closed=false}
+ reopen(){
+   // A retryable failed publication needs a real save to release its posting
+   // reservation, even when the user hasn't edited any fields.
+   if(this.closed)this.saved=''
+   this.closed=false
+ }
 }
 
 // Allow only posting fields across devices. Never hydrate navigation flags,

@@ -86,7 +86,7 @@ export function JobForm({recovery,userId,seed,mode='new',offerCount=0,inviteProv
   // A successful save redirects from the server, which can resolve without a
   // result — keep the previous state so the form stays locked until it unmounts.
   try{return await (mode==='edit'?editJob:postJob)(previous,data) ?? previous}
-  catch{return {error:'Could not confirm that the job was saved. Your changes are kept. Please try again.'}}
+  catch{return {error:'Could not confirm the save. Check Jobs before retrying from this draft.'}}
  },{error:''})
  const heading=useRef<HTMLHeadingElement>(null),router=useRouter(),key='rural-job:'+userId+':'+mode+':'+(seed?.id || 'new')+':'+(inviteProvider?.id || 'public')+(propertyOrigin?':property:'+propertyOrigin.ownerId+':'+propertyOrigin.area:'')
  const locationWarning=usePublishingLocationWarning(userId),submissionLock=useRef(false)
@@ -263,7 +263,8 @@ export function JobForm({recovery,userId,seed,mode='new',offerCount=0,inviteProv
   try{await persist('save');router.push('/jobs')}
   catch(e){setStatus(draftError(e));setExiting(false)}
  }
- const postingStatus=state.jobId?'Saved. Opening your job…':mode==='edit'?'Saving changes…':'Posting job…'
+ const [uploadProgress,setUploadProgress]=useState('')
+ const postingStatus=uploadProgress||(state.jobId?'Saved. Opening your job…':mode==='edit'?'Saving changes…':'Posting job…')
  async function reviewSubmit(e:FormEvent<HTMLFormElement>){
   e.preventDefault()
   if(step<4){next();return}
@@ -280,16 +281,19 @@ export function JobForm({recovery,userId,seed,mode='new',offerCount=0,inviteProv
    // Legacy tab drafts are removed on submission.
    try{sessionStorage.removeItem(key)}catch{}
    if(primaryPhoto){
+    setUploadProgress('Uploading photo 1 of 1…')
     const photo=await prepareJobPhoto(primaryPhoto)
     const {checksum}=await jobPhotoRequest<{checksum:string}>('job-primary-media',photo,jobId)
     data.set('primary_photo_checksum',checksum)
    }
    if((cloud||inviteProvider)&&!primaryPhoto&&editPhotos.length){
     const ordered=[...editPhotos].sort((a,b)=>a.slot-b.slot)
+    setUploadProgress(`Uploading photo 1 of ${ordered.length}…`)
     const files=ordered.map(photo=>photo.file)
     const {checksum}=await jobPhotoRequest<{checksum:string}>('job-primary-media',await prepareJobPhoto(files[0]!),jobId)
     const gallery=[]
     for(const [index,{id,file}] of ordered.slice(1).entries()){
+     setUploadProgress(`Uploading photo ${index+2} of ${ordered.length}…`)
      const photo=await jobPhotoRequest<{checksum:string}>('job-primary-media?action=stage-gallery&job='+jobId,await prepareJobPhoto(file!),id)
      gallery.push({id,slot:index+1,checksum:photo.checksum})
     }
@@ -305,9 +309,10 @@ export function JobForm({recovery,userId,seed,mode='new',offerCount=0,inviteProv
     }
     data.set('private_gallery',JSON.stringify({expected:privatePhotos.map(photo=>photo.id).sort(),photos:gallery}))
    }
+   setUploadProgress('')
    startTransition(()=>action(data))
    return true
-  },()=>{setSubmittedFrom(state);setError('')},()=>{writer.current?.reopen();setSubmittedFrom(null)},()=>setError('Could not save the job. Your changes are kept. Check your connection and try again.'))
+  },()=>{setSubmittedFrom(state);setError('')},()=>{writer.current?.reopen();setSubmittedFrom(null);setUploadProgress('')},()=>setError(cloud?'Upload interrupted. Check your connection and retry from this draft.':'Could not save the job. Your changes are kept. Check your connection and try again.'))
  }
  return <form noValidate className="lform" onSubmit={reviewSubmit}>
   {locationWarning.prompt}
