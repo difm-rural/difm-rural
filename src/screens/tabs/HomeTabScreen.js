@@ -13,6 +13,7 @@ import {
 import { useFocusEffect } from '@react-navigation/native'
 import { useSafeAreaInsets } from 'react-native-safe-area-context'
 import { supabase } from '../../lib/supabase'
+import JobDrafts from '../../components/JobDrafts'
 import { colors, spacing } from '../../theme/tokens'
 import NavRow from '../../components/NavRow'
 import {fetchNotificationInbox} from '../../lib/notifications'
@@ -270,6 +271,7 @@ export default function HomeTabScreen({ navigation }) {
           <NavRow theme={theme} style={{marginBottom:15}} icon="home-outline" title={maintenance?.title||'Manage my property'}
             subtitle={maintenance?.text||'Property summary unavailable. Open My Property to check.'}
             onPress={()=>maintenance?.setup?navigation.navigate('MyProperty',{seed:{openSetup:true}}):navigation.navigate('MyProperty')}/>
+          <JobDrafts compact/>
           {suggestions?.property&&<NavRow theme={theme} icon="sparkles-outline" title="Property Inbox" subtitle={suggestions.property}
             onPress={()=>navigation.navigate('MyProperty',{openInbox:true})}/>}
         </> : <>

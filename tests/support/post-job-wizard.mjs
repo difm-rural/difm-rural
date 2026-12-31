@@ -50,6 +50,7 @@ export function openWizard({row,params,savedDraft}){
   rpc:async(name,args)=>{log.rpc.push([name,args]);if(log.postFails&&name==='create_invited_job')return {data:null,error:{message:'post failed'}};return {data:name==='list_job_private_photos'?[]:args.p_job??'new',error:null}},
   functions:{invoke:async()=>({data:null,error:null})}}
  const modules={
+  '../lib/useJobDraft':{useJobDraft:()=>null},
   react,'react/jsx-runtime':{jsx:element,jsxs:element,Fragment:'Fragment'},
   'react-native':{StyleSheet:{create:value=>value,absoluteFillObject:{}},Platform:{OS:'android',select:value=>value.android},Dimensions:{get:()=>({height:800,width:360})},
    Keyboard:{dismiss(){}},Alert:{alert:(...args)=>log.alerts.push(args)},Animated:{},

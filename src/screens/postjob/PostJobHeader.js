@@ -25,7 +25,9 @@ export default function PostJobHeader({ currentStep, title, onBack, busy = false
       onCancel={cancel}
       onStepPress={i=>navigation.popTo(routes[i])}
       busy={busy}
-      cancelHint="Leaves without posting or saving. Asks first if you have made changes."
+      cancelHint={cancel.draft?'Save a private draft or discard it.':'Leaves without posting or saving. Asks first if you have made changes.'}
+      draftStatus={cancel.draft?.active ? cancel.draft.status||'Private draft' : null}
+      onSaveExit={extraChanges?cancel:cancel.saveExit}
     />
   )
 }

@@ -21,8 +21,10 @@ async function dropPendingGuestJob(draftJobId) {
 // `extraChanges`: something typed on the screen that is not in the draft yet.
 export function usePostJobCancel({ currentStep, busy = false, extraChanges = false }) {
   const navigation = useNavigation()
-  const { jobData, jobChanged, resetJobData, pauseJob, savedJob } = usePostJob()
-  const changed = jobChanged || extraChanges
+  const { jobData, jobChanged, resetJobData, pauseJob, savedJob, cloud } = usePostJob()
+  const changed = jobChanged || extraChanges || cloud?.active
+  const setStep=cloud?.setStep
+  useFocusEffect(useCallback(()=>{setStep?.(currentStep-1)},[setStep,currentStep]))
   const leaving = useRef(false)
 
   function leave() {
@@ -37,6 +39,7 @@ export function usePostJobCancel({ currentStep, busy = false, extraChanges = fal
   }
 
   async function discard() {
+    if(cloud){if(await cloud.save('discard',true))leave();return}
     try { await dropPendingGuestJob(jobData.draftJobId) } catch {
       Alert.alert('Could not discard the job', 'Please try again.')
       return
@@ -47,7 +50,21 @@ export function usePostJobCancel({ currentStep, busy = false, extraChanges = fal
   function cancel() {
     if (busy || leaving.current) return
     Keyboard.dismiss()
+    if(cloud?.conflict){
+      Alert.alert('This copy is out of date','Leave without saving changes on this device? The latest account copy will be kept.',[
+        {text:'Keep editing',style:'cancel'},{text:'Leave',onPress:leave},
+      ])
+      return
+    }
     if (!changed) { leave(); return }
+    if(cloud){
+      Alert.alert('Leave this job?',extraChanges?'Only details applied to the form will be saved.':'Your draft is private until you post it.',[
+        {text:'Keep editing',style:'cancel'},
+        {text:'Save & exit',onPress:cancel.saveExit},
+        {text:'Discard draft',style:'destructive',onPress:discard},
+      ])
+      return
+    }
     const prompt = cancelPrompt(wizardIsEdit(navigation.getState()))
     const canPause=pauseJob && jobChanged && !extraChanges && !savedJob && jobData.canPause
     Alert.alert(canPause?'Leave this job?':prompt.title, canPause?'Save this job for this session or discard it. Photos and details stay in memory until you close the app.':prompt.message, [
@@ -71,5 +88,7 @@ export function usePostJobCancel({ currentStep, busy = false, extraChanges = fal
   const swipeBlocked = busy || (currentStep === 1 && changed)
   useEffect(() => { navigation.setOptions({ gestureEnabled: !swipeBlocked }) }, [navigation, swipeBlocked])
 
+  cancel.draft=cloud
+  cancel.saveExit=async()=>{if(!busy&&!leaving.current&&await cloud.save('save',true))leave()}
   return cancel
 }
