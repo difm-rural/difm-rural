@@ -136,6 +136,7 @@ export default function JobServiceCard({
   nextMove = null,
   fullWidth = false,
 }) {
+  const isDraft = status==='draft'
   const isService = item._type === 'service' || item.itemType === 'service'
   const listingTiming = isService && !showStatusBadge ? listingAvailability(item).card : []
   const profile   = isService ? (item.profile || {}) : (item.profiles || {})
@@ -164,7 +165,7 @@ export default function JobServiceCard({
   // Top label: whose turn + what's next when a next move is passed in
   // ("Waiting on you to confirm"); otherwise the plain status word, which is
   // also what terminal states (Completed, Cancelled, Declined) keep.
-  const badge = !showStatusBadge ? null
+  const badge = isDraft ? {label:'Draft',bg:'#fff3d6',fg:'#794300'} : !showStatusBadge ? null
     : nextMove?.badge
       // This card is narrow (155pt), so it uses the short form: "Your turn" / "Sam's turn".
       ? { label: (fullWidth?nextMove.badge:nextMove.badgeShort) || nextMove.badge, ...(STATUS_TONE_COLORS[nextMove.badgeTone] || STATUS_TONE_COLORS.muted) }
@@ -192,13 +193,15 @@ export default function JobServiceCard({
       onPress={onPress}
       activeOpacity={0.85}
       accessibilityRole="button"
-      accessibilityLabel={[item.title || 'Offering', ...listingTiming].join(', ')}>
+      accessibilityLabel={isDraft?'Edit draft, '+item.title:[item.title || 'Offering', ...listingTiming].join(', ')}>
 
       {/* ── Image area ──────────────────────────────────────────────────────── */}
       <View style={[styles.imageBox,fullWidth&&{width:'100%'}]}>
-        {photoUrl ? (
+        {isDraft && item.cover ? (
+          <Image source={{uri:item.cover}} style={[styles.photo,{width:'100%'}]} resizeMode="cover" />
+        ) : photoUrl ? (
           <ThumbImage uri={photoUrl} style={[styles.photo,fullWidth&&{width:'100%'}]} resizeMode="cover" />
-        ) : !isService && showJobPrimaryMedia ? (
+        ) : !isDraft && !isService && showJobPrimaryMedia ? (
           <JobPrimaryImage key={item.id} jobId={item.id} fallback={catImg} style={[styles.photo,fullWidth&&{width:'100%'}]} />
         ) : catImg ? (
           <Image source={catImg} style={[styles.photo,fullWidth&&{width:'100%'}]} resizeMode="cover" />
@@ -248,7 +251,7 @@ export default function JobServiceCard({
 
         {/* Row 1: avatar + first name + price */}
         <View style={[styles.row1,fullWidth&&{flexWrap:'wrap'}]}>
-          <View style={styles.miniAvatarWrap}>
+          {!isDraft&&<View style={styles.miniAvatarWrap}>
             {!isService && item.hide_exact_location ? (
               <View style={styles.miniAvatarFallback} accessibilityLabel="House-sitting">
                 <Icon name="home-outline" size={16} color={colors.primary} />
@@ -260,9 +263,9 @@ export default function JobServiceCard({
                 <Text style={styles.miniAvatarInitials}>{initials}</Text>
               </View>
             )}
-          </View>
-          <Text style={[styles.providerName,fullWidth&&{fontSize:14,minWidth:100}]} numberOfLines={fullWidth?undefined:1}>{fullWidth?profile.full_name:firstName}</Text>
-          <Text style={[styles.price,fullWidth&&{fontSize:14,flexShrink:1}]} numberOfLines={fullWidth?undefined:1}>{price}</Text>
+          </View>}
+          <Text style={[styles.providerName,fullWidth&&{fontSize:14,minWidth:100}]} numberOfLines={fullWidth?undefined:1}>{isDraft?item.category||'Job':fullWidth?profile.full_name:firstName}</Text>
+          <Text style={[styles.price,fullWidth&&{fontSize:14,flexShrink:1}]} numberOfLines={fullWidth?undefined:1}>{isDraft&&item.price_type==='fixed'&&item.price==null?'Budget to set':isDraft&&price==='Open'?'Open to offers':price}</Text>
         </View>
 
         {/* Row 2: service badge pill */}
@@ -289,6 +292,8 @@ export default function JobServiceCard({
 
         {/* Row 3: title */}
         <Text style={[styles.title,fullWidth&&{fontSize:18,lineHeight:24}]} numberOfLines={fullWidth?undefined:2} ellipsizeMode="tail">{item.title}</Text>
+        {isDraft&&!!item.description&&<Text style={styles.location} numberOfLines={2}>{item.description}</Text>}
+        {isDraft&&<Text style={{color:colors.primary,fontWeight:'600',marginBottom:4}}>Only you · Tap to edit</Text>}
         {listingTiming.map(line => <Text key={line} style={{color: colors.listingInk, fontWeight: '700', fontSize: 12, marginBottom: 4}}>{line}</Text>)}
 
         {/* Row 4: location + distance. On your own job cards, hidden when

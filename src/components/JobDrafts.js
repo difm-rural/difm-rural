@@ -4,7 +4,8 @@ import {useFocusEffect,useNavigation} from '@react-navigation/native'
 import {usePostJob} from '../context/PostJobContext'
 import {supabase} from '../lib/supabase'
 import {newJobId} from '../lib/draftId'
-import {draftColumns,draftError,mobileFields} from '../../shared/privateJobDraft'
+import JobServiceCard from './JobServiceCard'
+import {draftCardColumns,draftPreview,draftColumns,draftError,mobileFields} from '../../shared/privateJobDraft'
 
 export default function JobDrafts({compact=false}){
  const {memberId,resumeAccountDraft}=usePostJob()
@@ -16,11 +17,12 @@ export default function JobDrafts({compact=false}){
  useFocusEffect(useCallback(()=>{
    if(!memberId)return
    let active=true
-   supabase.from('private_job_drafts').select(draftColumns).eq('owner_id',memberId).order('updated_at',{ascending:false})
+   supabase.from('private_job_drafts').select(compact?draftColumns:draftCardColumns).eq('owner_id',memberId).order('updated_at',{ascending:false})
     .then(({data,error})=>{if(active){setFailed(!!error);setRows(data||[])}})
    return ()=>{active=false}
- },[memberId,reload]))
+ },[memberId,reload,compact]))
  async function resume(row){
+   if(busy)return
    setBusy(true)
    try{
     const {data,error}=await supabase.from('private_job_drafts').select('id,revision,step,body,photos')
@@ -28,7 +30,7 @@ export default function JobDrafts({compact=false}){
     if(error)throw error
     if(!navigation.isFocused())return
     resumeAccountDraft(mobileFields(data))
-    navigation.push('PostJob',{origin:'Jobs',resumeAccountId:data.id,resumeStep:data.step})
+    navigation.push('PostJob',{origin:'Jobs',resumeAccountId:data.id})
    }catch{Alert.alert('Could not open this draft','Refresh Jobs and check your connection.')}
    finally{setBusy(false)}
  }
@@ -42,21 +44,22 @@ export default function JobDrafts({compact=false}){
    }},
   ])
  }
- if(!memberId||(!rows.length&&(!failed||compact)))return null
+ const visible=rows.filter(row=>row.owner_id===memberId)
+ if(!memberId||(!visible.length&&(!failed||compact)))return null
  const label={fontSize:16,fontWeight:'700',color:'#194531'}
- return <View style={{padding:12,borderRadius:12,backgroundColor:'#edf6ef',marginBottom:14}}>
+ return <View style={{padding:compact?12:0,borderRadius:12,backgroundColor:compact?'#edf6ef':'transparent',marginBottom:14}}>
   {compact?<Pressable accessibilityRole="button" style={{paddingVertical:10}} onPress={()=>navigation.getParent()?.navigate('Jobs',{screen:'JobsBoard'})}>
-    <Text style={label}>View {rows.length} private job draft{rows.length===1?'':'s'} →</Text>
+    <Text style={label}>View {visible.length} private job draft{visible.length===1?'':'s'} →</Text>
   </Pressable>:<>
-   <Text style={label}>Private drafts</Text>
-   <Text>Only you can see these jobs until you post them.</Text>
+   <Text style={label}>Your drafts</Text>
    {failed&&<Pressable accessibilityRole="button" onPress={()=>setReload(n=>n+1)}><Text style={{paddingVertical:14}}>Could not load drafts. Retry</Text></Pressable>}
-   {rows.map(row=><View key={row.id} style={{flexDirection:'row',alignItems:'center'}}>
-    <Pressable disabled={busy} accessibilityRole="button" style={{flex:1,paddingVertical:12}} onPress={()=>resume(row)}>
-     <Text style={label}>Resume · {row.title||'Untitled job'}</Text>
-     <Text>Step {row.step+1} of 5 · {new Date(row.updated_at).toLocaleString('en-NZ')}</Text>
-    </Pressable>
-    <Pressable disabled={busy} accessibilityRole="button" style={{padding:12}} onPress={()=>discard(row)}><Text style={{color:'#972d22'}}>Discard</Text></Pressable>
+   {visible.map(row=><View key={row.id} style={{marginTop:10}}>
+     <JobServiceCard fullWidth item={draftPreview(row)} showStatusBadge status="draft"
+       onPress={()=>resume(row)} />
+     <Pressable disabled={busy} accessibilityRole="button" accessibilityLabel={'Discard draft '+(row.title||'Untitled job')}
+       style={{alignSelf:'flex-end',padding:12,minHeight:44}} onPress={()=>discard(row)}>
+       <Text style={{color:'#972d22'}}>Discard draft</Text>
+     </Pressable>
    </View>)}
   </>}
  </View>

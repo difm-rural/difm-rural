@@ -241,6 +241,26 @@ export default function PostJobStep5Review({ navigation, route }) {
     navigation.pop(popCount)
   }
 
+  async function saveDraft() {
+    if (!cloud || submittingRef.current) return
+    submittingRef.current=true
+    setUploadStatus('Saving draft…')
+    try {
+      if (!await cloud.save('save',true,shownCategory)) return
+      const parent=navigation.getParent()
+      resetJobData()
+      if(navigation.getState().routeNames?.includes('JobsBoard')){
+        navigation.reset({index:0,routes:[{name:'JobsBoard'}]})
+      }else{
+        goToStackRoot()
+        parent?.navigate('Jobs',{screen:'JobsBoard'})
+      }
+    } finally {
+      submittingRef.current=false
+      setUploadStatus('')
+    }
+  }
+
   async function handleSubmit() {
     // Claim the submit synchronously, before any await, so a second tap during
     // the auth and location checks can't start a second insert.
@@ -473,7 +493,7 @@ export default function PostJobStep5Review({ navigation, route }) {
     return true
   }
 
-  const submitLabel = uploadStatus || (isEditMode ? 'Save changes' : (isInvite ? 'Send invitation' : jobData.relistRevision ? 'Re-list job' : isRepeatMode ? 'Post repeated job' : 'Post job'))
+  const submitLabel = (uploadStatus==='Saving draft…'?'':uploadStatus) || (isEditMode ? 'Save changes' : (isInvite ? 'Send invitation' : jobData.relistRevision ? 'Re-list job' : isRepeatMode ? 'Post repeated job' : 'Post job'))
 
   return (
     <View style={styles.screen}>
@@ -643,17 +663,19 @@ export default function PostJobStep5Review({ navigation, route }) {
       <View style={[styles.footer, { paddingBottom: insets.bottom + 16 }]}>
         {!!uploadStatus && <Text style={styles.postingStatus} accessibilityLiveRegion="polite">{uploadStatus}</Text>}
         <View style={styles.footerBtns}>
+          {cloud ? <Button title="Save draft" variant="secondary" style={{flex:1}}
+            disabled={!!uploadStatus} onPress={saveDraft} accessibilityLabel="Save draft" /> :
           <TouchableOpacity
             style={styles.backBtn}
             onPress={handleBack}
             accessibilityRole="button"
             accessibilityLabel="Go back">
             <Text style={styles.backBtnText}><Icon name="chevron-back" size={14} color={colors.textSecondary} /> Back</Text>
-          </TouchableOpacity>
+          </TouchableOpacity>}
           <Button
             title={submitLabel}
             onPress={handleSubmit}
-            loading={!!uploadStatus}
+            loading={!!uploadStatus && uploadStatus!=='Saving draft…'}
             disabled={!!uploadStatus || !shownCategory}
             style={{ flex: 1 }}
             accessibilityLabel={submitLabel}
