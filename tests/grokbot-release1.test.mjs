@@ -65,6 +65,7 @@ test('offer form keeps entered values and shows hourly guidance only for hourly'
  const slots=[]
  let cursor=0,state={error:''}
  const {OfferForm}=compile(await source('../provider-web/src/app/jobs/[id]/offer-form.tsx'),{
+  '@shared/useOfferDraft':{useOfferDraft:()=>({ready:true})},'@/lib/supabase/client':{createClient(){ }},
   react:{useState(initial){const i=cursor++;if(!(i in slots))slots[i]=typeof initial==='function'?initial():initial;return [slots[i],value=>slots[i]=typeof value==='function'?value(slots[i]):value]},useEffect(){},useRef:()=>({current:null}),useActionState:()=>[state,()=>{},false]},
   'next/navigation':{useRouter:()=>({refresh(){}})},
   '@/components/action-form':{useSubmitGuard:()=>()=>{}},

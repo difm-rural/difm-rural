@@ -14,6 +14,7 @@ import { useFocusEffect } from '@react-navigation/native'
 import { useSafeAreaInsets } from 'react-native-safe-area-context'
 import { supabase } from '../../lib/supabase'
 import JobDrafts from '../../components/JobDrafts'
+import OfferDrafts from '../../components/OfferDrafts'
 import { colors, spacing } from '../../theme/tokens'
 import NavRow from '../../components/NavRow'
 import {fetchNotificationInbox} from '../../lib/notifications'
@@ -284,6 +285,7 @@ export default function HomeTabScreen({ navigation }) {
           </View>
           <NavRow theme={theme} style={[{marginBottom:15},!businessLine?.name&&{backgroundColor:'transparent'}]} icon="calendar-outline" title="Manage my business"
             subtitle={[businessLine?.name,businessLine?.detail||'Optional tools for regular providers'].filter(Boolean).join('\n')} onPress={()=>navigation.navigate('MyBusiness')}/>
+          <OfferDrafts compact/>
           {suggestions?.business&&<NavRow theme={theme} icon="sparkles-outline" title="Business Inbox" subtitle={suggestions.business}
             onPress={()=>navigation.navigate('MyBusiness',{openInbox:true})}/>}
           {!unreadMessages&&!!actionSummary.text&&<Text style={styles.workEmpty}>{actionSummary.text}</Text>}
