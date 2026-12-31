@@ -7,6 +7,8 @@ import {jobGpsLine,jobLocationNote,jobMapTarget} from '../../shared/jobMapTarget
 import {acceptanceDetails,pricingGuidance,formatOfferAvailability,fixedJobAmount,setOfferAmount,addOfferLine,OFFER_PERIODS,OFFER_CHAT_HINT} from '../../shared/offers'
 import {formatDate as nzDate,formatMoney as nzMoney} from '../../shared/formatting.js'
 import {toLocalIsoDate} from '../../shared/dates'
+import {useOfferDraft} from '../../shared/useOfferDraft'
+import {newJobId} from '../lib/draftId'
 import { NOT_INTERESTED, PASSED_CHOICE, canPassOnJob, hasPassed } from '../../shared/notInterested'
 import { withdrawalSummary, NOT_SELECTED, isNotSelectedView } from '../../shared/notSelected'
 import {ANSWER_PLACEHOLDER, FOLLOW_UP_FIELD_LABEL, FOLLOW_UP_LABEL, FOLLOW_UP_PREFIX, NEW_ANSWER_LABEL, canAddFollowUp, canAskNewQuestion, followUpContext, questionThreads, QUESTION_MAX_LENGTH, REMOVED_QUESTION_TEXT, newAnswerQuestionIds, REMOVE_QUESTION_CONFIRM, isEditedQuestion, isRemovedQuestion, liveQuestions, questionAuthorActions, questionAuthorName, questionByline, questionTextError} from '../../shared/jobQuestions'
@@ -21,7 +23,7 @@ import JobRecommendations from '../components/referrals/JobRecommendations'
 import { ACTIVE_JOB_INVITATIONS } from '../../shared/jobInvitations'
 import React, { useEffect, useRef, useState } from 'react'
 import { nzCalendarDay, nzToday } from '../../shared/postingDates'
-import { Alert, Image, KeyboardAvoidingView, Platform, ScrollView, StyleSheet, Text, TextInput, TouchableOpacity, View } from 'react-native'
+import { Alert, AppState, Image, KeyboardAvoidingView, Platform, ScrollView, StyleSheet, Text, TextInput, TouchableOpacity, View } from 'react-native'
 import DateChips from '../components/DateChips'
 import NativeDateTimePicker, { openDateTimePicker } from '../components/NativeDateTimePicker'
 import { useSafeAreaInsets } from 'react-native-safe-area-context'
@@ -540,6 +542,11 @@ export default function JobDetailScreen({ route, navigation }) {
   }
 
   async function handlePlaceBid() {
+    if(!draft.ready||draft.busy)return
+    if(availableFrom&&toLocalIsoDate(availableFrom)<nzToday()){
+      Alert.alert('Check availability','Choose today or a later date before sending.')
+      return
+    }
     const price = offerPricePayload()
     if (!price) return
     // Claim the submit synchronously — setState is async, so without this a fast
@@ -549,7 +556,10 @@ export default function JobDetailScreen({ route, navigation }) {
     setLoading(true)
     setOfferFeedback('')
     try {
+      const sendId=await draft.write('post')
+      if(!sendId){Alert.alert('Offer not sent','Check the draft status before trying again.');return}
       const { data, error } = await supabase.from('bids').insert({
+        id:sendId,
         job_id:             job.id,
         provider_id:        currentUser.id,
         ...price,
@@ -561,6 +571,7 @@ export default function JobDetailScreen({ route, navigation }) {
         estimated_duration: estimatedDuration || null,
       }).select('id, amount, status, message, line_items, available_from, available_time, available_period, estimated_duration, pricing_type, quote_sent_via, materials').single()
       if (error || !data) {
+        draft.reopen()
         Alert.alert('Could not send offer', error?.message || 'Your details are kept. Please try again.')
       } else {
         trackEvent('bid_placed', { job_id: job.id, amount: price.amount, pricing_type: price.pricing_type })
@@ -571,6 +582,7 @@ export default function JobDetailScreen({ route, navigation }) {
         void fetchData().catch(() => {})
       }
     } catch (e) {
+      draft.reopen()
       Alert.alert("Couldn't send offer", e?.message || 'Something went wrong. Please try again.')
     } finally {
       setLoading(false)
@@ -905,6 +917,23 @@ export default function JobDetailScreen({ route, navigation }) {
 
   const canProvideJobs    = canProvide(profile)
   const canBid            = !isJobOwner && job.status === 'open' && canProvideJobs
+  const draft=useOfferDraft({useState,useRef,useEffect},roleKnown&&canBid&&!alreadyBid?currentUser?.id:undefined,job.id,()=>supabase,newJobId,
+    {items:lineItems,pricing:bidPricingType,materials:bidMaterials,message:bidMessage,quoteTotal,
+      quoteVia:quoteSentVia||'',available:toLocalIsoDate(availableFrom)||'',period:availablePeriod,duration:estimatedDuration},
+    value=>{
+      setLineItems(value.items);setBidPricingType(value.pricing);setBidMaterials(value.materials)
+      setBidMessage(value.message);setQuoteTotal(value.quoteTotal);setQuoteSentVia(value.quoteVia||null)
+      setAvailableFrom(localDate(value.available));setAvailablePeriod(value.period);setEstimatedDuration(value.duration)
+    })
+  useEffect(()=>{
+    if(!draft.ready||!AppState)return
+    const subscription=AppState.addEventListener('change',()=>draft.flush())
+    return ()=>subscription.remove()
+  },[draft])
+  const resumeOffer=useRef(route.params?.focus==='offer')
+  async function saveOfferAndExit(){
+    if(await draft.write('save'))navigation.goBack()
+  }
   // Requester-only account looking at an open job they don't own: offer needs
   // them to enable providing first.
   const needsProviderOptIn = !isJobOwner && job.status === 'open' && !!profile && !canProvideJobs
@@ -1502,7 +1531,7 @@ export default function JobDetailScreen({ route, navigation }) {
       <View style={styles.privacyNote}>
         <Icon name="lock-closed-outline" size={14} color={colors.primary} />
         <Text style={styles.privacyNoteText}>
-          Only you and the requester see your offer.
+          {editingBid?'Only you and the requester see your offer.':'Autosaved privately. The requester only sees your offer when you send it.'}
         </Text>
       </View>
 
@@ -2266,7 +2295,11 @@ export default function JobDetailScreen({ route, navigation }) {
 
         {/* Features 3 & 4: Bid section for providers */}
         {canBid && (
-          <View style={styles.section}>
+          <View style={styles.section} onLayout={event=>{
+            if(!resumeOffer.current||!draft.ready)return
+            resumeOffer.current=false
+            openJobScrollRef.current?.scrollTo({y:Math.max(0,event.nativeEvent.layout.y-12),animated:true})
+          }}>
             {alreadyBid && !editingBid ? (
               <>
                 <Text style={styles.sectionTitle}>Your offer</Text>
@@ -2330,7 +2363,16 @@ export default function JobDetailScreen({ route, navigation }) {
             ) : (
               <>
                 <Text style={styles.sectionTitle}>{editingBid ? 'Edit your offer' : 'Make an Offer'}</Text>
-                {bidFormJSX}
+                {!editingBid&&!draft.ready?<View>
+                  <Text style={styles.offersHint}>{draft.failure||'Checking for a private draft…'}</Text>
+                  {!!draft.failure&&<Button title="Retry" onPress={draft.retry}/>}
+                </View>:<View pointerEvents={loading||draft.busy?'none':'auto'}>
+                  {bidFormJSX}
+                  {!editingBid&&draft.active&&<>
+                    <Text accessibilityLiveRegion="polite" style={styles.offersHint}>{draft.status}</Text>
+                    <Button variant="secondary" title="Save & exit" disabled={loading||draft.busy} onPress={saveOfferAndExit}/>
+                  </>}
+                </View>}
                 {!editingBid && canPassOnJob({ own: isJobOwner, hasOffer: alreadyBid, status: job.status }) && (
                   <TouchableOpacity onPress={confirmNotInterested} disabled={savingAnswerCheck} style={styles.notInterestedBtn}
                     accessibilityRole="button" accessibilityLabel={NOT_INTERESTED.action} accessibilityState={{ disabled: savingAnswerCheck }}>

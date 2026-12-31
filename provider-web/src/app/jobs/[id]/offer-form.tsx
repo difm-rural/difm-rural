@@ -1,5 +1,7 @@
 'use client'
-import {useSubmitGuard} from '@/components/action-form'
+import {useSubmitGuard,type ActionState} from '@/components/action-form'
+import {useOfferDraft} from '@shared/useOfferDraft'
+import {createClient} from '@/lib/supabase/client'
 import {LoaderCircle} from 'lucide-react'
 import {useState,useEffect,useRef,useActionState} from 'react'
 import {useRouter} from 'next/navigation'
@@ -11,14 +13,14 @@ import {sendOffer,changeOffer} from '../../work-actions'
 import {DateInput} from '@/components/date-input'
 import {PendingNote} from '@/components/pending-note'
 type Offer={id:string;amount:number|null;message:string|null;line_items:{label:string;amount:number}[]|null;pricing_type:string|null;quote_sent_via?:string|null;materials:string|null;available_from:string|null;available_time?:string|null;available_period?:string|null;estimated_duration:string|null}
-export function OfferForm({jobId,offer,priceType,price,providerMaterials,schedule}:{jobId:string;priceType?:string|null;price?:number|string|null;offer?:Offer;providerMaterials:boolean;schedule:JobSchedule}){
+export function OfferForm({ownerId,jobId,offer,priceType,price,providerMaterials,schedule}:{ownerId?:string;jobId:string;priceType?:string|null;price?:number|string|null;offer?:Offer;providerMaterials:boolean;schedule:JobSchedule}){
  const router=useRouter()
  // A new offer starts "Available from" on the requested (first) date when it is today or later.
  // NZ's date, not the machine's: this first renders on the server (UTC), and
  // before 1pm NZ the UTC date is still yesterday, which let the picker allow it.
  const [today]=useState(()=>nzToday())
  const availableDefault=offer?(offer.available_from || ''):(offerDefaultDay(schedule,today) || '')
- const [state,submit,pending]=useActionState(offer?changeOffer:sendOffer,{error:''})
+
  const amountInput=useRef<HTMLInputElement>(null)
  const suggested=offer?'':fixedJobAmount(priceType,price)
  const [items,setItems]=useState(()=>initialOfferLines(offer,suggested)),[pricing,setPricing]=useState(offer?.pricing_type || 'fixed')
@@ -32,6 +34,42 @@ export function OfferForm({jobId,offer,priceType,price,providerMaterials,schedul
  const [availableTime,setAvailableTime]=useState(()=>offer?.available_time?.slice(0,5) || '')
  const [period,setPeriod]=useState(offer?.available_period || '')
  const [duration,setDuration]=useState(offer?.estimated_duration || '')
+ const draft=useOfferDraft({useState,useRef,useEffect},offer?undefined:ownerId,jobId,createClient,()=>crypto.randomUUID(),
+  {items,pricing,materials,message,quoteTotal,quoteVia,available,period,duration},value=>{
+   setItems(value.items);setPricing(value.pricing);setMaterials(value.materials);setMessage(value.message)
+   setQuoteTotal(value.quoteTotal);setQuoteVia(value.quoteVia);setAvailable(value.available)
+   setPeriod(value.period);setDuration(value.duration)
+  })
+ useEffect(()=>{
+  if(!draft.ready)return
+  const flush=()=>draft.flush()
+  const warn=(e:BeforeUnloadEvent)=>{
+   if(!draft.active||draft.busy||draft.status.startsWith('Private draft'))return
+   e.preventDefault();e.returnValue=true
+  }
+  window.addEventListener('online',flush)
+  window.addEventListener('beforeunload',warn)
+  document.addEventListener('visibilitychange',flush)
+  return ()=>{
+   window.removeEventListener('online',flush)
+   window.removeEventListener('beforeunload',warn)
+   document.removeEventListener('visibilitychange',flush)
+  }
+ },[draft])
+ const [leaving,setLeaving]=useState(false)
+ async function exit(){
+  setLeaving(true)
+  if(await draft.write('save'))router.push('/jobs')
+  else setLeaving(false)
+ }
+ const [state,submit,pending]=useActionState(async(previous:ActionState,data:FormData)=>{
+  if(offer)return changeOffer(previous,data)
+  const id=await draft.write('post')
+  if(typeof id!=='string'||!ownerId)return {error:'Offer not sent. Check the draft status and try again.'}
+  data.set('draft_send_id',id);data.set('draft_owner',ownerId)
+  try{return await sendOffer(previous,data)}finally{draft.reopen()}
+ },{error:''})
+ const blocked=pending||leaving||draft.busy||(!offer&&!draft.ready)
  function changePricing(value:string){
   setPricing(value)
   setItems(current=>updateOfferPricingDescription(current,value,suggested))
@@ -39,7 +77,7 @@ export function OfferForm({jobId,offer,priceType,price,providerMaterials,schedul
  // A typed date can get past the picker's minimum; say so before sending (an
  // unchanged saved date is allowed, as on the server).
  const pastDate=!!available&&available<today&&available!==(offer?.available_from||'')
- const guardSubmit=useSubmitGuard(state,pending||pastDate)
+ const guardSubmit=useSubmitGuard(state,blocked||pastDate)
  const total=items.reduce((sum,i)=>sum+(Number(i.amount)||0),0)
  // On success the server has revalidated the job page; a refresh re-renders it
  // with the saved "Your offer" card in place of this form. Focus the status
@@ -47,9 +85,14 @@ export function OfferForm({jobId,offer,priceType,price,providerMaterials,schedul
  const statusRef=useRef<HTMLParagraphElement>(null)
  useEffect(()=>{if(state.success){statusRef.current?.focus();router.refresh()}},[state.success,router])
  if(state.success)return <div className="lform"><p className="status-banner job-success" role="status" tabIndex={-1} ref={statusRef}>{state.success}</p><Link href="/activity" className="card-link">Track in Activity →</Link></div>
- return <form action={submit} className="lform" aria-busy={pending} onSubmit={guardSubmit}><fieldset disabled={pending} className="work-fieldset">
+ return <form action={submit} className="lform" aria-busy={pending} onSubmit={guardSubmit}>
+  {!offer&&<div role="status" className="muted">
+   {draft.failure||(!draft.ready?'Checking for a private draft…':draft.status||'Autosaved privately. The requester only sees your offer when you send it.')}
+   {draft.failure&&<button type="button" className="card-link" onClick={draft.retry}>Retry</button>}
+  </div>}
+  <fieldset disabled={blocked} className="work-fieldset">
   <input name="job_id" type="hidden" value={jobId}/>{offer&&<><input name="offer_id" type="hidden" value={offer.id}/><input name="intent" type="hidden" value="edit"/></>}
-  <p className="muted">Your offer is private to you and the requester.</p><label className="lform-field">Pricing basis<select name="pricing_type" value={pricing} onChange={e=>changePricing(e.target.value)}>{OFFER_PRICING_TYPES.map(p=><option key={p.id} value={p.id}>{p.label}</option>)}</select></label>
+  {offer&&<p className="muted">Your offer is private to you and the requester.</p>}<label className="lform-field">Pricing basis<select name="pricing_type" value={pricing} onChange={e=>changePricing(e.target.value)}>{OFFER_PRICING_TYPES.map(p=><option key={p.id} value={p.id}>{p.label}</option>)}</select></label>
   {separate?<>
    <p className="muted">{SEPARATE_QUOTE_HELP}</p>
    <label className="lform-field">Quote total (optional)<input name="quote_total" type="number" min="0.01" max="10000000" step="0.01" value={quoteTotal} onChange={e=>setQuoteTotal(e.target.value)} placeholder="$0"/></label>
@@ -90,7 +133,8 @@ export function OfferForm({jobId,offer,priceType,price,providerMaterials,schedul
   <label className="lform-field">Estimated duration (optional)<input name="estimated_duration" maxLength={150} value={duration} onChange={e=>setDuration(e.target.value)} placeholder="e.g. Half a day"/></label>
  </fieldset>
  {state.error&&<p className="form-error" role="alert">{state.error}</p>}
- <button className="lform-save" disabled={pending||pastDate}>{pending?<><LoaderCircle className="spin" size={15} aria-hidden="true"/>{offer?'Saving changes…':'Sending offer…'}</>:(offer?'Save offer changes':'Send offer')}</button>{pending&&<PendingNote pending/>}
+ {!offer&&draft.active&&<button className="lform-cancel" type="button" disabled={blocked} onClick={exit}>Save &amp; exit</button>}
+ <button className="lform-save" disabled={blocked||pastDate}>{pending?<><LoaderCircle className="spin" size={15} aria-hidden="true"/>{offer?'Saving changes…':'Sending offer…'}</>:(offer?'Save offer changes':'Send offer')}</button>{pending&&<PendingNote pending/>}
  <PendingNote pending={pending}/>
  </form>
 }
