@@ -35,6 +35,7 @@ const done=randomUUID()
 for(const file of ['assert.sql','fixtures.sql'])input+=read(tests+file)+'\n'
 input+=read('tests/private-job-drafts.sql')+'\n'
 input+=read('tests/private-offer-drafts.sql')+'\n'
+input+=read('tests/private-listing-drafts.sql')+'\n'
 input+=read('tests/offer-period.sql')+'\n'+read('tests/patch-local-matches.sql')+'\n'+read('tests/finish-booking.sql')+'\n'+read('tests/business-inbox.sql')+'\n'+read('tests/my-business.sql')+'\n'+read('tests/home-workspaces.sql')+'\n'+read('tests/job-withdrawal.sql')+'\n'+read('tests/maintenance-assistant.sql')+'\n'+read('tests/property-inbox.sql')+'\n'+read('tests/property-week.sql')+'\n\\echo '+done+'\n'
 const args=['-X','-q','-v','ON_ERROR_STOP=1','-o','/dev/null']
 const docker=['run','--rm','-i','--network','none','--user','postgres','--entrypoint','bash','postgres:17',

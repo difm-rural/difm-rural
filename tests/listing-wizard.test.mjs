@@ -1,4 +1,5 @@
 import * as drafts from '../shared/offeringDraft.ts'
+import * as account from '../shared/listingDraft.ts'
 import * as categorySuggestion from '../shared/categorySuggestion.ts'
 import * as listingWebsite from '../shared/listingWebsite.ts'
 import * as formatting from '../shared/formatting.js'
@@ -22,7 +23,7 @@ const source=await readFile(new URL('../provider-web/src/app/listings/listing-fo
 const compiled=ts.transpileModule(source,{compilerOptions:{jsx:ts.JsxEmit.ReactJSX,module:ts.ModuleKind.CommonJS,target:ts.ScriptTarget.ES2022}}).outputText
 // defer: queue state updates until the next render, as React does (an updater
 // runs later, not inside the event handler).
-function harness(patch={},{defer=false,supabase,mode='edit',confirm=()=>true,storage=new Map(),uuid='new-listing-id'}={}){
+function harness(patch={},{recoveryId,accountRow={},defer=false,supabase,mode='edit',confirm=()=>true,storage=new Map(),uuid='new-listing-id'}={}){
  const state=[],refs=[],calls=[],pending=[];let index=0,refIndex=0,tree
  const react={useState(initial){const i=index++;if(!(i in state))state[i]=typeof initial==='function'?initial():initial;const apply=value=>{state[i]=typeof value==='function'?value(state[i]):value};return [state[i],value=>defer?pending.push(()=>apply(value)):apply(value)]},useRef(initial){const i=refIndex++;return refs[i]??(refs[i]={current:initial})},useEffect(fn,deps){
    if(deps?.[2]==='rc.offering.v1.test-user'&&!state.loaded){state.loaded=true;fn()}
@@ -31,6 +32,12 @@ function harness(patch={},{defer=false,supabase,mode='edit',confirm=()=>true,sto
  const module={exports:{}}
  const modules={'@shared/offeringDraft':drafts,'@shared/listingPricing':pricing,'@shared/categories':categories,'@shared/categorySuggestion':categorySuggestion,'@shared/listingWebsite':listingWebsite,'@shared/websiteDraft':websiteDraft,'@shared/postingDates':dates,'@shared/postingMoney':money,'@shared/travelRange':travel,'@shared/submission':submission,'@shared/publicArea':publicArea,'@shared/publicJobArea':{createPublicAreaCache:()=>async()=>null,lookupPublicArea:async()=>null},'@/lib/resize-photo':{resizePhoto:async file=>file},'@/lib/photo-thumbs':{uploadPhoto:async(_client,bucket,path,blob)=>({publicUrl:'https://store/'+bucket+'/rehosted/'+blob.from.split('/').pop()}),removeThumbnails:async(_client,_bucket,paths)=>{calls.push('remove:'+paths.join(','))}},'@shared/categoryArtwork':{categoryArtwork:()=>'/images/general.png'},'@shared/photos':{removedThumbPaths:()=>[],thumbUrl:url=>url,storagePathFromPublicUrl:url=>url.split('/store/')[1]??null}}
  vm.runInNewContext(compiled,{exports:module.exports,require(name){
+ if(name==='@shared/listingDraft')return {...account,
+  loadListing:async()=>accountRow,
+  useListingDraft:(_,owner,id,revision,body,step)=>({busy:false,reopen(){},async write(action){
+   if(action==='save')Object.assign(accountRow,{id,revision:revision+1,body,step,photos:[]})
+   return true
+  }})}
  if(name==='@shared/postingText')return postingText
  if(name==='@shared/listingAvailability')return availability
  if(name==='./manage-availability')return {ListingAvailabilityFields:'AvailabilityFields'}
@@ -48,7 +55,7 @@ function harness(patch={},{defer=false,supabase,mode='edit',confirm=()=>true,sto
  throw Error(name)
  },URL,Date,console,sessionStorage:{removeItem(){}},localStorage:{getItem:k=>storage.get(k),setItem:(k,v)=>storage.set(k,v),removeItem:k=>storage.delete(k)},window:{confirm},fetch:async url=>({ok:true,blob:async()=>({from:url})}),crypto:{randomUUID:()=>uuid}})
  const props=mode==='new'
-  ? {mode:'new',userId:'test-user'}
+  ? {recoveryId,mode:'new',userId:'test-user'}
   : {mode:'edit',userId:'test-user',listing:{id:'test-listing',kind:'service',title:'Move a container',category:'Transport & Delivery',description:'Local test',location_name:'Waitoki',pricing_type:'fixed',rate:50,photos:[],pricing_add_ons:[],pricing_variants:[],...patch}}
  function render(){while(pending.length)pending.shift()();index=0;refIndex=0;tree=module.exports.ListingForm(props)}
  function nodes(node=tree){if(!node||typeof node!=='object')return [];return [node,...[node.props?.children].flat(Infinity).filter(c=>c!==undefined).flatMap(c=>nodes(c))]}
@@ -405,11 +412,12 @@ test('website photos: up to four go into Photos, minus any the provider unticks'
  assert.deepEqual(JSON.parse(JSON.stringify(stub.calls.find(c=>c[0]==='update')[1])),{photos:['https://store/service-photos/rehosted/1.jpg','https://store/service-photos/rehosted/3.jpg','https://store/service-photos/rehosted/4.jpg']})
 })
 
-test('reload restores an unpublished listing at Location and discard removes the device copy',async()=>{
+test('account recovery restores Location on a second device and an older browser copy can still be discarded',async()=>{
  const storage=new Map(),uuid='11111111-1111-4111-8111-111111111111'
- async function open(){
-  const h=harness({},{mode:'new',storage,uuid})
-  await Promise.resolve();h.render()
+ const accountRow={}
+ async function open(recoveryId){
+  const h=harness({},{mode:'new',storage,uuid,recoveryId,accountRow})
+  await new Promise(resolve=>setImmediate(resolve));h.render()
   return h
  }
  const h=await open()
@@ -417,7 +425,15 @@ test('reload restores an unpublished listing at Location and discard removes the
  h.change('lf-title','Trailer hire')
  h.click('Next');h.rate('95');h.click('Next');h.click('Next')
  h.change('lf-location','Waitoki')
- const raw=storage.get(drafts.offeringDraftKey('test-user'))
+ h.click('Save & exit')
+ assert.equal(storage.size,0)
+ assert.equal(accountRow.body.rate,'95')
+ const recovered=await open(uuid)
+ assert.equal(recovered.heading(),'Location & availability')
+ assert.equal(recovered.nodes().find(n=>n.props?.id==='lf-location').props.value,'Waitoki')
+ const {availableFrom,availableUntil,availabilityEnabled,listingAvailabilityDraft,locationPin,...legacy}=accountRow.body
+ const raw=drafts.packOffering('test-user',legacy)
+ storage.set(drafts.offeringDraftKey('test-user'),raw)
  assert.equal(JSON.parse(raw).fields.rate,'95')
  assert.ok(!/photos|latitude|longitude|availableFrom|availableUntil/.test(raw))
  const resumed=await open()

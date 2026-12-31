@@ -1,4 +1,5 @@
-import {offeringDraftKey,packOffering,readOffering,draftReminder} from '../../shared/offeringDraft'
+import {offeringDraftKey,readOffering,draftReminder} from '../../shared/offeringDraft'
+import {listingCheck,listingSaved,listingConflict,listingStep,loadListing,recoverListing,useListingDraft} from '../../shared/listingDraft'
 import {formatMoney as nzMoney,formatDate as nzDate} from '../../shared/formatting.js'
 import {POSTING_TITLE_MAX,POSTING_DESCRIPTION_MAX,postingTextError} from '../../shared/postingText'
 import {publicAreaError} from '../../shared/publicArea'
@@ -17,6 +18,7 @@ import AsyncStorage from '@react-native-async-storage/async-storage'
 import React, { useEffect, useRef, useState } from 'react'
 import {
   Alert,
+  AppState,
   Animated,
   ActivityIndicator,
   Dimensions,
@@ -78,6 +80,18 @@ const BUSINESS_PROMPT_DISMISSED = 'listingBusinessNamePromptDismissed'
 
 function getPhotoUri(photo) {
   return typeof photo === 'string' ? photo : photo?.uri
+}
+
+async function encodeListingPhoto(asset){
+  if(asset.fromWebsite)return asset.uri
+  if(asset.uri.startsWith('data:image/jpeg;base64,')&&asset.base64)return asset.base64
+  const jpeg=await shrinkPhoto(asset,1024,{jpeg:true})
+  if(jpeg===asset||!jpeg.base64)throw Error('Could not prepare photo')
+  return jpeg.base64
+}
+function restoredPhoto(value){
+  if(/^https?:/.test(value))return {uri:value,fromWebsite:true}
+  return {uri:'data:image/jpeg;base64,'+value,base64:value,mimeType:'image/jpeg'}
 }
 
 function normalizePickedAsset(asset) {
@@ -379,8 +393,22 @@ export default function CreateServiceScreen({ navigation, route }) {
   const [pending,setPending]=useState(null)
   const [storageError,setStorageError]=useState(false)
   const [resumed,setResumed]=useState(false)
-  const stopped=useRef(false)
+  const [revision,setRevision]=useState(0)
+  const [loadFailed,setLoadFailed]=useState(false)
+  const recoveryId=route.params?.listingDraftId
   const snapshot={id:draftIdRef.current,step,cardStyle:cardStyle||'',kind,title,description,locationName,travelRange,pricingType,rate,unitLabel,minimumUnits,minCharge,maxUnits,pricingTerms,materials,paymentTiming,paymentMethods,pricingVariants,pricingAddOns,advancedOpen,cardHeadline,cardSupportingText,workingHours,listingWebsite,websiteHandoff,category}
+  const editable=!isEditing&&creationMode==='manual'&&!pending&&!checkingDraft&&!!draftOwner
+  const cloud=useListingDraft({useState,useRef,useEffect},editable?draftOwner:'',snapshot.id,revision,
+    {...snapshot,locationPin,availableFrom:nzCalendarDay(availableFrom)||'',availableUntil:seasonEndDay()||'',
+      availabilityEnabled,listingAvailabilityDraft},listingStep('app',step),photos,()=>supabase,newJobId,encodeListingPhoto)
+  useEffect(()=>{
+    if(!editable)return
+    const listener=AppState.addEventListener('change',()=>cloud.flush())
+    return ()=>listener.remove()
+  },[cloud,editable])
+  async function finishLater(){
+    if(!submitting&&!cloud.busy&&await cloud.write('save'))navigation.goBack()
+  }
   function restore(saved){
     draftIdRef.current=saved.id
     setKind(saved.kind)
@@ -416,29 +444,42 @@ export default function CreateServiceScreen({ navigation, route }) {
     setPending(null)
   }
   function discardDraft(){
-    stopped.current=true
-    if(draftOwner)void AsyncStorage.removeItem(offeringDraftKey(draftOwner)).catch(()=>setStorageError(true))
+    if(draftOwner&&!recoveryId)void AsyncStorage.removeItem(offeringDraftKey(draftOwner)).catch(()=>setStorageError(true))
   }
   useEffect(()=>{
     if(isEditing)return
     let active=true, account=null
     resetDraft()
     setCheckingDraft(true);setPending(null);setDraftOwner('');setResumed(false);setStorageError(false)
-    stopped.current=false
+    setRevision(0);setLoadFailed(false)
     async function check(){
       try{
         const {data:{session}}=await supabase.auth.getSession()
         const owner=session?.user?.id
-        if(!owner||!active)return
+        if(!active)return
+        if(!owner){setLoadFailed(true);return}
         account=owner
+        setDraftOwner(owner)
+        if(recoveryId){
+          const row=await loadListing(supabase,owner,recoveryId)
+          if(!active)return
+          const {saved,extras,photos:images}=recoverListing(row,owner,snapshot,'app')
+          restore(saved)
+          setRevision(row.revision);setPhotos(images.map(restoredPhoto))
+          setLocationPin(extras.locationPin)
+          setAvailableFrom(toDateValue(extras.availableFrom));setAvailableUntil(toDateValue(extras.availableUntil))
+          setAvailabilityEnabled(extras.availabilityEnabled);setListingAvailabilityDraft(extras.listingAvailabilityDraft)
+          setMoreDetailsOpen(!!(saved.workingHours||extras.availableUntil))
+          return
+        }
         const key=offeringDraftKey(owner)
         const raw=await AsyncStorage.getItem(key)
         if(!active)return
         const saved=readOffering(raw,owner,snapshot)
         if(saved&&saved.step>=1&&LISTING_KINDS.some(k=>k.id===saved.kind))setPending(saved)
         else if(raw)await AsyncStorage.removeItem(key)
-        if(active)setDraftOwner(owner)
-      }catch{if(active)setStorageError(true)}finally{if(active)setCheckingDraft(false)}
+
+      }catch{if(active){if(recoveryId||!account)setLoadFailed(true);else setStorageError(true)}}finally{if(active)setCheckingDraft(false)}
     }
     void check()
     const {data:{subscription}}=supabase.auth.onAuthStateChange((event,session)=>{
@@ -448,12 +489,12 @@ export default function CreateServiceScreen({ navigation, route }) {
     })
     return ()=>{active=false;subscription.unsubscribe()}
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  },[route.params?.newListing,isEditing])
-  const serialized=JSON.stringify(snapshot)
+  },[route.params?.newListing,isEditing,recoveryId])
+
   useEffect(()=>{
-    if(isEditing||creationMode!=='manual'||pending||!draftOwner||stopped.current)return
-    void AsyncStorage.setItem(offeringDraftKey(draftOwner),packOffering(draftOwner,JSON.parse(serialized))).catch(()=>setStorageError(true))
-  },[draftOwner,serialized,isEditing,creationMode,pending])
+    if(!resumed||!draftOwner||recoveryId||cloud.status!==listingSaved)return
+    void AsyncStorage.removeItem(offeringDraftKey(draftOwner)).catch(()=>setStorageError(true))
+  },[draftOwner,resumed,recoveryId,cloud.status])
 
   function animateStep(newStep, direction) {
     const outTo = direction === 'forward' ? -SCREEN_WIDTH : SCREEN_WIDTH
@@ -557,6 +598,21 @@ export default function CreateServiceScreen({ navigation, route }) {
   }
 
   function cancelCreation() {
+    if(submitting||cloud.busy)return
+    if(editable){
+      if(cloud.status===listingConflict){
+        Alert.alert('Leave this copy?',listingConflict,[{text:'Keep editing',style:'cancel'},{text:'Leave',onPress:()=>navigation.goBack()}])
+        return
+      }
+      Alert.alert('Leave this offering?','Your draft is private until you publish.',[
+        {text:'Keep editing',style:'cancel'},
+        {text:'Save & exit',onPress:finishLater},
+        {text:'Discard draft',style:'destructive',onPress:async()=>{
+          if(await cloud.write('discard')){discardDraft();navigation.goBack()}
+        }},
+      ])
+      return
+    }
     const hasChanges = isEditing || !!(
       title.trim() || category || description.trim() || photos.length ||
       websiteInput.trim() || pricingType || locationName.trim() || draftSource
@@ -570,11 +626,11 @@ export default function CreateServiceScreen({ navigation, route }) {
       isEditing ? 'Discard your changes?' : 'Discard this offering?',
       isEditing
         ? 'Any changes made on this screen will be lost.'
-        : !draftOwner||storageError||creationMode!=='manual'?'Your offering is unpublished. Leaving discards your changes.'
-        : 'Your offering is unpublished. Finish later keeps the details on this device for seven days, excluding photos, pins and dates.',
+        : 'Your offering is unpublished. Leaving discards your changes.',
+
       [
         { text: 'Keep editing', style: 'cancel' },
-        ...(!isEditing&&draftOwner&&!storageError&&creationMode==='manual'?[{text:'Finish later',onPress:()=>navigation.goBack()}]:[]),
+
         { text: 'Discard', style: 'destructive', onPress: () => {if(!isEditing)discardDraft();navigation.goBack()} },
       ]
     )
@@ -986,14 +1042,14 @@ export default function CreateServiceScreen({ navigation, route }) {
 
   async function handlePublish() {
     if(resumed){
-      Alert.alert('Ready to publish?',draftReminder,[{text:'Keep editing',style:'cancel'},{text:'Publish',onPress:saveOffering}])
+      Alert.alert('Ready to publish?',listingCheck,[{text:'Keep editing',style:'cancel'},{text:'Publish',onPress:saveOffering}])
       return
     }
     return saveOffering()
   }
   async function saveOffering() {
     if (locationSelecting || publishingRef.current) return
-    await runSubmission(publishingRef,publishListing,()=>setSubmitting(true),()=>setSubmitting(false),()=>Alert.alert('Could not save offering','Your changes are kept. Check your connection and try again.'))
+    await runSubmission(publishingRef,publishListing,()=>setSubmitting(true),()=>{cloud.reopen();setSubmitting(false)},()=>Alert.alert('Could not save offering','Your changes are kept. Check your connection and try again.'))
   }
   async function publishListing() {
     const textError=postingTextError(title,'title')||postingTextError(description,'description')
@@ -1104,6 +1160,10 @@ export default function CreateServiceScreen({ navigation, route }) {
       ...(isEditing && photos.length === 0 ? { photos: [] } : {}),
     }
 
+    if(!isEditing&&(draftOwner!==user.id||!await cloud.write('post'))){
+      Alert.alert('Offering not published','Check your account and draft status before trying again.')
+      return
+    }
     const query = isEditing
       ? supabase
         .from('services')
@@ -2185,13 +2245,17 @@ export default function CreateServiceScreen({ navigation, route }) {
   const RENDERERS = [renderStep1, renderStep2, renderStep3, renderStep4, renderStep5]
 
   if(checkingDraft&&!isEditing)return <SafeAreaView style={styles.screen}><Text accessibilityLiveRegion="polite">Checking for a saved offering…</Text></SafeAreaView>
+  if(loadFailed&&!isEditing)return <SafeAreaView style={styles.screen}>
+    <Text accessibilityRole="alert">Could not open this offering. Check your connection and My offerings.</Text>
+    <Button theme={WORK} title="Back" onPress={()=>navigation.goBack()}/>
+  </SafeAreaView>
   if(pending&&!isEditing)return <SafeAreaView style={styles.screen}>
     <ScrollView contentContainerStyle={{padding:20,gap:16}}>
       <Text accessibilityRole="header" style={styles.stepHeading}>Resume your offering?</Text>
       <Text>{pending.title||pending.kind} · Step {pending.step} of 5</Text>
       <Text>{draftReminder}</Text>
       <Button theme={WORK} title="Resume draft" onPress={()=>restore(pending)}/>
-      <Button theme={WORK} title="Discard draft" variant="secondary" onPress={()=>{discardDraft();stopped.current=false;setPending(null)}}/>
+      <Button theme={WORK} title="Discard draft" variant="secondary" onPress={()=>{discardDraft();setPending(null)}}/>
     </ScrollView>
   </SafeAreaView>
   if (creationMode === 'kind') return renderKindChoice()
@@ -2206,7 +2270,7 @@ export default function CreateServiceScreen({ navigation, route }) {
           <Button theme={WORK}
             title="Next"
             onPress={nextWithValidation}
-            disabled={locationSelecting||submitting}
+            disabled={locationSelecting||submitting||cloud.busy}
             accessibilityLabel="Next step"
           />
         </>) : (
@@ -2221,7 +2285,7 @@ export default function CreateServiceScreen({ navigation, route }) {
               <Button theme={WORK}
                 title={step === 4 ? 'Review' : 'Next'}
                 onPress={nextWithValidation}
-                disabled={locationSelecting||submitting}
+                disabled={locationSelecting||submitting||cloud.busy}
                 style={{ flex: 1 }}
                 accessibilityLabel={step === 4 ? 'Review your offering' : 'Next step'}
               />
@@ -2230,7 +2294,7 @@ export default function CreateServiceScreen({ navigation, route }) {
                 title={submitting ? (isEditing ? 'Saving…' : 'Publishing…') : isEditing ? 'Save changes' : 'Publish'}
                 onPress={handlePublish}
                 loading={submitting}
-                disabled={locationSelecting||submitting}
+                disabled={locationSelecting||submitting||cloud.busy}
                 style={{ flex: 1 }}
                 accessibilityLabel={isEditing?'Save changes':'Publish'}
               />
@@ -2250,10 +2314,13 @@ export default function CreateServiceScreen({ navigation, route }) {
         steps={STEP_LABELS}
         onCancel={cancelCreation}
         onStepPress={i => { setAttempted(false); animateStep(i + 1, 'backward') }}
-        busy={submitting}
+        busy={submitting||cloud.busy}
+        draftStatus={editable?cloud.status||'Saving privately…':null}
+        onSaveExit={finishLater}
         cancelLabel={isEditing ? 'Cancel editing service' : 'Cancel creating service'}
       />
-      {storageError&&<Text accessibilityRole="alert">Cannot keep a draft on this device.</Text>}
+      {storageError&&<Text accessibilityRole="alert">Could not access older device drafts.</Text>}
+      {resumed&&<Text style={styles.locationHelp}>{listingCheck}</Text>}
 
       <KeyboardAvoidingView
         style={{ flex: 1 }}
