@@ -6,6 +6,7 @@ import type {availabilityDraft} from './listingAvailability'
 type Pin={latitude:number;longitude:number}
 type Shape={id:string;kind:string;step:number;title:string;locationName:string}
 export type ListingExtras={
+ otherTowns?:string
  availableFrom:string;availableUntil:string;locationPin:Pin|null
  availabilityEnabled:boolean;listingAvailabilityDraft:ReturnType<typeof availabilityDraft>
 }
@@ -30,7 +31,7 @@ export function recoverListing<T extends Shape>(row:DraftRow,owner:string,shape:
  const saved=readOffering(packOffering(owner,fields as unknown as Shape),owner,shape)
  const extras=body as unknown as ListingExtras
  const {locationPin:pin,listingAvailabilityDraft:availability}=extras
- if(!saved||!['service','grazing','hire','lease','for_sale'].includes(saved.kind)||
+ if((extras.otherTowns!==undefined&&typeof extras.otherTowns!=='string')||!saved||!['service','grazing','hire','lease','for_sale'].includes(saved.kind)||
    typeof body.category!=='string'||typeof extras.availabilityEnabled!=='boolean'||
    ![extras.availableFrom,extras.availableUntil].every(v=>typeof v==='string'&&(!v||/^\d{4}-\d{2}-\d{2}$/.test(v)))||
    !availability||![availability.status,availability.type,availability.min,availability.max,availability.date,availability.message].every(v=>typeof v==='string')||

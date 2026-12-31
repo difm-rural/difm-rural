@@ -7,7 +7,7 @@ import {runSubmission} from '../../shared/submission'
 import {travelRangeError,travelRangeValue} from '../../shared/travelRange'
 import {listingAmountError,listingMoneyError} from '../../shared/postingMoney'
 import {listingDateError,nzCalendarDay} from '../../shared/postingDates'
-import {availabilityDraft, availableUntilError, AVAILABLE_UNTIL_HELP, workingHoursError, WORKING_HOURS_HELP, WORKING_HOURS_MAX, AVAILABILITY_OPT_IN_HELP, DISABLE_PAUSED_AVAILABILITY_MESSAGE, listingAvailabilityEditPatch, listingAvailabilityEnabled, listingBookingsPaused} from '../../shared/listingAvailability'
+import {baseTownError,serviceTowns,availabilityDraft, availableUntilError, AVAILABLE_UNTIL_HELP, workingHoursError, WORKING_HOURS_HELP, WORKING_HOURS_MAX, AVAILABILITY_OPT_IN_HELP, DISABLE_PAUSED_AVAILABILITY_MESSAGE, listingAvailabilityEditPatch, listingAvailabilityEnabled, listingBookingsPaused} from '../../shared/listingAvailability'
 import {ListingAvailabilityFields} from '../components/ManageListingAvailability'
 import {cleanPaymentMethods,normaliseListingWebsite,PAYMENT_METHOD_OPTIONS,WEBSITE_ERROR,WEBSITE_STILL_MESSAGE} from '../../shared/listingWebsite'
 // Card messages from a website draft: one copy shared with provider-web.
@@ -266,9 +266,12 @@ export default function CreateServiceScreen({ navigation, route }) {
   const [websiteHandoff, setWebsiteHandoff] = useState(!!editingService?.website_url)
   const [listingWebsite, setListingWebsite] = useState(editingService?.website_url || '')
   const [materials, setMaterials] = useState(editingService?.materials || 'included')
+  const [otherTowns,setOtherTowns]=useState(editingService?.service_towns||'')
   const [locationName, setLocationName] = useState(editingService?.location_name || '')
   const [locationPin, setLocationPin] = useState(() => existingListingPin(editingService))
   const [locationSelecting, setLocationSelecting] = useState(false)
+  const towns=serviceTowns(kind==='service'?otherTowns:'',locationName)
+  const townIssue=publicAreaError(locationName)||(kind==='service'?baseTownError(locationName,!!locationPin):'')
   const [workingHours, setWorkingHours] = useState(editingService?.working_hours || '')
   const [availableUntil, setAvailableUntil] = useState(editingService?.available_until || null)
   const [moreDetailsOpen, setMoreDetailsOpen] = useState(!!(editingService?.working_hours || editingService?.available_until))
@@ -370,6 +373,7 @@ export default function CreateServiceScreen({ navigation, route }) {
     setMoreDetailsOpen(false)
     setMaterials('included')
     setLocationName('')
+    setOtherTowns('')
     setLocationPin(null)
     setTravelRange('')
     setAvailableFrom(null)
@@ -401,7 +405,7 @@ export default function CreateServiceScreen({ navigation, route }) {
   const snapshot={id:draftIdRef.current,step,cardStyle:cardStyle||'',kind,title,description,locationName,travelRange,pricingType,rate,unitLabel,minimumUnits,minCharge,maxUnits,pricingTerms,materials,paymentTiming,paymentMethods,pricingVariants,pricingAddOns,advancedOpen,cardHeadline,cardSupportingText,workingHours,listingWebsite,websiteHandoff,category}
   const editable=!isEditing&&creationMode==='manual'&&!pending&&!checkingDraft&&!!draftOwner
   const cloud=useListingDraft({useState,useRef,useEffect},editable?draftOwner:'',snapshot.id,revision,
-    {...snapshot,locationPin,availableFrom:nzCalendarDay(availableFrom)||'',availableUntil:seasonEndDay()||'',
+    {...snapshot,otherTowns,locationPin,availableFrom:nzCalendarDay(availableFrom)||'',availableUntil:seasonEndDay()||'',
       availabilityEnabled,listingAvailabilityDraft},listingStep('app',step),photos,()=>supabase,newJobId,encodeListingPhoto)
   useEffect(()=>{
     if(!editable)return
@@ -468,6 +472,7 @@ export default function CreateServiceScreen({ navigation, route }) {
           const {saved,extras,photos:images}=recoverListing(row,owner,snapshot,'app')
           restore(saved)
           setRevision(row.revision);setPhotos(images.map(restoredPhoto))
+          setOtherTowns(extras.otherTowns||'')
           setLocationPin(extras.locationPin)
           setAvailableFrom(toDateValue(extras.availableFrom));setAvailableUntil(toDateValue(extras.availableUntil))
           setAvailabilityEnabled(extras.availabilityEnabled);setListingAvailabilityDraft(extras.listingAvailabilityDraft)
@@ -521,8 +526,8 @@ export default function CreateServiceScreen({ navigation, route }) {
     if (step === 1) return !postingTextError(title,'title') && !!(title.trim() && category)
     if (step === 2) return !postingTextError(description,'description')
     if (step === 3) return !moneyError && !websiteIssue() && (onWebsite || !!(pricingType && (pricingType === 'quote_required' || rate.trim())))
-    if (step === 4) return !travelRangeError(travelRange) && !availabilityIssue() && !publicAreaError(locationName) && !workingHoursError(workingHours) && !seasonEndIssue()
-    if (step === 5) return !travelRangeError(travelRange) && !moneyError && !websiteIssue() && !!(title.trim() && category && (onWebsite || (pricingType && (pricingType === 'quote_required' || rate.trim()))) && !publicAreaError(locationName))
+    if (step === 4) return !travelRangeError(travelRange) && !availabilityIssue() && !townIssue && !towns.error && !workingHoursError(workingHours) && !seasonEndIssue()
+    if (step === 5) return !travelRangeError(travelRange) && !moneyError && !websiteIssue() && !!(title.trim() && category && (onWebsite || (pricingType && (pricingType === 'quote_required' || rate.trim()))) && !townIssue && !towns.error)
     return true
   }
 
@@ -1054,7 +1059,7 @@ export default function CreateServiceScreen({ navigation, route }) {
     if(textError){Alert.alert('Check your wording',textError);setStep(postingTextError(title,'title')?1:2);return}
     setAttempted(true)
     if(!title.trim()||!category){setStep(1);return}
-    const areaError=publicAreaError(locationName)
+    const areaError=townIssue||towns.error
     if(areaError){Alert.alert('Check public town or area',areaError);setStep(4);return}
 
     const rangeError=travelRangeError(travelRange)
@@ -1126,6 +1131,7 @@ export default function CreateServiceScreen({ navigation, route }) {
       description: description.trim() || null,
       category,
       location_name: locationName.trim(),
+      ...(kind==='service'?{service_towns:towns.value}:{}),
       ...listingLocationFields(publishPin),
       travel_range_km: travelRangeValue(travelRange),
       kind,
@@ -1962,19 +1968,26 @@ export default function CreateServiceScreen({ navigation, route }) {
       <>
         <Text style={styles.stepHeading}>Where is it available?</Text>
 
-        <Text style={styles.fieldLabel}>Service area (town)</Text>
-        <View style={attempted && publicAreaError(locationName) ? {borderColor:colors.danger,borderWidth:2,borderRadius:8} : undefined}>
+        <Text style={styles.fieldLabel}>{kind==='service'?'Base town':'Town or area'}</Text>
+        <View style={attempted && townIssue ? {borderColor:colors.danger,borderWidth:2,borderRadius:8} : undefined}>
         <AddressAutocomplete
           inline
-          placeholder="Search for a town or address..."
+          placeholder="Search for a town…"
           value={locationName}
           onChangeText={text => { setLocationName(text); setLocationPin(null) }}
           onSelect={selected => { setLocationName(selected.address); setLocationPin(existingListingPin(selected)) }}
           onSelectingChange={setLocationSelecting}
         />
         </View>
-        {attempted && !!publicAreaError(locationName) && <Text accessibilityRole="alert" style={{color:colors.danger}}>{publicAreaError(locationName)}</Text>}
-        <Text style={styles.locationHelp}>{locationPin ? 'Map location selected — this offering can appear in nearby searches.' : 'Choose a suggestion, or just type your town — we find it on the map when you publish, so people searching nearby can see your listing.'} This listing location is public; choose a town if you prefer not to show an exact address.</Text>
+        {attempted && !!townIssue && <Text accessibilityRole="alert" style={{color:colors.danger}}>{townIssue}</Text>}
+        <Text style={styles.locationHelp}>Choose one town for the map and nearby searches. Leave out your street address.</Text>
+        {kind==='service'&&<>
+          <Text style={styles.fieldLabel}>Other towns served (optional)</Text>
+          <TextInput style={styles.input} accessibilityLabel="Other towns served, optional" value={otherTowns}
+            onChangeText={setOtherTowns} placeholder="e.g. Kaukapakapa, Wainui" placeholderTextColor={colors.textMuted}/>
+          {attempted&&!!towns.error&&<Text accessibilityRole="alert" style={{color:colors.danger}}>{towns.error}</Text>}
+          <Text style={styles.locationHelp}>Separate up to 10 towns with commas. People can search these names. Your travel radius stays centred on your base town.</Text>
+        </>}
 
         <Text style={styles.fieldLabel}>Radius (km) <Text style={styles.optional}>(optional)</Text></Text>
         <TextInput
@@ -2025,8 +2038,8 @@ export default function CreateServiceScreen({ navigation, route }) {
         </>}
 
         <TouchableOpacity style={styles.moreDetailsToggle} onPress={() => setMoreDetailsOpen(open => !open)}
-          accessibilityRole="button" accessibilityState={{ expanded: moreDetailsOpen }} accessibilityLabel="More details, optional">
-          <Text style={styles.moreDetailsText}>More details <Text style={styles.optional}>(optional)</Text></Text>
+          accessibilityRole="button" accessibilityState={{ expanded: moreDetailsOpen }} accessibilityLabel="Working hours and season, optional">
+          <Text style={styles.moreDetailsText}>Working hours and season <Text style={styles.optional}>(optional)</Text></Text>
           <Icon name={moreDetailsOpen ? 'chevron-up' : 'chevron-down'} size={18} color={colors.textMuted} />
         </TouchableOpacity>
         {moreDetailsOpen && <>
@@ -2073,7 +2086,7 @@ export default function CreateServiceScreen({ navigation, route }) {
       !category && 'Choose category',
       !onWebsite && !pricingType && 'Choose pricing type',
       !onWebsite && pricingType !== 'quote_required' && !rate.trim() && 'Add rate',
-      publicAreaError(locationName) && 'Add a public town or area',
+      townIssue, towns.error,
       ...draftMissingFields,
     ].filter(Boolean)
     const uniqueMissingItems = [...new Set(missingItems)]
@@ -2190,6 +2203,8 @@ export default function CreateServiceScreen({ navigation, route }) {
             )}
             <Text style={styles.finalCardStatus}>{serviceActive ? 'Advertising live' : 'Advertising paused'}</Text>
             <Text style={styles.finalCardMeta}>{category}{locationName ? `  ·  ${locationName}` : ''}</Text>
+            {!!towns.value&&<Text style={styles.finalCardMeta}>Other towns served · {towns.value}</Text>}
+            {!!workingHours.trim()&&<Text style={styles.finalCardMeta}>Usual hours · {workingHours.trim()}</Text>}
             {!!description && <Text style={styles.finalCardDescription}>{description}</Text>}
             <Text style={styles.finalCardPublishNote}>{isEditing ? 'Ready to save' : 'Ready to publish'}</Text>
           </View>

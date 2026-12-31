@@ -23,7 +23,7 @@ export async function loadPatchJobs(client:SupabaseClient,kind:string){
  if(jobs.error)throw jobs.error
  return resolvePublicJobLocations((jobs.data || []) as DiscoveryJob[])
 }
-export async function loadDiscoveryListings(client:SupabaseClient){return allRows<DiscoveryListing>(()=>client.from('services_public').select(`id,title,description,category,kind,location_name,latitude,longitude,discovery_latitude,discovery_longitude,discovery_location_approximate,created_at,pricing_type,rate,unit_label,min_charge,website_url,photos,card_headline,card_supporting_text,card_style,availability,${LISTING_AVAILABILITY_COLUMNS}`).eq('is_active',true).is('closed_at',null).order('created_at',{ascending:false}).order('id'))}
+export async function loadDiscoveryListings(client:SupabaseClient){return allRows<DiscoveryListing>(()=>client.from('services_public').select(`id,title,description,category,kind,location_name,service_towns,latitude,longitude,discovery_latitude,discovery_longitude,discovery_location_approximate,created_at,pricing_type,rate,unit_label,min_charge,website_url,photos,card_headline,card_supporting_text,card_style,availability,${LISTING_AVAILABILITY_COLUMNS}`).eq('is_active',true).is('closed_at',null).order('created_at',{ascending:false}).order('id'))}
 // Which of these jobs have a private primary photo, so cards ask /job-media only
 // for those (asking for every card meant a 404 per job without one). On any
 // error, none: the card shows its category artwork.

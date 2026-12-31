@@ -57,6 +57,12 @@ do $$ declare j uuid; begin
  exception when sqlstate 'P0D01' then null; end;
  insert into public.services(id,provider_id,title,pricing_type,rate) values(j,auth.uid(),'Trailer','fixed',100);
  assert exists(select id from public.services where id=j);
+ update public.services set kind='service',location_name='Waitoki',service_towns='Wainui, Te Kūiti' where id=j;
+ assert exists(select id from public.services_public where id=j and service_towns='Wainui, Te Kūiti' and latitude is null and longitude is null);
+ begin
+   update public.services set service_towns='12 Main Road' where id=j;
+   assert false,'Public towns must not contain addresses';
+ exception when check_violation then null; end;
  assert not exists(select id from public.private_listing_drafts);
  j:=gen_random_uuid();
  perform public.write_listing_draft(auth.uid(),j,0,gen_random_uuid(),'save',0,'{"title":"Test"}');

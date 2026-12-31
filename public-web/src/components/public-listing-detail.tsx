@@ -40,7 +40,7 @@ export async function PublicListingDetail({id,back,fromEmail=false,reviewsPage=0
  const reviews=page?summary.data:written?.data
  const reviewsError=summary.error||written?.error
  const reviewLink=(n:number)=>'/listings/'+id+'?reviews='+n+'#reviews'
- return <MarketplaceShell><Link href={'/listings'+(typeof back==='string'?(back?'?'+new URLSearchParams(back):'')+'#result-'+id:'')} scroll={back===undefined} className="public-link">← Back to offerings</Link>{fromEmail&&<OwnerHandoff kind="listing" id={id}/>}<p className="eyebrow">{s.category} · {s.kind?.replace('_',' ')}</p><h1>{s.title}</h1><p>{s.location_name || 'Arrange location with the provider'}</p>
+ return <MarketplaceShell><Link href={'/listings'+(typeof back==='string'?(back?'?'+new URLSearchParams(back):'')+'#result-'+id:'')} scroll={back===undefined} className="public-link">← Back to offerings</Link>{fromEmail&&<OwnerHandoff kind="listing" id={id}/>}<p className="eyebrow">{s.category} · {s.kind?.replace('_',' ')}</p><h1>{s.title}</h1><p>{s.location_name || 'Arrange location with the provider'}{s.service_towns&&' · Also serves '+s.service_towns}</p>
  <strong>{formatRate(s.pricing_type,s.rate,s.unit_label,s.min_charge,site.url)}</strong>
  {!summary.error&&count>0&&<p><a className="public-link" href="#reviews">{count} provider {count===1?'review':'reviews'}</a></p>}
  <ListingAvailabilityPanel listing={s} />

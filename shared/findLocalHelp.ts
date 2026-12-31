@@ -7,9 +7,9 @@ export function matchesHelpFilter(item:{kind?:string|null;category?:string|null}
  const group=kind==='lease'?(item.category==='Paddock/land'?'grazing':'service'):kind
  return !filter || (filter==='lease'?kind==='lease':group===filter)
 }
-export function matchesListingSearch(item:{title?:string|null;description?:string|null;category?:string|null;location_name?:string|null},query:string){
+export function matchesListingSearch(item:{title?:string|null;description?:string|null;category?:string|null;location_name?:string|null;service_towns?:string|null},query:string){
  const q=query.trim().toLocaleLowerCase('en-NZ')
- return !q || [item.title,item.description,item.category,item.location_name].some(v=>String(v || '').toLocaleLowerCase('en-NZ').includes(q))
+ return !q || [item.title,item.description,item.category,item.location_name,item.service_towns].some(v=>String(v || '').toLocaleLowerCase('en-NZ').includes(q))
 }
 export function readableRate(pricingType:string,rate:unknown,unit?:string|null,min?:unknown,websiteUrl?:string|null){
  return formatRate(pricingType,rate as string,unit,min as string,websiteUrl).replace('/head/week',' per head per week').replace('/head/month',' per head per month')

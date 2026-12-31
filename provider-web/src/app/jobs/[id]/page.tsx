@@ -117,8 +117,8 @@ export default async function JobPage({params,searchParams}:{params:Promise<{id:
  const dismissalRead=job.status==='completed'?Promise.resolve(supabase.from('review_prompt_dismissals').select('reviewer_role').eq('user_id',user.id).eq('job_id',id)):Promise.resolve({data:null})
  // Payment history: RLS returns rows to the two participants only.
  const historyRead=['accepted','in_progress','awaiting_completion','completed'].includes(job.status)?Promise.resolve(supabase.from('job_history').select('event,actor_id,created_at').eq('job_id',id).order('created_at',{ascending:true})):Promise.resolve({data:null})
- const [{data:gallery},{data:watched,error:watchError},{data:offers,error:offerError},{data:questions,error:questionError},{data:sentInvites,error:sentInviteError},{data:receivedInvitation},reviewResult,{data:workSchedule}]=await Promise.all([
-  process.env.NEXT_PUBLIC_JOB_PRIMARY_MEDIA==='true'?supabase.rpc('list_job_private_photos',{p_job:id}):Promise.resolve({data:null}),
+ const [{data:gallery,error:galleryError},{data:watched,error:watchError},{data:offers,error:offerError},{data:questions,error:questionError},{data:sentInvites,error:sentInviteError},{data:receivedInvitation},reviewResult,{data:workSchedule}]=await Promise.all([
+  process.env.NEXT_PUBLIC_JOB_PRIMARY_MEDIA!=='false'?supabase.rpc('list_job_private_photos',{p_job:id}):Promise.resolve({data:null,error:null}),
   supabase.from('watchlist').select('id').eq('user_id',user.id).eq('job_id',id).maybeSingle(),
   offerQuery,
   supabase.from('job_questions_public').select('id,asker_id,question,answer,created_at,edited_at,removed_at,parent_id').eq('job_id',id).order('created_at',{ascending:true}),
@@ -273,8 +273,9 @@ export default async function JobPage({params,searchParams}:{params:Promise<{id:
    {mapTarget&&<a className="card-link" href={mapTarget.href} target="_blank" rel="noopener noreferrer">{mapTarget.label}</a>}
    {job.materials_type&&<p>Materials: {MATERIALS[job.materials_type as keyof typeof MATERIALS] || job.materials_type}</p>}
    {job.access_conditions?.length>0&&<p>Site access: {job.access_conditions.map((a:string)=>ACCESS[a as keyof typeof ACCESS] || a).join(', ')}</p>}
+   {galleryError&&<p role="status">Couldn’t load job photos. Use Refresh to try again.</p>}
    {/* Only when a primary photo exists: requesting it for a job with no photos is a guaranteed 404. */}
-   {process.env.NEXT_PUBLIC_JOB_PRIMARY_MEDIA==='true'&&gallery?.some((photo:JobPrivatePhoto)=>photo.slot===0)&&<div className="job-photo-grid"><JobPrimaryImage key={id} jobId={id}/></div>}
+   {process.env.NEXT_PUBLIC_JOB_PRIMARY_MEDIA!=='false'&&gallery?.some((photo:JobPrivatePhoto)=>photo.slot===0)&&<div className="job-photo-grid"><JobPrimaryImage key={id} jobId={id} detail/></div>}
    <JobPhotos title={job.title} photos={[...additionalPhotos.map(photo=>({full:'/job-media/'+id+'?photo='+photo.id})),...(job.photos||[]).map((url:string)=>({full:url,thumbnail:true}))]}/>
    {!paymentCard&&<p className="muted">Arrange payment directly with the other person. Rural Connections doesn&apos;t handle or verify payments.</p>}
   </article>
