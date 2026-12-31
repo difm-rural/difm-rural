@@ -14,11 +14,12 @@ import { formatOfferAmount, isSeparateQuote } from '../lib/offers'
 
 // Compact horizontal board card: category thumbnail + title + a single meta line
 // + budget, with the watchlist bookmark tucked top-right.
-export default function JobCard({ job, onPress, style, isWatched, onWatchToggle, distanceKm = null, offered = false, offerAmount = null, offerPricingType = null }) {
+export default function JobCard({ job, draft = false, onPress, style, isWatched, onWatchToggle, distanceKm = null, offered = false, offerAmount = null, offerPricingType = null }) {
   const isOpen     = job.status === 'open'
   const paidAmount = job.completedAmount ?? job.acceptedBidAmount
   const budgetText = job.status === 'completed' && paidAmount != null
     ? `Paid · ${nzMoney(paidAmount)}`
+    : draft && job.price_type === 'fixed' && job.price == null ? 'Budget to set'
     : job.price_type === 'fixed' ? `${nzMoney(job.price)}`
     : job.price_type === 'unpaid' ? 'Free'
     : 'Open to offers'
@@ -30,7 +31,7 @@ export default function JobCard({ job, onPress, style, isWatched, onWatchToggle,
   const locText = job.hide_exact_location
     ? (coarseSuburb(job.location_area || job.location_name) || job.location_area || 'Area only')
     : (stripPlusCode(job.location_name) || job.location_area || 'Location shared on accept')
-  const meta = [
+  const meta = draft ? job.location_area : [
     locText,
     job.hide_exact_location ? 'exact address hidden' : null,
     distanceKm != null ? `About ${formatDistance(distanceKm)}${job.discovery_location_approximate ? " (town area)" : ""}` : null,
@@ -43,12 +44,14 @@ export default function JobCard({ job, onPress, style, isWatched, onWatchToggle,
       onPress={onPress}
       activeOpacity={0.75}
       accessibilityRole="button"
-      accessibilityLabel={`${job.title}, ${job.category}${offered ? ', offer sent' : ''}`}>
+      accessibilityLabel={draft ? `Edit private draft, ${job.title}, ${budgetText}` : `${job.title}, ${job.category}${offered ? ', offer sent' : ''}`}>
 
       {/* Fixed-width frame: the image fills it absolutely, so a bundled image's
           built-in size (960x720) can't set the card's height. */}
       <View style={styles.media} accessible={false}>
-        {photoUrl ? (
+        {draft && job.cover ? (
+          <Image source={{uri: job.cover}} style={styles.mediaFill} resizeMode="cover" />
+        ) : photoUrl ? (
           <ThumbImage uri={photoUrl} style={styles.mediaFill} resizeMode="cover"
             fallback={catImg ? <Image source={catImg} style={styles.mediaFill} resizeMode="cover" /> : null} />
         ) : catImg ? (
@@ -62,17 +65,20 @@ export default function JobCard({ job, onPress, style, isWatched, onWatchToggle,
 
       <View style={[styles.content, onWatchToggle && styles.contentWithWatch]}>
         <View style={styles.tagRow}>
-          <View style={styles.sideTag}><Text style={styles.sideTagText}>Job</Text></View>
+          <View style={styles.sideTag}><Text style={styles.sideTagText}>{draft ? 'Draft' : 'Job'}</Text></View>
           {!!job.category && <Text style={styles.tagCategory} numberOfLines={1}>{job.category}</Text>}
         </View>
         {job.open_to_recommendations && isOpen && (
           <View style={styles.recommendTag}><Text style={styles.recommendTagText}>{OPEN_TO_RECOMMENDATIONS_LABEL}</Text></View>
         )}
         <Text style={styles.title} numberOfLines={2}>{job.title}</Text>
-        <Text style={styles.meta} numberOfLines={1}>{meta}</Text>
+        {draft && !!job.description && <Text style={styles.meta} numberOfLines={1}>{job.description}</Text>}
+        {!!meta && <Text style={styles.meta} numberOfLines={1}>{meta}</Text>}
         <View style={styles.bottomRow}>
           <Text style={styles.budget}>{budgetText}</Text>
-          {offered ? (
+          {draft ? (
+            <View style={styles.offerPill}><Text style={styles.offerPillText}>Only you · Tap to edit</Text></View>
+          ) : offered ? (
             <View style={styles.offerPill}>
               <Text style={styles.offerPillText}>Offer sent{offerAmount != null || isSeparateQuote(offerPricingType) ? ` · ${formatOfferAmount(offerAmount, offerPricingType)}` : ''}</Text>
             </View>

@@ -4,7 +4,7 @@ import {useFocusEffect,useNavigation} from '@react-navigation/native'
 import {usePostJob} from '../context/PostJobContext'
 import {supabase} from '../lib/supabase'
 import {newJobId} from '../lib/draftId'
-import JobServiceCard from './JobServiceCard'
+import JobCard from './JobCard'
 import {draftCardColumns,draftPreview,draftColumns,draftError,mobileFields} from '../../shared/privateJobDraft'
 
 export default function JobDrafts({compact=false}){
@@ -47,14 +47,14 @@ export default function JobDrafts({compact=false}){
  const visible=rows.filter(row=>row.owner_id===memberId)
  if(!memberId||(!visible.length&&(!failed||compact)))return null
  const label={fontSize:16,fontWeight:'700',color:'#194531'}
- return <View style={{padding:compact?12:0,borderRadius:12,backgroundColor:compact?'#edf6ef':'transparent',marginBottom:14}}>
+ return <View style={{paddingHorizontal:compact?12:16,paddingVertical:compact?12:0,borderRadius:12,backgroundColor:compact?'#edf6ef':'transparent',marginBottom:14}}>
   {compact?<Pressable accessibilityRole="button" style={{paddingVertical:10}} onPress={()=>navigation.getParent()?.navigate('Jobs',{screen:'JobsBoard'})}>
     <Text style={label}>View {visible.length} private job draft{visible.length===1?'':'s'} →</Text>
   </Pressable>:<>
    <Text style={label}>Your drafts</Text>
    {failed&&<Pressable accessibilityRole="button" onPress={()=>setReload(n=>n+1)}><Text style={{paddingVertical:14}}>Could not load drafts. Retry</Text></Pressable>}
    {visible.map(row=><View key={row.id} style={{marginTop:10}}>
-     <JobServiceCard fullWidth item={draftPreview(row)} showStatusBadge status="draft"
+     <JobCard draft job={draftPreview(row)} style={{marginBottom:0}}
        onPress={()=>resume(row)} />
      <Pressable disabled={busy} accessibilityRole="button" accessibilityLabel={'Discard draft '+(row.title||'Untitled job')}
        style={{alignSelf:'flex-end',padding:12,minHeight:44}} onPress={()=>discard(row)}>
