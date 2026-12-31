@@ -1,5 +1,6 @@
 import {JobDrafts} from '@/components/job-drafts'
 import {OfferDrafts} from '@/components/offer-drafts'
+import {ListingDrafts} from '@/components/listing-drafts'
 import { UnreadMessages } from '@/components/unread-messages'
 import {homeMaintenance} from '@shared/maintenance'
 import {CalendarDays} from 'lucide-react'
@@ -196,6 +197,7 @@ export default async function HomePage() {
       {businessLine?.name&&<small className="business-name">{businessLine.name}</small>}
       <small>{businessLine?.detail||'Optional tools for regular providers'}</small></span><ArrowRight size={18} aria-hidden="true"/></Link>
     <OfferDrafts owner={user.id} compact/>
+    <ListingDrafts owner={user.id} compact/>
     {suggestions?.business&&<Link className="home-network-row" href="/my-business?inbox=1">Business Inbox · {suggestions.business} →</Link>}
     {activity('provider')}
     {optionalReviews('provider')}
