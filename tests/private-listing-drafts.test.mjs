@@ -1,3 +1,5 @@
+import {listingPreview} from '../shared/workDraftCard.ts'
+import {listingSummaries} from '../shared/listingDraft.ts'
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import {listingStep,recoverListing,useListingDraft,listingConflict,listingSaved} from '../shared/listingDraft.ts'
@@ -15,7 +17,7 @@ for(const {id:kind} of LISTING_KINDS){
  test(kind+' draft preserves incomplete pricing, availability, pin and photo order across devices',()=>{
   const row={id,step:listingStep('app',3),revision:5,body:{...fields,kind,...extras},photos:images}
   const web=recoverListing(row,'owner',{...fields,start:'choose',chosenCategory:''},'web')
-  assert.equal(web.saved.step,1)
+  assert.equal(web.saved.step,0)
   assert.equal(web.saved.start,'manual')
   assert.equal(web.saved.chosenCategory,fields.category)
   assert.deepEqual(web.saved.pricingAddOns,fields.pricingAddOns)
@@ -24,7 +26,7 @@ for(const {id:kind} of LISTING_KINDS){
   assert.deepEqual(web.photos,images)
   assert.equal(web.saved.rate,'12.')
   const app=recoverListing({...row,body:web.saved,step:listingStep('web',2)},'owner',fields,'app')
-  assert.equal(app.saved.step,2)
+  assert.equal(app.saved.step,1)
   assert.deepEqual(app.extras.listingAvailabilityDraft,extras.listingAvailabilityDraft)
   assert.equal(app.extras.availableUntil,extras.availableUntil)
   assert.equal(app.revision,5)
@@ -91,6 +93,24 @@ test('a failed publication reservation keeps the editor open for retry',async()=
  online=true
  assert.equal(await page.render(body).write('save'),true)
  page.close()
+})
+
+test('listing cards load one private cover on My offerings and keep the Home query light',async()=>{
+ const selects=[]
+ const db={from(){return this},select(cols){selects.push(cols);return this},eq(key,id){assert.equal(key,'owner_id');assert.equal(id,'owner');return this},order(){return {data:[]}}}
+ await listingSummaries(db,'owner')
+ await listingSummaries(db,'owner',true)
+ assert.match(selects[0],/cover:photos->>0/)
+ assert.doesNotMatch(selects[0],/locationPin|,photos,/)
+ assert.doesNotMatch(selects[1],/photos/)
+ const card=listingPreview({kind:'hire',title:'Trailer',rate:'95',pricing:'day_rate',area:'Waitoki',cover:'/9j/AAA'})
+ assert.equal(card.priceLabel,'$95/day')
+ assert.equal(card.location_area,'Waitoki')
+ assert.equal(card.cover,'data:image/jpeg;base64,/9j/AAA')
+ const incomplete=listingPreview({cover:'https://example.com/remote.jpg'})
+ assert.equal(incomplete.priceLabel,'Price to set')
+ assert.equal(incomplete.title,'Untitled offering')
+ assert.equal(incomplete.cover,null)
 })
 test('releasing a failed photo upload clears the reservation without losing photos',async()=>{
  const writes=[]

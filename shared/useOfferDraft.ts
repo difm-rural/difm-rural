@@ -73,6 +73,7 @@ export function useOfferDraft({useState,useRef,useEffect}:Hooks,owner:string|und
    const timer=setTimeout(()=>unsaved.current?.(),900)
    return ()=>clearTimeout(timer)
  },[session,snapshot,ready])
- return {ready,active,busy,status,failure,write,
+ const warning=status.startsWith('Private draft')||status==='Saving privately…'?'':status
+ return {ready,active,busy,status,warning,failure,write,
   flush:()=>unsaved.current?.(),retry:()=>setReload(n=>n+1),reopen:()=>session?.writer.reopen()}
 }

@@ -426,7 +426,7 @@ test('website photos: up to four go into Photos, minus any the provider unticks'
  assert.deepEqual(JSON.parse(JSON.stringify(stub.calls.find(c=>c[0]==='insert')[1].photos)),['https://store/service-photos/rehosted/1.jpg','https://store/service-photos/rehosted/3.jpg','https://store/service-photos/rehosted/4.jpg'])
 })
 
-test('account recovery restores Location on a second device and an older browser copy can still be discarded',async()=>{
+test('account recovery starts at Details and retains Location on a second device and an older browser copy can still be discarded',async()=>{
  const storage=new Map(),uuid='11111111-1111-4111-8111-111111111111'
  const accountRow={}
  async function open(recoveryId){
@@ -439,10 +439,13 @@ test('account recovery restores Location on a second device and an older browser
  h.change('lf-title','Trailer hire')
  h.click('Next');h.rate('95');h.click('Next');h.click('Next')
  h.change('lf-location','Waitoki')
- h.click('Save & exit')
+ h.click('Save draft')
  assert.equal(storage.size,0)
  assert.equal(accountRow.body.rate,'95')
  const recovered=await open(uuid)
+ assert.equal(recovered.heading(),'Details')
+ assert.equal(recovered.nodes().find(n=>n.props?.id==='lf-title').props.value,'Trailer hire')
+ recovered.click('Next');recovered.click('Next');recovered.click('Next')
  assert.equal(recovered.heading(),'Location & availability')
  assert.equal(recovered.nodes().find(n=>n.props?.id==='lf-location').props.value,'Waitoki')
  const {availableFrom,availableUntil,availabilityEnabled,listingAvailabilityDraft,locationPin,...legacy}=accountRow.body

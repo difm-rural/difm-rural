@@ -10,7 +10,8 @@ export type ListingExtras={
  availableFrom:string;availableUntil:string;locationPin:Pin|null
  availabilityEnabled:boolean;listingAvailabilityDraft:ReturnType<typeof availabilityDraft>
 }
-export type ListingSummary={id:string;title:string;kind:string;updated_at:string;revision:number}
+export type ListingSummary={id:string;title:string;kind:string;updated_at:string;revision:number;
+ category?:string;area?:string;pricing?:string;rate?:string;unit?:string;minimum?:string;cover?:string;handoff?:string}
 export const uploadInterrupted='Photo upload interrupted. Your offering is still a private draft. Check your connection or change the photo, then retry publishing.'
 export const publicationUnknown='We could not confirm publication. Check My offerings before retrying. If it is already live, open it there.'
 export const listingCheck='Check your photos, location, prices and availability before publishing.'
@@ -25,8 +26,8 @@ export function listingStep(platform:'web'|'app',step:number){
  return (platform==='web'?[0,2,3,4,5]:[-1,0,1,2,4,5])[step]
 }
 export function recoverListing<T extends Shape>(row:DraftRow,owner:string,shape:T,platform:'web'|'app'){
- const {body,step,id}=row
- const target=(platform==='web'?[0,0,1,2,3,4]:[1,2,3,2,4,5])[step]
+ const {body,id}=row
+ const target=platform==='web'?0:1
  const fields={...body,id,step:target,chosenCategory:body.category,start:'manual'}
  const saved=readOffering(packOffering(owner,fields as unknown as Shape),owner,shape)
  const extras=body as unknown as ListingExtras
@@ -41,8 +42,10 @@ export function recoverListing<T extends Shape>(row:DraftRow,owner:string,shape:
  return {saved,extras,photos:row.photos,revision:row.revision}
 }
 
-export async function listingSummaries(db:DraftClient,owner:string):Promise<ListingSummary[]>{
- const {data,error}=await db.from('private_listing_drafts').select('id,revision,updated_at,title:body->>title,kind:body->>kind')
+export async function listingSummaries(db:DraftClient,owner:string,compact=false):Promise<ListingSummary[]>{
+ const columns='id,revision,updated_at,title:body->>title,kind:body->>kind'
+ const preview=',category:body->>category,area:body->>locationName,pricing:body->>pricingType,rate:body->>rate,unit:body->>unitLabel,minimum:body->>minCharge,handoff:body->>websiteHandoff,cover:photos->>0'
+ const {data,error}=await db.from('private_listing_drafts').select(compact?columns:columns+preview)
   .eq('owner_id',owner).order('updated_at',{ascending:false})
  if(error)throw error
  return data||[]
@@ -112,5 +115,6 @@ export function useListingDraft<T>({useState,useRef,useEffect}:Hooks,owner:strin
    session.current?.writer.reopen()
    return write('save')
  }
- return {status,busy,write,release,flush:()=>session.current?.flush?.(),reopen:()=>session.current?.writer.reopen()}
+ const warning=status===listingSaved||status==='Saving privately…'?'':status
+ return {status,warning,busy,write,release,flush:()=>session.current?.flush?.(),reopen:()=>session.current?.writer.reopen()}
 }

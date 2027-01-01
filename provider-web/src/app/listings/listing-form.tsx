@@ -370,7 +370,7 @@ export function ListingForm({
     return ()=>{window.removeEventListener('online',cloud.flush);document.removeEventListener('visibilitychange',cloud.flush)}
   },[editable,cloud])
   async function finishLater(){
-    if(await cloud.write('save')){discard();router.push('/listings')}
+    if(await cloud.write('save')){discard();router.push('/listings#listing-drafts')}
   }
   async function cancelDraft(){
     if(cloud.status===listingConflict){router.push('/listings');return}
@@ -852,7 +852,11 @@ export function ListingForm({
   if(mode==='new'&&!ready)return <p role="status">Checking for a saved offering…</p>
   return (
     <div className="lform" aria-busy={busy}>
-      {mode==='new'&&!busy&&!savedId&&<p role="status">{storageError?'Device storage unavailable. ':''}{editable?cloud.status||'Saving privately…':'Only you can see this offering until you publish.'} {resumed&&listingCheck}</p>}
+      {mode==='new'&&!busy&&!savedId&&<>
+        {storageError&&<p role="alert">Device storage unavailable.</p>}
+        {editable&&cloud.warning&&<p role="alert">{cloud.warning} {cloud.status!==listingConflict&&<button type="button" className="lform-cancel" disabled={cloud.busy} onClick={()=>void cloud.write('save')}>Retry saving</button>}</p>}
+        {resumed&&<p className="muted">{listingCheck}</p>}
+      </>}
       {locationWarning.prompt}
       <fieldset disabled={busy||cloud.busy} className="listing-form-fields" aria-label="Offering editor">
       <nav className="lform-progress" aria-label="Offering progress">
@@ -1644,10 +1648,10 @@ export function ListingForm({
       {error && <p className="form-error" role="alert">{error}</p>}
 
       <div className="lform-actions lform-wizard-actions">
-        {editable&&<button type="button" className="lform-cancel" disabled={busy||cloud.busy} onClick={finishLater}>Save &amp; exit</button>}
         <button type="button" className="lform-cancel" onClick={cancelDraft} disabled={busy||cloud.busy}>{cloud.status===listingConflict?'Back to My offerings':'Cancel'}</button>
         {step > 0 && <button type="button" className="lform-cancel" onClick={() => goToStep(step - 1)} disabled={busy}>Back</button>}
         {step===1&&mode!=='edit'&&!cardHeadline&&!photos.length&&<button type="button" className="lform-cancel" disabled={busy} onClick={()=>nextStep(true)}>Skip photos and card</button>}
+        {editable&&<button type="button" className="lform-cancel" disabled={busy||cloud.busy} onClick={finishLater}>Save draft</button>}
         {step < 4 ? !choosingStart && <button type="button" className="lform-save" onClick={()=>nextStep()} disabled={busy}>{step === 3 ? 'Review' : 'Next'}</button>
         : <button type="button" className="lform-save" onClick={onSave} disabled={busy}>
           {busy && <LoaderCircle className="spin" size={15} />}{busy?saveStatus:mode === 'edit' || savedId ? 'Save changes' : error===uploadInterrupted?'Retry publishing':'Publish'}

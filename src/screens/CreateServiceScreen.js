@@ -413,7 +413,10 @@ export default function CreateServiceScreen({ navigation, route }) {
     return ()=>listener.remove()
   },[cloud,editable])
   async function finishLater(){
-    if(!submitting&&!cloud.busy&&await cloud.write('save'))navigation.goBack()
+    if(!submitting&&!cloud.busy&&await cloud.write('save')){
+      discardDraft()
+      navigation.popTo('MyServices')
+    }
   }
   function restore(saved){
     draftIdRef.current=saved.id
@@ -613,7 +616,7 @@ export default function CreateServiceScreen({ navigation, route }) {
       }
       Alert.alert('Leave this offering?','Your draft is private until you publish.',[
         {text:'Keep editing',style:'cancel'},
-        {text:'Save & exit',onPress:finishLater},
+        {text:'Save draft',onPress:finishLater},
         {text:'Discard draft',style:'destructive',onPress:async()=>{
           if(await cloud.write('discard')){discardDraft();navigation.goBack()}
         }},
@@ -2278,12 +2281,14 @@ export default function CreateServiceScreen({ navigation, route }) {
           />
         </>) : (
           <View style={styles.footerRow}>
-            <Button theme={WORK}
+            {step===5 && editable ? <Button theme={WORK} variant="secondary" title="Save draft"
+              accessibilityLabel="Save draft" onPress={finishLater} disabled={cloud.busy||submitting}
+              style={{flex:1}}/> : <Button theme={WORK}
               variant="secondary"
               title="Back"
               onPress={() => animateStep(step - 1, 'backward')}
               accessibilityLabel="Previous step"
-            />
+            />}
             {step < 5 ? (
               <Button theme={WORK}
                 title={step === 4 ? 'Review' : 'Next'}
@@ -2318,7 +2323,8 @@ export default function CreateServiceScreen({ navigation, route }) {
         onCancel={cancelCreation}
         onStepPress={i => { setAttempted(false); animateStep(i + 1, 'backward') }}
         busy={submitting||cloud.busy}
-        draftStatus={!submitting&&editable?cloud.status||'Saving privately…':null}
+        onBack={step===5&&editable&&!submitting&&!cloud.busy?()=>animateStep(4,'backward'):undefined}
+        draftStatus={!submitting&&editable?cloud.warning:null}
         onRetryDraft={()=>cloud.write('save')}
         onSaveExit={finishLater}
         cancelLabel={isEditing ? 'Cancel editing service' : 'Cancel creating service'}

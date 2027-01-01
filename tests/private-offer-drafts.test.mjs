@@ -1,3 +1,4 @@
+import {offerPreview} from '../shared/workDraftCard.ts'
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import {offerFields,offerWriter,offerSummaries,offerDraftError} from '../shared/offerDraft.ts'
@@ -63,11 +64,12 @@ test('fixed defaults stay untouched, autosave resumes on another device, stale e
  const app=editor(db)
  app.render();await next()
  assert.equal(app.render().active,true)
+ assert.equal(app.render().warning,'')
  assert.deepEqual(app.value(),offerFields({...initial,...partial}))
  assert.equal(calls.length,1)
  await app.render({quoteTotal:'315',quoteVia:'email',pricing:'separate_quote'}).write('save')
  assert.equal(await web.render().write('post'),false)
- assert.match(web.render().status,/another device/)
+ assert.match(web.render().warning,/another device/)
  const id=await app.render().write('post')
  assert.equal(id,calls.at(-1).p_write)
  assert.equal(calls.at(-1).p_action,'post')
@@ -95,6 +97,12 @@ test('closed and inaccessible jobs cannot be resumed and the list never requests
   in(){return {data:[{id:'j',title:'Gate',status:'paused'}]}}}
  const rows=await offerSummaries(db,'provider')
  assert.deepEqual(rows.map(row=>row.open),[false,false])
+ assert.equal(offerPreview(rows[0]).closed,true)
+ assert.equal(offerPreview(rows[1]).priceLabel,'No longer accepting offers')
+ const card=offerPreview({title:'Repair gate',open:true,updated_at:'2026-12-01',category:'Fencing',location_area:'Waitoki'})
+ assert.equal(card.closed,false)
+ assert.equal(card.location_area,'Waitoki')
+ assert.match(card.priceLabel,/Saved/)
  assert.match(offerDraftError({code:'P0D02'}),/closed/)
 })
 test('in-flight save is acknowledged before sending and automatic saves stop after send',async()=>{
