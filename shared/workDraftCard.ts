@@ -15,7 +15,7 @@ export function listingPreview(row:ListingSummary){
 
 // The Jobs list only needs public job details and the draft timestamp.
 export function offerPreview(row:OfferSummary){
- return {title:row.title,category:row.category||'',kindLabel:row.category||'Offer',
+ return {jobId:row.job_id,title:row.title,category:row.category||'',kindLabel:row.category||'Offer',
   photos:row.photos,location_area:row.location_area,closed:!row.open,
   priceLabel:row.open?'Saved '+new Date(row.updated_at).toLocaleDateString('en-NZ'):'No longer accepting offers'}
 }
