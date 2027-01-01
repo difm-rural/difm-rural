@@ -38,3 +38,31 @@ test('member photo lookup includes saved jobs beyond 200 and retains successful 
  }},ids)
  assert.deepEqual([...found],['0','400'])
 })
+
+for(const site of ['public-web','provider-web']){
+ test(site+' revalidates through the authorised route and never shares a cached photo',async()=>{
+  const tag='"rc-'+'c'.repeat(64)+'"',id=crypto.randomUUID()
+  const query={select(){return this},eq(){return this},maybeSingle(){return {data:{id}}}}
+  let visible=true
+  const {GET}=load(site+'/src/app/job-media/[id]/route.ts',{
+   '@/lib/public-client':{publicClient:()=>({from:()=>query})},'@/lib/marketplace':{UUID:/^[a-f0-9-]{36}$/},
+   '@/lib/job-input':{validId:()=>true},'@/lib/supabase/server':{createClient:async()=>({auth:{getSession:async()=>({data:{session:{access_token:'token'}}})}})}
+  },async(url,opts)=>{
+   if(!visible)return new Response(null,{status:404})
+   const match=opts.headers['If-None-Match']===tag
+   return new Response(match?null:'photo',{status:match?304:200,headers:{ETag:tag,'content-type':'image/jpeg'}})
+  })
+  const run=headers=>GET(new Request('https://example.test/job-media/'+id,{headers}),{params:Promise.resolve({id})})
+  const first=await run({})
+  assert.equal(first.headers.get('etag'),tag)
+  assert.equal(first.headers.get('cache-control'),'private, no-cache, must-revalidate')
+  if(site==='provider-web')assert.equal(first.headers.get('vary'),'Cookie')
+  const repeat=await run({'If-None-Match':tag})
+  assert.equal(repeat.status,304)
+  assert.equal(repeat.body,null)
+  visible=false
+  const denied=await run({'If-None-Match':tag})
+  assert.equal(denied.status,404)
+  assert.equal(denied.headers.get('cache-control'),'private, no-store')
+ })
+}
