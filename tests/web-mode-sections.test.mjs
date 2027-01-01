@@ -117,7 +117,7 @@ test('Jobs in My Property shows Post a job and your jobs, never the board',async
  const jobs=[{id:'j1',title:'Fix fence',status:'open'},{id:'j3',title:'Paint gates',status:'paused'},{id:'j2',title:'Old job',status:'completed'}]
  const view=await renderPage('provider-web/src/app/jobs/page.tsx','property',{tables:{jobs}})
  assert.deepEqual(view.loads,[])
- assert.deepEqual(view.calls.find(call=>call[0]==='jobs').slice(1,3),[['select','id,title,status,pause_acknowledged,created_at,scheduled_date,date_from'],['eq','requester_id','me']])
+ assert.deepEqual(view.calls.find(call=>call[0]==='jobs').slice(1,3),[['select','id,title,category,photos,status,pause_acknowledged,created_at,scheduled_date,date_from'],['eq','requester_id','me']])
  assert.ok(!view.all.some(n=>n.type==='DiscoverySearch'))
  assert.equal(text(view.all.find(n=>n.type==='h1')),'Your jobs')
  assert.ok(view.all.some(n=>n.type==='Link'&&n.props.href==='/jobs/new'&&n.props.className==='card post-job-card'))

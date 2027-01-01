@@ -8,8 +8,11 @@ type Preview=ReturnType<typeof listingPreview>|ReturnType<typeof offerPreview>
 export function WorkDraftCard({card,href,onDiscard}:{card:Preview;href:string;onDiscard:()=>void}){
  const photo='cover' in card?card.cover:card.photos?.[0]
  const fallback=<img src={categoryArtwork(card.category)} alt=""/>
+ const legacy=photo?<ThumbImg src={photo} alt="" fallback={fallback}/>:fallback
  const content=<>
-  <div className={styles.media}>{photo?<ThumbImg src={photo} alt="" fallback={fallback}/>:fallback}</div>
+  <div className={styles.media}>{'jobId' in card&&process.env.NEXT_PUBLIC_JOB_PRIMARY_MEDIA!=='false'
+    ? <ThumbImg key={card.jobId} src={'/job-media/'+card.jobId} alt="" loading="lazy" fallback={legacy}/>
+    : legacy}</div>
   <div className={styles.details}>
    <div><span className="badge paused">Draft</span> {card.kindLabel}</div>
    <strong>{card.title}</strong>

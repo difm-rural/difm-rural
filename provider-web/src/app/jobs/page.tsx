@@ -1,3 +1,4 @@
+import {JobCardThumbnail} from '@/components/job-card-thumbnail'
 import {JobDrafts} from '@/components/job-drafts'
 import {OfferDrafts} from '@/components/offer-drafts'
 import {formatMoney as nzMoney,formatDistance} from '@shared/formatting'
@@ -29,9 +30,10 @@ async function YourJobs({supabase,userId}:{supabase:Awaited<ReturnType<typeof re
  const {data,error}=await ownJobs(supabase,userId)
  const active=(data || []).filter(j=>activityIsActive('job',j.status)),past=(data?.length || 0)-active.length
  if(error)return <div className="card" role="alert"><h2>Couldn&apos;t load your jobs</h2><p>Check your connection and try again.</p><Link href="/jobs" className="card-link">Retry</Link></div>
+ const photoJobs=await primaryPhotoJobs(supabase,active.map(j=>j.id))
  if(!active.length)return <div className="home-empty"><h2>No jobs posted</h2><p>{past?'Your earlier jobs are in Activity → History.':'Describe what needs doing and get offers from people nearby.'}</p><Link href="/jobs/new" className="lform-save">Post a job</Link>{past>0&&<Link href="/activity?view=history" className="card-link">View history</Link>}</div>
  return <><Link href="/jobs/new" className="card post-job-card"><h2>Post a job</h2><p className="muted">Describe what needs doing and get offers from people nearby.</p><span className="card-link">Start a job →</span></Link>
- <section aria-label="Your jobs"><h2>Your jobs</h2><div className="work-grid">{active.map(j=><Link className="card" key={j.id} href={'/jobs/'+j.id+'#manage'}><h3>{j.title}</h3><p className="work-badge">{statusLabel(j.status)}</p><span className="card-link">View details & actions →</span></Link>)}</div>{past>0&&<p className="muted"><Link href="/activity?view=history" className="card-link">{past} earlier job{past===1?'':'s'} in History</Link></p>}</section></>
+ <section aria-label="Your jobs"><h2>Your jobs</h2><div className="work-grid">{active.map(j=><Link className="card" key={j.id} href={'/jobs/'+j.id+'#manage'}><JobCardThumbnail job={j} managed={photoJobs.has(j.id)}/><h3>{j.title}</h3><p className="work-badge">{statusLabel(j.status)}</p><span className="card-link">View details & actions →</span></Link>)}</div>{past>0&&<p className="muted"><Link href="/activity?view=history" className="card-link">{past} earlier job{past===1?'':'s'} in History</Link></p>}</section></>
 }
 export default async function JobsPage({searchParams}:{searchParams:Promise<Record<string,string|undefined>>}){
  const {supabase,user,profile}=await requireProvider('/jobs'),params=await searchParams

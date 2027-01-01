@@ -1,6 +1,5 @@
 import Link from '@/components/navigation-link'
 import {listingCardCopy} from '@shared/listingCardCopy'
-import {JobPrimaryImage} from '@/components/job-primary-image'
 import {ThumbImg} from '@/components/thumb-img'
 // Reusable listing card — a CSS reproduction of the RN JobServiceCard browse card
 // (src/components/JobServiceCard.js). Literal rgba/positions are copied from RN for
@@ -36,20 +35,16 @@ export function CardImage({
   supporting?: string | null
   cardStyle?: CardStyle
 }) {
+  const art=<img src={categoryArtwork(category??null)} alt="" loading="lazy"/>
+  const fallback=photoUrl?<ThumbImg src={photoUrl} alt={category ? category+' photo' : 'Offering photo'} fallback={art}/>:art
   const mod = styleMod(cardStyle)
   const head = (headline ?? '').trim()
   const sub = (supporting ?? '').trim()
   return (
     <div className="lcard-img">
-      {photoUrl ? (
-        <ThumbImg src={photoUrl} alt={category ? category+' photo' : 'Offering photo'}
-          fallback={<img src={categoryArtwork(category??null)} alt="" />} />
-      ) : jobId&&process.env.NEXT_PUBLIC_JOB_PRIMARY_MEDIA==='true' ? (
-        <JobPrimaryImage key={jobId} jobId={jobId} fallback={categoryArtwork(category??null)}/>
-      ) : (
-        // No photo: the category's artwork (an icon on its tint), as in the app.
-        <img src={categoryArtwork(category ?? null)} alt="" loading="lazy" />
-      )}
+      {jobId&&process.env.NEXT_PUBLIC_JOB_PRIMARY_MEDIA!=='false'
+        ? <ThumbImg key={jobId} src={'/job-media/'+jobId} alt="" loading="lazy" fallback={fallback}/>
+        : fallback}
       {photoUrl && head && (
         <div className={`lcard-msg${mod ? ' ' + mod : ''}`}>
           <span className={`lcard-msg-text${mod === 'clean' ? ' clean' : ''}`}>{head}</span>

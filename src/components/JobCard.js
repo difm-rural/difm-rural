@@ -8,6 +8,7 @@ import { categoryImage } from '../lib/categoryImages'
 import { postedAgo } from '../lib/jobDiscovery'
 import { categoryVisual } from './JobServiceCard'
 import Icon from './Icon'
+import JobPrimaryImage from './JobPrimaryImage'
 import ThumbImage from './ThumbImage'
 import { OPEN_TO_RECOMMENDATIONS_LABEL } from '../../shared/referrals'
 import { formatOfferAmount, isSeparateQuote } from '../lib/offers'
@@ -28,6 +29,21 @@ export default function JobCard({ job, draft = false, onPress, style, isWatched,
   const photoUrl = Array.isArray(job.photos) && job.photos.length > 0 ? job.photos[0] : null
   const cat      = categoryVisual(job.category)
   const catImg   = categoryImage(job.category)
+
+  // A private job draft has only a local cover. Offer drafts reference a published job.
+  const jobId = draft ? job.jobId : job.id
+  const fallback = draft && job.cover ? (
+          <Image source={{uri: job.cover}} style={styles.mediaFill} resizeMode="cover" />
+        ) : photoUrl ? (
+          <ThumbImage uri={photoUrl} style={styles.mediaFill} resizeMode="cover"
+            fallback={catImg ? <Image source={catImg} style={styles.mediaFill} resizeMode="cover" /> : null} />
+        ) : catImg ? (
+          <Image source={catImg} style={styles.mediaFill} resizeMode="cover" />
+        ) : (
+          <View style={[StyleSheet.absoluteFill, styles.thumbPlaceholder, { backgroundColor: cat.bg }]}>
+            <Icon name={cat.icon} size={34} color={cat.fg} />
+          </View>
+        )
 
   const locText = job.hide_exact_location
     ? (coarseSuburb(job.location_area || job.location_name) || job.location_area || 'Area only')
@@ -51,18 +67,7 @@ export default function JobCard({ job, draft = false, onPress, style, isWatched,
       {/* Fixed-width frame: the image fills it absolutely, so a bundled image's
           built-in size (960x720) can't set the card's height. */}
       <View style={styles.media} accessible={false}>
-        {draft && job.cover ? (
-          <Image source={{uri: job.cover}} style={styles.mediaFill} resizeMode="cover" />
-        ) : photoUrl ? (
-          <ThumbImage uri={photoUrl} style={styles.mediaFill} resizeMode="cover"
-            fallback={catImg ? <Image source={catImg} style={styles.mediaFill} resizeMode="cover" /> : null} />
-        ) : catImg ? (
-          <Image source={catImg} style={styles.mediaFill} resizeMode="cover" />
-        ) : (
-          <View style={[StyleSheet.absoluteFill, styles.thumbPlaceholder, { backgroundColor: cat.bg }]}>
-            <Icon name={cat.icon} size={34} color={cat.fg} />
-          </View>
-        )}
+        {jobId ? <JobPrimaryImage key={jobId} jobId={jobId} style={styles.mediaFill}>{fallback}</JobPrimaryImage> : fallback}
       </View>
 
       <View style={[styles.content, onWatchToggle && styles.contentWithWatch]}>

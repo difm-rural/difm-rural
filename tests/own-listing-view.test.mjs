@@ -43,7 +43,8 @@ test('job cards use the authenticated image route while legacy cards keep their 
  const card=props=>renderToStaticMarkup(React.createElement(cards.CardImage,props))
  assert.match(card({jobId:id}),new RegExp('/job-media/'+id))
  const legacy='https://fixture.test/storage/v1/object/public/job-photos/legacy.jpg'
- const rendered=card({jobId:id,photoUrl:legacy})
+ assert.match(card({jobId:id,photoUrl:legacy}),new RegExp('/job-media/'+id))
+ const rendered=card({photoUrl:legacy})
  assert.match(rendered,/legacy(?:_thumb)?\.jpg/)
  assert.doesNotMatch(rendered,/\/job-media\//)
 })

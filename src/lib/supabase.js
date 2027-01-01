@@ -1,3 +1,4 @@
+import {jobPhotoCache} from './jobPhotoCache'
 import AsyncStorage from '@react-native-async-storage/async-storage'
 import { createClient } from '@supabase/supabase-js'
 import 'react-native-url-polyfill/auto'
@@ -19,3 +20,9 @@ export const supabase = createClient(supabaseUrl, supabaseAnonKey, {
     detectSessionInUrl: false,
   },
 })
+
+// Clear private bytes even when no image components are mounted.
+supabase.auth.onAuthStateChange((_event,session)=>{
+  jobPhotoCache.setViewer(session?.user?.id ?? null)
+})
+

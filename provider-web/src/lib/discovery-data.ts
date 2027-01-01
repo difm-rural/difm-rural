@@ -28,8 +28,16 @@ export async function loadDiscoveryListings(client:SupabaseClient){return allRow
 // for those (asking for every card meant a 404 per job without one). On any
 // error, none: the card shows its category artwork.
 export async function primaryPhotoJobs(client:SupabaseClient,ids:string[]):Promise<Set<string>>{
- if(process.env.NEXT_PUBLIC_JOB_PRIMARY_MEDIA!=='true'||!ids.length)return new Set()
- try{const {data,error}=await client.rpc('jobs_with_primary_photo',{p_jobs:ids.slice(0,200)});return error||!Array.isArray(data)?new Set():new Set(data.map(String))}catch{return new Set()}
+ const found=new Set<string>()
+ if(process.env.NEXT_PUBLIC_JOB_PRIMARY_MEDIA==='false')return found
+ const unique=[...new Set(ids)]
+ for(let i=0;i<unique.length;i+=200){
+  try{
+   const {data,error}=await client.rpc('jobs_with_primary_photo',{p_jobs:unique.slice(i,i+200)})
+   if(!error&&Array.isArray(data))for(const id of data)found.add(String(id))
+  }catch{ /* Keep successful pages, fall back to legacy photos or artwork here. */ }
+ }
+ return found
 }
 export async function watchedJobs(client:SupabaseClient,userId:string){return allRows<{job_id:string}>(()=>client.from('watchlist').select('job_id').eq('user_id',userId).order('job_id'))}
 export async function privateOrigin(client:SupabaseClient,userId:string):Promise<Coordinates|null>{const {data,error}=await client.from('profile_private').select('latitude,longitude').eq('id',userId).maybeSingle();if(error)throw error;return coordinates(data?.latitude,data?.longitude)}
