@@ -68,6 +68,14 @@ export function bookingCost(rate:Rate,quantity:number,value:unknown,unit:unknown
  const cents=charges.reduce((sum,c)=>sum+Math.round((c.amount||0)*100),0)
  return {charges,subtotal,total:subtotal==null?null:(Math.round(subtotal*100)+cents)/100}
 }
+// Before a full duration is selected, a grazing or rental preview only
+// covers one advertised period. Never multiply a one-off fee by the duration.
+export function previewCost(rate:Rate,quantity:number,base:number|null){
+ const policy=durationPolicy(rate)
+ const period=policy.enabled&&!policy.quantityIsTime?policy.period:null
+ const cost=bookingCost(rate,quantity,period?1:null,period,base)
+ return {...cost,label:period?'First '+period+' estimate':'Estimated total'}
+}
 export function bookingDurationSummary(booking:{quantity?:number;total_amount?:number;expected_duration?:number|string|null;expected_duration_unit?:string|null;pricing_snapshot?:unknown;service?:Rate|null;services?:Rate|null}){
  const service=booking.service||booking.services||{},snapshot=booking.pricing_snapshot as (Rate & {version?:number;base_amount?:number|null})|null
  const rate=snapshot?.version===1?{...snapshot}:service

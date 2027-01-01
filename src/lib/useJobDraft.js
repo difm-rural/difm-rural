@@ -19,17 +19,17 @@ export function useJobDraft(memberId,job,changed){
  const session=useMemo(()=>{
   if(!memberId||!canPause)return null
   const writer=new DraftWriter(args=>supabase.rpc('write_job_draft',args),memberId,id,revision||0,newJobId,encode)
-  if(revision)writer.restore(mobileBody(job),job.draftStep,job.primaryPhoto?[job.primaryPhoto]:job.photos)
+  if(revision)writer.restore(mobileBody(job),0,job.primaryPhoto?[job.primaryPhoto]:job.photos)
   return {writer,started:!!revision,sequence:0}
  // Only seed from the initial snapshot, never reset the revision on a keystroke.
  },[id,memberId,canPause,revision])
  const active=session&&(changed||session.started)
- const save=useMemo(()=>async(action='save',explicit=false)=>{
+ const save=useMemo(()=>async(action='save',explicit=false,category='')=>{
    session.started=true
    const seq=++session.sequence
    try{
     setStatus('Saving privately…')
-    await session.writer.write(action,mobileBody(job),step,job.primaryPhoto?[job.primaryPhoto]:job.photos)
+    await session.writer.write(action,mobileBody(category?{...job,category}:job),step,job.primaryPhoto?[job.primaryPhoto]:job.photos)
     if(session.sequence===seq)setStatus('Saved privately · Resume in Jobs')
     return true
    }catch(e){

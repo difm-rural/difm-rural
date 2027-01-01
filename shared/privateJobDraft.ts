@@ -1,5 +1,17 @@
 export type DraftRow = {id:string;revision:number;step:number;body:Record<string,unknown>;photos:string[]}
-export const draftColumns='id,revision,step,updated_at,title:body->>title'
+// Keep Home light. Jobs needs just the public-facing fields and first JPEG,
+// never the access note, address, coordinates or the entire gallery.
+export const draftColumns='id,owner_id,revision,updated_at,title:body->>title' as const
+export const draftCardColumns=`${draftColumns},category:body->>category,description:body->>description,area:body->>area,price_type:body->>price_type,price:body->>price,cover:photos->>0` as const
+export type DraftCardRow={id:string;owner_id:string;title:string|null;revision:number;updated_at:string;
+ category?:string|null;description?:string|null;area?:string|null;price_type?:string|null;price?:string|null;cover?:string|null}
+export function draftPreview(row:DraftCardRow){
+ const amount=row.price?.trim()
+ return {id:row.id,_type:'job',title:row.title?.trim()||'Untitled job',category:row.category?.trim()||'',
+  description:row.description?.trim()||'',location_area:row.area?.trim()||'',
+  price_type:row.price_type,price:amount&&Number.isFinite(Number(amount))?Number(amount):null,
+  cover:row.cover?.startsWith('/9j/')?'data:image/jpeg;base64,'+row.cover:null}
+}
 export const draftConflict='This draft changed on another device, was discarded or was posted. Open Jobs to check the latest version.'
 export function draftError(e:unknown){
  return (e as {code?:string})?.code==='P0D01'?draftConflict:'Draft not saved. Keep this screen open. Check your connection and photos, then retry.'
@@ -57,7 +69,12 @@ export class DraftWriter<T> {
    this.queue=task.catch(()=>{})
    return task
  }
- reopen(){this.closed=false}
+ reopen(){
+   // A retryable failed publication needs a real save to release its posting
+   // reservation, even when the user hasn't edited any fields.
+   if(this.closed)this.saved=''
+   this.closed=false
+ }
 }
 
 // Allow only posting fields across devices. Never hydrate navigation flags,

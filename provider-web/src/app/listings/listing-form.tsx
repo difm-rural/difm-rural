@@ -1,5 +1,7 @@
 'use client'
-import {offeringDraftKey,packOffering,readOffering,draftReminder} from '@shared/offeringDraft'
+import {offeringDraftKey,readOffering,draftReminder} from '@shared/offeringDraft'
+import {publicationUnknown,uploadInterrupted,listingCheck,listingConflict,listingSaved,listingStep,loadListing,recoverListing,useListingDraft} from '@shared/listingDraft'
+import {resizePhoto} from '@/lib/resize-photo'
 import {DateInput} from '@/components/date-input'
 import {formatDate as nzDate,formatMoney as nzMoney} from '@shared/formatting'
 import {POSTING_TITLE_MAX,POSTING_DESCRIPTION_MAX,postingTextError} from '@shared/postingText'
@@ -11,7 +13,7 @@ import {travelRangeError,travelRangeValue} from '@shared/travelRange'
 import {listingMoneyError} from '@shared/postingMoney'
 import {listingDateError,nzToday} from '@shared/postingDates'
 import {cleanPaymentMethods, normaliseListingWebsite, paymentMethodsLabel, PAYMENT_METHOD_OPTIONS, websiteDomain, websitePriceLabel, WEBSITE_LISTING_PRICING, WEBSITE_STILL_MESSAGE} from '@shared/listingWebsite'
-import {availabilityDraft, availableUntilError, AVAILABLE_UNTIL_HELP, workingHoursError, WORKING_HOURS_HELP, WORKING_HOURS_MAX, AVAILABILITY_OPT_IN_HELP, DISABLE_PAUSED_AVAILABILITY_MESSAGE, listingAvailabilityEditPatch, listingAvailabilityEnabled, listingBookingsPaused, type ListingAvailability} from '@shared/listingAvailability'
+import {serviceTowns,baseTownError,availabilityDraft, availableUntilError, AVAILABLE_UNTIL_HELP, workingHoursError, WORKING_HOURS_HELP, WORKING_HOURS_MAX, AVAILABILITY_OPT_IN_HELP, DISABLE_PAUSED_AVAILABILITY_MESSAGE, listingAvailabilityEditPatch, listingAvailabilityEnabled, listingBookingsPaused, type ListingAvailability} from '@shared/listingAvailability'
 import {createPublicAreaCache,lookupPublicArea} from '@shared/publicJobArea'
 import {removeThumbnails,uploadPhoto} from '@/lib/photo-thumbs'
 import {removedThumbPaths,storagePathFromPublicUrl} from '@shared/photos'
@@ -63,6 +65,7 @@ export type EditListing = ListingAvailability & {
   title: string | null
   category: string | null
   description: string | null
+  service_towns?: string | null
   location_name: string | null
   travel_range_km: number | null
   working_hours?: string | null
@@ -102,6 +105,23 @@ const MAX_PHOTOS = 4
 // A listing photo: an uploaded URL, a picked file with its preview URL, or the
 // image found on the provider's website (copied into storage when saved).
 type PhotoItem = string | { file: File; url: string } | { website: string }
+async function encodeListingPhoto(item:PhotoItem){
+ if(typeof item==='string')throw Error('Unexpected published photo')
+ if('website' in item)return item.website
+ const jpeg=await resizePhoto(item.file,1024,0.8,{reencode:true})
+ if(jpeg===item.file||jpeg.type!=='image/jpeg'||jpeg.size>1048576)throw Error('Choose a smaller photo')
+ return new Promise<string>((resolve,reject)=>{
+  const reader=new FileReader()
+  reader.onload=()=>resolve(String(reader.result).split(',')[1])
+  reader.onerror=()=>reject(reader.error)
+  reader.readAsDataURL(jpeg)
+ })
+}
+function restoredPhoto(value:string,index:number):PhotoItem{
+ if(/^https?:/.test(value))return {website:value}
+ const file=new File([Uint8Array.from(atob(value),c=>c.charCodeAt(0))],'photo-'+index+'.jpg',{type:'image/jpeg'})
+ return {file,url:URL.createObjectURL(file)}
+}
 const photoSrc = (p: PhotoItem) => (typeof p === 'string' ? p : 'website' in p ? p.website : p.url)
 function revokePreviews(items: PhotoItem[]) {
   for (const p of items) if (typeof p !== 'string' && 'file' in p) URL.revokeObjectURL(p.url)
@@ -126,12 +146,14 @@ export function ListingForm({
   listing,
   askBusinessName = false,
   resumeDraft = false,
+  recoveryId,
 }: {
   mode: 'new' | 'edit'
   userId: string
   listing?: EditListing
   askBusinessName?: boolean
   resumeDraft?: boolean
+  recoveryId?: string
 }) {
   const router = useRouter()
   const locationWarning=usePublishingLocationWarning(userId)
@@ -169,6 +191,8 @@ export function ListingForm({
     if(index===3){
       const areaError=publicAreaError(locationName)
       if(areaError)issues.location=areaError
+      else if(kind==='service'&&baseTownError(locationName,!!locationPin))issues.location=baseTownError(locationName,false)
+      if(towns.error)issues.towns=towns.error
       const travel=travelRangeError(travelRange);if(travel)issues.travel=travel
       const hours=workingHoursError(workingHours);if(hours)issues.hours=hours
       if(!(mode==='edit'&&availableUntil===(listing?.available_until??''))){
@@ -203,6 +227,7 @@ export function ListingForm({
   const category = kindCategories.includes(chosenCategory) ? chosenCategory
     : (suggested || (kind && kind !== 'service' ? kindCategories[0] : ''))
   const [description, setDescription] = useState(listing?.description ?? '')
+  const [otherTowns,setOtherTowns]=useState(listing?.service_towns??'')
   const [locationName, setLocationName] = useState(listing?.location_name ?? '')
   const [travelRange, setTravelRange] = useState(
     listing?.travel_range_km != null ? String(listing.travel_range_km) : '',
@@ -299,9 +324,7 @@ export function ListingForm({
   const [busy, setBusy] = useState(false)
   const [saveStatus,setSaveStatus]=useState('')
   const [error, setError] = useState('')
-  // Once a NEW listing's row exists (created below), hold its id so a re-save (e.g. after
-  // a partial photo-upload failure keeps us on the form) UPDATEs it rather than inserting
-  // a duplicate. On edit it starts as the existing id.
+  // Track the saved row while navigating away to stop private autosaves.
   const [savedId, setSavedId] = useState<string | null>(mode === 'edit' ? (listing?.id ?? null) : null)
   // The row id for a NEW listing is chosen client-side (like job drafts), so a
   // retry after a lost insert response finds the row it already created instead
@@ -330,9 +353,35 @@ export function ListingForm({
   const [ready,setReady]=useState(false)
   const [resumed,setResumed]=useState(false)
   const [storageError,setStorageError]=useState(false)
-  const stopped=useRef(false)
+  const [returnId,setReturnId]=useState('')
+  const [revision,setRevision]=useState(0)
+  const [loadFailed,setLoadFailed]=useState(false)
+  const towns=serviceTowns(kind==='service'?otherTowns:'',locationName)
+  const [savedPin,setSavedPin]=useState<{name:string;latitude:number;longitude:number}|null>(null)
+  const locationPin=savedPin&&savedPin.name===locationName?{latitude:savedPin.latitude,longitude:savedPin.longitude}:null
+  const editable=ready&&mode==='new'&&!!kind&&!savedId
+  const cloud=useListingDraft({useState,useRef,useEffect},editable?userId:'',draftId,revision,
+    {...snapshot,otherTowns,category,locationPin,availableFrom:availMode==='from'?availableFrom:'',availableUntil,availabilityEnabled,listingAvailabilityDraft},
+    listingStep('web',step),photos,()=>supabase,()=>crypto.randomUUID(),encodeListingPhoto)
+  useEffect(()=>{
+    if(!editable)return
+    window.addEventListener('online',cloud.flush)
+    document.addEventListener('visibilitychange',cloud.flush)
+    return ()=>{window.removeEventListener('online',cloud.flush);document.removeEventListener('visibilitychange',cloud.flush)}
+  },[editable,cloud])
+  async function finishLater(){
+    if(await cloud.write('save')){discard();router.push('/listings#listing-drafts')}
+  }
+  async function cancelDraft(){
+    if(cloud.status===listingConflict){router.push('/listings');return}
+    if (!unsaved || window.confirm('Discard your unpublished changes? This removes the draft on all devices.')) {
+      if(editable&&!await cloud.write('discard'))return
+      if(mode==='new')discard()
+      router.push('/listings')
+    }
+  }
   function discard(){
-    stopped.current=true
+    if(recoveryId||returnId)return
     try{localStorage.removeItem(key)}catch{setStorageError(true)}
   }
   function restore(saved:typeof snapshot){
@@ -375,6 +424,24 @@ export function ListingForm({
     void Promise.resolve().then(()=>{
       if(!active)return
       try{
+        let id=recoveryId
+        if(!id&&resumeDraft)id=sessionStorage.getItem(key+'.return')||undefined
+        if(id){
+          setReturnId(id)
+          void loadListing(supabase,userId,id).then(row=>{
+            if(!active)return
+            const {saved,extras,photos:images}=recoverListing(row,userId,snapshot,'web')
+            setPhotos(images.map(restoredPhoto))
+            setRevision(row.revision)
+            setOtherTowns(extras.otherTowns??'')
+            setSavedPin(extras.locationPin?{...extras.locationPin,name:saved.locationName}:null)
+            setAvailableFrom(extras.availableFrom);setAvailMode(extras.availableFrom?'from':'now')
+            setAvailableUntil(extras.availableUntil)
+            setAvailabilityEnabled(extras.availabilityEnabled);setListingAvailabilityDraft(extras.listingAvailabilityDraft)
+            restore(saved)
+          }).catch(()=>{if(active)setLoadFailed(true)})
+          return
+        }
         sessionStorage.removeItem(LEGACY_DRAFT)
         const raw=localStorage.getItem(key)
         const saved=readOffering(raw,userId,snapshot)
@@ -390,17 +457,18 @@ export function ListingForm({
     return ()=>{active=false}
     // Read once per signed-in editor. Subsequent changes only write the draft.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  },[mode,userId,key,resumeDraft])
-  const serialized=JSON.stringify(snapshot)
+  },[mode,userId,key,resumeDraft,recoveryId])
+  // Older device-only drafts are retired once the account copy is safe.
   useEffect(()=>{
-    if(!ready||mode!=='new'||stopped.current||!kind||savedId)return
-    try{localStorage.setItem(key,packOffering(userId,JSON.parse(serialized)))}
+    if(!ready||!resumed||cloud.status!==listingSaved||recoveryId||returnId)return
+    try{localStorage.removeItem(key)}
     catch{queueMicrotask(()=>setStorageError(true))}
-  },[serialized,ready,mode,key,userId,kind,savedId])
-  function openBusinessName(event: React.MouseEvent<HTMLAnchorElement>) {
+  },[ready,resumed,cloud.status,recoveryId,returnId,key])
+  async function openBusinessName(event: React.MouseEvent<HTMLAnchorElement>) {
     if (event.metaKey || event.ctrlKey || event.shiftKey || event.button !== 0) return
     event.preventDefault()
-    try{localStorage.setItem(key,packOffering(userId,snapshot))}catch{setStorageError(true);return}
+    if(editable&&!await cloud.write('save'))return
+    try{sessionStorage.setItem(key+'.return',editable?draftId:'')}catch{setStorageError(true);return}
     router.push(BUSINESS_NAME_HREF)
   }
   function dismissBusinessPrompt() {
@@ -415,11 +483,11 @@ export function ListingForm({
   // A new listing with anything entered: ask before leaving (Cancel, or closing the tab).
   const unsaved = mode !== 'edit' && !!(kind || title.trim() || description.trim() || photos.length)
   useEffect(() => {
-    if (!unsaved) return
+    if (!unsaved || cloud.status===listingSaved || !!savedId) return
     const warn = (e: BeforeUnloadEvent) => { e.preventDefault(); e.returnValue = '' }
     window.addEventListener('beforeunload', warn)
     return () => window.removeEventListener('beforeunload', warn)
-  }, [unsaved])
+  }, [unsaved,cloud.status,savedId])
   useEffect(() => () => revokePreviews(photosRef.current), [])
 
   function addPhotoFiles(files: FileList | null) {
@@ -547,11 +615,11 @@ export function ListingForm({
 
   async function onSave() {
     if (savingLocationRef.current) return
-    if(resumed&&!window.confirm(draftReminder+' Ready to publish?'))return
+    if(resumed&&!window.confirm(listingCheck+' Ready to publish?'))return
     await runSubmission(savingLocationRef,saveListing,
       ()=>{setBusy(true);setSaveStatus(mode==='edit'||savedId?'Saving changes…':'Publishing listing…');setError('')},
-      ()=>{setBusy(false);setSaveStatus('')},
-      ()=>setError('Could not save your offering. Your changes are kept. Check your connection and try again.'))
+      ()=>{cloud.reopen();setBusy(false);setSaveStatus('')},
+      ()=>setError(mode==='edit'?'Check your offering before retrying.':publicationUnknown))
   }
   async function saveListing() {
     for(const index of [0,1,3]){
@@ -564,7 +632,7 @@ export function ListingForm({
     const moneyError=onWebsite?'':listingMoneyError({pricingType,rate,minCharge,addOns:pricingAddOns,variants:pricingVariants})
     if(moneyError){setError(moneyError);setStep(1);return}
     const availabilityPatch = listingAvailabilityEditPatch(availabilityEnabled, listingAvailabilityDraft, listing)
-    if(!await locationWarning.check({area:locationName,kind:'listing'})){setBusy(false);goToStep(3);return}
+    if(!await locationWarning.check({...locationPin,area:locationName,kind:'listing'})){setBusy(false);goToStep(3);return}
 
     // Map pin for nearby searches. Keep an existing pin while the location text is
     // unchanged; otherwise look one up. If the text changed and nothing is found,
@@ -573,7 +641,7 @@ export function ListingForm({
     const hadPin = listing?.latitude != null && listing?.longitude != null
     let pinFields: Record<string, number | null> = {}
     if (locationChanged || !hadPin) {
-      const point = await findPin(locationName)
+      const point = locationPin ?? await findPin(locationName)
       if (point || locationChanged) pinFields = {
         latitude: point?.latitude ?? null, longitude: point?.longitude ?? null,
         service_latitude: point?.latitude ?? null, service_longitude: point?.longitude ?? null,
@@ -634,6 +702,7 @@ export function ListingForm({
       category,
       description: description.trim() || null,
       location_name: locationName.trim(),
+      ...(kind==='service'?{service_towns:towns.value}:{}),
       ...pinFields,
       travel_range_km: parsedTravel,
       working_hours: workingHours.trim() || null,
@@ -658,14 +727,53 @@ export function ListingForm({
       ...availabilityPatch,
     }
 
-    // 1. Write the row first (mirrors RN: the id is needed for the photo storage path).
-    let serviceId: string
+    const serviceId = savedId || draftId
+    if(!savedId && !await cloud.write('post')){
+      setError('Check the draft status in My offerings before retrying.')
+      return
+    }
+    const finalUrls: string[] = []
+    const uploaded: string[] = []
+    try {
+      for (let i = 0; i < photos.length; i++) {
+        const item = photos[i]
+        if (typeof item === 'string') { finalUrls.push(item); continue }
+        setSaveStatus(`Uploading photo ${i+1} of ${photos.length}…`)
+        const path=`${serviceId}/publish_${crypto.randomUUID()}.jpg`
+        uploaded.push(path,path.replace('.jpg','_thumb.jpg'))
+        if ('website' in item) {
+          // The function checks the listing is ours, downloads the image and stores it.
+          const { data, error: copyError } = await supabase.functions.invoke(WEBSITE_DRAFT_FUNCTION, {
+            body: { copy_website_image: true, service_id: serviceId, website_image_url: item.website },
+          })
+          if (copyError || !data?.photo_url) throw Error('Photo upload interrupted')
+          // It stores the website's file as it is: resize it and add a thumbnail
+          // like any other photo, then remove that copy.
+          const copied = storagePathFromPublicUrl(data.photo_url, 'service-photos')
+          const source = await fetch(data.photo_url).then(r => (r.ok ? r.blob() : null)).catch(() => null)
+          const result = source ? await uploadPhoto(supabase, 'service-photos', path, source) : null
+          if (copied) await removeThumbnails(supabase, 'service-photos', [copied])
+          if (!result?.publicUrl) throw Error('Photo upload interrupted')
+          finalUrls.push(result.publicUrl)
+          continue
+        }
+        // 1600px JPEG + 400px thumbnail, a new name each time (shared/photos.ts).
+        const result = await uploadPhoto(supabase, 'service-photos', path, item.file)
+        if (!result.publicUrl) throw Error('Photo upload interrupted')
+        finalUrls.push(result.publicUrl)
+      }
+    } catch {
+      await removeThumbnails(supabase,'service-photos',uploaded)
+      if(!savedId)await cloud.release()
+      setError(savedId?'Photo upload interrupted. Your existing offering is unchanged. Retry saving.':uploadInterrupted)
+      return
+    }
+    setSaveStatus(savedId?'Saving changes…':'Publishing offering…')
     if (savedId) {
-      // Existing row (edit, or a NEW row already created on a prior save attempt).
       // Partial update: payment/materials only when their control is shown, so a hidden
       // field keeps its existing value. B2b fields, closed_at, close_reason, kind and
-      // direction are never included. Photos are handled separately below.
-      const fields: Record<string, unknown> = { ...base }
+      // direction are never included.
+      const fields: Record<string, unknown> = { ...base, photos: finalUrls }
       if (cfg.showPayment) {
         fields.payment_timing = paymentTiming
         fields.payment_methods = cleanPaymentMethods(paymentMethods)
@@ -680,7 +788,7 @@ export function ListingForm({
         .eq('id', savedId)
         .eq('provider_id', userId)
       if (e) { setError('Couldn’t save — retry.'); return }
-      serviceId = savedId
+      await removeThumbnails(supabase, 'service-photos', removedThumbPaths(listing?.photos, finalUrls, 'service-photos'))
     } else {
       // Create mirrors an RN create: payment_timing/materials always written (control
       // value when shown, RN default otherwise). B2b advanced columns are omitted so
@@ -691,7 +799,7 @@ export function ListingForm({
         kind,
         direction: 'offering',
         is_active: true,
-        ...base,
+        ...base, photos: finalUrls,
         payment_timing: cfg.showPayment ? paymentTiming : 'on_completion',
         ...(cfg.showPayment ? {
           payment_methods: cleanPaymentMethods(paymentMethods),
@@ -703,71 +811,17 @@ export function ListingForm({
       if (e) {
         // The id can already exist when an earlier attempt's response was lost;
         // only a row we own makes that a success.
-        if (e.code !== '23505') { setError('Couldn’t create — retry.'); return }
+        setSaveStatus('Checking whether your offering is live…')
         const { data: created, error: lookupError } = await supabase
           .from('services').select('id').eq('id', draftId).eq('provider_id', userId).maybeSingle()
-        if (lookupError || !created) { setError('Couldn’t create — retry.'); return }
+        if (lookupError || !created) {
+          if(!lookupError)await cloud.release()
+          setError(publicationUnknown)
+          return
+        }
       }
-      serviceId = draftId
       discard()
-      setSavedId(serviceId) // so a re-save (e.g. after partial photo failure) updates, not re-inserts
-    }
-
-    // 2. Photos (mirror RN uploadPhotos): iterate in order — existing URL strings pass
-    // through unchanged; new Files upload to `${serviceId}/${Date.now()}_${i}.${ext}`.
-    // Failed uploads are skipped (surfaced below), never block the save.
-    if(photos.some(p=>typeof p!=='string'))setSaveStatus('Uploading photos…')
-    const finalUrls: string[] = []
-    let failed = 0
-    for (let i = 0; i < photos.length; i++) {
-      const item = photos[i]
-      if (typeof item === 'string') { finalUrls.push(item); continue }
-      if ('website' in item) {
-        // The function checks the listing is ours, downloads the image and stores it.
-        const { data, error: copyError } = await supabase.functions.invoke(WEBSITE_DRAFT_FUNCTION, {
-          body: { copy_website_image: true, service_id: serviceId, website_image_url: item.website },
-        })
-        if (copyError || !data?.photo_url) { failed += 1; continue }
-        // It stores the website's file as it is: resize it and add a thumbnail
-        // like any other photo, then remove that copy.
-        const copied = storagePathFromPublicUrl(data.photo_url, 'service-photos')
-        const source = await fetch(data.photo_url).then(r => (r.ok ? r.blob() : null)).catch(() => null)
-        const result = source ? await uploadPhoto(supabase, 'service-photos', `${serviceId}/${crypto.randomUUID()}_${i}.jpg`, source) : null
-        if (copied) await removeThumbnails(supabase, 'service-photos', [copied])
-        if (!result?.publicUrl) { failed += 1; continue }
-        finalUrls.push(result.publicUrl)
-        continue
-      }
-      // 1600px JPEG + 400px thumbnail, a new name each time (shared/photos.ts).
-      const result = await uploadPhoto(supabase, 'service-photos', `${serviceId}/${crypto.randomUUID()}_${i}.jpg`, item.file)
-      if (!result.publicUrl) { failed += 1; continue }
-      finalUrls.push(result.publicUrl)
-    }
-
-    // 3. Write services.photos. For an existing row (edit, or a NEW row already created on
-    // a prior save) always write — preserves untouched, applies adds/removals, clears to []
-    // when emptied. For a first-time create only when non-empty (the row keeps its default
-    // otherwise), matching RN's "update photos only if urls.length > 0". savedId is still the
-    // pre-insert value in this call, so a brand-new create takes the length check.
-    if (savedId || finalUrls.length > 0) {
-      const { error: pErr } = await supabase
-        .from('services')
-        .update({ photos: finalUrls })
-        .eq('id', serviceId)
-        .eq('provider_id', userId)
-      if (pErr) { setError('Saved, but couldn’t update photos — retry.'); return }
-      // Edit: tidy the thumbnails of photos that were removed.
-      if (mode === 'edit') await removeThumbnails(supabase, 'service-photos', removedThumbPaths(listing?.photos, finalUrls, 'service-photos'))
-    }
-
-
-    // Partial photo failure: the listing + successful photos are saved. Reflect the saved
-    // set in state (so a retry re-uploads only what's re-added, not the already-saved ones)
-    // and keep the provider on the form with a notice instead of silently dropping them.
-    if (failed > 0) {
-      replacePhotos(finalUrls)
-      setError(`Offering saved, but ${failed} photo${failed === 1 ? '' : 's'} couldn’t upload. Add again to retry.`)
-      return
+      setSavedId(serviceId)
     }
 
     setSaveStatus('Saved. Opening My listings…')
@@ -791,15 +845,20 @@ export function ListingForm({
     <p>{draftReminder}</p>
     <div className="lform-actions">
       <button className="lform-save" onClick={()=>restore(pending)}>Resume draft</button>
-      <button className="lform-cancel" onClick={()=>{discard();stopped.current=false;setPending(null);setReady(true)}}>Discard draft</button>
+      <button className="lform-cancel" onClick={()=>{discard();setPending(null);setReady(true)}}>Discard draft</button>
     </div>
   </section>
+  if(loadFailed)return <p role="alert">This draft could not be opened. It may already be published or discarded. <button type="button" onClick={()=>router.push('/listings')}>Check My offerings</button></p>
   if(mode==='new'&&!ready)return <p role="status">Checking for a saved offering…</p>
   return (
     <div className="lform" aria-busy={busy}>
-      {mode==='new'&&<p role="status">{storageError?'Cannot keep a draft on this device.':resumed?draftReminder:'Draft kept in this browser for seven days. Photos, map pins and dates are excluded.'}</p>}
+      {mode==='new'&&!busy&&!savedId&&<>
+        {storageError&&<p role="alert">Device storage unavailable.</p>}
+        {editable&&cloud.warning&&<p role="alert">{cloud.warning} {cloud.status!==listingConflict&&<button type="button" className="lform-cancel" disabled={cloud.busy} onClick={()=>void cloud.write('save')}>Retry saving</button>}</p>}
+        {resumed&&<p className="muted">{listingCheck}</p>}
+      </>}
       {locationWarning.prompt}
-      <fieldset disabled={busy} className="listing-form-fields" aria-label="Offering editor">
+      <fieldset disabled={busy||cloud.busy} className="listing-form-fields" aria-label="Offering editor">
       <nav className="lform-progress" aria-label="Offering progress">
         {STEPS.map((label, index) => <button type="button" disabled={busy||index>furthest} onClick={()=>goToStep(index)} key={label} aria-current={index === step ? 'step' : undefined} className={index === step ? 'active' : index < step ? 'complete' : ''}>
           <span>{index < step ? '✓' : index + 1}</span>{label}
@@ -1458,7 +1517,7 @@ export function ListingForm({
       <div className="lform-step" hidden={step !== 3}>
       {/* Location */}
       <div className="lform-field">
-        <label htmlFor="lf-location">Service area (town) <span className="req">*</span></label>
+        <label htmlFor="lf-location">{kind==='service'?'Base town':'Town or area'} <span className="req">*</span></label>
         <input
           {...field('location')}
           value={locationName}
@@ -1467,8 +1526,15 @@ export function ListingForm({
           onChange={e => setLocationName(e.target.value)}
           placeholder="Start typing a town, e.g. Cambridge"
         /><TownSuggestions query={locationName} onPick={setLocationName}/>{issue('location')}
-        <small className="muted">Pick your town from the suggestions. We put it on the map when you save, so people searching nearby can see your offering.</small>
+        <small className="muted">Choose one town for the map and nearby searches. Leave out your street address.</small>
       </div>
+
+      {kind==='service'&&<div className="lform-field">
+        <label htmlFor="lf-towns">Other towns served (optional)</label>
+        <input {...field('towns')} value={otherTowns} onChange={e=>setOtherTowns(e.target.value)} placeholder="e.g. Kaukapakapa, Wainui" />
+        {issue('towns')}
+        <small className="muted">Separate up to 10 towns with commas. People can search these names. Your travel radius stays centred on your base town.</small>
+      </div>}
 
       {/* Travel range */}
       <div className="lform-field">
@@ -1525,7 +1591,7 @@ export function ListingForm({
       </section>}
 
       <details className="lform-pricing lform-more" open={!!(listing?.working_hours || listing?.available_until) || !!issues.hours || !!issues.until}>
-        <summary>More details <span className="optional">(optional)</span></summary>
+        <summary>Working hours and season <span className="optional">(optional)</span></summary>
         <div className="lform-more-body">
         <div className="lform-field">
           <label htmlFor="lf-hours">Usual working hours</label>
@@ -1560,7 +1626,7 @@ export function ListingForm({
           {cfg?.showPayment && paymentMethods.length > 0 && <><dt>Takes</dt><dd>{paymentMethodsLabel(paymentMethods)}</dd></>}
           {cfg?.showPayment && websiteHandoff && normaliseListingWebsite(listingWebsite).url && <><dt>Booking</dt><dd>Book and pay on {websiteDomain(normaliseListingWebsite(listingWebsite).url)}</dd></>}
           {cfg?.showMaterials && <><dt>Materials</dt><dd>{MATERIALS_OPTIONS.find(option => option.id === materials)?.label || materials}</dd></>}
-          {pricingAddOns.some(a => a.label.trim() && a.amount.trim()) && <><dt>Extra charges</dt><dd>{pricingAddOns.filter(a => a.label.trim() && a.amount.trim()).map((a,i) => <p key={i}>{a.label}: {addOnDisplay(a)}</p>)}</dd></>}
+          {pricingAddOns.some(a => a.label.trim() && a.amount.trim()) && <><dt>Extra charges</dt><dd>{pricingAddOns.filter(a => a.label.trim() && a.amount.trim()).map((a,i) => <p key={i}>{addOnDisplay(a)}{a.optional?' (optional)':''}</p>)}</dd></>}
           {pricingVariants.some(isValidVariant) && <><dt>Rate options</dt><dd><p>{STANDARD_RATE_LABEL}: {pricingType === 'quote_required' ? 'Quote required' : formatRate(pricingType,rate,unitLabel,minCharge)}</p>{pricingVariants.filter(isValidVariant).map((v,i) => <p key={i}>{variantDisplay({ ...v, unit_label: v.unit_label || unitLabel })}</p>)}</dd></>}
           {pricingTerms.trim() && <><dt>Pricing terms</dt><dd className="lform-review-description">{pricingTerms}</dd></>}
           </dl>}<p className="muted">Customers arrange payment directly with you. Rural Connections does not handle payments.</p>
@@ -1573,20 +1639,22 @@ export function ListingForm({
         </section>
         <section className="lform-pricing">
           <div className="lform-review-heading"><h3>Location & availability</h3><button type="button" className="lform-review-edit" onClick={() => goToStep(3)}>Edit location</button></div>
-          <dl><dt>Location</dt><dd>{locationName}</dd>{travelRange && <><dt>Radius</dt><dd>{travelRange} km</dd></>}{workingHours.trim() && <><dt>Usual hours</dt><dd>{workingHours.trim()}</dd></>}{availableUntil && <><dt>Available until</dt><dd>{nzDate(new Date(availableUntil + 'T12:00:00'))}</dd></>}{availabilityEnabled ? <><dt>Availability management</dt><dd>Enabled</dd></> : <><dt>Available</dt><dd>{availMode === 'now' ? 'Now' : nzDate(new Date(availableFrom + 'T12:00:00'))}</dd></>}</dl>
+          <dl><dt>Location</dt><dd>{locationName}</dd>{towns.value&&<><dt>Other towns served</dt><dd>{towns.value}</dd></>}{travelRange && <><dt>Radius</dt><dd>{travelRange} km</dd></>}{workingHours.trim() && <><dt>Usual hours</dt><dd>{workingHours.trim()}</dd></>}{availableUntil && <><dt>Available until</dt><dd>{nzDate(new Date(availableUntil + 'T12:00:00'))}</dd></>}{availabilityEnabled ? <><dt>Availability management</dt><dd>Enabled</dd></> : <><dt>Available</dt><dd>{availMode === 'now' ? 'Now' : nzDate(new Date(availableFrom + 'T12:00:00'))}</dd></>}</dl>
         </section>
       </section>}
       {busy && <p className="muted" role="status">{saveStatus}</p>}
+      {!busy&&editable&&cloud.status?.startsWith('Draft not saved')&&<button type="button" className="lform-cancel" onClick={()=>void cloud.write('save')}>Retry saving</button>}
+      {locationPin&&(step===3||step===4)&&<p className="muted">Publishing will include the map pin you chose in the App for {locationName}. Change the town to replace it.</p>}
       {error && <p className="form-error" role="alert">{error}</p>}
 
       <div className="lform-actions lform-wizard-actions">
-        {mode==='new'&&kind&&!savedId&&!storageError&&<button type="button" className="lform-cancel" disabled={busy} onClick={()=>router.push('/listings')}>Finish later</button>}
-        <button type="button" className="lform-cancel" onClick={() => { if (!unsaved || window.confirm('Discard your unpublished changes?')) {if(mode==='new')discard();router.push('/listings')} }} disabled={busy}>Cancel</button>
+        <button type="button" className="lform-cancel" onClick={cancelDraft} disabled={busy||cloud.busy}>{cloud.status===listingConflict?'Back to My offerings':'Cancel'}</button>
         {step > 0 && <button type="button" className="lform-cancel" onClick={() => goToStep(step - 1)} disabled={busy}>Back</button>}
         {step===1&&mode!=='edit'&&!cardHeadline&&!photos.length&&<button type="button" className="lform-cancel" disabled={busy} onClick={()=>nextStep(true)}>Skip photos and card</button>}
+        {editable&&<button type="button" className="lform-cancel" disabled={busy||cloud.busy} onClick={finishLater}>Save draft</button>}
         {step < 4 ? !choosingStart && <button type="button" className="lform-save" onClick={()=>nextStep()} disabled={busy}>{step === 3 ? 'Review' : 'Next'}</button>
         : <button type="button" className="lform-save" onClick={onSave} disabled={busy}>
-          {busy && <LoaderCircle className="spin" size={15} />}{busy?saveStatus:mode === 'edit' || savedId ? 'Save changes' : 'Publish'}
+          {busy && <LoaderCircle className="spin" size={15} />}{busy?saveStatus:mode === 'edit' || savedId ? 'Save changes' : error===uploadInterrupted?'Retry publishing':'Publish'}
         </button>}
       </div>
       </fieldset>

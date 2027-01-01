@@ -1,4 +1,5 @@
-import {offeringDraftKey,packOffering,readOffering,draftReminder} from '../../shared/offeringDraft'
+import {offeringDraftKey,readOffering,draftReminder} from '../../shared/offeringDraft'
+import {publicationUnknown,uploadInterrupted,listingCheck,listingSaved,listingConflict,listingStep,loadListing,recoverListing,useListingDraft} from '../../shared/listingDraft'
 import {formatMoney as nzMoney,formatDate as nzDate} from '../../shared/formatting.js'
 import {POSTING_TITLE_MAX,POSTING_DESCRIPTION_MAX,postingTextError} from '../../shared/postingText'
 import {publicAreaError} from '../../shared/publicArea'
@@ -6,7 +7,7 @@ import {runSubmission} from '../../shared/submission'
 import {travelRangeError,travelRangeValue} from '../../shared/travelRange'
 import {listingAmountError,listingMoneyError} from '../../shared/postingMoney'
 import {listingDateError,nzCalendarDay} from '../../shared/postingDates'
-import {availabilityDraft, availableUntilError, AVAILABLE_UNTIL_HELP, workingHoursError, WORKING_HOURS_HELP, WORKING_HOURS_MAX, AVAILABILITY_OPT_IN_HELP, DISABLE_PAUSED_AVAILABILITY_MESSAGE, listingAvailabilityEditPatch, listingAvailabilityEnabled, listingBookingsPaused} from '../../shared/listingAvailability'
+import {baseTownError,serviceTowns,availabilityDraft, availableUntilError, AVAILABLE_UNTIL_HELP, workingHoursError, WORKING_HOURS_HELP, WORKING_HOURS_MAX, AVAILABILITY_OPT_IN_HELP, DISABLE_PAUSED_AVAILABILITY_MESSAGE, listingAvailabilityEditPatch, listingAvailabilityEnabled, listingBookingsPaused} from '../../shared/listingAvailability'
 import {ListingAvailabilityFields} from '../components/ManageListingAvailability'
 import {cleanPaymentMethods,normaliseListingWebsite,PAYMENT_METHOD_OPTIONS,WEBSITE_ERROR,WEBSITE_STILL_MESSAGE} from '../../shared/listingWebsite'
 // Card messages from a website draft: one copy shared with provider-web.
@@ -17,6 +18,7 @@ import AsyncStorage from '@react-native-async-storage/async-storage'
 import React, { useEffect, useRef, useState } from 'react'
 import {
   Alert,
+  AppState,
   Animated,
   ActivityIndicator,
   Dimensions,
@@ -78,6 +80,18 @@ const BUSINESS_PROMPT_DISMISSED = 'listingBusinessNamePromptDismissed'
 
 function getPhotoUri(photo) {
   return typeof photo === 'string' ? photo : photo?.uri
+}
+
+async function encodeListingPhoto(asset){
+  if(asset.fromWebsite)return asset.uri
+  if(asset.uri.startsWith('data:image/jpeg;base64,')&&asset.base64)return asset.base64
+  const jpeg=await shrinkPhoto(asset,1024,{jpeg:true})
+  if(jpeg===asset||!jpeg.base64)throw Error('Could not prepare photo')
+  return jpeg.base64
+}
+function restoredPhoto(value){
+  if(/^https?:/.test(value))return {uri:value,fromWebsite:true}
+  return {uri:'data:image/jpeg;base64,'+value,base64:value,mimeType:'image/jpeg'}
 }
 
 function normalizePickedAsset(asset) {
@@ -252,9 +266,12 @@ export default function CreateServiceScreen({ navigation, route }) {
   const [websiteHandoff, setWebsiteHandoff] = useState(!!editingService?.website_url)
   const [listingWebsite, setListingWebsite] = useState(editingService?.website_url || '')
   const [materials, setMaterials] = useState(editingService?.materials || 'included')
+  const [otherTowns,setOtherTowns]=useState(editingService?.service_towns||'')
   const [locationName, setLocationName] = useState(editingService?.location_name || '')
   const [locationPin, setLocationPin] = useState(() => existingListingPin(editingService))
   const [locationSelecting, setLocationSelecting] = useState(false)
+  const towns=serviceTowns(kind==='service'?otherTowns:'',locationName)
+  const townIssue=publicAreaError(locationName)||(kind==='service'?baseTownError(locationName,!!locationPin):'')
   const [workingHours, setWorkingHours] = useState(editingService?.working_hours || '')
   const [availableUntil, setAvailableUntil] = useState(editingService?.available_until || null)
   const [moreDetailsOpen, setMoreDetailsOpen] = useState(!!(editingService?.working_hours || editingService?.available_until))
@@ -317,6 +334,8 @@ export default function CreateServiceScreen({ navigation, route }) {
     } catch (error) { return error.message }
   }
 
+  const [progress,setProgress]=useState('')
+  const [interrupted,setInterrupted]=useState(false)
   const [submitting, setSubmitting] = useState(false)
   const stepTranslateX = useRef(new Animated.Value(0)).current
 
@@ -354,6 +373,7 @@ export default function CreateServiceScreen({ navigation, route }) {
     setMoreDetailsOpen(false)
     setMaterials('included')
     setLocationName('')
+    setOtherTowns('')
     setLocationPin(null)
     setTravelRange('')
     setAvailableFrom(null)
@@ -379,8 +399,25 @@ export default function CreateServiceScreen({ navigation, route }) {
   const [pending,setPending]=useState(null)
   const [storageError,setStorageError]=useState(false)
   const [resumed,setResumed]=useState(false)
-  const stopped=useRef(false)
+  const [revision,setRevision]=useState(0)
+  const [loadFailed,setLoadFailed]=useState(false)
+  const recoveryId=route.params?.listingDraftId
   const snapshot={id:draftIdRef.current,step,cardStyle:cardStyle||'',kind,title,description,locationName,travelRange,pricingType,rate,unitLabel,minimumUnits,minCharge,maxUnits,pricingTerms,materials,paymentTiming,paymentMethods,pricingVariants,pricingAddOns,advancedOpen,cardHeadline,cardSupportingText,workingHours,listingWebsite,websiteHandoff,category}
+  const editable=!isEditing&&creationMode==='manual'&&!pending&&!checkingDraft&&!!draftOwner
+  const cloud=useListingDraft({useState,useRef,useEffect},editable?draftOwner:'',snapshot.id,revision,
+    {...snapshot,otherTowns,locationPin,availableFrom:nzCalendarDay(availableFrom)||'',availableUntil:seasonEndDay()||'',
+      availabilityEnabled,listingAvailabilityDraft},listingStep('app',step),photos,()=>supabase,newJobId,encodeListingPhoto)
+  useEffect(()=>{
+    if(!editable)return
+    const listener=AppState.addEventListener('change',()=>cloud.flush())
+    return ()=>listener.remove()
+  },[cloud,editable])
+  async function finishLater(){
+    if(!submitting&&!cloud.busy&&await cloud.write('save')){
+      discardDraft()
+      navigation.popTo('MyServices')
+    }
+  }
   function restore(saved){
     draftIdRef.current=saved.id
     setKind(saved.kind)
@@ -416,29 +453,43 @@ export default function CreateServiceScreen({ navigation, route }) {
     setPending(null)
   }
   function discardDraft(){
-    stopped.current=true
-    if(draftOwner)void AsyncStorage.removeItem(offeringDraftKey(draftOwner)).catch(()=>setStorageError(true))
+    if(draftOwner&&!recoveryId)void AsyncStorage.removeItem(offeringDraftKey(draftOwner)).catch(()=>setStorageError(true))
   }
   useEffect(()=>{
     if(isEditing)return
     let active=true, account=null
     resetDraft()
     setCheckingDraft(true);setPending(null);setDraftOwner('');setResumed(false);setStorageError(false)
-    stopped.current=false
+    setRevision(0);setLoadFailed(false)
     async function check(){
       try{
         const {data:{session}}=await supabase.auth.getSession()
         const owner=session?.user?.id
-        if(!owner||!active)return
+        if(!active)return
+        if(!owner){setLoadFailed(true);return}
         account=owner
+        setDraftOwner(owner)
+        if(recoveryId){
+          const row=await loadListing(supabase,owner,recoveryId)
+          if(!active)return
+          const {saved,extras,photos:images}=recoverListing(row,owner,snapshot,'app')
+          restore(saved)
+          setRevision(row.revision);setPhotos(images.map(restoredPhoto))
+          setOtherTowns(extras.otherTowns||'')
+          setLocationPin(extras.locationPin)
+          setAvailableFrom(toDateValue(extras.availableFrom));setAvailableUntil(toDateValue(extras.availableUntil))
+          setAvailabilityEnabled(extras.availabilityEnabled);setListingAvailabilityDraft(extras.listingAvailabilityDraft)
+          setMoreDetailsOpen(!!(saved.workingHours||extras.availableUntil))
+          return
+        }
         const key=offeringDraftKey(owner)
         const raw=await AsyncStorage.getItem(key)
         if(!active)return
         const saved=readOffering(raw,owner,snapshot)
         if(saved&&saved.step>=1&&LISTING_KINDS.some(k=>k.id===saved.kind))setPending(saved)
         else if(raw)await AsyncStorage.removeItem(key)
-        if(active)setDraftOwner(owner)
-      }catch{if(active)setStorageError(true)}finally{if(active)setCheckingDraft(false)}
+
+      }catch{if(active){if(recoveryId||!account)setLoadFailed(true);else setStorageError(true)}}finally{if(active)setCheckingDraft(false)}
     }
     void check()
     const {data:{subscription}}=supabase.auth.onAuthStateChange((event,session)=>{
@@ -448,12 +499,12 @@ export default function CreateServiceScreen({ navigation, route }) {
     })
     return ()=>{active=false;subscription.unsubscribe()}
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  },[route.params?.newListing,isEditing])
-  const serialized=JSON.stringify(snapshot)
+  },[route.params?.newListing,isEditing,recoveryId])
+
   useEffect(()=>{
-    if(isEditing||creationMode!=='manual'||pending||!draftOwner||stopped.current)return
-    void AsyncStorage.setItem(offeringDraftKey(draftOwner),packOffering(draftOwner,JSON.parse(serialized))).catch(()=>setStorageError(true))
-  },[draftOwner,serialized,isEditing,creationMode,pending])
+    if(!resumed||!draftOwner||recoveryId||cloud.status!==listingSaved)return
+    void AsyncStorage.removeItem(offeringDraftKey(draftOwner)).catch(()=>setStorageError(true))
+  },[draftOwner,resumed,recoveryId,cloud.status])
 
   function animateStep(newStep, direction) {
     const outTo = direction === 'forward' ? -SCREEN_WIDTH : SCREEN_WIDTH
@@ -478,8 +529,8 @@ export default function CreateServiceScreen({ navigation, route }) {
     if (step === 1) return !postingTextError(title,'title') && !!(title.trim() && category)
     if (step === 2) return !postingTextError(description,'description')
     if (step === 3) return !moneyError && !websiteIssue() && (onWebsite || !!(pricingType && (pricingType === 'quote_required' || rate.trim())))
-    if (step === 4) return !travelRangeError(travelRange) && !availabilityIssue() && !publicAreaError(locationName) && !workingHoursError(workingHours) && !seasonEndIssue()
-    if (step === 5) return !travelRangeError(travelRange) && !moneyError && !websiteIssue() && !!(title.trim() && category && (onWebsite || (pricingType && (pricingType === 'quote_required' || rate.trim()))) && !publicAreaError(locationName))
+    if (step === 4) return !travelRangeError(travelRange) && !availabilityIssue() && !townIssue && !towns.error && !workingHoursError(workingHours) && !seasonEndIssue()
+    if (step === 5) return !travelRangeError(travelRange) && !moneyError && !websiteIssue() && !!(title.trim() && category && (onWebsite || (pricingType && (pricingType === 'quote_required' || rate.trim()))) && !townIssue && !towns.error)
     return true
   }
 
@@ -557,6 +608,21 @@ export default function CreateServiceScreen({ navigation, route }) {
   }
 
   function cancelCreation() {
+    if(submitting||cloud.busy)return
+    if(editable){
+      if(cloud.status===listingConflict){
+        Alert.alert('Leave this copy?',listingConflict,[{text:'Keep editing',style:'cancel'},{text:'Leave',onPress:()=>navigation.goBack()}])
+        return
+      }
+      Alert.alert('Leave this offering?','Your draft is private until you publish.',[
+        {text:'Keep editing',style:'cancel'},
+        {text:'Save draft',onPress:finishLater},
+        {text:'Discard draft',style:'destructive',onPress:async()=>{
+          if(await cloud.write('discard')){discardDraft();navigation.goBack()}
+        }},
+      ])
+      return
+    }
     const hasChanges = isEditing || !!(
       title.trim() || category || description.trim() || photos.length ||
       websiteInput.trim() || pricingType || locationName.trim() || draftSource
@@ -570,11 +636,11 @@ export default function CreateServiceScreen({ navigation, route }) {
       isEditing ? 'Discard your changes?' : 'Discard this offering?',
       isEditing
         ? 'Any changes made on this screen will be lost.'
-        : !draftOwner||storageError||creationMode!=='manual'?'Your offering is unpublished. Leaving discards your changes.'
-        : 'Your offering is unpublished. Finish later keeps the details on this device for seven days, excluding photos, pins and dates.',
+        : 'Your offering is unpublished. Leaving discards your changes.',
+
       [
         { text: 'Keep editing', style: 'cancel' },
-        ...(!isEditing&&draftOwner&&!storageError&&creationMode==='manual'?[{text:'Finish later',onPress:()=>navigation.goBack()}]:[]),
+
         { text: 'Discard', style: 'destructive', onPress: () => {if(!isEditing)discardDraft();navigation.goBack()} },
       ]
     )
@@ -938,8 +1004,7 @@ export default function CreateServiceScreen({ navigation, route }) {
 
   async function uploadPhotos(serviceId) {
     const urls = []
-    let failed = 0
-    let firstError = ''
+    const uploaded = []
 
     for (let i = 0; i < photos.length; i++) {
       try {
@@ -948,6 +1013,7 @@ export default function CreateServiceScreen({ navigation, route }) {
           urls.push(photo)
           continue
         }
+        setProgress(`Uploading photo ${i+1} of ${photos.length}…`)
         let source = photo
         let copied = null
         if (photo.fromWebsite) {
@@ -966,41 +1032,37 @@ export default function CreateServiceScreen({ navigation, route }) {
           source = { uri: data.photo_url }
         }
         // 1600px JPEG + 400px thumbnail, a new name each time (shared/photos.ts).
-        const path = `${serviceId}/${Date.now()}_${i}.jpg`
+        const path = `${serviceId}/publish_${newJobId()}.jpg`
+        uploaded.push(path,path.replace('.jpg','_thumb.jpg'))
         const { publicUrl, error } = await uploadPhoto(supabase, 'service-photos', path, source)
         if (copied) await removeThumbnails(supabase, 'service-photos', [copied])
-        if (error) {
-          failed += 1
-          if (!firstError) firstError = error.message || 'Storage upload failed.'
-        } else {
-          urls.push(publicUrl)
-        }
-      } catch (error) {
-        failed += 1
-        if (!firstError) firstError = error?.message || 'Could not read the selected photo.'
+        if (error || !publicUrl) throw Error('Upload interrupted')
+        urls.push(publicUrl)
+      } catch {
+        await removeThumbnails(supabase,'service-photos',uploaded)
+        return null
       }
     }
-
-    return { urls, failed, firstError }
+    return urls
   }
 
   async function handlePublish() {
     if(resumed){
-      Alert.alert('Ready to publish?',draftReminder,[{text:'Keep editing',style:'cancel'},{text:'Publish',onPress:saveOffering}])
+      Alert.alert('Ready to publish?',listingCheck,[{text:'Keep editing',style:'cancel'},{text:'Publish',onPress:saveOffering}])
       return
     }
     return saveOffering()
   }
   async function saveOffering() {
     if (locationSelecting || publishingRef.current) return
-    await runSubmission(publishingRef,publishListing,()=>setSubmitting(true),()=>setSubmitting(false),()=>Alert.alert('Could not save offering','Your changes are kept. Check your connection and try again.'))
+    await runSubmission(publishingRef,publishListing,()=>{setSubmitting(true);setProgress('Preparing offering…')},()=>{cloud.reopen();setSubmitting(false);setProgress('')},()=>Alert.alert('Check My offerings',isEditing?'Check your changes before retrying.':publicationUnknown))
   }
   async function publishListing() {
     const textError=postingTextError(title,'title')||postingTextError(description,'description')
     if(textError){Alert.alert('Check your wording',textError);setStep(postingTextError(title,'title')?1:2);return}
     setAttempted(true)
     if(!title.trim()||!category){setStep(1);return}
-    const areaError=publicAreaError(locationName)
+    const areaError=townIssue||towns.error
     if(areaError){Alert.alert('Check public town or area',areaError);setStep(4);return}
 
     const rangeError=travelRangeError(travelRange)
@@ -1072,6 +1134,7 @@ export default function CreateServiceScreen({ navigation, route }) {
       description: description.trim() || null,
       category,
       location_name: locationName.trim(),
+      ...(kind==='service'?{service_towns:towns.value}:{}),
       ...listingLocationFields(publishPin),
       travel_range_km: travelRangeValue(travelRange),
       kind,
@@ -1104,6 +1167,19 @@ export default function CreateServiceScreen({ navigation, route }) {
       ...(isEditing && photos.length === 0 ? { photos: [] } : {}),
     }
 
+    if(!isEditing&&(draftOwner!==user.id||!await cloud.write('post'))){
+      Alert.alert('Offering not published','Check your account and draft status before trying again.')
+      return
+    }
+    const savedPhotos=await uploadPhotos(isEditing?editingService.id:draftIdRef.current)
+    if(!savedPhotos){
+      if(!isEditing)await cloud.release()
+      setInterrupted(!isEditing)
+      Alert.alert('Upload interrupted',isEditing?'Your existing offering is unchanged. Retry saving.':uploadInterrupted)
+      return
+    }
+    setProgress(isEditing?'Saving changes…':'Publishing offering…')
+    payload.photos=savedPhotos
     const query = isEditing
       ? supabase
         .from('services')
@@ -1113,46 +1189,26 @@ export default function CreateServiceScreen({ navigation, route }) {
       : supabase.from('services').insert({ ...payload, id: draftIdRef.current })
 
     let { data: createdService, error } = await query.select().single()
-    // The id already exists: an earlier attempt at this same listing got through.
-    // It is ours, so carry on with it instead of publishing a second copy.
-    if (!isEditing && error?.code === '23505') {
-      const { data: existing } = await supabase
+    if (!isEditing && (error || !createdService)) {
+      setProgress('Checking whether your offering is live…')
+      const { data: existing, error: lookupError } = await supabase
         .from('services').select().eq('id', draftIdRef.current).eq('provider_id', user.id).maybeSingle()
-      if (existing) { createdService = existing; error = null }
+      if (!existing || lookupError) {
+        if (!lookupError) await cloud.release()
+        Alert.alert('Check My offerings',publicationUnknown)
+        return
+      }
+      createdService = existing
+      error = null
     }
-
-    if (error) {
-      setSubmitting(false)
-      Alert.alert('Error', error.message)
+    if (error || !createdService) {
+      Alert.alert('Check your offering','Check your changes in My offerings before retrying.')
       return
     }
-
     if(!isEditing)discardDraft()
-    let serviceForRoute = createdService
-    let photoProblem = ''
-    // The listing's photos once saved (null = unchanged), to tidy removed thumbnails.
-    let savedPhotos = photos.length === 0 ? [] : null
-    if (photos.length > 0) {
-      const { urls, failed, firstError } = await uploadPhotos(createdService.id)
-      if (urls.length > 0) savedPhotos = urls
-      if (urls.length > 0) {
-        const { data: updatedService } = await supabase
-          .from('services')
-          .update({ photos: urls })
-          .eq('id', createdService.id)
-          .select()
-          .single()
-        serviceForRoute = updatedService || { ...createdService, photos: urls }
-      }
-      // Reported in the one confirmation below, not as a second alert on top of it.
-      if (failed > 0) {
-        photoProblem = `${failed} photo${failed === 1 ? '' : 's'} did not upload${firstError ? ` (${firstError})` : ''}. Edit your offering to add ${failed === 1 ? 'it' : 'them'} again.`
-      }
-    }
-
-    if (isEditing && savedPhotos) {
-      await removeThumbnails(supabase, 'service-photos', removedThumbPaths(editingService.photos, savedPhotos, 'service-photos'))
-    }
+    else await removeThumbnails(supabase, 'service-photos', removedThumbPaths(editingService.photos, savedPhotos, 'service-photos'))
+    const serviceForRoute = createdService
+    setProgress(isEditing?'Saved':'Published')
 
     function leavePublishScreen() {
       if (isEditing) {
@@ -1179,7 +1235,7 @@ export default function CreateServiceScreen({ navigation, route }) {
       })
     }
 
-    Alert.alert(isEditing ? 'Offering updated' : 'Published', (isEditing ? 'Your offering has been updated.' : 'Your offering is now live.') + (photoProblem ? `\n\n${photoProblem}` : ''), [
+    Alert.alert(isEditing ? 'Offering updated' : 'Published', (isEditing ? 'Your offering has been updated.' : 'Your offering is now live.'), [
       { text: 'OK', onPress: leavePublishScreen },
     ])
     return true
@@ -1915,19 +1971,26 @@ export default function CreateServiceScreen({ navigation, route }) {
       <>
         <Text style={styles.stepHeading}>Where is it available?</Text>
 
-        <Text style={styles.fieldLabel}>Service area (town)</Text>
-        <View style={attempted && publicAreaError(locationName) ? {borderColor:colors.danger,borderWidth:2,borderRadius:8} : undefined}>
+        <Text style={styles.fieldLabel}>{kind==='service'?'Base town':'Town or area'}</Text>
+        <View style={attempted && townIssue ? {borderColor:colors.danger,borderWidth:2,borderRadius:8} : undefined}>
         <AddressAutocomplete
           inline
-          placeholder="Search for a town or address..."
+          placeholder="Search for a town…"
           value={locationName}
           onChangeText={text => { setLocationName(text); setLocationPin(null) }}
           onSelect={selected => { setLocationName(selected.address); setLocationPin(existingListingPin(selected)) }}
           onSelectingChange={setLocationSelecting}
         />
         </View>
-        {attempted && !!publicAreaError(locationName) && <Text accessibilityRole="alert" style={{color:colors.danger}}>{publicAreaError(locationName)}</Text>}
-        <Text style={styles.locationHelp}>{locationPin ? 'Map location selected — this offering can appear in nearby searches.' : 'Choose a suggestion, or just type your town — we find it on the map when you publish, so people searching nearby can see your listing.'} This listing location is public; choose a town if you prefer not to show an exact address.</Text>
+        {attempted && !!townIssue && <Text accessibilityRole="alert" style={{color:colors.danger}}>{townIssue}</Text>}
+        <Text style={styles.locationHelp}>Choose one town for the map and nearby searches. Leave out your street address.</Text>
+        {kind==='service'&&<>
+          <Text style={styles.fieldLabel}>Other towns served (optional)</Text>
+          <TextInput style={styles.input} accessibilityLabel="Other towns served, optional" value={otherTowns}
+            onChangeText={setOtherTowns} placeholder="e.g. Kaukapakapa, Wainui" placeholderTextColor={colors.textMuted}/>
+          {attempted&&!!towns.error&&<Text accessibilityRole="alert" style={{color:colors.danger}}>{towns.error}</Text>}
+          <Text style={styles.locationHelp}>Separate up to 10 towns with commas. People can search these names. Your travel radius stays centred on your base town.</Text>
+        </>}
 
         <Text style={styles.fieldLabel}>Radius (km) <Text style={styles.optional}>(optional)</Text></Text>
         <TextInput
@@ -1978,8 +2041,8 @@ export default function CreateServiceScreen({ navigation, route }) {
         </>}
 
         <TouchableOpacity style={styles.moreDetailsToggle} onPress={() => setMoreDetailsOpen(open => !open)}
-          accessibilityRole="button" accessibilityState={{ expanded: moreDetailsOpen }} accessibilityLabel="More details, optional">
-          <Text style={styles.moreDetailsText}>More details <Text style={styles.optional}>(optional)</Text></Text>
+          accessibilityRole="button" accessibilityState={{ expanded: moreDetailsOpen }} accessibilityLabel="Working hours and season, optional">
+          <Text style={styles.moreDetailsText}>Working hours and season <Text style={styles.optional}>(optional)</Text></Text>
           <Icon name={moreDetailsOpen ? 'chevron-up' : 'chevron-down'} size={18} color={colors.textMuted} />
         </TouchableOpacity>
         {moreDetailsOpen && <>
@@ -2026,7 +2089,7 @@ export default function CreateServiceScreen({ navigation, route }) {
       !category && 'Choose category',
       !onWebsite && !pricingType && 'Choose pricing type',
       !onWebsite && pricingType !== 'quote_required' && !rate.trim() && 'Add rate',
-      publicAreaError(locationName) && 'Add a public town or area',
+      townIssue, towns.error,
       ...draftMissingFields,
     ].filter(Boolean)
     const uniqueMissingItems = [...new Set(missingItems)]
@@ -2143,6 +2206,8 @@ export default function CreateServiceScreen({ navigation, route }) {
             )}
             <Text style={styles.finalCardStatus}>{serviceActive ? 'Advertising live' : 'Advertising paused'}</Text>
             <Text style={styles.finalCardMeta}>{category}{locationName ? `  ·  ${locationName}` : ''}</Text>
+            {!!towns.value&&<Text style={styles.finalCardMeta}>Other towns served · {towns.value}</Text>}
+            {!!workingHours.trim()&&<Text style={styles.finalCardMeta}>Usual hours · {workingHours.trim()}</Text>}
             {!!description && <Text style={styles.finalCardDescription}>{description}</Text>}
             <Text style={styles.finalCardPublishNote}>{isEditing ? 'Ready to save' : 'Ready to publish'}</Text>
           </View>
@@ -2185,13 +2250,17 @@ export default function CreateServiceScreen({ navigation, route }) {
   const RENDERERS = [renderStep1, renderStep2, renderStep3, renderStep4, renderStep5]
 
   if(checkingDraft&&!isEditing)return <SafeAreaView style={styles.screen}><Text accessibilityLiveRegion="polite">Checking for a saved offering…</Text></SafeAreaView>
+  if(loadFailed&&!isEditing)return <SafeAreaView style={styles.screen}>
+    <Text accessibilityRole="alert">Could not open this offering. Check your connection and My offerings.</Text>
+    <Button theme={WORK} title="Back" onPress={()=>navigation.goBack()}/>
+  </SafeAreaView>
   if(pending&&!isEditing)return <SafeAreaView style={styles.screen}>
     <ScrollView contentContainerStyle={{padding:20,gap:16}}>
       <Text accessibilityRole="header" style={styles.stepHeading}>Resume your offering?</Text>
       <Text>{pending.title||pending.kind} · Step {pending.step} of 5</Text>
       <Text>{draftReminder}</Text>
       <Button theme={WORK} title="Resume draft" onPress={()=>restore(pending)}/>
-      <Button theme={WORK} title="Discard draft" variant="secondary" onPress={()=>{discardDraft();stopped.current=false;setPending(null)}}/>
+      <Button theme={WORK} title="Discard draft" variant="secondary" onPress={()=>{discardDraft();setPending(null)}}/>
     </ScrollView>
   </SafeAreaView>
   if (creationMode === 'kind') return renderKindChoice()
@@ -2200,39 +2269,42 @@ export default function CreateServiceScreen({ navigation, route }) {
 
   const stepActions = (
     <SafeAreaView edges={editingWithKeyboard ? [] : ['bottom']} style={styles.footer}>
+        {submitting&&!!progress&&<Text accessibilityLiveRegion="polite">{progress}</Text>}
         {step === 1 ? (<>
           {!isEditing&&!description&&!photos.length&&!cardHeadline&&<Button theme={WORK} variant="secondary"
             title="Skip photos and description" onPress={()=>nextWithValidation(true)} disabled={submitting}/>}
           <Button theme={WORK}
             title="Next"
             onPress={nextWithValidation}
-            disabled={locationSelecting||submitting}
+            disabled={locationSelecting||submitting||cloud.busy}
             accessibilityLabel="Next step"
           />
         </>) : (
           <View style={styles.footerRow}>
-            <Button theme={WORK}
+            {step===5 && editable ? <Button theme={WORK} variant="secondary" title="Save draft"
+              accessibilityLabel="Save draft" onPress={finishLater} disabled={cloud.busy||submitting}
+              style={{flex:1}}/> : <Button theme={WORK}
               variant="secondary"
               title="Back"
               onPress={() => animateStep(step - 1, 'backward')}
               accessibilityLabel="Previous step"
-            />
+            />}
             {step < 5 ? (
               <Button theme={WORK}
                 title={step === 4 ? 'Review' : 'Next'}
                 onPress={nextWithValidation}
-                disabled={locationSelecting||submitting}
+                disabled={locationSelecting||submitting||cloud.busy}
                 style={{ flex: 1 }}
                 accessibilityLabel={step === 4 ? 'Review your offering' : 'Next step'}
               />
             ) : (
               <Button theme={WORK}
-                title={submitting ? (isEditing ? 'Saving…' : 'Publishing…') : isEditing ? 'Save changes' : 'Publish'}
+                title={submitting ? (isEditing ? 'Saving…' : 'Publishing…') : isEditing ? 'Save changes' : interrupted ? 'Retry publishing' : 'Publish'}
                 onPress={handlePublish}
                 loading={submitting}
-                disabled={locationSelecting||submitting}
+                disabled={locationSelecting||submitting||cloud.busy}
                 style={{ flex: 1 }}
-                accessibilityLabel={isEditing?'Save changes':'Publish'}
+                accessibilityLabel={isEditing?'Save changes':interrupted?'Retry publishing':'Publish'}
               />
             )}
           </View>
@@ -2250,12 +2322,18 @@ export default function CreateServiceScreen({ navigation, route }) {
         steps={STEP_LABELS}
         onCancel={cancelCreation}
         onStepPress={i => { setAttempted(false); animateStep(i + 1, 'backward') }}
-        busy={submitting}
+        busy={submitting||cloud.busy}
+        onBack={step===5&&editable&&!submitting&&!cloud.busy?()=>animateStep(4,'backward'):undefined}
+        draftStatus={!submitting&&editable?cloud.warning:null}
+        onRetryDraft={()=>cloud.write('save')}
+        onSaveExit={finishLater}
         cancelLabel={isEditing ? 'Cancel editing service' : 'Cancel creating service'}
       />
-      {storageError&&<Text accessibilityRole="alert">Cannot keep a draft on this device.</Text>}
+      {storageError&&<Text accessibilityRole="alert">Could not access older device drafts.</Text>}
+      {resumed&&<Text style={styles.locationHelp}>{listingCheck}</Text>}
 
       <KeyboardAvoidingView
+        pointerEvents={submitting?'none':'auto'}
         style={{ flex: 1 }}
         behavior={Platform.OS === 'ios' ? 'padding' : 'height'}
         keyboardVerticalOffset={0}>

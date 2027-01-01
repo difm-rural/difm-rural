@@ -26,7 +26,8 @@ export default function PostJobHeader({ currentStep, title, onBack, busy = false
       onStepPress={i=>navigation.popTo(routes[i])}
       busy={busy}
       cancelHint={cancel.draft?'Save a private draft or discard it.':'Leaves without posting or saving. Asks first if you have made changes.'}
-      draftStatus={cancel.draft?.active ? cancel.draft.status||'Private draft' : null}
+      draftStatus={cancel.draft?.active && (cancel.draft.conflict||cancel.draft.status?.startsWith('Draft not saved')) ? cancel.draft.status : null}
+      onRetryDraft={()=>cancel.draft?.save('save',true)}
       onSaveExit={extraChanges?cancel:cancel.saveExit}
     />
   )

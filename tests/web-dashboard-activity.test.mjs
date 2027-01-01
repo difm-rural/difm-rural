@@ -73,6 +73,7 @@ async function dashboard({mode='work',suggestions={owner:'viewer',property:0,bus
   '@/components/app-shell':{AppShell:({children})=>children},
   '@/components/job-drafts':{JobDrafts:()=>null},
   '@/components/offer-drafts':{OfferDrafts:()=>null},
+  '@/components/listing-drafts':{ListingDrafts:()=>null},
   '@/components/live-refresh':{LiveRefresh:()=>null},
   '@/components/dismiss-review':{DismissReview:()=>null},
   '@/lib/work':{ACTIVE_JOBS:['open','accepted'],ACTIVE_BOOKINGS:['pending']},

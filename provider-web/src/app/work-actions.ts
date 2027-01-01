@@ -95,7 +95,10 @@ async function saveJob(data:FormData,editing:boolean):Promise<ActionState & {job
         gallery,providerId:invite||null,publicListing:!invite||data.get('also_public')==='on'},
       timeout:30000,
     })
-    if(error||published?.id!==id)return {error:'Could not post the job with this photo. Your draft is kept. Try again.'}
+    if(error||published?.id!==id){
+      const saved=await supabase.from('jobs').select('id').eq('id',id).eq('requester_id',user.id).maybeSingle()
+      if(saved.error||!saved.data)return {error:'Could not confirm publication. Check Jobs before retrying from this draft.'}
+    }
   }else if(invite){
     const result=await supabase.rpc('create_invited_job',{p_job_id:id,p_details:{...input.value,category:await resolveCategory(),area_polygon:!moved?current?.area_polygon || null:null,area_hectares:!moved?current?.area_hectares ?? null:null,repeated_from_job_id:source || null},p_provider_id:invite,p_public:data.get('also_public')==='on'})
     if(result.error)return {error:'Could not create the job and invitation. Your draft is kept. Check that the provider is still available and try again.'}
@@ -106,8 +109,7 @@ async function saveJob(data:FormData,editing:boolean):Promise<ActionState & {job
     if(!existing){
       const {error}=await supabase.from('jobs').insert({...input.value,...(revision?{relist_after_pause:revision}:{}),category:await resolveCategory(),area_polygon:!moved?current?.area_polygon || null:null,area_hectares:!moved?current?.area_hectares ?? null:null,id,requester_id:user.id,status:'open',visibility:'public',recurrence_frequency:'one_time',repeated_from_job_id:source || null})
       if(error){
-        if(error.code!=='23505')return failed()
-        // Two requests for this draft can both miss the first lookup.
+        // The insert may have committed even if the response was lost.
         const {data:created,error:retryError}=await supabase.from('jobs').select('id').eq('id',id).eq('requester_id',user.id).maybeSingle()
         if(retryError||!created)return failed()
       }
@@ -305,7 +307,11 @@ export async function sendOffer(_: ActionState, data: FormData): Promise<ActionS
   const sendId=text(data,'draft_send_id')
   if(sendId&&(!validId(sendId)||text(data,'draft_owner')!==user.id))return {error:'Sign in again and reopen your offer draft.'}
   const { error } = await timed('sendOffer.insert',supabase.from('bids').insert({...(sendId?{id:sendId}:{}),...input.value,job_id:id,provider_id:user.id,status:'pending'}))
-  if (error) return {error:'Could not send your offer. Your details are kept. Please try again.'}
+  if (error) {
+    if(!sendId)return {error:'Could not send your offer. Your details are kept. Please try again.'}
+    const saved=await supabase.from('bids').select('id').eq('id',sendId).eq('provider_id',user.id).eq('job_id',id).maybeSingle()
+    if(saved.error||!saved.data)return {error:'Could not confirm your offer. Check Activity before retrying from this draft.'}
+  }
   // Home's "Your patch this week" counts your offers.
   revalidatePath('/jobs/'+id)
   revalidatePath('/activity')

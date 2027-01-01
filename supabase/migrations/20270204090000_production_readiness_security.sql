@@ -491,7 +491,7 @@ select id, provider_id, title, description, category, pricing_type, unit_label, 
  case when availability_enabled then lead_time_date end as lead_time_date,
  case when availability_enabled then availability_message end as availability_message,
  case when availability_enabled then availability_updated_at end as availability_updated_at,
- availability_enabled, website_url, payment_methods, working_hours, available_until
+ availability_enabled, website_url, payment_methods, working_hours, available_until, service_towns
 from public.services s
 where (is_active and closed_at is null) or provider_id = auth.uid() or public.can_read_listing_context(id);
 create or replace view public.job_questions_public

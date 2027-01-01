@@ -241,13 +241,33 @@ export default function PostJobStep5Review({ navigation, route }) {
     navigation.pop(popCount)
   }
 
+  async function saveDraft() {
+    if (!cloud || submittingRef.current) return
+    submittingRef.current=true
+    setUploadStatus('Saving draft…')
+    try {
+      if (!await cloud.save('save',true,shownCategory)) return
+      const parent=navigation.getParent()
+      resetJobData()
+      if(navigation.getState().routeNames?.includes('JobsBoard')){
+        navigation.reset({index:0,routes:[{name:'JobsBoard'}]})
+      }else{
+        goToStackRoot()
+        parent?.navigate('Jobs',{screen:'JobsBoard'})
+      }
+    } finally {
+      submittingRef.current=false
+      setUploadStatus('')
+    }
+  }
+
   async function handleSubmit() {
     // Claim the submit synchronously, before any await, so a second tap during
     // the auth and location checks can't start a second insert.
     if (submittingRef.current || !shownCategory) return
     await runSubmission(submittingRef,submitJob,
       ()=>setUploadStatus(isEditMode?'Saving changes…':'Posting job…'),()=>{cloud?.reopen();setUploadStatus('')},
-      ()=>Alert.alert('Could not save job','Your changes are kept. Check your connection and try again.'))
+      ()=>Alert.alert('Could not save job',cloud?'Check Jobs before retrying from this draft.':'Your changes are kept. Check your connection and try again.'))
   }
 
   async function submitJob() {
@@ -365,16 +385,18 @@ export default function PostJobStep5Review({ navigation, route }) {
     let newJob, insertError
     const privateGallery = (isInvite || !!cloud) && photos.length > 0
     if (primaryPhotoRequired || privateGallery) {
-      setUploadStatus('Uploading primary photo…')
+      setUploadStatus(`Uploading photo 1 of ${privateGallery?photos.length:1}…`)
       const {checksum}=await jobPrimaryPhotoRequest('job-primary-media',primaryPhoto || photos[0],draftJobId)
       const gallery=[]
       if (privateGallery) {
         for (const [index,photo] of photos.slice(1).entries()) {
+          setUploadStatus(`Uploading photo ${index+2} of ${photos.length}…`)
           const id=galleryId(photo)
           const {checksum}=await jobPrimaryPhotoRequest('job-primary-media?action=stage-gallery&job='+draftJobId,photo,id)
           gallery.push({id,slot:index+1,checksum})
         }
       }
+      setUploadStatus('Posting job…')
       const {data,error}=await supabase.functions.invoke('job-primary-media?action=publish',{
         body:{draftId:draftJobId,checksum,gallery,details:payload,
           providerId:isInvite?inviteProviderId:null,publicListing:visibility==='public'},
@@ -397,12 +419,13 @@ export default function PostJobStep5Review({ navigation, route }) {
       newJob=result.data
       insertError=result.error
     }
-    if (!isInvite && !primaryPhotoRequired && insertError?.code === '23505' && draftJobId) {
+    if (insertError && draftJobId && (cloud || (!isInvite && !primaryPhotoRequired && insertError.code === '23505'))) {
+      setUploadStatus('Checking Jobs…')
       const { data: existing } = await supabase
         .from('jobs').select('id').eq('id', draftJobId).eq('requester_id', user.id).maybeSingle()
       if (existing) { newJob = existing; insertError = null }
     }
-    if (insertError) { setUploadStatus(''); Alert.alert('Could not post job', insertError.message); return }
+    if (insertError) { setUploadStatus(''); Alert.alert('Check Jobs', cloud?'Could not confirm publication. Check Jobs before retrying from this draft.':insertError.message); return }
 
     let photosFailed = false
     if (photos.length > 0 && !privateGallery) {
@@ -470,7 +493,7 @@ export default function PostJobStep5Review({ navigation, route }) {
     return true
   }
 
-  const submitLabel = uploadStatus || (isEditMode ? 'Save changes' : (isInvite ? 'Send invitation' : jobData.relistRevision ? 'Re-list job' : isRepeatMode ? 'Post repeated job' : 'Post job'))
+  const submitLabel = (uploadStatus==='Saving draft…'?'':uploadStatus) || (isEditMode ? 'Save changes' : (isInvite ? 'Send invitation' : jobData.relistRevision ? 'Re-list job' : isRepeatMode ? 'Post repeated job' : 'Post job'))
 
   return (
     <View style={styles.screen}>
@@ -640,17 +663,19 @@ export default function PostJobStep5Review({ navigation, route }) {
       <View style={[styles.footer, { paddingBottom: insets.bottom + 16 }]}>
         {!!uploadStatus && <Text style={styles.postingStatus} accessibilityLiveRegion="polite">{uploadStatus}</Text>}
         <View style={styles.footerBtns}>
+          {cloud ? <Button title="Save draft" variant="secondary" style={{flex:1}}
+            disabled={!!uploadStatus} onPress={saveDraft} accessibilityLabel="Save draft" /> :
           <TouchableOpacity
             style={styles.backBtn}
             onPress={handleBack}
             accessibilityRole="button"
             accessibilityLabel="Go back">
             <Text style={styles.backBtnText}><Icon name="chevron-back" size={14} color={colors.textSecondary} /> Back</Text>
-          </TouchableOpacity>
+          </TouchableOpacity>}
           <Button
             title={submitLabel}
             onPress={handleSubmit}
-            loading={!!uploadStatus}
+            loading={!!uploadStatus && uploadStatus!=='Saving draft…'}
             disabled={!!uploadStatus || !shownCategory}
             style={{ flex: 1 }}
             accessibilityLabel={submitLabel}

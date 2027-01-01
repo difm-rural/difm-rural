@@ -559,7 +559,7 @@ export default function JobDetailScreen({ route, navigation }) {
     try {
       const sendId=await draft.write('post')
       if(!sendId){Alert.alert('Offer not sent','Check the draft status before trying again.');return}
-      const { data, error } = await supabase.from('bids').insert({
+      let { data, error } = await supabase.from('bids').insert({
         id:sendId,
         job_id:             job.id,
         provider_id:        currentUser.id,
@@ -572,8 +572,17 @@ export default function JobDetailScreen({ route, navigation }) {
         estimated_duration: estimatedDuration || null,
       }).select('id, amount, status, message, line_items, available_from, available_time, available_period, estimated_duration, pricing_type, quote_sent_via, materials').single()
       if (error || !data) {
+        setOfferFeedback('Checking whether your offer was sent…')
+        const saved=await supabase.from('bids')
+          .select('id, amount, status, message, line_items, available_from, available_time, available_period, estimated_duration, pricing_type, quote_sent_via, materials')
+          .eq('id',sendId).eq('provider_id',currentUser.id).eq('job_id',job.id).maybeSingle()
+        data=saved.data
+        error=saved.error
+        setOfferFeedback('')
+      }
+      if (error || !data) {
         draft.reopen()
-        Alert.alert('Could not send offer', error?.message || 'Your details are kept. Please try again.')
+        Alert.alert('Check Activity', 'Could not confirm your offer. Check Activity before retrying from this draft.')
       } else {
         trackEvent('bid_placed', { job_id: job.id, amount: price.amount, pricing_type: price.pricing_type })
         setMyBid(data)
@@ -584,7 +593,8 @@ export default function JobDetailScreen({ route, navigation }) {
       }
     } catch (e) {
       draft.reopen()
-      Alert.alert("Couldn't send offer", e?.message || 'Something went wrong. Please try again.')
+      setOfferFeedback('')
+      Alert.alert('Check Activity','Could not confirm your offer. Check Activity before retrying from this draft.')
     } finally {
       setLoading(false)
       submittingBidRef.current = false
@@ -933,7 +943,13 @@ export default function JobDetailScreen({ route, navigation }) {
   },[draft])
   const resumeOffer=useRef(route.params?.focus==='offer')
   async function saveOfferAndExit(){
-    if(await draft.write('save'))navigation.goBack()
+    if(!await draft.write('save'))return
+    if(navigation.getState().routeNames.includes('JobsBoard'))navigation.popTo('JobsBoard')
+    else {
+      const tabs=navigation.getParent()
+      navigation.goBack()
+      tabs?.navigate('Jobs',{screen:'JobsBoard'})
+    }
   }
   // Requester-only account looking at an open job they don't own: offer needs
   // them to enable providing first.
@@ -1532,7 +1548,7 @@ export default function JobDetailScreen({ route, navigation }) {
       <View style={styles.privacyNote}>
         <Icon name="lock-closed-outline" size={14} color={colors.primary} />
         <Text style={styles.privacyNoteText}>
-          {editingBid?'Only you and the requester see your offer.':'Autosaved privately. The requester only sees your offer when you send it.'}
+          {editingBid?'Only you and the requester see your offer.':'The requester only sees your offer when you send it.'}
         </Text>
       </View>
 
@@ -1702,12 +1718,16 @@ export default function JobDetailScreen({ route, navigation }) {
         accessibilityLabel="Estimated duration"
       />
 
-      <Button
-        title={editingBid ? 'Update Offer' : 'Submit Offer'}
+      <View style={{flexDirection:'row',gap:10,flexWrap:'wrap'}}>
+      {!editingBid&&<Button variant="secondary" title="Save draft" accessibilityLabel="Save draft"
+        style={{flexGrow:1,flexBasis:120}} disabled={loading||draft.busy} onPress={saveOfferAndExit}/>}
+      <Button style={{flexGrow:1,flexBasis:120}} disabled={draft.busy}
+        title={editingBid ? 'Update Offer' : 'Send offer'}
         onPress={editingBid ? handleUpdateBid : handlePlaceBid}
         loading={loading}
         accessibilityLabel={editingBid ? 'Update offer' : 'Submit offer'}
       />
+      </View>
       {editingBid && (
         <TouchableOpacity accessibilityRole="button" style={styles.cancelEditBtn} onPress={() => setEditingBid(false)}>
           <Text style={styles.cancelEditBtnText}>Cancel</Text>
@@ -2369,9 +2389,9 @@ export default function JobDetailScreen({ route, navigation }) {
                   {!!draft.failure&&<Button title="Retry" onPress={draft.retry}/>}
                 </View>:<View pointerEvents={loading||draft.busy?'none':'auto'}>
                   {bidFormJSX}
-                  {!editingBid&&draft.active&&<>
-                    <Text accessibilityLiveRegion="polite" style={styles.offersHint}>{draft.status}</Text>
-                    <Button variant="secondary" title="Save & exit" disabled={loading||draft.busy} onPress={saveOfferAndExit}/>
+                  {!editingBid&&(draft.warning||(loading&&offerFeedback))&&<>
+                    <Text accessibilityLiveRegion="polite" style={styles.offersHint}>{loading&&offerFeedback?offerFeedback:draft.warning}</Text>
+                    {draft.status?.startsWith('Draft not saved')&&<Button title="Retry saving" disabled={loading||draft.busy} onPress={()=>draft.write('save')}/>}
                   </>}
                 </View>}
                 {!editingBid && canPassOnJob({ own: isJobOwner, hasOffer: alreadyBid, status: job.status }) && (

@@ -59,10 +59,11 @@ test('service area without a map point is flagged in My offerings',()=>{
  assert.equal(serviceAreaNeedsFix({location_name:'',service_latitude:null}),false)
 })
 
-test('forms: pricing unit up front; new fields optional under More details; town picker reused',async()=>{
+test('forms: pricing unit up front; optional hours and service towns; town picker reused',async()=>{
  const web=await read('provider-web/src/app/listings/listing-form.tsx')
  assert.match(web,/<TownSuggestions query=\{locationName\} onPick=\{setLocationName\}\/>/)
- assert.match(web,/Service area \(town\)/)
+ assert.match(web,/Base town/)
+ assert.match(web,/Other towns served/)
  assert.match(web,/Radius \(km\)/)
  const more=web.slice(web.indexOf('<details className="lform-pricing lform-more"'))
  assert.ok(more.indexOf('lf-hours')>0&&more.indexOf('lf-until')>0&&more.indexOf('lf-hours')<more.indexOf('</details>'))

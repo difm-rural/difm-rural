@@ -98,7 +98,8 @@ test('create-listing nudge: app and web, new listings only, dismissible', () => 
 
 test('adding a business name returns to the new listing with step 1 kept', () => {
   const web = read('provider-web/src/app/listings/listing-form.tsx')
-  assert.match(web,/localStorage.setItem\(key,packOffering\(userId,snapshot\)\)/)
+  assert.match(web,/await cloud.write\('save'\)/)
+  assert.match(web,/sessionStorage.setItem\(key\+'\.return',editable\?draftId:''\)/)
   assert.match(web,/if\(resumeDraft\)restore\(saved\)/)
   assert.doesNotMatch(web,/sessionStorage.getItem\(BUSINESS_NAME_DRAFT/)
   assert.match(read('provider-web/src/app/listings/new/page.tsx'), /resumeDraft=\{resume === '1'\}/)

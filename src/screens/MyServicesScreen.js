@@ -2,11 +2,13 @@ import {withPrivateListingLocations} from '../../shared/privateListingLocation'
 import {formatMoney as nzMoney} from '../../shared/formatting.js'
 import {websitePriceLabel} from '../../shared/listingWebsite'
 import ThumbImage from '../components/ThumbImage'
+import ListingDrafts from '../components/ListingDrafts'
 import React, { useCallback, useEffect, useState } from 'react'
 import { fetchMyServicesPerformance, servicePerformanceLine } from '../lib/listingPerformance'
 import {
   Alert,
   FlatList,
+  ScrollView,
   Image,
   RefreshControl,
   StyleSheet,
@@ -326,16 +328,19 @@ export default function MyServicesScreen({ navigation, route }) {
       {loading ? (
         <Loading label="Loading your offerings…" />
       ) : services.length === 0 ? (
+        <ScrollView contentContainerStyle={{paddingHorizontal:16}}><ListingDrafts/>
         <EmptyState theme={WORK}
           icon="construct-outline"
-          title="You haven't added any offerings yet"
+          title="No published offerings yet"
           body="Advertise what you offer to start reaching locals nearby."
           actionLabel="Add an offering"
           actionIcon="arrow-forward"
           onAction={() => navigation.navigate('CreateService', { newListing: Date.now() })}
         />
+        </ScrollView>
       ) : (
         <FlatList
+          ListHeaderComponent={<ListingDrafts/>}
           data={services}
           keyExtractor={item => item.id}
           renderItem={({ item }) => (

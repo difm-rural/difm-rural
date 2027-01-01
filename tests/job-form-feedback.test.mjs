@@ -139,6 +139,21 @@ const storageWith=raw=>{
  const values=new Map(raw?[[draftKey,raw]]:[])
  return {getItem:key=>values.get(key)||null,setItem:(key,value)=>values.set(key,value),removeItem:key=>values.delete(key),values}
 }
+test('Web review saves a private draft and opens Jobs without submitting',async()=>{
+ const storage=storageWith()
+ const h=harness(storage)
+ await h.flush()
+ h.change('job-title','Clean troughs');h.click('Next')
+ h.change('job-area','Waitoki');h.click('Next')
+ h.change('job-description','Clean the two troughs');h.click('Next');h.click('Next')
+ assert.ok(h.nodes().some(n=>n.props.id==='job-review-submit'))
+ const save=h.nodes().find(n=>n.type==='button'&&h.text(n)==='Save draft')
+ assert.equal(save.props.type,'button')
+ await save.props.onClick()
+ assert.equal(storage.row.body.title,'Clean troughs')
+ assert.deepEqual(h.destinations,['/jobs'])
+ assert.equal(h.submissions.length,0)
+})
 test('opening and revisiting an untouched web job form does not save or prompt for an empty draft',async()=>{
  const storage=storageWith();const first=harness(storage);await first.flush()
  assert.equal(first.hasResume(),false);assert.equal(storage.values.size,0)
@@ -408,6 +423,10 @@ test('a sentence and pipe details survive a browser resume without duplicating t
  await first.autosave()
  const second=harness(storageWith(),undefined,{recovery:storage.row})
  await second.flush()
+ assert.equal(second.nodes().find(n=>n.props.id==='job-title').props.value,'Repair leaking trough')
+ second.click('Next')
+ assert.equal(second.nodes().find(n=>n.props.id==='job-area').props.value,'Waitoki')
+ second.click('Next')
  assert.equal(second.nodes().find(n=>n.props.id==='job-description').props.value,'Repair the trough joint')
  assert.equal(second.nodes().find(n=>n.props.placeholder?.includes('25 mm black poly')).props.value,'25 mm black poly')
  second.click('Next')

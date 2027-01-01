@@ -420,6 +420,7 @@ export default function BookingConfirmScreen({ route, navigation }) {
           )}
           {!showPrice && !isQuoteRequired && <Text accessibilityRole="alert">{quantityProblem()}</Text>}
           <SummaryRow label={isQuoteRequired?'Price':durationCost.period?`Estimated ${durationCost.period==='week'?'weekly':durationCost.period==='month'?'monthly':durationCost.period==='day'?'daily':'hourly'} cost`:'Base estimate'} value={isQuoteRequired?'Awaiting quote':showPrice?nzMoney(durationCost.period?durationCost.periodAmount:total):'Unavailable until the quantity is valid'} />
+          {durationRules.enabled&&cost.charges.length>0&&showPrice&&cost.subtotal!=null&&<SummaryRow label="Work before extras" value={nzMoney(cost.subtotal)}/>}
           {durationRules.enabled&&<><SummaryRow label="Expected duration" value={durationLabel(duration,durationRules.unit)}/><SummaryRow label="Estimated total" value={!showPrice?'Unavailable until the quantity is valid':cost.total===null?'To be agreed':nzMoney(cost.total)}/><Text style={styles.paymentInfoText}>{DURATION_AGREEMENT}</Text></>}
           {!isQuoteRequired && estimate.minimumCharge > 0 && (
             <SummaryRow label={durationRules.enabled?'Minimum charge':'Minimum charge included'} value={`${nzMoney(estimate.minimumCharge.toFixed(2))}`} />

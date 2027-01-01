@@ -1,4 +1,5 @@
 import {modeCssVars} from '@/lib/mode-css'
+import {ListingDrafts} from '@/components/listing-drafts'
 import Link from '@/components/navigation-link'
 import { Plus } from 'lucide-react'
 import { requireProvider } from '@/lib/auth'
@@ -45,12 +46,13 @@ export default async function ListingsPage({ searchParams }: { searchParams: Pro
           </div>
         </header>
 
+        <ListingDrafts owner={user.id}/>
         {published === '1' && <p className="status-banner" role="status">Your offering is now live.</p>}
         {saved === '1' && <p className="status-banner" role="status">Your changes are saved.</p>}
 
         {rows.length === 0 ? (
           <div className="home-empty">
-            <h2>You haven&apos;t added any offerings yet</h2>
+            <h2>No published offerings yet</h2>
             <p>Advertise what you offer to start reaching locals nearby.</p>
             <Link href="/listings/new" className="lform-save as-link">Add an offering</Link>
           </div>

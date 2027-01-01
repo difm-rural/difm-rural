@@ -145,10 +145,7 @@ export default function PostJobStep1JobType({ navigation, route }) {
   // what it opened with, so Cancel only asks when something has changed.
   useEffect(() => {
     if(route.params?.resumeAccountId===jobData.draftJobId && jobData.draftRevision){
-      const stack=navigation.getState()
-      const next=['PostJobStep2Location','PostJobStep3Details','PostJobStep4Budget','PostJobStep5Review']
-        .slice(0,route.params.resumeStep).map(name=>({name,params:route.params}))
-      if(next.length)navigation.reset({index:stack.index+next.length,routes:[...stack.routes.slice(0,stack.index+1),...next]})
+      // A saved draft opens at Basics with the complete form already hydrated.
       return
     }
     if (isEditMode && editJob) {

@@ -99,7 +99,7 @@ export function areaLabel(location:AreaLocation){
 // offering has a map point (E2E Dec 2026): without one there is no box at all,
 // never an empty map. The caller still shows serviceCoverText as plain text.
 export const SERVICE_AREA_MAX_RADIUS_M=500000
-type ServiceAreaInput=ListingInput&{travel_range_km?:unknown}
+type ServiceAreaInput=ListingInput&{service_towns?:string|null;travel_range_km?:unknown}
 export function serviceRadiusKm(listing:{travel_range_km?:unknown}|null|undefined):number|null{
  const km=Number(listing?.travel_range_km)
  return Number.isFinite(km)&&km>0?km:null
@@ -109,7 +109,7 @@ export function serviceCoverText(listing:ServiceAreaInput|null|undefined,who?:st
  const town=placeName(listing?.location_name)
  if(!town)return null
  const km=serviceRadiusKm(listing)
- return (who?.trim()?who.trim()+' covers: ':'Covers: ')+town+(km?' + '+km.toLocaleString('en-NZ')+' km':'')
+ return (who?.trim()?who.trim()+' covers: ':'Covers: ')+town+(km?' + '+km.toLocaleString('en-NZ')+' km':'')+(listing?.service_towns?' · Also serves '+listing.service_towns:'')
 }
 export function serviceAreaLocation(listing:ServiceAreaInput|null|undefined,who?:string|null):AreaLocation|null{
  if(!listing)return null

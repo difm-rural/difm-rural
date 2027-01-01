@@ -9,7 +9,7 @@ export type OfferFields={
  items:OfferPriceLine[];pricing:string;materials:string;message:string
  quoteTotal:string;quoteVia:string;available:string;period:string;duration:string
 }
-export type OfferSummary={job_id:string;revision:number;updated_at:string;title:string;open:boolean}
+export type OfferSummary={job_id:string;revision:number;updated_at:string;title:string;open:boolean;category?:string;location_area?:string;photos?:string[]}
 
 export function offerFields(body:OfferFields):OfferFields{
  const {items,pricing,materials,message,quoteTotal,quoteVia,available,period,duration}=body
@@ -48,11 +48,11 @@ export async function offerSummaries(client:DraftClient,owner:string):Promise<Of
  if(error)throw error
  if(!data?.length)return []
  const rows:Omit<OfferSummary,"title"|"open">[]=data
- const jobs=await client.from('jobs_public').select('id,title,status').in('id',rows.map(d=>d.job_id))
+ const jobs=await client.from('jobs_public').select('id,title,status,category,location_area,photos').in('id',rows.map(d=>d.job_id))
  if(jobs.error)throw jobs.error
  return rows.map(d=>{
   const job=jobs.data.find((j:{id:string})=>j.id===d.job_id)
-  return {...d,title:job?.title||'Unavailable job',open:job?.status==='open'}
+  return {...d,title:job?.title||'Unavailable job',open:job?.status==='open',category:job?.category,location_area:job?.location_area,photos:job?.photos?.slice(0,1)}
  })
 }
 export async function discardOffer(client:DraftClient,owner:string,row:OfferSummary,write:string){

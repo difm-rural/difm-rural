@@ -1,6 +1,6 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import {DraftWriter,formBody,mobileBody,mobileFields,draftConflict,draftError} from '../shared/privateJobDraft.ts'
+import {draftColumns,draftCardColumns,draftPreview,DraftWriter,formBody,mobileBody,mobileFields,draftConflict,draftError} from '../shared/privateJobDraft.ts'
 
 test('a partial App draft round trips through Web with private fields, photos and dates intact',()=>{
  const body=mobileBody({title:'',scheduleType:'range',dateFrom:'2027-02-12',dateTo:null,
@@ -51,4 +51,18 @@ test('lost acknowledgement replays the same write before a later photo removal',
  assert.equal(calls[0].p_write,calls[1].p_write)
  assert.equal(calls[2].p_revision,1)
  assert.deepEqual(calls[2].p_photos,[])
+})
+
+test('draft cards show the public area and first private JPEG without loading access details or the full gallery',()=>{
+ assert.doesNotMatch(draftColumns,/photos/)
+ assert.match(draftCardColumns,/cover:photos->>0/)
+ assert.doesNotMatch(draftCardColumns,/address|latitude|longitude|location_note|,photos,/)
+ const card=draftPreview({title:' Clean troughs ',area:'Waitoki',address:'Private',price:'150',cover:'/9j/AAA'})
+ assert.equal(card.title,'Clean troughs')
+ assert.equal(card.location_area,'Waitoki')
+ assert.equal(card.price,150)
+ assert.equal(card.cover,'data:image/jpeg;base64,/9j/AAA')
+ assert.equal(card.address,undefined)
+ assert.equal(draftPreview({}).title,'Untitled job')
+ assert.equal(draftPreview({cover:'https://external.example/image'}).cover,null)
 })

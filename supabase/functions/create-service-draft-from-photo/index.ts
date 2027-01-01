@@ -485,7 +485,7 @@ async function downloadPublicWebsiteImage(value: unknown) {
   throw new Error('The website image redirected too many times.')
 }
 
-async function copyWebsiteImageToService(serviceId: unknown, imageValue: unknown, userId: string) {
+async function copyWebsiteImageToService(serviceId: unknown, imageValue: unknown, userId: string, req: Request) {
   if (typeof serviceId !== 'string' || !/^[0-9a-f-]{36}$/i.test(serviceId)) {
     throw new Error('A valid service is required before copying the image.')
   }
@@ -499,7 +499,29 @@ async function copyWebsiteImageToService(serviceId: unknown, imageValue: unknown
   )
   const ownedServices = ownershipResponse.ok ? await ownershipResponse.json() : []
   if (!Array.isArray(ownedServices) || ownedServices.length !== 1) {
-    throw new Error('You can only add an image to your own service.')
+    // A first publication has no service yet. Only copy a selected website
+    // image from the signed-in owner's current publishing reservation.
+    const anonKey = Deno.env.get('SB_PUBLISHABLE_KEY') ?? Deno.env.get('SUPABASE_ANON_KEY')
+    const authorization = req.headers.get('authorization')
+    if (!anonKey || !authorization) throw new Error('Sign in to publish your offering.')
+    const pending = await fetch(
+      `${supabaseUrl}/rest/v1/private_listing_drafts?id=eq.${serviceId}&owner_id=eq.${encodeURIComponent(userId)}&discarded=eq.false&posting_until=gt.now&select=photos`,
+      { headers: { Authorization: authorization, apikey: anonKey } }
+    )
+    const drafts = pending.ok ? await pending.json() : []
+    if (!Array.isArray(drafts[0]?.photos) || !drafts[0].photos.includes(imageValue)) {
+      throw new Error('You can only add an image to your own service.')
+    }
+    // Return the selected public website image to the editor for resizing.
+    // No unprocessed original should remain in storage after an interruption.
+    const source = await downloadPublicWebsiteImage(imageValue)
+    const bytes = new Uint8Array(source.bytes)
+    let encoded = ''
+    // Each full chunk is divisible by three, so only the final one has padding.
+    for (let i=0; i<bytes.length; i+=24576) {
+      encoded += btoa(String.fromCharCode(...bytes.subarray(i,i+24576)))
+    }
+    return `data:${source.contentType};base64,${encoded}`
   }
 
   const image = await downloadPublicWebsiteImage(imageValue)
@@ -546,7 +568,7 @@ Deno.serve(async (req) => {
     } = await req.json()
 
     if (copy_website_image === true) {
-      const photoUrl = await copyWebsiteImageToService(service_id, website_image_url, user.id)
+      const photoUrl = await copyWebsiteImageToService(service_id, website_image_url, user.id, req)
       return jsonResponse({ photo_url: photoUrl })
     }
 

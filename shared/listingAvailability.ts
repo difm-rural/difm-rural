@@ -134,7 +134,7 @@ export function listingAvailability(listing: ListingAvailability) {
   return {
     enabled, paused, status, visibleStatus, lead, leadLabel, estimate, updated, legacy, hours, season: season.label, seasonEnded: season.ended,
     card: [visibleStatus, lead].filter(Boolean),
-    message: enabled ? listing.availability_message : null,
+    message: enabled && (!hours || listing.availability_message?.trim().toLowerCase()!==listing.working_hours?.trim().toLowerCase()) ? listing.availability_message : null,
   }
 }
 
@@ -142,7 +142,27 @@ export function listingAvailability(listing: ListingAvailability) {
 // "Available from" date or, with availability management on, its lead-time
 // date; only the end is new.
 export const WORKING_HOURS_MAX = 80
-export const WORKING_HOURS_HELP = 'Optional, e.g. Mon–Fri 7am–5pm.'
+export const WORKING_HOURS_HELP = 'Enter your usual hours here once. Availability tells people when you can take new work.'
+export function serviceTowns(input:string,base:string){
+ const seen=new Set([base.split(',')[0].trim().toLowerCase()])
+ const towns:string[]=[]
+ for(const part of input.split(',')){
+  const town=part.trim().replace(/ +/g,' ')
+  if(!town||seen.has(town.toLowerCase()))continue
+  if(!/^[A-Za-zĀāĒēĪīŌōŪū][A-Za-zĀāĒēĪīŌōŪū .’'-]*$/.test(town)||/\b(road|rd|street|st|avenue|ave|lane|ln|drive|dr|highway|hwy|place|pl|crescent|cres|terrace|tce|close|court|ct|parade|grove|boulevard|blvd|quay|esplanade|motorway|way|row|mews)[. ]*$/i.test(town))
+    return {value:null,error:'Use town names only, separated by commas. Leave out street addresses and postcodes.'}
+  seen.add(town.toLowerCase())
+  towns.push(town)
+ }
+ const value=towns.join(', ')
+ if(towns.length>10||value.length>180)return {value:null,error:'Use up to 10 other towns and 180 characters in total.'}
+ return {value:value||null,error:''}
+}
+export function baseTownError(base:string,selected:boolean){
+ if(!selected&&base.includes(',')&&!/\d|,\s*(?:new zealand|nz|aotearoa)\s*$/i.test(base))
+   return 'Choose one base town. Put other towns in Other towns served.'
+ return ''
+}
 export const AVAILABLE_UNTIL_HELP = 'Optional. The last day of your season; leave empty if you work all year.'
 export function workingHoursError(value: unknown): string {
   const text = String(value ?? '').trim()

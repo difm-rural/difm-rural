@@ -77,14 +77,30 @@ test('website job page and activity show "See quote"/the total plus the quote li
  const page=read('provider-web/src/app/jobs/[id]/page.tsx'),activity=read('provider-web/src/app/activity/page.tsx')
  for(const src of [page,activity]){assert.match(src,/quote_sent_via/);assert.match(src,/offerQuoteLine\(/);assert.match(src,/formatOfferAmount\(/)}
 })
-test('app JobCard pill: "Offer sent · See quote" or the total',()=>{
+function jobCardHarness(){
  const code=require('@babel/core').transformSync(read('src/components/JobCard.js'),{configFile:false,babelrc:false,plugins:['@babel/plugin-transform-react-jsx','@babel/plugin-transform-modules-commonjs']}).code
  const nodes=v=>!v||typeof v!=='object'?[]:Array.isArray(v)?v.flatMap(nodes):[v,...nodes(v.props?.children)]
  const text=n=>typeof n==='string'||typeof n==='number'?String(n):!n?'':Array.isArray(n)?n.map(text).join(''):text(n.props?.children)
  const mocks={react:{createElement:(type,props,...children)=>({type,props:{...props,children}})},'react-native':{StyleSheet:{create:v=>v},...Object.fromEntries(['Image','Text','TouchableOpacity','View'].map(v=>[v,v]))},'../../shared/formatting.js':formatting,'../theme/tokens':{cardMedia:{},colors:{},touchTarget:{}},'../lib/lifecycle':{jobBoardStatusLabel:s=>s},'../lib/location':{stripPlusCode:v=>v,coarseSuburb:v=>v},'../lib/categoryImages':{categoryImage:()=>null},'../lib/jobDiscovery':{postedAgo:()=>'today'},'./JobServiceCard':{categoryVisual:()=>({icon:'x',color:'x',bg:'x'})},'./Icon':{__esModule:true,default:'Icon'},'./ThumbImage':{__esModule:true,default:'ThumbImage'},'../../shared/referrals':{OPEN_TO_RECOMMENDATIONS_LABEL:'Open'},'../lib/offers':offers}
  const module={exports:{}}
  new Function('require','module','exports',code)(name=>{assert.ok(name in mocks,name);return mocks[name]},module,module.exports)
- const pill=props=>nodes(module.exports.default({job:{id:'j',title:'Fence',status:'open',category:'Fencing',created_at:'2026-12-01T00:00:00Z'},offered:true,...props})).map(text).find(t=>t.startsWith('Offer sent'))
+ return {nodes,text,render:module.exports.default}
+}
+test('private job draft uses the compact horizontal board card with its own photo and edit action',()=>{
+ const {render,nodes,text}=jobCardHarness()
+ const job={title:'Clean troughs',category:'Water & Drainage',location_area:'Waitoki',cover:'data:image/jpeg;base64,/9j/'}
+ let opened=false
+ const card=render({draft:true,job,onPress:()=>{opened=true}})
+ assert.equal(card.props.style[0].flexDirection,'row')
+ assert.equal(nodes(card.props.children[0]).find(n=>n.type==='Image').props.source.uri,job.cover)
+ assert.match(text(card.props.children[1]),/Draft.*Clean troughs.*Waitoki.*Open to offers.*Tap to edit/)
+ assert.doesNotMatch(text(card),/today|Location shared on accept/)
+ card.props.onPress()
+ assert.ok(opened)
+})
+test('app JobCard pill: "Offer sent · See quote" or the total',()=>{
+ const {render,nodes,text}=jobCardHarness()
+ const pill=props=>nodes(render({job:{id:'j',title:'Fence',status:'open',category:'Fencing',created_at:'2026-12-01T00:00:00Z'},offered:true,...props})).map(text).find(t=>t.startsWith('Offer sent'))
  assert.equal(pill({offerAmount:null,offerPricingType:'separate_quote'}),'Offer sent · See quote')
  assert.equal(pill({offerAmount:1200,offerPricingType:'separate_quote'}),'Offer sent · $1,200')
  assert.equal(pill({offerAmount:200,offerPricingType:'fixed'}),'Offer sent · '+offers.formatOfferAmount(200,'fixed'))
