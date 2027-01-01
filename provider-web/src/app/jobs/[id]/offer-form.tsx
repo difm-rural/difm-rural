@@ -59,7 +59,7 @@ export function OfferForm({ownerId,jobId,offer,priceType,price,providerMaterials
  const [leaving,setLeaving]=useState(false)
  async function exit(){
   setLeaving(true)
-  if(await draft.write('save'))router.push('/jobs')
+  if(await draft.write('save'))router.push('/jobs#offer-drafts')
   else setLeaving(false)
  }
  const [state,submit,pending]=useActionState(async(previous:ActionState,data:FormData)=>{
@@ -86,8 +86,8 @@ export function OfferForm({ownerId,jobId,offer,priceType,price,providerMaterials
  useEffect(()=>{if(state.success){statusRef.current?.focus();router.refresh()}},[state.success,router])
  if(state.success)return <div className="lform"><p className="status-banner job-success" role="status" tabIndex={-1} ref={statusRef}>{state.success}</p><Link href="/activity" className="card-link">Track in Activity →</Link></div>
  return <form action={submit} className="lform" aria-busy={pending} onSubmit={guardSubmit}>
-  {!offer&&<div role="status" className="muted">
-   {draft.failure||(!draft.ready?'Checking for a private draft…':draft.status||'Autosaved privately. The requester only sees your offer when you send it.')}
+  {!offer&&(!draft.ready||draft.warning)&&<div role="status" className="muted">
+   {draft.failure||(!draft.ready?'Checking for a private draft…':draft.warning)}
    {draft.status?.startsWith('Draft not saved')&&<button type="button" className="card-link" disabled={blocked} onClick={()=>void draft.write('save')}>Retry saving</button>}
    {draft.failure&&<button type="button" className="card-link" onClick={draft.retry}>Retry</button>}
   </div>}
@@ -134,8 +134,10 @@ export function OfferForm({ownerId,jobId,offer,priceType,price,providerMaterials
   <label className="lform-field">Estimated duration (optional)<input name="estimated_duration" maxLength={150} value={duration} onChange={e=>setDuration(e.target.value)} placeholder="e.g. Half a day"/></label>
  </fieldset>
  {state.error&&<p className="form-error" role="alert">{state.error}</p>}
- {!offer&&draft.active&&<button className="lform-cancel" type="button" disabled={blocked} onClick={exit}>Save &amp; exit</button>}
- <button className="lform-save" disabled={blocked||pastDate}>{pending?<><LoaderCircle className="spin" size={15} aria-hidden="true"/>{offer?'Saving changes…':'Sending offer…'}</>:(offer?'Save offer changes':'Send offer')}</button>{pending&&<PendingNote pending/>}
+ <div className="lform-actions">
+ {!offer&&<button className="lform-cancel" type="button" disabled={blocked} onClick={exit}>{leaving?'Saving…':'Save draft'}</button>}
+ <button className="lform-save" disabled={blocked||pastDate}>{pending?<><LoaderCircle className="spin" size={15} aria-hidden="true"/>{offer?'Saving changes…':'Sending offer…'}</>:(offer?'Save offer changes':'Send offer')}</button>
+ </div>
  <PendingNote pending={pending}/>
  </form>
 }
