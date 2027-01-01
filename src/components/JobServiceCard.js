@@ -1,4 +1,4 @@
-import JobPrimaryImage, {showJobPrimaryMedia} from './JobPrimaryImage'
+import JobPrimaryImage from './JobPrimaryImage'
 import {readableRate} from '../../shared/findLocalHelp'
 import {LISTING_KINDS} from '../../shared/listingPricing'
 import {recommendedCountLabel} from '../../shared/referrals'
@@ -196,10 +196,14 @@ export default function JobServiceCard({
 
       {/* ── Image area ──────────────────────────────────────────────────────── */}
       <View style={[styles.imageBox,fullWidth&&{width:'100%'}]}>
-        {photoUrl ? (
+        {!isService ? (
+          <JobPrimaryImage key={item.id} jobId={item.id} style={[styles.photo,fullWidth&&{width:'100%'}]}>
+            {photoUrl ? <ThumbImage uri={photoUrl} style={[styles.photo,fullWidth&&{width:'100%'}]} resizeMode="cover"
+              fallback={catImg ? <Image source={catImg} style={[styles.photo,fullWidth&&{width:'100%'}]} /> : null} />
+              : catImg ? <Image source={catImg} style={[styles.photo,fullWidth&&{width:'100%'}]} /> : null}
+          </JobPrimaryImage>
+        ) : photoUrl ? (
           <ThumbImage uri={photoUrl} style={[styles.photo,fullWidth&&{width:'100%'}]} resizeMode="cover" />
-        ) : !isService && showJobPrimaryMedia ? (
-          <JobPrimaryImage key={item.id} jobId={item.id} fallback={catImg} style={[styles.photo,fullWidth&&{width:'100%'}]} />
         ) : catImg ? (
           <Image source={catImg} style={[styles.photo,fullWidth&&{width:'100%'}]} resizeMode="cover" />
         ) : (

@@ -1,3 +1,5 @@
+import {primaryPhotoJobs} from '@/lib/discovery-data'
+import {JobCardThumbnail} from '@/components/job-card-thumbnail'
 import {ActivityMode} from './activity-mode'
 import {historyFilter, outcomeLabel, pastOffers, historyOptions, reviewsDue} from '@shared/workHistory'
 import {formatDate,formatMoney as nzMoney,formatDateTime as nzDateTime} from '@shared/formatting'
@@ -85,7 +87,7 @@ export default async function ActivityPage({searchParams}:{searchParams:Promise<
   ])
   const jobIds=[...new Set([...(offers.data || []),...(receipts.data || [])].map(o=>o.job_id))]
   // Keep the list of UUIDs in each request within the gateway URL limit.
-  const offerJobs=await activityRelated(jobIds, ids=>supabase.from('jobs_public').select('id,title,status,requester_id,scheduled_date,date_from').in('id',ids).order('id'))
+  const offerJobs=await activityRelated(jobIds, ids=>supabase.from('jobs_public').select('id,title,category,photos,status,requester_id,scheduled_date,date_from').in('id',ids).order('id'))
   const baseJobs=focus?[]:(jobs.data || []).filter(j=>activityIsActive('job',j.status)!==history)
   const jobsById=new Map(baseJobs.map(job=>[job.id,job]))
   const openIds=baseJobs.filter(j=>j.status==='open').map(j=>j.id)
@@ -165,6 +167,10 @@ export default async function ActivityPage({searchParams}:{searchParams:Promise<
   const shownJobs=baseJobs.filter(j=>history?matches(j.status,'job:'+j.id):chosen==='all'||jobGroup(j)===chosen)
   const shownOffers=baseOffers.filter(o=>chosen==='all'||offerGroup(o)===chosen)
   const shownBookings=baseBookings.filter(b=>chosen==='all'||bookingGroup(b)===chosen)
+  const photoJobs=await primaryPhotoJobs(supabase,[
+    ...shownJobs.slice(0,history?limit:undefined).map(j=>j.id),
+    ...past.slice(0,limit).map(row=>row.id),...shownOffers.map(o=>o.job_id)
+  ])
   const visibleQuestions=pendingQuestions.filter(q=>shownJobs.some(j=>j.id===q.job_id))
   // Render only populated sections; prompt or empty-state the rest.
   const someWorkEmpty=(work?!shownOffers.length:!shownJobs.length) || !shownBookings.length
@@ -206,10 +212,10 @@ export default async function ActivityPage({searchParams}:{searchParams:Promise<
         </article>
       })}</div>
     </section>}
-    {shownJobs.length>0 && <section><h2>Your jobs</h2><div className="work-grid">{shownJobs.slice(0,history?limit:undefined).map(j=><Link className="card" key={j.id} href={'/jobs/'+j.id+(selected.key==='reviews'?'#reviews':visibleQuestions.some(q=>q.job_id===j.id)?'#questions':pendingBidCount.get(j.id)?'#offer':'')}><h3>{j.title}{(unread.get('job:'+j.id) || 0)>0&&<span className="web-badge" aria-label={unread.get('job:'+j.id)+' unread messages'}> {unread.get('job:'+j.id)}</span>}</h3><TurnLabel fallback={statusLabel(j.status)} next={jobMove(j)}/><span className="card-link">{selected.key==='reviews'?'Leave a review':'View details & actions'} →</span></Link>)}</div></section>}
+    {shownJobs.length>0 && <section><h2>Your jobs</h2><div className="work-grid">{shownJobs.slice(0,history?limit:undefined).map(j=><Link className="card" key={j.id} href={'/jobs/'+j.id+(selected.key==='reviews'?'#reviews':visibleQuestions.some(q=>q.job_id===j.id)?'#questions':pendingBidCount.get(j.id)?'#offer':'')}><JobCardThumbnail job={j} managed={photoJobs.has(j.id)}/><h3>{j.title}{(unread.get('job:'+j.id) || 0)>0&&<span className="web-badge" aria-label={unread.get('job:'+j.id)+' unread messages'}> {unread.get('job:'+j.id)}</span>}</h3><TurnLabel fallback={statusLabel(j.status)} next={jobMove(j)}/><span className="card-link">{selected.key==='reviews'?'Leave a review':'View details & actions'} →</span></Link>)}</div></section>}
     {past.length>0&&<section><h2>Your jobs and offers</h2><div className="work-grid">
       {past.slice(0,history?limit:undefined).map(row=><Link className="card work-detail" key={row.id} href={'/jobs/'+row.id+(selected.key==='reviews'?'#reviews':'')}>
-        <h3>{row.title}</h3>
+        <JobCardThumbnail job={offerJobById.get(row.id)} managed={photoJobs.has(row.id)}/><h3>{row.title}</h3>
         <p className="work-badge">{outcomeLabel(row.outcome)}{row.withdrawnAt&&' · '+formatDate(row.withdrawnAt)}</p>
         {row.reason&&<p className="work-description">Your reason · {row.reason}</p>}
         {row.message&&<p className="muted">{row.message}</p>}
@@ -218,7 +224,7 @@ export default async function ActivityPage({searchParams}:{searchParams:Promise<
         <span className="card-link">{selected.key==='reviews'?'Leave a review':row.outcome==='completed'?'View details & reviews':'View details'} →</span>
       </Link>)}
     </div></section>}
-    {shownOffers.length>0 && <section><h2>Your offers</h2><div className="work-grid">{shownOffers.map(o=>{const job=offerJobs.data?.find(j=>j.id===o.job_id);return <article className="card" key={o.id}><h3><Link href={o.status==='accepted'?'/jobs/'+o.job_id+'#manage':'/jobs/'+o.job_id}>{job?.title || 'Job'}</Link>{(unread.get('job:'+o.job_id) || 0)>0&&<span className="web-badge" aria-label={unread.get('job:'+o.job_id)+' unread messages'}> {unread.get('job:'+o.job_id)}</span>}</h3><p>{formatOfferAmount(o.amount,o.pricing_type)}</p>{isSeparateQuote(o.pricing_type)&&<p className="muted">{offerQuoteLine(o)}</p>}<TurnLabel fallback={o.status==='pending'?'Awaiting response':statusLabel(o.status)} next={offerMove(o)}/>{o.status==='accepted' && <Link className="card-link" href={'/jobs/'+o.job_id+'#conversation'}>Open conversation →</Link>}</article>})}</div></section>}
+    {shownOffers.length>0 && <section><h2>Your offers</h2><div className="work-grid">{shownOffers.map(o=>{const job=offerJobs.data?.find(j=>j.id===o.job_id);return <article className="card" key={o.id}><JobCardThumbnail job={job} managed={photoJobs.has(o.job_id)}/><h3><Link href={o.status==='accepted'?'/jobs/'+o.job_id+'#manage':'/jobs/'+o.job_id}>{job?.title || 'Job'}</Link>{(unread.get('job:'+o.job_id) || 0)>0&&<span className="web-badge" aria-label={unread.get('job:'+o.job_id)+' unread messages'}> {unread.get('job:'+o.job_id)}</span>}</h3><p>{formatOfferAmount(o.amount,o.pricing_type)}</p>{isSeparateQuote(o.pricing_type)&&<p className="muted">{offerQuoteLine(o)}</p>}<TurnLabel fallback={o.status==='pending'?'Awaiting response':statusLabel(o.status)} next={offerMove(o)}/>{o.status==='accepted' && <Link className="card-link" href={'/jobs/'+o.job_id+'#conversation'}>Open conversation →</Link>}</article>})}</div></section>}
     {shownBookings.length>0 && <section><h2>{work?'Booking requests & bookings':'Your bookings'}</h2>
       <div className="work-grid">{shownBookings.slice(0,history?limit:undefined).map(b=>{const provider=b.provider_id===user.id, other=provider?b.requester_id:b.provider_id;return <article key={b.id} id={'booking-'+b.id} className="card work-detail"><p className="eyebrow">{provider?'Providing':'Requested by you'}</p><h3><Link href={'/bookings/'+b.id}>{b.service?.title || 'Booking'}</Link>{(unread.get('booking:'+b.id) || 0)>0&&<span className="web-badge" aria-label={unread.get('booking:'+b.id)+' unread messages'}> {unread.get('booking:'+b.id)}</span>}</h3><TurnLabel fallback={statusLabel(b.status)} next={bookingMove(b)}/><p>{names.get(other) || 'Community member'}</p>{b.total_amount!=null&&<p>Estimate: {nzMoney(b.total_amount)}</p>}<p>{b.location_name}</p><p>{b.scheduled_date&&formatDate(b.scheduled_date)}</p>{b.notes && <p className="work-description">{b.notes}</p>}
         {b.quote_amount!=null && <p>Quote: {nzMoney(b.quote_amount)}</p>}{b.quote_notes && <p>{b.quote_notes}</p>}
