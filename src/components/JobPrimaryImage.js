@@ -1,3 +1,4 @@
+import {jobPhotoCache} from '../lib/jobPhotoCache'
 import React, {useEffect,useState} from 'react'
 import {Image,View,Text,Pressable} from 'react-native'
 import {supabase} from '../lib/supabase'
@@ -27,7 +28,18 @@ function hasPrimary(jobId){
  })
 }
 
-export default function JobPrimaryImage({jobId,photoId,style,fallback,children}){
+function dataUri(blob){
+ return new Promise((resolve,reject)=>{
+  const reader=new FileReader()
+  reader.onerror=()=>reject(Error('Photo unavailable'))
+  reader.onload=()=>resolve(reader.result)
+  reader.readAsDataURL(blob)
+ })
+}
+
+export default function JobPrimaryImage({jobId,photoId,primary=false,style,fallback,children}){
+ const url=supabase.supabaseUrl+'/functions/v1/job-primary-media?job='+encodeURIComponent(jobId)
+   +(photoId&&!primary?'&photo='+encodeURIComponent(photoId):'')
  const [attempt,setAttempt]=useState(0)
  const [failed,setFailed]=useState(false)
  const [uri,setUri]=useState(null)
@@ -43,26 +55,21 @@ export default function JobPrimaryImage({jobId,photoId,style,fallback,children})
    setFailed(false)
    if(session&&!photoId&&children&&!await hasPrimary(jobId))return
    if(signal.aborted||!active)return
-   fetch(supabase.supabaseUrl+'/functions/v1/job-primary-media?job='+encodeURIComponent(jobId)+(photoId?'&photo='+encodeURIComponent(photoId):''),{
-    headers:{apikey:supabase.supabaseKey,...(session?{Authorization:'Bearer '+session.access_token}:{})},signal,
-   }).then(async response=>{
-    if(!response.ok||response.headers.get('content-type')?.split(';')[0]!=='image/jpeg')throw Error('Photo unavailable')
-    const blob=await response.blob()
-    const reader=new FileReader()
-    reader.onerror=()=>{if(active&&!signal.aborted)setFailed(true)}
-    reader.onload=()=>{if(active&&!signal.aborted)setUri(reader.result)}
-    reader.readAsDataURL(blob)
+   jobPhotoCache.load(session?.user?.id??null,url,{
+    apikey:supabase.supabaseKey,...(session?{Authorization:'Bearer '+session.access_token}:{})
+   },dataUri).then(data=>{
+    if(active&&!signal.aborted)setUri(data)
    }).catch(()=>{if(active&&!signal.aborted)setFailed(true)})
   }
   const {data:{subscription}}=supabase.auth.onAuthStateChange((event,session)=>{
    if(['INITIAL_SESSION','SIGNED_IN','SIGNED_OUT','TOKEN_REFRESHED'].includes(event))update(session)
   })
   return ()=>{active=false;request?.abort();subscription.unsubscribe()}
- },[jobId,photoId,attempt,!!children])
+ },[jobId,photoId,url,attempt,!!children])
  if(failed&&photoId)return <Pressable accessibilityRole="button" style={{padding:14}} onPress={()=>setAttempt(n=>n+1)}><Text>Retry job photo</Text></Pressable>
  if(!uri&&children)return children
  if(!uri&&!fallback)return null
- return <Image onError={uri?()=>{setUri(null);setFailed(true)}:undefined} source={uri?{uri}:fallback} style={style} resizeMode="cover" accessibilityLabel={uri?(photoId?'Job photo':'Primary job photo'):undefined}/>
+ return <Image onError={uri?()=>{jobPhotoCache.remove(url);setUri(null);setFailed(true)}:undefined} source={uri?{uri}:fallback} style={style} resizeMode="cover" accessibilityLabel={uri?(photoId?'Job photo':'Primary job photo'):undefined}/>
 }
 
 export function JobPrivateGallery({jobId,style,revision}){
@@ -80,5 +87,5 @@ export function JobPrivateGallery({jobId,style,revision}){
   return ()=>{active=false}
  },[jobId,revision,attempt])
  if(failed)return <Pressable accessibilityRole="button" style={{padding:14}} onPress={()=>setAttempt(n=>n+1)}><Text>Retry loading photos</Text></Pressable>
- return photos.length>0 && <View>{photos.map(photo=><JobPrimaryImage key={photo.id} jobId={jobId} photoId={photo.id} style={style}/>)}</View>
+ return photos.length>0 && <View>{photos.map(photo=><JobPrimaryImage key={photo.id} jobId={jobId} photoId={photo.id} primary={photo.slot===0} style={style}/>)}</View>
 }

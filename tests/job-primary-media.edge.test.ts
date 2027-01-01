@@ -22,6 +22,7 @@ Deno.test('mocked Edge transport validates image bytes, authorization, retry and
   const [media,ai]=handler
   let visible=false,uploaded:Uint8Array|undefined,aiStatus='draft',modelCalls=0
   const modelInputs: unknown[][] = []
+  let downloads=0
   let publishCalls=0,stageEligible=true,cleanupClaim=true,leaseCurrent=false
   let beforeRemove: (()=>Promise<void>) | undefined
   const lease='10000000-0000-4000-8000-000000000003'
@@ -81,6 +82,7 @@ Deno.test('mocked Edge transport validates image bytes, authorization, retry and
         uploaded=new Uint8Array(await request.arrayBuffer())
         return Response.json({Key:key})
       }
+      downloads++
       return uploaded?new Response(new Uint8Array(uploaded),{headers:{'Content-Type':'image/jpeg'}}):new Response(null,{status:404})
     }
     if(url.hostname==='api.openai.com'){
@@ -132,6 +134,25 @@ Deno.test('mocked Edge transport validates image bytes, authorization, retry and
   const allowed=await media(read())
   assert.equal(allowed.status,200)
   assert.equal(allowed.headers.get('Cache-Control'),'private, no-store')
+  const tag=allowed.headers.get('etag')!
+  assert.match(tag,/^"rc-[a-f0-9]{64}"$/)
+  const conditional=()=>new Request('https://fixture.test/?job='+job,{headers:{'If-None-Match':tag}})
+  const before=downloads
+  for(let i=0;i<16;i++){
+    const cached=await media(conditional())
+    assert.equal(cached.status,304)
+    assert.equal(cached.headers.get('etag'),tag)
+    assert.equal(cached.body,null)
+  }
+  assert.equal(downloads,before)
+  visible=false
+  assert.equal((await media(conditional())).status,404)
+  assert.equal(downloads,before)
+  visible=true
+  const other=await media(new Request('https://fixture.test/?job='+job,{headers:{...auth,'If-None-Match':tag}}))
+  assert.equal(other.status,200)
+  assert.notEqual(other.headers.get('etag'),tag)
+  assert.equal(downloads,before+1)
   const galleryRead=()=>new Request('https://fixture.test/?job='+job+'&photo='+lease)
   assert.equal((await media(galleryRead())).status,200)
   visible=false

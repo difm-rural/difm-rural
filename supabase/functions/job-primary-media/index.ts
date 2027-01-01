@@ -3,6 +3,14 @@ import { readBoundedBody } from '../_shared/primary-photo.ts'
 
 const bucket = 'job-primary-media'
 
+// Objects have immutable, unique paths. Never expose the storage path or
+// viewer identity. A validator is only compared after resolving current access.
+async function photoTag(key:string,viewer:string){
+  const bytes=new TextEncoder().encode(JSON.stringify([viewer,key]))
+  const hash=new Uint8Array(await crypto.subtle.digest('SHA-256',bytes))
+  return '"rc-'+Array.from(hash,b=>b.toString(16).padStart(2,'0')).join('')+'"'
+}
+
 Deno.serve(async request => {
   if (request.method === 'OPTIONS') return new Response(null,{headers:cors})
   try {
@@ -45,11 +53,14 @@ Deno.serve(async request => {
       const {data:key,error} = await read()
       if (error) return answer(503,{error:'unavailable'})
       if (!key) return answer(404,{error:'not_found'})
+      const tag=await photoTag(key,user?.id??'guest')
+      const headers={...cors,ETag:tag,'Access-Control-Expose-Headers':'ETag','X-Content-Type-Options':'nosniff'}
+      if(request.headers.get('if-none-match')===tag)return new Response(null,{status:304,headers})
       const {data:blob,error:readError} = await storage.download(key)
       if (readError || !blob) return answer(404,{error:'not_found'})
       const {data:current} = await read()
       if (current!==key) return answer(404,{error:'not_found'})
-      return new Response(blob,{headers:{...cors,'Content-Type':'image/jpeg','X-Content-Type-Options':'nosniff'}})
+      return new Response(blob,{headers:{...headers,'Content-Type':'image/jpeg'}})
     }
     if (request.method !== 'POST') return answer(405,{error:'method_not_allowed'})
     if (!user) return answer(401,{error:'unauthorised'})
