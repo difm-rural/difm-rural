@@ -117,7 +117,7 @@ export async function fetchActiveNextMoves(userId, isProvider, {strict=false}={}
       ? activityRelated(jobIds, ids=>supabase.from('bids').select('id, job_id').in('job_id', ids).eq('status', 'pending').order('id'))
       : Promise.resolve({ data: [] }),
     jobIds.length
-      ? activityRelated(jobIds, ids=>supabase.from('job_questions').select('id, job_id').in('job_id', ids).is('answer', null).is('removed_at',null).order('id'))
+      ? activityRelated(jobIds, ids=>supabase.from('job_questions').select('id, job_id').in('job_id', ids).is('answer', null).is('removed_at', null).order('id'))
       : Promise.resolve({ data: [] }),
     otherIds.length
       ? activityRelated([...new Set(otherIds)], ids=>supabase.from('profiles_public').select('id, full_name').in('id', ids).order('id'))

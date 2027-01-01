@@ -1,5 +1,6 @@
 import React, { createContext, useContext, useEffect, useState } from 'react'
 import { supabase } from '../lib/supabase'
+import { loadOwnProfile } from '../lib/ownProfile'
 
 const UserContext = createContext({ avatarUrl: null, profile: null, refreshProfile: async () => {} })
 
@@ -11,11 +12,7 @@ export function UserProvider({ children }) {
     const { data: { user } } = await supabase.auth.getUser()
     if (!user) { setProfile(null); setAvatarUrl(null); return }
 
-    const { data } = await supabase
-      .from('profiles')
-      .select('*')
-      .eq('id', user.id)
-      .single()
+    const { data } = await loadOwnProfile(supabase, user.id)
 
     setProfile(data)
     setAvatarUrl(data?.avatar_url || null)

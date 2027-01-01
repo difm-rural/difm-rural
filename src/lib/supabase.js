@@ -3,8 +3,14 @@ import AsyncStorage from '@react-native-async-storage/async-storage'
 import { createClient } from '@supabase/supabase-js'
 import 'react-native-url-polyfill/auto'
 
-export const supabaseUrl = 'https://opagkgfxmjqmnvhrcris.supabase.co'
-const supabaseAnonKey = 'sb_publishable_Gz5PRvktub4RA5QsIN7n1w_4VGzkLri'
+export const supabaseUrl = process.env.EXPO_PUBLIC_SUPABASE_URL
+const supabaseAnonKey = process.env.EXPO_PUBLIC_SUPABASE_PUBLISHABLE_KEY
+
+if (!supabaseUrl || !supabaseAnonKey) {
+  throw new Error(
+    'Set EXPO_PUBLIC_SUPABASE_URL and EXPO_PUBLIC_SUPABASE_PUBLISHABLE_KEY (see .env.example).',
+  )
+}
 
 export const supabase = createClient(supabaseUrl, supabaseAnonKey, {
   auth: {
@@ -19,3 +25,4 @@ export const supabase = createClient(supabaseUrl, supabaseAnonKey, {
 supabase.auth.onAuthStateChange((_event,session)=>{
   jobPhotoCache.setViewer(session?.user?.id ?? null)
 })
+

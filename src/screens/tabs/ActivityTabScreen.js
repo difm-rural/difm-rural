@@ -355,7 +355,7 @@ export default function ActivityTabScreen({ navigation,route }) {
           ? activityRelated(openIds, batch => supabase.from('bids').select('id,job_id').in('job_id', batch).eq('status', 'pending').order('id'))
           : Promise.resolve({ data: [] }),
         openIds.length
-          ? activityRelated(openIds, batch => supabase.from('job_questions').select('id,job_id').in('job_id', batch).is('answer', null).is('removed_at',null).order('id'))
+          ? activityRelated(openIds, batch => supabase.from('job_questions').select('id,job_id').in('job_id', batch).is('answer', null).is('removed_at', null).order('id'))
           : Promise.resolve({ data: [] }),
         awardedIds.length
           ? activityRelated(awardedIds, batch => supabase.from('bids').select('id,job_id, provider_id, payment_method, payment_sorted_at').in('job_id', batch).eq('status', 'accepted').order('id'))

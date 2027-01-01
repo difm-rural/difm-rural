@@ -15,9 +15,13 @@ export function usePublishingLocationWarning(userId:string){
   async function check(location:PublishingLocation){
     let warning
     try{
-      const {data,error}=await createClient().from('profiles').select('latitude,longitude,region').eq('id',userId).maybeSingle()
+      const client=createClient()
+      const [{data:priv,error},{data:pub}]=await Promise.all([
+        client.from('profile_private').select('latitude,longitude').eq('id',userId).maybeSingle(),
+        client.from('profiles').select('region').eq('id',userId).maybeSingle(),
+      ])
       if(error)return true
-      warning=await publishingLocationWarning(location,data,resolve)
+      warning=await publishingLocationWarning(location,{latitude:priv?.latitude,longitude:priv?.longitude,region:pub?.region},resolve)
     }catch{return true}
     if(!warning)return true
     return new Promise<boolean>(done=>{answer.current=done;setMessage(warning.message)})

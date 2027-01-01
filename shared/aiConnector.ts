@@ -578,7 +578,7 @@ export async function myActivity(client: SupabaseLike, userId: string, args: { l
   const empty = Promise.resolve({ data: [], error: null })
   const [pendingOffers, questions, providerJobs, services, awarded] = await Promise.all([
     jobIds.length ? client.from('bids').select('job_id').in('job_id', jobIds).eq('status', 'pending').limit(1000) : empty,
-    jobIds.length ? client.from('job_questions').select('job_id').in('job_id', jobIds).is('answer', null).limit(1000) : empty,
+    jobIds.length ? client.from('job_questions').select('job_id').in('job_id', jobIds).is('answer', null).is('removed_at', null).limit(1000) : empty,
     bidJobIds.length ? client.from('jobs_public').select(JOB_COLUMNS).in('id', bidJobIds) : empty,
     serviceIds.length ? client.from('services_public').select('id,title,kind,pricing_type').in('id', serviceIds) : empty,
     awardedIds.length ? client.from('bids').select('job_id,provider_id,payment_method').in('job_id', awardedIds).eq('status', 'accepted') : empty,

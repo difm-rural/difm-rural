@@ -91,7 +91,7 @@ const BRAND_LOGO_URL = Deno.env.get('BRAND_LOGO_URL') ?? ''
 // e.g. https://ruralconnections.nz) for public items, and the member console
 // for private ones or when PUBLIC_WEB_URL isn't set.
 const PUBLIC_WEB_URL = Deno.env.get('PUBLIC_WEB_URL') || null
-const CONSOLE_WEB_URL = Deno.env.get('PROVIDER_WEB_URL') || 'https://dev.ruralconnections.nz'
+const CONSOLE_WEB_URL = Deno.env.get('PROVIDER_WEB_URL') || null
 
 function retryDelayMinutes(attempts: number) {
   return Math.min(5 * (2 ** attempts), 360)
@@ -206,6 +206,7 @@ Deno.serve(async (req) => {
     if (candidate.email_type === 'post_followup') {
       let message = null
       try {
+        if (!CONSOLE_WEB_URL) throw new Error('PROVIDER_WEB_URL is not set')
         message = await postFollowupEmail(supabase, candidate, { publicBase: PUBLIC_WEB_URL, consoleBase: CONSOLE_WEB_URL, logoUrl: BRAND_LOGO_URL })
       } catch (error) {
         // Treat a read failure like a delivery failure so it is retried.

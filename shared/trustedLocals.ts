@@ -1,8 +1,9 @@
 import { allRows } from './relationshipHistory'
 import { ACTIVE_JOB_INVITATIONS } from './jobInvitations'
+import { consoleOrigin } from './consoleOrigin'
 
 export const PROVIDER_SHARE_MESSAGE='Found this local provider on Rural Connections. Thought they might be useful for you.'
-export const providerProfileUrl=(id:string)=>'https://dev.ruralconnections.nz/people/'+encodeURIComponent(id)
+export const providerProfileUrl=(id:string)=>consoleOrigin()+'/people/'+encodeURIComponent(id)
 
 export type SavedProvider={id:string;full_name:string|null;display_name:string|null;avatar_url:string|null;region:string|null;skills:string[]|null;services?:string[]}
 type Service={provider_id:string;category:string|null}

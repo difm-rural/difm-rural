@@ -65,7 +65,7 @@ export default function MyJobsScreen({ navigation, route }) {
     if (openIds.length > 0) {
       const [{ data: bidsData }, { data: questionsData }, referralsResult] = await Promise.all([
         supabase.from('bids').select('job_id').in('job_id', openIds).eq('status', 'pending'),
-        supabase.from('job_questions').select('job_id').in('job_id', openIds).is('answer', null),
+        supabase.from('job_questions').select('job_id').in('job_id', openIds).is('answer', null).is('removed_at', null),
         supabase.from('referrals').select('job_id, referred_user_id, status').in('job_id', openIds).not('referred_user_id', 'is', null),
       ])
       recommendedMap = recommendedCounts(referralsResult?.data)

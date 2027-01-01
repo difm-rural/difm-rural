@@ -92,7 +92,7 @@ export default async function ActivityPage({searchParams}:{searchParams:Promise<
   const jobsById=new Map(baseJobs.map(job=>[job.id,job]))
   const openIds=baseJobs.filter(j=>j.status==='open').map(j=>j.id)
   const questions=!history&&openIds.length ? await activityRelated(openIds, ids=>supabase.from('job_questions')
-    .select('id,job_id,asker_id,question,answer,removed_at').in('job_id',ids)
+    .select('id,job_id,asker_id,question,answer,removed_at').in('job_id',ids).is('removed_at',null)
     .order('created_at',{ascending:false}).order('id')) : {data:[],error:null}
   // Offers on your own active jobs: how many are waiting, and the accepted one's
   // provider + payment state — what the whose-turn label needs.

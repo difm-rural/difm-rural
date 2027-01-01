@@ -24,6 +24,7 @@ import { useFocusEffect, useIsFocused } from '@react-navigation/native'
 import JobRecommendations from '../components/referrals/JobRecommendations'
 import { useSafeAreaInsets } from 'react-native-safe-area-context'
 import { supabase } from '../lib/supabase'
+import { loadOwnJobLocation } from '../lib/ownProfile'
 import { isJobActive, isJobAwarded, jobStatusLabel } from '../lib/lifecycle'
 import { cancelJob, deleteJob, acceptBid as apiAcceptBid } from '../lib/jobActions'
 import { OFFER_MATERIALS_LABELS, formatOfferAmount, isSeparateQuote, offerQuoteLine } from '../lib/offers'
@@ -166,7 +167,7 @@ export default function ManageTaskScreen({ navigation, route }) {
         .select(JOB_COLUMNS)
         .eq('id', initialJob.id)
         .single()
-      if (latestJob) setJob(latestJob)
+      if (latestJob) setJob(await loadOwnJobLocation(supabase, latestJob))
     }
     loadCurrentUserAndJob()
   }, [initialJob.id])
@@ -178,7 +179,7 @@ export default function ManageTaskScreen({ navigation, route }) {
     ;(async () => {
       const { data: latestJob } = await supabase
         .from('jobs').select(JOB_COLUMNS).eq('id', initialJob.id).maybeSingle()
-      if (active && latestJob) setJob(latestJob)
+      if (active && latestJob) setJob(await loadOwnJobLocation(supabase, latestJob))
       const inv = await fetchInvitesForJob(initialJob.id)
       if (active) setInvites(inv)
       const performance = await fetchJobListingPerformance(initialJob.id)
@@ -331,7 +332,8 @@ export default function ManageTaskScreen({ navigation, route }) {
 
   // Pull the latest job row so a raced action re-syncs this screen in place.
   async function resyncJob() {
-    const { data: latestJob } = await supabase.from('jobs').select(JOB_COLUMNS).eq('id', job.id).maybeSingle()
+    const { data: latestJobRow } = await supabase.from('jobs').select(JOB_COLUMNS).eq('id', job.id).maybeSingle()
+    const latestJob = latestJobRow ? await loadOwnJobLocation(supabase, latestJobRow) : latestJobRow
     if (latestJob) setJob(latestJob)
   }
 

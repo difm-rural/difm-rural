@@ -40,5 +40,5 @@ export async function primaryPhotoJobs(client:SupabaseClient,ids:string[]):Promi
  return found
 }
 export async function watchedJobs(client:SupabaseClient,userId:string){return allRows<{job_id:string}>(()=>client.from('watchlist').select('job_id').eq('user_id',userId).order('job_id'))}
-export async function privateOrigin(client:SupabaseClient,userId:string):Promise<Coordinates|null>{const {data,error}=await client.from('profiles').select('latitude,longitude').eq('id',userId).maybeSingle();if(error)throw error;return coordinates(data?.latitude,data?.longitude)}
+export async function privateOrigin(client:SupabaseClient,userId:string):Promise<Coordinates|null>{const {data,error}=await client.from('profile_private').select('latitude,longitude').eq('id',userId).maybeSingle();if(error)throw error;return coordinates(data?.latitude,data?.longitude)}
 export async function ownedInterest(client:SupabaseClient,userId:string,id:string){const {data,error}=await client.from('saved_interests').select('*').eq('id',id).eq('user_id',userId).maybeSingle();if(error)throw error;return data}

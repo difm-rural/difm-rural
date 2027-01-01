@@ -14,7 +14,7 @@ export async function PatchSummary({supabase, userId}: {supabase: SupabaseClient
   try {
     const [{data, error}, place] = await Promise.all([
       supabase.rpc('provider_area_summary', {p_days: PATCH_DAYS}),
-      supabase.from('profiles').select('latitude,longitude').eq('id', userId).maybeSingle(),
+      supabase.from('profile_private').select('latitude,longitude').eq('id', userId).maybeSingle(),
     ])
     if (error) failed = true
     else summary = normaliseAreaSummary(data)
